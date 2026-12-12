@@ -37,4 +37,8 @@
     <Project Path="Tests/SourceCatalog.Tests/SourceCatalog.Tests.csproj" />
     <Project Path="Tests/SourceReplica.Tests/SourceReplica.Tests.csproj" />
   </Folder>
+  <Folder Name="/WorkRecords/DomainCore/">
+    <Project Path="WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
+    <Project Path="WorkRecords/DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />
+  </Folder>
 </Solution>
