@@ -28,6 +28,15 @@ or project layout is selected by the skill name or a source-file suffix.
    dependency direction and integration boundaries. Clean Architecture and
    Hexagonal lenses protect policies from mechanisms when useful; compare a
    simpler valid arrangement and avoid speculative abstraction.
+   Derive placement from write authority, revision independence, transaction
+   and failure boundaries. Compare co-location against separate assemblies
+   and deployments. Avoid one project per noun or multiple writers of the same
+   fact. When merging, specify how a dependency check replaces lost compiler
+   isolation. Retain the rejected option, cost and a concrete revisit trigger.
+   Sketch the interaction or flow when it clarifies conflicts or ordering.
+   For structural changes check permitted tooling, exact operation and current
+   workspace coverage. Plan before/after reference and diagnostic comparisons
+   plus the target build and affected tests. Flag unavailable required checks.
 3. Place inbound application and outbound dependency ports where needed. Give
    every abstraction a purpose such as vendor isolation, compatibility or a
    controllable failure/time/data seam. Keep domain decisions independent of

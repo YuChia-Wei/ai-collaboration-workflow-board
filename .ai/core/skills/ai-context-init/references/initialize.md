@@ -110,6 +110,15 @@ example. Authoring the guide does not authorize executing either example.
 
 ## Preserve existing content
 
+Identify the team's required, preferred, optional and disabled operations.
+Preserve existing commands, decisions and declines. If engineering-policy is
+installed, offer its inspect result with version, digest and differences.
+Only after adoption, link the reviewed project decision and actual commands
+from the entry. Keep host paths, tool inventories, accounts, credentials,
+provider availability and local model choices out of shared settings. Recheck
+on host changes. Record CI gates independently. Never enable a declined rule
+by refreshing an entry or copying a starter.
+
 Before writing, capture the expected bytes/hash for each existing selected file or
 its expected absence. Treat path aliases, symlinks, case collisions, generated
 files and ownership uncertainty as conflicts to resolve before touching that path.

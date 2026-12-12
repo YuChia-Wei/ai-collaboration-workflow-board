@@ -5,7 +5,7 @@ description: "Plan complete criterion and evidence coverage, review specificatio
 
 # spec-compliance-validator
 
-Codex entry for `spec-compliance-validator@0.1.1`: read [the installed skill](../../../.ai/core/skills/spec-compliance-validator/SKILL.md).
+Codex entry for `spec-compliance-validator@0.1.2`: read [the installed skill](../../../.ai/core/skills/spec-compliance-validator/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/spec-compliance-validator/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

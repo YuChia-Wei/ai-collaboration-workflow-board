@@ -62,15 +62,15 @@ authorizes a destination; no new record family or implicit config write.
 ## Select relevant guidance and bind the subject
 
 Use the [shared optional-knowledge topic map](design.md#select-only-relevant-optional-knowledge)
-to locate common BDD boundary guidance, the .NET Test Spec guide and Gherkin
-placement guidance within the verified task-selected allowlist. This navigation
+to locate boundary, mutation, Test Spec and Gherkin guidance within the
+verified task-selected allowlist. This navigation
 does not require running design or reading the whole design method. Select each
 resource independently under this review operation's installed-resource protocol
 and its own matching saved binding/selectors.
 
 Choose guidance for the actual review question: unresolved rules or example
 status, example precision and oracles, design-to-execution claims, requested
-Gherkin syntax, architecture evidence boundaries, formal-artifact migration or
+Gherkin syntax, fault detection, architecture evidence boundaries, formal-artifact migration or
 target `.feature` enablement/storage. Examples remain illustration.
 Neither BDD knowledge nor GWT syntax is a prerequisite for general test review.
 General and GWT handoff contracts are optional task-selected guidance, not a
@@ -86,6 +86,17 @@ Leave the subject unchanged. Finish review before a separately authorized
 [design revision](design.md); a later review binds the revised subject.
 
 ## Assess the reasoning and selected expression
+
+For each important claim check the specific fault caught, independent expected
+result, actual entry sequence and state after refusal. Identify what the case
+cannot establish. Question an expensive boundary without a required interaction,
+a non-native component harness without a facility gap, or a mock standing in for
+the real subject. Changing runner language alone does not narrow the boundary.
+Accept a native test launched by a shell and purpose-built load or browser
+tools when the interaction warrants them. For a proposed mutation, trace the
+wrong result through the fixture to an independent assertion. Clearing empty
+history can leave every check green. Report this blind spot as a prediction
+unless supplied evidence shows the actual failure.
 
 | Criterion | Inspect for |
 | --- | --- |

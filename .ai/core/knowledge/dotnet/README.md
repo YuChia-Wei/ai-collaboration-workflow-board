@@ -22,11 +22,12 @@ and embedded rule text uses its semantic owner's link base.
 | Work with a persistence adapter or read model | [Configuration](integration/persistence/configuration.md), then the applicable port or mapping contract |
 | Configure messaging or verify local atomicity | [Persistence and messaging](integration/messaging/persistence-and-messaging.md), [Transactional messaging](integration/messaging/transactional-messaging-standards.md) |
 | Design or implement a test | [Test standards](testing/test-standards.md), [Profile testing](testing/profile-based-testing.md) where selected |
+| Check whether a specific fault is caught | [Optional Stryker.NET experiment](testing/mutation-testing.md) |
 | Develop from a specification or interface without an IDE | [Low-dependency development workflow](tooling/development-tools.md) |
 | Generate editable source | [Generation guide](tooling/generation/README.md) |
 | Diagnose an observed failure | [Troubleshooting](references/troubleshooting.md) |
 
-The `dotnet` package depends on `engineering-common@0.4.4`. Use the
+The `dotnet` package depends on `engineering-common@0.4.5`. Use the
 [rule catalog](engineering-rule-catalog.yaml) and [identity
 bindings](references/engineering-identity-bindings.md) to identify retained rule
 IDs and their conditions. Target owners retain per-domain persistence choices,

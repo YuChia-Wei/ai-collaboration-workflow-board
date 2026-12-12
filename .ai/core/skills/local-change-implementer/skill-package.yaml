@@ -1,6 +1,6 @@
 metadata_version: 4
 id: local-change-implementer
-version: 0.2.23
+version: 0.2.25
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -41,16 +41,17 @@ operations:
 knowledge_consumption:
 - id: common-local-change
   package: engineering-common
-  version: 0.4.4
+  version: 0.4.5
   operations:
   - implement
   resources:
   - engineering-rule-catalog
+  - member:references/mutation-testing.md
   requirement: optional
   on_missing: unavailable
 - id: dotnet-local-change
   package: dotnet
-  version: 0.3.9
+  version: 0.3.11
   operations:
   - implement
   resources:
@@ -60,6 +61,7 @@ knowledge_consumption:
   - member:architecture/ddd-cqrs/usecase-standards.md
   - member:integration/persistence/repository-standards.md
   - member:references/policy-rationale.md
+  - member:testing/mutation-testing.md
   - member:testing/test-standards.md
   - member:tooling/development-tools.md
   - member:tooling/generation/README.md

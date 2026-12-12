@@ -5,7 +5,7 @@ description: "Diagnose an observed failure or performance symptom using falsific
 
 # diagnostic-analyst
 
-Codex entry for `diagnostic-analyst@0.1.0`: read [the installed skill](../../../.ai/core/skills/diagnostic-analyst/SKILL.md).
+Codex entry for `diagnostic-analyst@0.1.1`: read [the installed skill](../../../.ai/core/skills/diagnostic-analyst/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/diagnostic-analyst/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

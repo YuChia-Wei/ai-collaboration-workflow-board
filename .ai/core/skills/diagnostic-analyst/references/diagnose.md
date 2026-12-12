@@ -2,6 +2,11 @@
 
 ## Bind the investigation
 
+For code investigations check team tool constraints and the observed root,
+solution, permissions, supported operation and index freshness. An empty stale
+graph is inconclusive. Use a permitted equivalent or report the missing
+required operation. Separate IDE diagnostics from compiler and runtime results.
+
 State the symptom, expected behavior and its source, actual observation,
 subject/revision, environment and time. Distinguish an incident report from a
 new observation. Preserve the exact command and relevant inputs when known;

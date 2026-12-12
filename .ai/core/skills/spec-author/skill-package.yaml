@@ -1,6 +1,6 @@
 metadata_version: 4
 id: spec-author
-version: 0.3.11
+version: 0.3.12
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -52,7 +52,7 @@ operations:
 knowledge_consumption:
 - id: common-specification
   package: engineering-common
-  version: 0.4.4
+  version: 0.4.5
   operations:
   - draft
   - normalize

@@ -1,6 +1,6 @@
 content_package_version: 1
 id: dotnet
-version: 0.3.9
+version: 0.3.11
 entrypoint: README.md
 members:
 - path: README.md
@@ -68,6 +68,8 @@ members:
 - path: testing/domain-contract-examples.md
   kind: knowledge
 - path: testing/gherkin-feature-storage.md
+  kind: knowledge
+- path: testing/mutation-testing.md
   kind: knowledge
 - path: testing/profile-based-testing.md
   kind: knowledge
@@ -1075,6 +1077,20 @@ resources:
   - review-draft
   - review-semantics
   technology_profile: dotnet-backend
+- id: member:testing/mutation-testing.md
+  path: testing/mutation-testing.md
+  kind: knowledge
+  rule_ids: []
+  capabilities:
+  - implementation
+  - local-change
+  - review
+  - test-design
+  operations:
+  - design
+  - implement
+  - review
+  technology_profile: dotnet-backend
 - id: member:testing/profile-based-testing.md
   path: testing/profile-based-testing.md
   kind: knowledge
@@ -1763,7 +1779,7 @@ dependencies:
   required:
   - kind: knowledge
     id: engineering-common
-    version: 0.4.4
+    version: 0.4.5
   optional: []
 references:
 - from: README.md
@@ -1931,6 +1947,14 @@ references:
   target:
     package: dotnet
     path: testing/domain-contract-examples.md
+    anchor: null
+  requirement: required
+  on_missing: unavailable
+- from: README.md
+  resource_id: member:testing/mutation-testing.md
+  target:
+    package: dotnet
+    path: testing/mutation-testing.md
     anchor: null
   requirement: required
   on_missing: unavailable

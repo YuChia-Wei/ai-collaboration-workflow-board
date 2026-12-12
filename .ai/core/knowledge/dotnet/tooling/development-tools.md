@@ -57,6 +57,17 @@ Choose a tool separately for each operation:
 | Perform a supported refactoring | Prefer an applicable permitted IDE/MCP operation. If a needed capability is missing, inspect the selected Framework tool's actual support and safety contract before using it. |
 | Format, build or test | The target-selected SDK commands, configuration, scope and gates. Use an additional tool only when the operation needs its capability. |
 
+For structural work, verify Rider MCP is attached to this worktree and loaded
+solution and exposes the requested operation with permission. Compare reference
+sets and diagnostics before and after. A graph can locate candidates only within
+fresh coverage. A Roslyn Rename preview covers the loaded symbol universe, not
+csproj consolidation. For a permitted headless merge inspect solution membership,
+ProjectReference, packages, visibility and registrations, then restore, build
+and run affected tests with the selected SDK. If assembly isolation disappears,
+verify the replacement dependency check. ArchPrecept diagnostics cover only
+enabled rules on analyzed inputs. Verify actual revision conflicts and rollback
+through behavior. Do not infer them from analyzer loading.
+
 Honor explicit tool/provider selections. Report a missing capability before using
 an available alternative within existing authorization; return a required provider
 or permission change to its owner. Do not silently substitute tools, require all

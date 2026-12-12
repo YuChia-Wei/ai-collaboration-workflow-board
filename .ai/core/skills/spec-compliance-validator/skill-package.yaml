@@ -1,6 +1,6 @@
 metadata_version: 3
 id: spec-compliance-validator
-version: 0.1.1
+version: 0.1.2
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:

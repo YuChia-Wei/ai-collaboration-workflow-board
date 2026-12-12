@@ -5,7 +5,7 @@ description: "Draft or normalize System Specifications and Behavior Scenarios fr
 
 # spec-author
 
-Codex entry for `spec-author@0.3.11`: read [the installed skill](../../../.ai/core/skills/spec-author/SKILL.md).
+Codex entry for `spec-author@0.3.12`: read [the installed skill](../../../.ai/core/skills/spec-author/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/spec-author/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

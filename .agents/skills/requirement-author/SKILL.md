@@ -5,7 +5,7 @@ description: "Explore bounded requirements, or draft or normalize a requirement 
 
 # requirement-author
 
-Codex entry for `requirement-author@0.2.9`: read [the installed skill](../../../.ai/core/skills/requirement-author/SKILL.md).
+Codex entry for `requirement-author@0.2.10`: read [the installed skill](../../../.ai/core/skills/requirement-author/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/requirement-author/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

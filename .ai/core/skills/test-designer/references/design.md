@@ -77,9 +77,12 @@ Within the verified task-selected allowlist, select only what the task needs:
   target-selected formal artifact, its product-knowledge boundaries or migration.
 - Gherkin files: use .NET `member:testing/gherkin-feature-storage.md` when
   target `.feature` enablement or storage is in scope.
+- Mutation evidence: select common `member:references/mutation-testing.md`
+  for survivor analysis or .NET `member:testing/mutation-testing.md` for a
+  scoped tool example.
 
 Select each .NET guide independently only when its own saved binding and
-selectors match; neither guide requires the other or the common boundary guide.
+selectors match. The common boundary guide is optional.
 Do not load every BDD topic because a task mentions tests, or require BDD first.
 A technical test request with complete sources can proceed directly without
 reading the BDD index or any BDD resource.
@@ -125,6 +128,10 @@ what meaning was retained, and unresolved gaps; do not claim new execution.
    cases or gaps. Retain source/case IDs; local IDs must not impersonate ACs.
 2. Identify the subject, observable outcomes and concrete failure each case
    detects. Distinct failures, including boundary errors on shared paths, justify cases.
+   For a risky guard, name a plausible wrong change and the assertion that
+   should fail. Check that the data distinguish it: equality at a cutoff, or
+   existing receipts before a refusal that could erase them. Hand off the
+   prediction and limits. A mutation run is optional unless required by the target.
 3. Bind each assertion to an independent source. Missing or conflicting oracles
    stay unresolved. Cover all contract-required fields, not inferred guarantees.
 4. Select sourced partitions, boundaries and failures; reuse adequate checks.
@@ -155,6 +162,30 @@ Keep planned levels separate from executable facilities. Missing infrastructure
 leaves required claims blocked/not executable; isolated checks can establish
 only their own claims, not replace required integration. Use the smallest credible
 fixture, and never mock the subject being verified.
+
+For a larger boundary name the necessary real interaction and what the smaller
+one misses. Prefer target-native discovery and assertions for components.
+Justify custom or cross-language harnesses by a concrete facility gap.
+Shell invocation of a native runner and purpose-built browser or load tools
+are ordinary choices for those jobs. Avoid repeating a partition at every layer.
+
+Use short inline examples unless a table, executable Gherkin or separate spec
+earns its upkeep. Pass the fault, actual sequence, independent expectation,
+post-rejection observations and blind spot to implementation. For example:
+
+- Submit the real form and read back via API to detect a misbound field.
+  Hand-built HTTP bypasses the form. Switch from A to B with equal revisions,
+  delay A's response or return 503. Verify identity as well as revision,
+  no write to B and no false success. Read both states after failure.
+- For a per-task limit of 32 pending blockers count a bidirectional link once.
+  At 31 add the 32nd, replay it, reject a distinct 33rd without mutation,
+  resolve one and retry. Another task retains its own capacity.
+- For recovery (FT-X05) restore to a separate physical database with the
+  source still online. Then stop and remove the disposable source, prove old
+  credentials fail and new ones continue writing to the restored database.
+  Concurrent first publication (FT-X06) and interrupted first publication
+  (FT-X07) instead require shared storage and no visible partial data.
+  Exercise the race and interruption separately. Neither proves recovery.
 
 ## State fixtures and operation histories
 

@@ -15,7 +15,7 @@ acceptance, and an unadopted pattern or different valid style is not a defect.
 | Criterion | Review questions |
 | --- | --- |
 | Sources and language | Are terms, contexts, rules and examples traceable, with accepted versus proposed status preserved? Is observed code being mistaken for business intent? |
-| Boundaries and ownership | Does each important decision/invariant have one coherent model owner? Are competing meanings and cross-context translations explicit? |
+| Boundaries and ownership | Does each decision/invariant have one coherent owner? Do competing entry points share the right revision and retain independent receipts? Are translations explicit? |
 | Behavior and consistency | Do states, transitions, refusal outcomes and allowed intermediate states satisfy sourced rules? Which business facts must be consistent together? |
 | Model choices | Are tactical patterns justified and simpler valid alternatives considered? Are references mistaken for ownership, or contexts for deployments? |
 | Examples and uncertainty | Do relevant examples/counterexamples exercise the proposed model without inventing business outcomes? Are unknowns and their impact explicit? |

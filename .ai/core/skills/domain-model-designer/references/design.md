@@ -25,6 +25,13 @@ target-adopted; it does not make .NET, a concrete library or infrastructure mand
    domain services and events only when they clarify responsibility. Explain
    which facts must change consistently together and which intermediate business
    states are permitted. Distinguish invariant ownership from references between objects.
+   Trace who may change each fact, which changes advance its revision, and
+   which conflicts must be rejected atomically. For example, two entry points
+   can share a product name and revision while keeping separate receipts.
+   If both read revision 7 and A renames first, B's stale rename must leave
+   revision 8, A's name and existing success receipts intact. Contrast facts
+   with independent lifecycles such as task completion, delivery, deployment
+   attempts and observed environment state. Pass those distinctions onward.
    Keep local child/value rules with their owner while the root coordinates its
    aggregate. Distinguish entity-owned calculations using supplied external facts,
    cross-owner policy, request-shape validation and display-only Query work. A

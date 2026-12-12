@@ -1,12 +1,13 @@
 {
   "selection_version": 2,
   "catalog": {
-    "identity": "catalog:1:0.24.2:f9fe9f5a1ae39e7f0192f98f2b38394737b7e129:8db34da9308909937e39b68b22452ad40d9753b8292a24d32ceb891793d06c86",
-    "catalog_sha256": "2a304a634c393def5449489ef6c5943d4f3aa0b889909036c61d1b7fc466efbf",
-    "files_sha256": "82b9be7ced4657861c3e33029cad63d302ee2e0fc1dc0ec6a676e15324960960"
+    "identity": "catalog:1:0.25.0:9c05034add792c1fe28f1a22e82080ab5073ce8c:717cfa943faa689e822e826ff780c3a1b83549d166e10404e88617e448e56289",
+    "catalog_sha256": "ce7ae3eceee22e8f434f76f08199f489bcb909ea36340bf4817c1c9ff5888857",
+    "files_sha256": "9ede8e576975f3df16276a2af87ee3ad36c04e9d3bd0b144e0a12d93cdc11df7"
   },
   "skills": [
     "adr-author",
+    "ai-context-auditor",
     "ai-context-init",
     "code-reviewer",
     "diagnostic-analyst",

@@ -116,6 +116,13 @@ repair; a diagnostic finding does not grant implementation authority.
 
 ## Execute the smallest coherent edit
 
+Check adopted tool and commit rules. For a rename or move verify operation,
+root, solution, permission and current index coverage. Prefer a supported
+semantic edit and compare references and diagnostics before and after.
+Report missing required capability and stop its dependents. Use an allowed
+equivalent only when it preserves the checks. A stale graph or a clean IDE
+inspection cannot establish completeness. Reassess assembly changes as a slice.
+
 1. Inspect the target, direct uses and relevant tests. Use applicable
    target-owned rules and only explicitly selected technology guidance. This
    package provides no ambient language, ORM, DI or test framework baseline.
@@ -131,6 +138,11 @@ repair; a diagnostic finding does not grant implementation authority.
    guarantees; tolerate behavior-preserving refactors. Inspect affected dependencies for source gaps;
    ask a focused inclusion question before adding unsourced cases/assertions.
    Sourced boundaries need no approval; omit speculation.
+   Prefer the smallest credible native test of the real subject. Never mock
+   that subject or copy its calculation into the expectation. State what a
+   smaller test misses before adding a larger one. A shell can launch native tests.
+   Justify a custom runner or cross-language component wrapper by a concrete
+   limitation. Use dedicated browser or load tools for those behaviors.
 5. Select checks from the actual diff, semantics, direct dependencies and target
    gates. An edit, path, extension, report or SHA alone selects no test; prose
    and whitespace need checks for actual parsing, schema, output or behavior
@@ -142,9 +154,21 @@ repair; a diagnostic finding does not grant implementation authority.
    for unaccepted wider operations or semantic/architecture decisions; return
    them to the coordination or task owner without unrelated cleanup.
 
+If a regression may escape and a mutation check is authorized, isolate one
+wrong change. Compare clean and altered runs. If both pass, check the fixture,
+oracle and assertions before adding protection. Repeat the pair after repairs,
+verify restoration and keep the mutant out of delivery. Missing tests or
+tools prove no detection.
+For selected guidance use `member:references/mutation-testing.md` for survivors
+or `member:testing/mutation-testing.md` for tool reports under the allowed binding.
+
 Revise conditional validation as edits reveal or remove impacts; confirm
 necessity before execution and required evidence afterward. Bug reproduction,
 TDD and incremental checks may run before or during edits for a concrete purpose.
+If using TDD retain the discovered case's intended failure, same-case success
+and post-refactor rerun. A missing tool, file or test is no behavioral Red.
+Group each reviewable behavior with its tests or preserve a genuine test-first
+step. Check the complete planned message and resulting tree when required.
 Preserve mandatory gates, accepted cases, security and release obligations;
 changing accepted requirements needs their owner's decision.
 

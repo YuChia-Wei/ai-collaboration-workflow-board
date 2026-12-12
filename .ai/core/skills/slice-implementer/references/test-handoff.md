@@ -9,6 +9,11 @@ revision/status, existing requirement/AC IDs, test level, real subject and
 controlled dependency boundaries. Keep concrete Given data/state/time/
 permissions/responses, primary When inputs and every observable Then/And with
 its expected-value source. Unknowns and conflicting sources stay explicit.
+Carry the concrete fault caught, state and side effects after refusal and
+what remains unproved. Preserve entry identity and timing. A direct HTTP call
+cannot demonstrate form submission, nor a mocked store an actual transaction.
+When testing preservation, include prior data whose loss would be visible.
+Keep any predicted mutation failure separate from an observed test result.
 A local scenario ID may be created when no source ID exists; do not invent an AC.
 
 Use a shared implementation for equivalent example rows only when stable row

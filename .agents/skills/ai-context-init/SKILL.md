@@ -5,7 +5,7 @@ description: "Establish a usable project collaboration starting point with exist
 
 # ai-context-init
 
-Codex entry for `ai-context-init@0.2.6`: read [the installed skill](../../../.ai/core/skills/ai-context-init/SKILL.md).
+Codex entry for `ai-context-init@0.2.7`: read [the installed skill](../../../.ai/core/skills/ai-context-init/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/ai-context-init/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

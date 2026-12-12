@@ -39,8 +39,14 @@ repository evidence. Respect any explicitly selected target language ownership.
   for new changes, failures or unresolved concerns.
 - Report failed, skipped, blocked and unrun checks truthfully. A discovered
   command or successful document parse is not evidence of product execution.
-- Follow an existing target commit policy before committing. Do not manufacture
-  policy paths, required services or approval records.
+- Resolve team policy before work. Keep local preferences out of shared files.
+  For high-impact changes, check operation support, repository, solution, fresh
+  references and permissions first. Prefer supported semantic edits. Compare
+  references and diagnostics afterward, then run required builds and tests.
+- Follow the target's adopted Git rules. If it selects engineering-policy,
+  inspect the named decision and check the full message and each committed
+  tree through that verified installation. Keep existing rules and opt-outs.
+  A missing required operation blocks only its dependents.
 - Delegate only when authorized and available. Bound the task, ownership and
   evidence; retain one tracked writer per worktree and report actual invocations.
 - Select the least costly sufficient model and supported effort for each delegated

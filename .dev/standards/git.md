@@ -1,6 +1,6 @@
 # Board Git 提交規範
 
-適用於這條分支開始的開發工作。Board 採用 MQ Arch Lab 的 Git 訊息及代理署名約定。AICF 0.24.2 下游安裝只指示遵循目標專案政策，Board 在此明確選用這份規則。
+適用於這條分支開始的開發工作。Board 採用 MQ Arch Lab 的 Git 訊息及代理署名約定，由本頁定義專案規則。採用背景見 [AICF 下游 Git 政策回饋](framework-feedback.md)。
 
 - 有對應 Issue 時採 `feat(#22): ...` 或 `fix(#22,#24): ...`。沒有對應 Issue 時採 `chore(framework): ...` 等小寫責任範圍。依實際工作關聯選擇，避免虛構 Issue 或把部分實作標成結案。
 - 類型為 `docs`、`workflow`、`feat`、`fix`、`refactor`、`test`、`chore` 或 `merge`。合併提交由合併工具管理。

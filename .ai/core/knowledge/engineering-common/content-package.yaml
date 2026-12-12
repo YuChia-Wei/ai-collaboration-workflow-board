@@ -1,6 +1,6 @@
 content_package_version: 1
 id: engineering-common
-version: 0.4.4
+version: 0.4.5
 entrypoint: README.md
 members:
 - path: README.md
@@ -76,6 +76,8 @@ members:
 - path: references/TECHNOLOGY-SELECTION-POLICY.md
   kind: knowledge
 - path: references/TEST-DESIGN-HANDOFF-CONTRACT.md
+  kind: knowledge
+- path: references/mutation-testing.md
   kind: knowledge
 resources:
 - id: engineering-rule-catalog
@@ -797,6 +799,20 @@ resources:
   - review-draft
   - review-semantics
   technology_profile: null
+- id: member:references/mutation-testing.md
+  path: references/mutation-testing.md
+  kind: knowledge
+  rule_ids: []
+  capabilities:
+  - implementation
+  - local-change
+  - review
+  - test-design
+  operations:
+  - design
+  - implement
+  - review
+  technology_profile: null
 dependencies:
   required: []
   optional: []
@@ -974,6 +990,14 @@ references:
   target:
     package: engineering-common
     path: references/TEST-DESIGN-HANDOFF-CONTRACT.md
+    anchor: null
+  requirement: required
+  on_missing: unavailable
+- from: README.md
+  resource_id: member:references/mutation-testing.md
+  target:
+    package: engineering-common
+    path: references/mutation-testing.md
     anchor: null
   requirement: required
   on_missing: unavailable

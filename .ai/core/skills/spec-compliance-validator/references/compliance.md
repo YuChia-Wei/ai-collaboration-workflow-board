@@ -110,6 +110,14 @@ database, broker or external-system execution. Preserve required evidence levels
 
 ## Subject and evidence bindings
 
+Keep specification, design, implementation, discovery, execution, selected
+compliance, integration, hosted checks and user acceptance distinct in the
+existing record. Bind each claim to revision, entry, environment, actual result
+and limits. Counts, commit order, analyzer loading and local success cannot
+establish later stages. For claimed TDD require observed behavioral Red,
+same-case Green and verification after refactoring. Keep an already passing
+case as regression evidence. Never infer Red from a broken runner or zero tests.
+
 Bind artifact family/version/logical ID/raw SHA-256; each normative source's
 revision/digest/authority; exact target commit or explicit file/content identities
 for relevant code/tests/config/dependencies; selected profile/version; actual

@@ -128,6 +128,16 @@ not erased by a common-method result.
 
 ## Implement and check
 
+Resolve adopted tool and Git requirements before editing. For broad renames,
+moves or consolidation capture inbound references and diagnostics first.
+Verify actual worktree, solution, SDK, fresh index, permission and exact
+operation. Prefer supported semantic refactoring. Rename alone cannot combine
+projects. Use an allowed equivalent or stop the affected operation. Recheck
+references, project and package wiring, dependency direction, discovery and
+diagnostics afterward. Run required builds and behavior checks separately.
+Preserve shared fact ownership, revision conflicts and independent receipts
+even inside one assembly. Explain any changed enforcement mechanism.
+
 1. Inspect only the paths, contracts and immediate dependencies needed for the
    accepted goal. Trace acceptance to the relevant implementation boundary.
 2. Check that responsibility, domain language, module/aggregate boundaries,
@@ -157,8 +167,27 @@ not erased by a common-method result.
 Revise conditional validation as edits reveal or remove impacts; confirm
 necessity before execution and required evidence afterward. Bug reproduction,
 TDD and incremental checks may run before or during edits for a concrete purpose.
+If TDD adds value, capture the actual discovered case failing for the intended
+reason, the same case passing, then the post-refactor rerun. Already green is
+regression evidence. Missing files, environment failure and zero discovery
+cannot establish Red. Prefer target-native test facilities. Use cross-language
+component wrappers or custom runners only for a specific accepted limitation.
+Launching native tests from a shell is ordinary orchestration. Select browser
+or load tools for their real interaction. Explain what a smaller test misses
+before repeating a partition at a wider boundary.
+Commit one reviewable behavior with its tests or a genuine test-first step.
+When authorized, check the complete planned message and each resulting tree
+under adopted policy. Never rearrange history to imply TDD.
 Preserve mandatory gates, accepted cases, security and release obligations;
 changing accepted requirements needs their owner's decision.
+
+For an authorized mutation experiment, isolate one wrong transition. Compare
+clean and altered runs of the same history. Trace the failed assertion or
+explain survival, strengthen missing protection and repeat the pair. Verify
+restoration and exclude the mutant from delivery. Distinguish a failed check
+from a missing tool or an undiscovered test. Under the applicable binding
+select `member:references/mutation-testing.md` for diagnosis or
+`member:testing/mutation-testing.md` for tool reports.
 
 Large integration, E2E, usability, full installation/upgrade and high-cost AI
 checks need an affected boundary or explicit user/accepted requirement, not a

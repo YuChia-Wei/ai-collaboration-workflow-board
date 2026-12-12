@@ -1,6 +1,28 @@
 # Framework 開發工具採用
 
-## 實驗分支安裝 v0.24.2（2026-12-11）
+## 目前安裝 v0.25.0（2026-12-12）
+
+Board 從 v0.24.2 升級至 [AICF v0.25.0](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.0)，來源 commit 為 `9c05034add792c1fe28f1a22e82080ab5073ce8c`。
+[專案選配](.ai/project/installation.json) 保留原有 16 個技能，新增
+[`ai-context-auditor@0.1.1`](.agents/skills/ai-context-auditor/SKILL.md)，共 17 個。
+沿用 Codex adapter 與 original naming。選配知識為 `engineering-common@0.4.5`
+和 `dotnet@0.3.11`，`bindings: []`。稽核與前後比對只讀取指定範圍，文件修正另依授權執行。
+
+本次核對官方 ZIP、sidecar、release manifest、engine pin 和封存成員雜湊。
+安裝計畫新增 7 個、更新 44 個、保留 186 個受管檔案，沒有移除。
+套用後 `inspect` 回報 `managed-bytes-consistent`，另以
+[lock](.ai/framework.lock) 核對全部 237 個檔案與選配檔。
+本次 lock SHA-256 為 `3e96dd56b2a232ec3d4fa96e6bbe70f02a23213d9c4ea294383ea701f661d2b1`。
+
+### 維護與復原
+
+升級時使用目標版本的發布包與配套引擎，在專案外準備候選選配與工作目錄。
+依序執行 `derive-subset`、`inspect`、`plan`，檢查衝突與移除項目，經授權後
+以同一份計畫執行 `apply`，再以 `inspect` 核對結果。不要手改受管檔案或 lock。
+若操作中斷，先停止相關寫入，保留 marker，使用該次操作的原始引擎、pin 和 journal 復原。
+下列歷史紀錄中的選配路徑和復原手冊只適用於各自版本。
+
+## v0.24.2 升級歷史（2026-12-11）
 
 從 v0.23.1 升級至正式 v0.24.2，來源 commit 為 `f9fe9f5a1ae39e7f0192f98f2b38394737b7e129`。沿用 16 個 skills、Codex adapter 與 original naming，選配 `engineering-common@0.4.4`、`dotnet@0.3.9`，bindings 為空。[官方 Release](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.24.2) · [專案選配](.ai/project/installation.json)
 
@@ -150,7 +172,7 @@ sub-agent profiles、Claude、`user-story-author` 或 `workflow-records`。
 目前為 15 個 skills、engineering-common 與 Codex adapter。首次 #9
 安裝的歷史驗收保留於下方；它與本次追加／初始化的結果分開。
 
-## 精確選擇
+### 精確選擇
 
 | 套件 | 版本 | 用途 |
 | --- | --- | --- |
@@ -181,7 +203,7 @@ Framework 安裝工具需要 Python ≥3.10 與 PyYAML 6.x；已裝 ADR／Lesson
 工具另需要 Python ≥3.11 與 jsonschema ≥4.18,<5。它們不是 Board runtime 相依。
 本次使用 Windows、Python 3.13、PyYAML 6.0.3、jsonschema 4.26.0。
 
-## 檔案與保留
+### 檔案與保留
 
 - `.ai/custom/installation.json`：project-owned 明確選擇；含 catalog raw hash pins。
 - `.ai/framework.lock`：installer 生成的實際選擇、來源與逐檔 inventory。
@@ -201,7 +223,7 @@ ZIP、engine、candidate、操作 journal 及原始測試輸出不提交；本�
 `.runtime/framework-install/`，公開可審核摘要為
 [adoption-evidence.json](.ai/project/adoption-evidence.json)。
 
-## 使用與 spec 起點
+### 使用與 spec 起點
 
 從 `.agents/skills/<id>/SKILL.md` 讀取本次安裝入口，再載入所選作業需要的
 reference。新 entries 在本次 chat 的初始 skill catalog 中未列出；本次已直接
@@ -227,7 +249,7 @@ adapter、平台特性與測試證據。本次沒有回溯完成所有 Board 領
 `spec-author` 的行為 smoke 為 #9 的 formal-test 草稿，留在 ignored evidence，
 不成為額外產品要求，也不以作者草稿宣稱規格符合性。
 
-## 首次 #9 安裝驗收讀回（2026-10-12 歷史）
+### 首次 #9 安裝驗收讀回（2026-10-12 歷史）
 
 | #9 條件 | 實際證據與界線 |
 | --- | --- |
@@ -242,7 +264,7 @@ CI regression scenarios 包含 modified member、未列入 managed/code path、
 core binding；完整 package member bytes 也由本機 engine inspect 實際讀回。
 Hosted CI 另以 PR 的真實結果為準，不能從本機成功推定。
 
-## 追加安裝與初始化（2026-10-13）
+### 追加安裝與初始化（2026-10-13）
 
 本次使用同一份已校驗的 v0.19.1 catalog／engine，selection 僅追加
 `ai-context-init`。Preview／apply 為 16 add、121 unchanged、0 change、
@@ -270,7 +292,7 @@ framework operation config 或紀錄 store，也不執行 first-task examples。
 以及 diff／JSON 檢查。本次未執行 application tests、build、部署、
 fresh-chat behavior check 或 hosted CI；不以文件存在宣稱這些狀態通過。
 
-## 安裝後知識讀取修復（2026-10-13）
+### 安裝後知識讀取修復（2026-10-13）
 
 初始化後，`inspect` 仍回報 `managed-bytes-consistent`，但同版公開
 `distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
@@ -310,7 +332,7 @@ ignored `.runtime/framework-repair-20261013/`；原 installer 的 operation jour
 的永久雜湊前置條件。有 framework configuration 或已採用 authority 時，
 仍須依 installer／binding 契約提供其精確輸入，不能省略來繞過檢查。
 
-## 後續維護與復原
+### 後續維護與復原
 
 依所選發布版本的[安裝手冊](https://github.com/YuChia-Wei/ai-collaboration-framework/blob/v0.19.1/docs/installation.md)
 保留原 ZIP、manifest、pin、requests/responses、operation journal。版本升級或

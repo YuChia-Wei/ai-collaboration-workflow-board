@@ -43,6 +43,21 @@ migrate items, change their provider references or grant permission.
 
 ## Resolve capabilities and sequence stages
 
+For affected operations resolve team requirements first. If adopted, use
+engineering-policy with the team's explicit decision. Required means stop
+dependent work without an eligible match. Prefer a verified preferred route,
+use optional ones only for a concrete need and never run disabled routes.
+Local preferences can order approved alternatives only. Ignore them in CI.
+Probe the current worktree, revision, solution, operation and permissions anew
+after edits, upgrades or host changes. Stale or empty indexes prove no absence.
+For docs alone, avoid IDE setup. Keep required build and test gates independent.
+
+Start with one capable everyday model and bounded context. Reuse verified
+facts until affected. On quota exhaustion, missing models or restricted
+services, continue deterministic work and explicitly allowed alternatives.
+Retain required independent checks. Escalate only for a named unresolved risk
+within approved cost and data boundaries. Retry after a relevant change only.
+
 Plan only the stages needed to reach the accepted outcome. For each, identify
 its goal, inputs, output, owner, dependencies, check and pending decision. Already
 accepted requirements, designs and specs are inputs; do not repeat their authoring
@@ -70,6 +85,7 @@ operation contract. The defaults below apply when installed.
 | What value, behavior or business policy should the product deliver? | A clarified requirement, PRD or Feature with observable acceptance and any decision still owed by the stakeholder. | `requirement-author` |
 | How should this user outcome be split, expressed or reviewed as a Story? | A Story plan, draft, normalized Story or review of the whole Story or selected acceptance criteria. | `user-story-author` |
 | Who owns a business rule, state change or consistency requirement? | Clarified domain language, a model or a review of its responsibilities and invariants. | `domain-model-designer` |
+| How can someone find an action on a website, understand its result and recover from a mistake? | A proposed journey, responsive layout and observable states, or a critique of the supplied interface. Leave implementation and test design with their owners. | `ui-ux-designer` |
 | Which structure or mechanism can meet the accepted behavior and quality constraints? | A design or review of dependencies, ports and integration mechanisms. Refer any required business-rule change to its owner. | `software-architect` |
 | How should general contracts or representative product histories be expressed? | A scoped System Specification or directly authored Behavior Scenarios, embedded or standalone, using existing sources, IDs and confirmation states. The product behavior manual links both for human reading. | `spec-author` |
 | Is a proposed mechanism feasible? | Evidence from an authorized lookup or bounded experiment with success and refutation signals and a stopping condition. | Direct investigation under project policy |
@@ -161,6 +177,14 @@ and acceptance criteria separately from the author's work.
 Delegate when required or when an isolated assignment offers a concrete benefit,
 such as investigating two independent upgrade paths in parallel. For a delegated
 assignment, follow the [worker selection and handoff instructions](delegation.md).
+
+Before splitting, assign one integrator and owners for shared solutions,
+packages, assembly wiring, contracts, acceptance scripts, CI and Git. Isolate
+writers. Agree on handoff checks and integration order. Check each proposed
+commit against its own tree for references, projects and runnable test entries.
+At significant milestones restore cleanly and build or run affected tests.
+Verify the integrated tip against all required gates. Keep worker, commit,
+tip and hosted results distinct even when a later change repairs the tip.
 
 Review the stage result against the stage criteria before
 dependent work. Preserve domain findings and uncertainty; an aggregate summary
