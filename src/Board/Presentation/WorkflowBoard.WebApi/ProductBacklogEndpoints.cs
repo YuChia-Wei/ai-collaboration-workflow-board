@@ -7,7 +7,7 @@ namespace WorkflowBoard.WebApi;
 
 internal static class ProductBacklogEndpoints
 {
-    private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,
@@ -33,19 +33,7 @@ internal static class ProductBacklogEndpoints
         try
         {
             var input = Parse<Request>(body);
-            PlanningChange change = input.Type switch
-            {
-                "create" => Parse<CreateBacklogItem>(input.Data),
-                "createStoryWithParents" => Parse<CreateStoryWithParents>(input.Data),
-                "edit" => ParseEdit(input.Data),
-                "move" => Parse<MoveBacklogItem>(input.Data),
-                "configureSprints" => Parse<ConfigureSprints>(input.Data),
-                "createSprint" => ParseSprint(input.Data),
-                "rescheduleSprint" => Parse<RescheduleSprint>(input.Data),
-                "configureFlow" => Parse<ConfigureFlow>(input.Data),
-                "transition" => Parse<TransitionBacklogItem>(input.Data),
-                _ => throw new ArgumentException("不支援的待辦操作。")
-            };
+            var change = Change(input.Type, input.Data);
             var actor = context.User.Identity?.Name ?? throw new InvalidOperationException("Missing Board actor.");
             var receipt = service.Execute(new BacklogOperation(id, operationId, input.ExpectedRevision, actor, change));
             return Results.Json(receipt, statusCode: receipt.Status);
@@ -55,6 +43,20 @@ internal static class ProductBacklogEndpoints
             return Results.BadRequest(new { error = "待辦操作欄位不正確。" });
         }
     }
+
+    internal static PlanningChange Change(string type, JsonElement data) => type switch
+    {
+        "create" => Parse<CreateBacklogItem>(data),
+        "createStoryWithParents" => Parse<CreateStoryWithParents>(data),
+        "edit" => ParseEdit(data),
+        "move" => Parse<MoveBacklogItem>(data),
+        "configureSprints" => Parse<ConfigureSprints>(data),
+        "createSprint" => ParseSprint(data),
+        "rescheduleSprint" => Parse<RescheduleSprint>(data),
+        "configureFlow" => Parse<ConfigureFlow>(data),
+        "transition" => Parse<TransitionBacklogItem>(data),
+        _ => throw new ArgumentException("不支援的待辦操作。")
+    };
 
     private static T Parse<T>(JsonElement value) where T : class =>
         value.Deserialize<T>(PayloadOptions) ?? throw new JsonException();
@@ -75,6 +77,6 @@ internal static class ProductBacklogEndpoints
     }
 
     private sealed record Request(int ExpectedRevision, string Type, JsonElement Data);
-    private sealed record EditData(Guid ItemId, string Title, string Description, Guid? RelatedStoryId,
+    internal sealed record EditData(Guid ItemId, string Title, string Description, Guid? RelatedStoryId,
         string ExpectedBehavior, string ActualBehavior, Guid? SprintId = null, string? Status = null);
 }

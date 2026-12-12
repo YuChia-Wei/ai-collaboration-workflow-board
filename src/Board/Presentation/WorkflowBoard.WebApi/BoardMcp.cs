@@ -23,7 +23,9 @@ internal static class BoardMcp
             .WithListToolsHandler((request, _) =>
             {
                 var context = Current(request.Services!);
-                var tools = Available(Access(context)).Select(t => t.Descriptor).ToList();
+                var access = Access(context);
+                var tools = Available(access).Select(t => t.Descriptor)
+                    .Concat(ProductTools.Available(access).Select(t => t.Descriptor)).ToList();
                 return ValueTask.FromResult(new ListToolsResult { Tools = tools });
             })
             .WithCallToolHandler((request, _) =>
@@ -120,10 +122,16 @@ internal static class BoardMcp
     {
         var access = Access(context);
         var entry = Available(access).FirstOrDefault(t => t.Descriptor.Name == request.Name);
-        if (entry is null) return Error("forbidden", "forbidden");
         try
         {
             var args = JsonSerializer.SerializeToElement(request.Arguments);
+            if (entry is null)
+            {
+                var tool = ProductTools.Available(access).FirstOrDefault(t => t.Descriptor.Name == request.Name);
+                if (tool is null) return Error("forbidden", "forbidden");
+                var value = tool.Invoke(context, args);
+                return value is null ? Error("operation_unknown", "not_found") : Reply(value, (bool?)value["accepted"] == false);
+            }
             if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(entry.Kind, out var operation)
                 || operation.ValueKind != JsonValueKind.String || operation.GetString() != entry.Operation)
                 return Error("tool_argument_mismatch", "invalid");
@@ -147,6 +155,9 @@ internal static class BoardMcp
         catch (CollaborationFault fault) { return Error(fault.Code, fault.Category, fault.Details); }
         catch (ReplicaFault fault) { return Error(fault.Code, SourceReplicaEndpoints.Category(fault.Status)); }
         catch (JsonException) { return Error("invalid_json", "invalid"); }
+        catch (ArgumentException fault) { return Error(fault.Message, "invalid"); }
+        catch (ProductBacklog.Domains.BacklogConflict fault) { return Error(fault.Message, "conflict"); }
+        catch (KeyNotFoundException) { return Error("product_not_found", "not_found"); }
         catch (SqliteException) { return Error("storage_unavailable", "unavailable"); }
     }
 
