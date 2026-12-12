@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><ProjectReference Include="../SourceReplica.Domains/SourceReplica.Domains.csproj" /></ItemGroup>
+</Project>

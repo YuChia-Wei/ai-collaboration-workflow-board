@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../SourceReplica/DomainCore/SourceReplica.Applications/SourceReplica.Applications.csproj" />
     <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <ProjectReference Include="../../../SourceCatalog/DomainCore/SourceCatalog.Applications/SourceCatalog.Applications.csproj" />
     <ProjectReference Include="../../../ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />

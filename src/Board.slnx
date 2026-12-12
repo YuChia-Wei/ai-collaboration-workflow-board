@@ -24,6 +24,10 @@
     <Project Path="SourceCatalog/DomainCore/SourceCatalog.Applications/SourceCatalog.Applications.csproj" />
     <Project Path="SourceCatalog/DomainCore/SourceCatalog.Domains/SourceCatalog.Domains.csproj" />
   </Folder>
+  <Folder Name="/SourceReplica/DomainCore/">
+    <Project Path="SourceReplica/DomainCore/SourceReplica.Applications/SourceReplica.Applications.csproj" />
+    <Project Path="SourceReplica/DomainCore/SourceReplica.Domains/SourceReplica.Domains.csproj" />
+  </Folder>
   <Folder Name="/SourceCatalog/Infrastructure/">
     <Project Path="SourceCatalog/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
   </Folder>
