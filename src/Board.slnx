@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/BuildingBlocks/">
+    <Project Path="BuildingBlocks/WorkflowBoard.GatewayAccess/WorkflowBoard.GatewayAccess.csproj" />
+  </Folder>
+  <Folder Name="/Gateway/">
+    <Project Path="Gateway/WorkflowBoard.Gateway/WorkflowBoard.Gateway.csproj" />
+  </Folder>
+</Solution>

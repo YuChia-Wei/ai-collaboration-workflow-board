@@ -1,0 +1,6 @@
+bin/
+obj/
+App_Data/
+.idea/
+!Board/Infrastructure/WorkflowBoard.Sqlite/
+!Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj
