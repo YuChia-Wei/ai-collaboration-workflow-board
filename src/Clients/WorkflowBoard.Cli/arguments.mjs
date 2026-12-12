@@ -6,6 +6,7 @@ export class CliError extends Error{
 const fail=code=>{throw new CliError(code);};
 const general=['endpoint','store','namespace','project','timeout-ms','json'];
 const optionsByCommand={
+ tools:[],tool:['name','file'],
  projects:['limit','cursor'],capabilities:[],find:['query','limit','cursor'],context:['workflow','limit','all'],
  page:['workflow','section','cursor','at-revision'],
  task:['workflow','task','at-revision','definition-revision'],
@@ -56,6 +57,10 @@ export function parseArguments(argv,env){
  const ref=()=>({store_id:store,namespace,record_kind:'collaboration',...projectScope,workflow_id:required('workflow')});
  let query,payload;
  switch(command){
+  case 'tools':case 'tool':
+   if(store!=='local')fail('local_store_required');
+   return {command,endpoint:url.origin,project,timeoutMs,token,
+    ...(command==='tool'?{name:required('name'),file:required('file')}:{})};
   case 'projects':query='project.list';payload={store_id:store,namespace,limit:integer(options.limit??'100',1,100),cursor:options.cursor??null};break;
   case 'capabilities':query='capabilities';payload={store_id:store,namespace,...projectScope};break;
   case 'find':query='workflow.find';payload={store_id:store,namespace,...projectScope,q:options.query??'',limit:integer(options.limit??'20',1,50),cursor:options.cursor??null};break;
@@ -86,6 +91,8 @@ Usage: workflow-board <command> [options]
   operation  --workflow ID --operation ID
   query      --file query.json
   submit     --file command.json
+  tools      List native backlog, Sprint, PBI and delivery tools for the selected project
+  tool       --name TOOL --file arguments.json (project_id must match --project)
   help | version
 
 Local gateway: http://127.0.0.1:5180; store local, namespace personal. Select with --project ID or WORKFLOW_BOARD_PROJECT_ID.\n`;

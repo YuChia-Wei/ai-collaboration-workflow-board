@@ -1,6 +1,7 @@
 import {createReadStream} from 'node:fs';
 import {CLI_VERSION,CliError,HELP,parseArguments} from './arguments.mjs';
 import {parseContractJson} from './strict-json.mjs';
+import {productTools} from './product-tools.mjs';
 
 export async function runCli({argv,env,stdout,stderr,createClient}){
 let config;let resultCode=0;
@@ -40,6 +41,23 @@ try{
  if(config.command==='help'||config.command==='version'){
   if(json)emit({status:'ok',data:config.command==='help'?{help:HELP}:{version:CLI_VERSION}},0);
   else stdout.write(config.command==='help'?HELP:CLI_VERSION+'\n');
+ }else if(config.command==='tools'){
+  emit({status:'ok',data:await productTools(config)},0);
+ }else if(config.command==='tool'){
+  const args=await readInput(config.file);
+  if(args?.project_id!==config.project)throw new CliError('invalid_project_scope');
+  const entry=(await productTools(config)).find(t=>t.name===config.name);
+  if(!entry)throw new CliError('unknown_or_forbidden_tool');
+  const read=entry.annotations.readOnlyHint;
+  try{
+   const result=await productTools(config,{name:config.name,arguments:args});
+   const data=result.structuredContent;
+   if(!data || !read && !result.isError && (data.accepted!==true || data.operationId!==args.operation_id && data.operation_id!==args.operation_id))
+    throw new Error('invalid_receipt');
+   emit({status:result.isError?'rejected':read?'ok':'accepted',data},result.isError?4:0);
+  }catch{
+   emit({status:read?'error':'unknown',error:{code:'unconfirmed_response'},operation_id:args.operation_id},read?3:5);
+  }
  }else{
   const client=createClient(config);
   const input=config.input??await readInput(config.file);

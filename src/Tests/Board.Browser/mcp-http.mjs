@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {randomBytes,createHash,randomUUID} from "node:crypto";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,rm,writeFile} from "node:fs/promises";
+import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {startBoard} from "../../Tooling/Local/run.mjs";
@@ -213,6 +214,28 @@ try{
     await httpClient.close();
   }
   console.log("PASS official SDK HTTP groups, stdio project boundary and shared receipt");
+
+  async function cli(name,args,token,exit=0){
+    const path=join(directory,"arguments.json");
+    if(name)await writeFile(path,JSON.stringify(args));
+    const command=name?["tool","--name",name,"--file",path]:["tools"];
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL("../../Clients/WorkflowBoard.Cli/main.mjs",import.meta.url)),
+      ...command,"--project",product.project_id,"--endpoint",board.url,"--json"],{encoding:"utf8",
+      windowsHide:true,timeout:20000,env:{...process.env,WORKFLOW_BOARD_TOKEN:token}});
+    assert.equal(result.status,exit,result.stderr+result.stdout.slice(0,300));
+    return JSON.parse(result.stdout);
+  }
+  const readCatalog=await cli(null,null,reader);
+  assert.ok(readCatalog.data.some(t=>t.name==="board_backlog_read"));
+  assert.ok(readCatalog.data.every(t=>t.annotations.readOnlyHint));
+  assert.equal((await cli("board_delivery_read",product,reader)).data.revision,7);
+  assert.equal((await cli("board_planning_read",{project_id:randomUUID()},reader,2)).error.code,"invalid_project_scope");
+  const reorder=change(4,{itemId,beforeId:null});
+  const moved=await cli("board_backlog_move",reorder);
+  assert.equal(moved.status,"accepted");
+  assert.deepEqual(await success("board_backlog_move",reorder),moved.data);
+  assert.equal((await cli("board_backlog_move",reorder,reader,2)).error.code,"unknown_or_forbidden_tool");
+  console.log("PASS CLI tool selection, scoped read, write and HTTP replay");
 
   const executeTools=await list(alice);
   assert.ok(executeTools.some(t=>t.name==="board_task_claim"));
