@@ -16,6 +16,9 @@
   <Folder Name="/Board/Infrastructure/">
     <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
   </Folder>
+  <Folder Name="/Board/Presentation/">
+    <Project Path="Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj" />
+  </Folder>
   <Folder Name="/Delivery/DomainCore/">
     <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />

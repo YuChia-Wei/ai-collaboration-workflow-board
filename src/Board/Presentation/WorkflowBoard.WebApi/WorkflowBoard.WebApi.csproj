@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../../../SourceCatalog/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
+    <ProjectReference Include="../../../SourceReplica/DomainCore/SourceReplica.Applications/SourceReplica.Applications.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
+    <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <ProjectReference Include="../../../SourceCatalog/DomainCore/SourceCatalog.Applications/SourceCatalog.Applications.csproj" />
+    <ProjectReference Include="../../Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
+    <ProjectReference Include="../../../ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
+    <ProjectReference Include="../../../ProductBacklog/DomainCore/ProductBacklog.Applications/ProductBacklog.Applications.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/WorkflowBoard.GatewayAccess/WorkflowBoard.GatewayAccess.csproj" />
+  </ItemGroup>
+</Project>
