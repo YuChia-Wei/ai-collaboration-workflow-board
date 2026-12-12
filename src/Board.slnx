@@ -36,6 +36,7 @@
     <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
     <Project Path="Tests/SourceCatalog.Tests/SourceCatalog.Tests.csproj" />
     <Project Path="Tests/SourceReplica.Tests/SourceReplica.Tests.csproj" />
+    <Project Path="Tests/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj" />
     <Project Path="Tests/WorkRecords.Tests/WorkRecords.Tests.csproj" />
   </Folder>
   <Folder Name="/WorkflowCollaboration/DomainCore/">

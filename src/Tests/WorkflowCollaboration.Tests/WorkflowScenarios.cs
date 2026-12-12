@@ -1,0 +1,125 @@
+using System.Text.Json.Nodes;
+using WorkflowCollaboration.Domains;
+
+namespace WorkflowCollaboration.Tests;
+
+public sealed class WorkflowScenarios
+{
+    private readonly JsonObject _actor = new() { ["subject_id"] = "A", ["kind"] = "agent", ["binding_id"] = "grant-A" };
+    private readonly HashSet<string> _rights = ["read","plan","execute","manage","decide","change_scope"];
+    private JsonObject? _state;
+    private JsonNode? Task => _state!["tasks"]!["T1"];
+    private JsonNode? Assignment => Task?["assignment"]?["ref"]?.DeepClone();
+
+    [Fact]
+    public void PlanClaimAndCompletionRecordSpecificEvidenceWithoutAdvancingOtherFacts()
+    {
+        Send("C01");
+        Assert.Equal("draft",(string?)_state!["status"]);
+        Assert.Throws<CollaborationFault>(() => Send("C02"));
+        Send("C07");
+        Assert.Equal("sha256:ddba9bf9f8afcbc5a8271ff38d21fe3ec34114e00bfd1f249bb6f99d902deee2",(string?)_state["plan"]!["content_hash"]);
+        Send("C02");
+        Send("C09");
+        var assignment = Assignment!;
+        Send("C10", p => p["assignment"] = assignment.DeepClone());
+        Assert.Equal("in_progress",(string?)Task!["status"]);
+        Send("C08");
+        Send("C19");
+        Send("C18");
+        Assert.True(JsonNode.DeepEquals(assignment,Assignment));
+        Send("C03");
+        Send("C14", p => p["assignment"] = assignment.DeepClone());
+        Assert.Equal("completed",(string?)Task["status"]);
+        Assert.Null(Assignment);
+        Assert.Equal("paused",(string?)_state["status"]);
+        Send("C04");
+        Send("C06");
+        Assert.Equal("completed",(string?)_state["status"]);
+        Assert.Equal("分析結果\n",(string?)_state["facts"]!["documents"]![1]!["content"]);
+        Assert.Equal("接手任務",(string?)_state["facts"]!["checkpoints"]![0]!["next_step"]);
+        Assert.Equal("terminal_workflow",Assert.Throws<CollaborationFault>(() => Send("C09")).Code);
+    }
+
+    [Fact]
+    public void HandingOffAndBlockingInvalidateThePreviousAssignmentGeneration()
+    {
+        Send("C01"); Send("C07"); Send("C02"); Send("C09");
+        var first = Assignment!;
+        var other = _actor.DeepClone().AsObject();
+        other["subject_id"] = "B";
+        Assert.Equal("assignment_actor_mismatch", Assert.Throws<CollaborationFault>(() =>
+            Send("C10", p => p["assignment"] = first.DeepClone(), other)).Code);
+        Send("C11", p => p["assignment"] = first.DeepClone());
+        Assert.Equal("pending",(string?)Task!["status"]);
+        Send("C09");
+        Assert.Equal(2L,(long)Assignment!["generation"]!);
+        Assert.Equal("assignment_expired", Assert.Throws<CollaborationFault>(() => Send("C10", p => p["assignment"] = first.DeepClone())).Code);
+        Send("C12", p => p["assignment"] = Assignment);
+        Assert.Equal("blocked",(string?)Task["status"]);
+        Send("C13");
+        Assert.Equal("pending",(string?)Task["status"]);
+        Assert.Null(Assignment);
+        Send("C15");
+        Assert.Equal("cancelled",(string?)Task["status"]);
+        Assert.Equal("incomplete_tasks",Assert.Throws<CollaborationFault>(() => Send("C06")).Code);
+        Send("C05");
+        Assert.Equal("cancelled",(string?)_state!["status"]);
+    }
+
+    [Fact]
+    public void OnlyTheRequiredDeciderCanRemoveAPendingBlock()
+    {
+        Send("C01"); Send("C07"); Send("C02"); Send("C16");
+        Assert.Equal("task_not_ready",Assert.Throws<CollaborationFault>(() => Send("C09")).Code);
+        Assert.Equal("decision_actor_mismatch",Assert.Throws<CollaborationFault>(() => Send("C17")).Code);
+        Assert.Equal("pending",(string?)_state!["decisions"]!["Q1"]!["status"]);
+        var human = new JsonObject { ["subject_id"] = "H", ["kind"] = "human", ["binding_id"] = "interactive-H" };
+        Send("C17",actor:human);
+        Assert.Equal("decided",(string?)_state["decisions"]!["Q1"]!["status"]);
+        Send("C09");
+        Assert.Equal("in_progress",(string?)Task!["status"]);
+    }
+
+    [Fact]
+    public void AnIssuerCannotRecycleAHistoricalAssignmentAfterRelease()
+    {
+        Send("C01"); Send("C07"); Send("C02");
+        var claim = CollaborationWireTests.Example("C09");
+        claim["expected_revision"] = _state!["revision"]!.DeepClone();
+        _state = CollaborationWorkflow.Apply(_state,claim,_actor,_rights,"2026-12-12T00:00:00.000Z",_=>"assigned-1").State;
+        Send("C11", p => p["assignment"] = Assignment);
+        claim["expected_revision"] = _state["revision"]!.DeepClone();
+        var fault = Assert.Throws<CollaborationFault>(() =>
+            CollaborationWorkflow.Apply(_state,claim,_actor,_rights,"2026-12-12T00:01:00.000Z",_=>"assigned-1"));
+        Assert.Equal("duplicate_generated_id",fault.Code);
+        Assert.Equal("unavailable",fault.Category);
+        Assert.Null(Assignment);
+    }
+
+    [Fact]
+    public void CycleInAReplacementPlanPreservesTheOriginalPlanAndBothDefinitions()
+    {
+        Send("C01");
+        var before = _state!.ToJsonString();
+        var error = Assert.Throws<CollaborationFault>(() => Send("C07", plan =>
+        {
+            var changes = plan["task_changes"]!.AsArray();
+            var other = changes[0]!.DeepClone();
+            other["definition"]!["id"] = "T2";
+            other["definition"]!["dependencies"] = new JsonArray("T1");
+            changes[0]!["definition"]!["dependencies"] = new JsonArray("T2");
+            changes.Add(other);
+        }));
+        Assert.Equal("dependency_cycle",error.Code);
+        Assert.Equal(before,_state.ToJsonString());
+    }
+
+    private void Send(string example, Action<JsonObject>? configure = null, JsonObject? actor = null)
+    {
+        var command = CollaborationWireTests.Example(example);
+        command["expected_revision"] = _state?["revision"]?.DeepClone() ?? JsonValue.Create(0L);
+        configure?.Invoke(command["payload"]!.AsObject());
+        _state = CollaborationWorkflow.Apply(_state,command,actor ?? _actor,_rights,"2026-12-12T00:00:00.000Z").State;
+    }
+}
