@@ -314,28 +314,99 @@ public sealed class WorkRecordScenarios : IDisposable
     }
 
     [Theory]
+    [InlineData("package-hash")]
+    [InlineData("unsafe-external-effects")]
     [InlineData("snapshot")]
-    [InlineData("receipt")]
+    [InlineData("snapshot-status")]
+    [InlineData("snapshot-invalid-status-type")]
+    [InlineData("snapshot-revision-bool")]
+    [InlineData("snapshot-missing-documents")]
+    [InlineData("snapshot-step-status")]
+    [InlineData("receipt-accepted")]
+    [InlineData("receipt-identity")]
+    [InlineData("receipt-principal")]
+    [InlineData("receipt-hash")]
+    [InlineData("receipt-revision-bool")]
+    [InlineData("operation-hash")]
+    [InlineData("event-namespace")]
+    [InlineData("event-workflow")]
+    [InlineData("event-operation")]
+    [InlineData("event-revision")]
+    [InlineData("event-client")]
+    [InlineData("approval-author")]
     [InlineData("blob")]
     [InlineData("role")]
-    public void FT_X02_X03_RehashedTamperingIsRejectedBeforeRestore(string forgery)
+    public void FT_X02_X03_X04_TamperingIsRejectedBeforePublishingAnyTarget(string forgery)
     {
         Write(local,0,"create_workflow",LocalCreate);
         Write(local,1,"evidence","""{"id":"scan","command":"scan","result":"1 file","outcome":"failed","source_commit":"r1","environment":{"os":"test"},"blob_base64":"AAEC"}""");
-        var package=store.Export(local);
+        Write(local,2,"add_step","""{"id":"audit","order":1,"title":"核對","owner_skill":"audit"}""");
+        Write(local,3,"document","""{"action":"create","id":"plan","name":"計劃","kind":"plan","content":"核對","final":true}""");
+        var approval=Command(local,4,"approve","""{"document_id":"plan"}""");
+        store.Execute(local,approval,"independent",["approve"]);
+        var original=store.Export(local);
+        var package=original.Copy();
         var p=package.Obj("payload");
+        var workflow=p.Arr("workflows").Single()!.AsObject();
+        var evt=p.Arr("events").Last()!.AsObject();
+        var operation=p.Arr("operations").Single(o=>o!.AsObject().Text("id")==approval.Text("operation_id"))!.AsObject();
+        var receipt=Obj(operation.Text("result"));
+        var grant=p.Arr("role_mapping").Single(r=>r!.AsObject().Text("principal")=="writer")!.AsObject();
         switch(forgery)
         {
-            case "snapshot": p["workflows"]![0]!["title"]="偽造"; break;
-            case "receipt": p["operations"]![0]!["result"]="{}"; break;
+            case "package-hash": package["manifest"]!["payload_sha256"]=new string('0',64); break;
+            case "unsafe-external-effects": package["manifest"]!["external_effects_enabled"]=true; break;
+            case "snapshot": workflow["title"]="偽造"; break;
+            case "snapshot-status": workflow["status"]="invented"; break;
+            case "snapshot-invalid-status-type": workflow["status"]=1; break;
+            case "snapshot-revision-bool": workflow["revision"]=true; break;
+            case "snapshot-missing-documents": workflow["required_documents"]=null; break;
+            case "snapshot-step-status": workflow["steps"]!["audit"]!["status"]="invented"; break;
+            case "receipt-accepted": receipt["accepted"]=false; break;
+            case "receipt-identity": receipt["operation_id"]="other"; break;
+            case "receipt-principal": receipt["principal"]="other"; break;
+            case "receipt-hash": receipt["payload_hash"]=new string('0',64); break;
+            case "receipt-revision-bool": receipt["revision"]=true; break;
+            case "operation-hash": operation["payload_hash"]=new string('0',64); break;
+            case "event-namespace": evt["command"]!["namespace"]="other"; break;
+            case "event-workflow": evt["command"]!["workflow_id"]="other"; break;
+            case "event-operation": evt["command"]!["operation_id"]="other"; break;
+            case "event-revision": evt["after_revision"]=7; break;
+            case "event-client": evt["client"]="other"; break;
+            case "approval-author":
+                // Make the receipt, grant and snapshot agree with a self-approval. Replay must still refuse it.
+                grant.Arr("roles").Add("approve");
+                evt["principal"]="writer";
+                operation["principal"]="writer";
+                receipt["principal"]="writer";
+                workflow["approvals"]![0]!["principal"]="writer";
+                break;
             case "blob": p.Obj("blobs")[p.Obj("blobs").Single().Key]="AwQ="; break;
-            case "role": p.Arr("role_mapping")[0]!["roles"]=new JsonArray("read"); break;
+            case "role": grant["roles"]=new JsonArray("read"); break;
+            default: throw new ArgumentException("Unknown test case",nameof(forgery));
         }
-        package["manifest"]!["payload_sha256"]=RecordJson.Hash(p);
+        operation["result"]=receipt.ToJsonString();
+        if (forgery!="package-hash") package["manifest"]!["payload_sha256"]=RecordJson.Hash(p);
         var target=local with {ProductId=NewProduct()};
-        Assert.Throws<WorkRecordFault>(()=>store.Restore(target,package,true));
+        Assert.Equal(422,Assert.Throws<WorkRecordFault>(()=>PortableRecords.Preflight(package)).Status);
+        Assert.Equal(422,Assert.Throws<WorkRecordFault>(()=>store.Restore(target,package,true)).Status);
         Assert.Empty(store.List(target));
         Assert.Empty(store.Events(target,0));
+        Assert.Null(store.Receipt(target,approval.Text("operation_id")));
+        // A valid restore must still be allowed on this exact destination.
+        store.Restore(target,original,true);
+        Assert.Equal(5,store.Get(target,"inspection")!.Int("revision"));
+    }
+
+    [Fact]
+    public void FT_X04_BooleanIsNotARevisionEvenWhenItsNumericEquivalentWouldMatch()
+    {
+        Write(local,0,"create_workflow",LocalCreate);
+        var invalid=Command(local,1,"log","""{"text":"未寫入"}""");
+        invalid["expected_revision"]=true;
+        Assert.Throws<WorkRecordFault>(()=>store.Execute(local,invalid,"writer",Writer));
+        Assert.Single(store.Events(local,0));
+        Assert.Null(store.Receipt(local,invalid.Text("operation_id")));
     }
 
     [Fact]
