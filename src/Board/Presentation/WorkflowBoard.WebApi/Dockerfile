@@ -2,13 +2,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props NuGet.Config archprecept.repository.xml ./
 COPY BuildingBlocks/WorkflowBoard.GatewayAccess/ BuildingBlocks/WorkflowBoard.GatewayAccess/
-COPY ProductRegistry/ ProductRegistry/
-COPY ProductBacklog/ ProductBacklog/
+COPY ProductPlanning/ ProductPlanning/
 COPY Delivery/ Delivery/
 COPY WorkRecords/ WorkRecords/
 COPY WorkflowCollaboration/ WorkflowCollaboration/
-COPY SourceCatalog/ SourceCatalog/
-COPY SourceReplica/ SourceReplica/
+COPY Sources/ Sources/
 COPY BC-Contracts/ BC-Contracts/
 COPY Board/ Board/
 RUN dotnet publish Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj -c Release -o /out

@@ -1,3 +1,0 @@
-<ArchPrecept version="1" layer="domain">
-  <Expected type="ProductRegistry.Domains.Product" role="aggregate" />
-</ArchPrecept>

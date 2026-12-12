@@ -1,5 +1,0 @@
-<ArchPrecept version="1" layer="application">
-  <Role name="aggregate" metadataName="ProductBacklog.Domains.Backlog" assembly="ProductBacklog.Domains" />
-  <Role name="repository" metadataName="ProductBacklog.Applications.IProductBacklog" assembly="ProductBacklog.Applications" />
-  <Expected type="ProductBacklog.Applications.IProductBacklog" role="repository" />
-</ArchPrecept>

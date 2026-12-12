@@ -5,13 +5,9 @@
   <Folder Name="/Gateway/">
     <Project Path="Gateway/WorkflowBoard.Gateway/WorkflowBoard.Gateway.csproj" />
   </Folder>
-  <Folder Name="/ProductRegistry/DomainCore/">
-    <Project Path="ProductRegistry/DomainCore/ProductRegistry.Domains/ProductRegistry.Domains.csproj" />
-    <Project Path="ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
-  </Folder>
-  <Folder Name="/ProductBacklog/DomainCore/">
-    <Project Path="ProductBacklog/DomainCore/ProductBacklog.Domains/ProductBacklog.Domains.csproj" />
-    <Project Path="ProductBacklog/DomainCore/ProductBacklog.Applications/ProductBacklog.Applications.csproj" />
+  <Folder Name="/ProductPlanning/DomainCore/">
+    <Project Path="ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
+    <Project Path="ProductPlanning/DomainCore/ProductPlanning.Domains/ProductPlanning.Domains.csproj" />
   </Folder>
   <Folder Name="/Board/Infrastructure/">
     <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
@@ -23,16 +19,12 @@
     <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
   </Folder>
-  <Folder Name="/SourceCatalog/DomainCore/">
-    <Project Path="SourceCatalog/DomainCore/SourceCatalog.Applications/SourceCatalog.Applications.csproj" />
-    <Project Path="SourceCatalog/DomainCore/SourceCatalog.Domains/SourceCatalog.Domains.csproj" />
+  <Folder Name="/Sources/DomainCore/">
+    <Project Path="Sources/DomainCore/Sources.Applications/Sources.Applications.csproj" />
+    <Project Path="Sources/DomainCore/Sources.Domains/Sources.Domains.csproj" />
   </Folder>
-  <Folder Name="/SourceReplica/DomainCore/">
-    <Project Path="SourceReplica/DomainCore/SourceReplica.Applications/SourceReplica.Applications.csproj" />
-    <Project Path="SourceReplica/DomainCore/SourceReplica.Domains/SourceReplica.Domains.csproj" />
-  </Folder>
-  <Folder Name="/SourceCatalog/Infrastructure/">
-    <Project Path="SourceCatalog/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
+  <Folder Name="/Sources/Infrastructure/">
+    <Project Path="Sources/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />

@@ -1,4 +1,0 @@
-<ArchPrecept version="1" layer="domain">
-  <Role name="aggregate" metadataName="SourceCatalog.Domains.CatalogSnapshot" assembly="SourceCatalog.Domains" />
-  <Expected type="SourceCatalog.Domains.CatalogSnapshot" role="aggregate" />
-</ArchPrecept>

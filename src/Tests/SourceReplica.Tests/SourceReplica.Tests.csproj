@@ -18,7 +18,7 @@
     <None Include="../../BC-Contracts/SourceReplica/schema.json" Link="contract/schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../BC-Contracts/SourceReplica/examples.json" Link="contract/examples.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
-    <ProjectReference Include="..\..\SourceReplica\DomainCore\SourceReplica.Domains\SourceReplica.Domains.csproj" />
+    <ProjectReference Include="../../Sources/DomainCore/Sources.Domains/Sources.Domains.csproj" />
   </ItemGroup>
 
 </Project>

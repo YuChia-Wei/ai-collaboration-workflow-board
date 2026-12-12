@@ -14,10 +14,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../ProductRegistry/DomainCore/ProductRegistry.Domains/ProductRegistry.Domains.csproj" />
-    <ProjectReference Include="../../ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
-    <ProjectReference Include="../../ProductBacklog/DomainCore/ProductBacklog.Domains/ProductBacklog.Domains.csproj" />
-    <ProjectReference Include="../../ProductBacklog/DomainCore/ProductBacklog.Applications/ProductBacklog.Applications.csproj" />
+    <ProjectReference Include="../../ProductPlanning/DomainCore/ProductPlanning.Domains/ProductPlanning.Domains.csproj" />
+    <ProjectReference Include="../../ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
     <ProjectReference Include="../../Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
   </ItemGroup>
 </Project>
