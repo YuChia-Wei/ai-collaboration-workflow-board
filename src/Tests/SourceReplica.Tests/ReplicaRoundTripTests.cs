@@ -118,6 +118,77 @@ public sealed class ReplicaRoundTripTests : IDisposable
     }
 
     [Fact]
+    public void Published_oversize_map_key_does_not_leave_a_permanent_empty_page()
+    {
+        var map = new JsonObject
+        {
+            [new string('a', 270_000)] = new JsonObject { ["id"] = "first" },
+            ["z"] = new JsonObject { ["id"] = "last" }
+        };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["tasks"] = map });
+        static string Hash(byte[] data) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(data));
+        const string path = "tasks/map.json";
+        // Keep the independent manifest fixture in canonical property order.
+        var manifest = new JsonObject
+        {
+            ["files"] = new JsonArray(new JsonObject { ["mode"]="100644", ["path"]=path, ["sha256"]=Hash(bytes), ["size"]=bytes.Length }),
+            ["source"] = new JsonObject { ["id"]="framework-sqlite" },
+            ["workflow"] = new JsonObject { ["id"]="WF-001", ["status"]="active", ["title"]="Sample" }
+        };
+        string digest = Hash(JsonSerializer.SerializeToUtf8Bytes(manifest));
+        var begin = Request("replica.begin");
+        begin["payload"]!["manifest"] = manifest;
+        begin["payload"]!["manifest_hash"] = digest;
+        Assert.True((bool)Execute(begin)["accepted"]!);
+        int index = 0;
+        foreach (var chunk in bytes.Chunk(49_152))
+        {
+            var put = Request("replica.chunk.put");
+            put["payload"]!["chunks"] = new JsonArray(new JsonObject
+            {
+                ["index"] = index++, ["path"] = path,
+                ["content_base64"] = Convert.ToBase64String(chunk), ["chunk_hash"] = Hash(chunk)
+            });
+            Assert.True((bool)Execute(put)["accepted"]!);
+        }
+        var activate = Request("replica.activate");
+        activate["payload"]!["manifest_hash"] = digest;
+        Assert.True((bool)Execute(activate)["accepted"]!);
+
+        var request = Request("replica.board");
+        request["payload"]!["limit"] = 1;
+        var page = Execute(request);
+        Assert.Equal(digest, (string?)page["manifest_hash"]);
+        Assert.InRange(JsonSerializer.SerializeToUtf8Bytes(page).Length, 1, 260_000);
+        var first = Assert.Single(page["tasks"]!.AsArray())!;
+        Assert.Equal("first", (string?)first["id"]);
+        Assert.True((bool)first["details_truncated"]!);
+        Assert.Equal(path, (string?)first["source_path"]);
+        Assert.True((bool)page["has_more"]!);
+        request["payload"]!["offset"] = page["tasks"]!.AsArray().Count;
+        var final = Execute(request);
+        Assert.Equal(digest, (string?)final["manifest_hash"]);
+        Assert.Equal("last", (string?)Assert.Single(final["tasks"]!.AsArray())!["id"]);
+        Assert.False((bool)final["has_more"]!);
+    }
+
+    [Fact]
+    public void Paths_are_limited_to_1024_unicode_characters_before_looking_up_an_existing_version()
+    {
+        Publish(_product, "logical-0001", 0);
+        var query = Request("replica.file.chunk");
+        var path = string.Concat(Enumerable.Repeat("𠮷", 1024));
+        query["payload"]!["path"] = path;
+        var access = new ReplicaAccess("local-owner",
+            new JsonObject { ["subject_id"] = "local", ["kind"] = "human", ["binding_id"] = "fixed" }, true, true);
+        ReplicaFault ReadFault() => Assert.Throws<ReplicaFault>(() =>
+            _replica.Execute(JsonSerializer.SerializeToElement(query), false, access));
+        Assert.Equal(404, ReadFault().Status);
+        query["payload"]!["path"] = path + "x";
+        Assert.Equal("invalid_path", ReadFault().Code);
+    }
+
+    [Fact]
     public async Task Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data()
     {
         Publish(_product, "r1", 0);

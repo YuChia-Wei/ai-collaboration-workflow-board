@@ -292,10 +292,7 @@ public sealed partial class SqliteSourceReplica
             verifiedFiles[entry.Path] = bytes;
         }
 
-        JsonNode projectedNode = SourceBoard.Project(manifestObj, verifiedFiles, offset, limit);
-        var projectedObj = projectedNode.AsObject();
-
-        var response = new JsonObject
+        var versionInfo = new JsonObject
         {
             ["project_ref"] = CreateProjectRefNode(envelope.ProjectRef),
             ["source_id"] = sourceId,
@@ -306,28 +303,7 @@ public sealed partial class SqliteSourceReplica
             ["complete"] = true
         };
 
-        foreach (var kv in projectedObj)
-        {
-            if (kv.Key is "project_ref" or "source_id" or "workflow_id" or "source_revision" or "revision" or "manifest_hash" or "complete")
-            {
-                continue;
-            }
-
-            response[kv.Key] = kv.Value?.DeepClone();
-        }
-
-        var responseBytes = Encoding.UTF8.GetByteCount(ReplicaHash.Canonical(response));
-        if (responseBytes > MaxBoardResponseBytes && response["tasks"] is JsonArray tasks)
-        {
-            while (responseBytes > MaxBoardResponseBytes && tasks.Count > 0)
-            {
-                tasks.RemoveAt(tasks.Count - 1);
-                response["has_more"] = true;
-                responseBytes = Encoding.UTF8.GetByteCount(ReplicaHash.Canonical(response));
-            }
-        }
-
-        return response;
+        return SourceBoard.Project(manifestObj, verifiedFiles, offset, limit, versionInfo);
     }
 
     private JsonNode ExecuteFileChunk(QueryEnvelope envelope, string actor)

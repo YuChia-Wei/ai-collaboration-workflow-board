@@ -25,7 +25,6 @@ public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplic
     private const long MaxVersionBytes = 33_554_432;
     private const int MaxFilesPerVersion = 1_000;
     private const int MaxPageLimit = 50;
-    private const int MaxBoardResponseBytes = 260_000;
     private const int MaxListResponseBytes = 260_000;
     private const int MinBatchReadResponseBytes = 70_000;
     private const int MaxBatchReadResponseBytes = 300_000;

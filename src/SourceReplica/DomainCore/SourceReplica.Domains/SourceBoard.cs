@@ -71,7 +71,8 @@ public static class SourceBoard
         JsonObject manifest,
         IReadOnlyDictionary<string, byte[]> files,
         int offset,
-        int limit)
+        int limit,
+        JsonObject? versionInfo = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(files);
@@ -179,7 +180,7 @@ public static class SourceBoard
             merged.RemoveRange(MaxTasks, merged.Count - MaxTasks);
         }
 
-        return BuildPagedResponse(merged, offset, limit, diagnostics);
+        return BuildPagedResponse(merged, offset, limit, diagnostics, versionInfo);
     }
 
     private static List<FileCandidate> CollectFileCandidates(
@@ -265,7 +266,7 @@ public static class SourceBoard
 
         if (root is JsonArray rootArr)
         {
-            ExtractArrayTasks(path, "$", rootArr, tier, output, diagnostics);
+            if (isCanonical) ExtractArrayTasks(path, "$", rootArr, tier, output, diagnostics);
             return;
         }
 
@@ -311,7 +312,7 @@ public static class SourceBoard
 
         if (root is JsonArray rootArr)
         {
-            ExtractArrayTasks(path, "$", rootArr, tier, output, diagnostics);
+            if (isCanonical) ExtractArrayTasks(path, "$", rootArr, tier, output, diagnostics);
             return;
         }
 
@@ -750,6 +751,8 @@ public static class SourceBoard
         }
 
         var detailsTruncated = false;
+        sourceSelector = Truncate(sourceSelector, MaxDisplayChars, out var selectorTruncated);
+        detailsTruncated |= selectorTruncated;
         id = Truncate(id, MaxDisplayChars, out var t1); detailsTruncated |= t1;
         title = Truncate(title, MaxDisplayChars, out var t2); detailsTruncated |= t2;
         if (status is not null)
@@ -926,42 +929,43 @@ public static class SourceBoard
         List<JsonObject> allTasks,
         int offset,
         int limit,
-        DiagnosticCollector diagnostics)
+        DiagnosticCollector diagnostics,
+        JsonObject? versionInfo)
     {
         var total = allTasks.Count;
         var pageTasks = new JsonArray();
-        var issueCount = diagnostics.TotalCount;
-        var projectionComplete = issueCount == 0;
+        // Count the published version identity in the same budget as the cards.
+        var response = versionInfo?.DeepClone().AsObject() ?? new JsonObject();
+        response["projection_version"] = ProjectionVersion;
+        response["tasks"] = pageTasks;
+        response["total"] = total;
+        response["offset"] = offset;
+        response["has_more"] = false;
+        response["projection_complete"] = diagnostics.TotalCount == 0;
+        response["issue_count"] = diagnostics.TotalCount;
+        response["issues"] = diagnostics.Items;
 
-        var response = new JsonObject
-        {
-            ["projection_version"] = ProjectionVersion,
-            ["tasks"] = pageTasks,
-            ["total"] = total,
-            ["offset"] = offset,
-            ["has_more"] = false,
-            ["projection_complete"] = projectionComplete,
-            ["issue_count"] = issueCount,
-            ["issues"] = diagnostics.Items
-        };
-
+        // "false" reserves one more byte than "true". Each following card needs a comma.
+        static int Bytes(JsonNode value) => Encoding.UTF8.GetByteCount(ReplicaHash.Canonical(value));
+        int remaining = MaxResponseBytes - Bytes(response);
         var maxCount = Math.Min(limit, Math.Max(0, total - offset));
         for (var i = 0; i < maxCount; i++)
         {
-            var cardClone = (JsonObject)allTasks[offset + i].DeepClone();
-            pageTasks.Add(cardClone);
-            response["has_more"] = (offset + pageTasks.Count) < total;
-
-            var bytes = Encoding.UTF8.GetByteCount(ReplicaHash.Canonical(response));
-            if (bytes > MaxResponseBytes)
+            var card = allTasks[offset + i];
+            var bytes = Bytes(card) + (i == 0 ? 0 : 1);
+            if (bytes > remaining)
             {
-                if (pageTasks.Count > 1)
-                {
-                    pageTasks.RemoveAt(pageTasks.Count - 1);
-                    response["has_more"] = (offset + pageTasks.Count) < total;
-                }
-                break;
+                if (i > 0) break;
+                // Escaped controls can cost six bytes per character. Bound the preview
+                // before yielding the first row so offset + tasks.length always advances.
+                foreach (var key in new[] { "title", "description", "result_summary", "deferred_reason" })
+                    card[key] = Truncate(card[key]!.GetValue<string>(), MaxDisplayChars / 4, out _);
+                card["details_truncated"] = true;
+                bytes = Bytes(card);
+                if (bytes > remaining) throw new ReplicaFault("invalid_board_size", 400);
             }
+            pageTasks.Add(card);
+            remaining -= bytes;
         }
 
         response["has_more"] = (offset + pageTasks.Count) < total;
@@ -1101,6 +1105,7 @@ public static class SourceBoard
 
     private static bool LooksLikeTaskObject(JsonObject obj, bool isFrontmatter)
     {
+        if (TryExtractTextField(obj, ["task_id"], out _)) return true;
         if (obj.TryGetPropertyValue("kind", out var k) && k?.GetValueKind() == JsonValueKind.String && string.Equals(k.GetValue<string>(), "task", StringComparison.OrdinalIgnoreCase))
         {
             return true;

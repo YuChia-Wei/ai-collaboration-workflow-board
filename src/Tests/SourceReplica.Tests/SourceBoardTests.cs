@@ -8,6 +8,64 @@ namespace SourceReplica.Tests;
 public sealed class SourceBoardTests
 {
     [Fact]
+    public void Root_arrays_require_a_task_file_but_explicit_declarations_work_elsewhere()
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            ["evidence/log.json"] = """[{"message":"read"}, {"id":"event","title":"Logged"}]"""u8.ToArray(),
+            ["report.yaml"] = "- id: result\n  title: Measured\n"u8.ToArray(),
+            ["tasks/items.json"] = """[{"id":"json-task"}]"""u8.ToArray(),
+            ["tasks/items.yml"] = "- id: yaml-task\n"u8.ToArray(),
+            ["workflow.yaml"] = "tasks:\n  - id: inline-task\n"u8.ToArray(),
+            ["declared.json"] = """{"task_id":"declared-task","title":"Explicit"}"""u8.ToArray()
+        };
+
+        var board = SourceBoard.Project(new JsonObject(), files, 0, 50);
+
+        Assert.True((bool)board["projection_complete"]!);
+        Assert.Equal(4, (int)board["total"]!);
+        Assert.Equal(new[] { "declared-task", "inline-task", "json-task", "yaml-task" },
+            board["tasks"]!.AsArray().Select(t => (string)t!["id"]!).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Diagnostic_heavy_board_preserves_identity_and_makes_progress_when_a_single_card_exceeds_the_page()
+    {
+        // A control character occupies six canonical JSON bytes. Each field individually fits.
+        var text = new string('\u0001', 4_000);
+        var dependencies = new JsonArray();
+        for (int i = 0; i < 50; i++) dependencies.Add(text[..200]);
+        var map = new JsonObject
+        {
+            [text] = new JsonObject
+            {
+                ["id"] = text, ["status"] = text, ["title"] = text, ["description"] = text,
+                ["owner_skill"] = text, ["result_summary"] = text, ["deferred_reason"] = text,
+                ["dependencies"] = dependencies
+            },
+            ["last"] = new JsonObject { ["id"] = "last", ["title"] = "Next" }
+        };
+        var files = new Dictionary<string, byte[]> { ["tasks/map.json"] =
+            Encoding.UTF8.GetBytes(new JsonObject { ["tasks"] = map }.ToJsonString()) };
+        for (int i = 0; i < 32; i++) files[$"tasks/{i}-{new string('x', 950)}.json"] = "{"u8.ToArray();
+
+        var first = SourceBoard.Project(new JsonObject(), files, 0, 1);
+
+        // ASCII and escaped controls have the same byte width regardless of property order.
+        Assert.InRange(Encoding.UTF8.GetByteCount(first.ToJsonString()), 1, 260_000);
+        Assert.False((bool)first["projection_complete"]!);
+        Assert.Equal(32, (int)first["issue_count"]!);
+        Assert.True((bool)first["has_more"]!);
+        var task = Assert.Single(first["tasks"]!.AsArray())!;
+        Assert.Equal(text, (string?)task["id"]);
+        Assert.Equal(text, (string?)task["status"]);
+        Assert.True((bool)task["details_truncated"]!);
+        var second = SourceBoard.Project(new JsonObject(), files, 1, 1);
+        Assert.Equal("last", (string?)Assert.Single(second["tasks"]!.AsArray())!["id"]);
+        Assert.False((bool)second["has_more"]!);
+    }
+
+    [Fact]
     public void Project_CanonicalTasksTakePrecedenceOverInlineAndManifestFallback()
     {
         var manifest = JsonNode.Parse("""

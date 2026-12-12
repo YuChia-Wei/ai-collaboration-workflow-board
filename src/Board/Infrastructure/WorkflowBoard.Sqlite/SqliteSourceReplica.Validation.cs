@@ -520,6 +520,8 @@ public sealed partial class SqliteSourceReplica
         {
             return false;
         }
+        // JSON Schema maxLength counts Unicode scalar values, not UTF-16 code units.
+        if (path.Length > 1024 && path.EnumerateRunes().Count() > 1024) return false;
 
         for (var i = 0; i < path.Length; i++)
         {
