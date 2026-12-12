@@ -121,9 +121,10 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
                 cmd.CommandText = """
                     INSERT INTO collaboration_workflows(product_id,workflow_id,state) VALUES($id,$workflow,$state)
                     ON CONFLICT(product_id,workflow_id) DO UPDATE SET state=excluded.state;
-                    INSERT INTO collaboration_events VALUES($id,$workflow,$revision,$event);
                     """;
-                cmd.ExecuteNonQuery();
+                WriteSingleRow(cmd);
+                cmd.CommandText = "INSERT INTO collaboration_events VALUES($id,$workflow,$revision,$event)";
+                WriteSingleRow(cmd);
                 receipt["accepted"] = true;
                 receipt["before_revision"] = before;
                 receipt["revision"] = revision;
@@ -144,9 +145,15 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
         }
         cmd.CommandText = "INSERT INTO collaboration_receipts VALUES($id,$op,$receipt)";
         cmd.Parameters.AddWithValue("$receipt", receipt.ToJsonString());
-        cmd.ExecuteNonQuery();
+        WriteSingleRow(cmd);
         tx.Commit();
         return receipt;
+    }
+
+    private static void WriteSingleRow(SqliteCommand cmd)
+    {
+        if (cmd.ExecuteNonQuery() != 1)
+            throw new CollaborationFault("storage_unavailable", "unavailable");
     }
 
     public JsonObject Query(JsonObject request, CollaborationAccess access)
@@ -234,7 +241,7 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
             documentId.Value = (string)doc!["ref"]!["document_id"]!;
             revision.Value = doc["ref"]!["revision"]!.Deserialize<long>();
             record.Value = doc.ToJsonString();
-            cmd.ExecuteNonQuery();
+            WriteSingleRow(cmd);
         }
         foreach (var doc in change.State["facts"]!["documents"]!.AsArray().OfType<JsonObject>())
             doc.Remove("content");

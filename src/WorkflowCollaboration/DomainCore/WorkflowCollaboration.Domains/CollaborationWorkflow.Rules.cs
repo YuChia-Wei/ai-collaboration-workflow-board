@@ -214,6 +214,19 @@ public sealed partial class CollaborationWorkflow
 
     private static bool IsPendingDecision(JsonObject decision) => Str(decision, "status") == "pending";
 
+    public static JsonArray BlockingDecisionIds(JsonObject state, JsonObject task)
+    {
+        var result = new JsonArray();
+        foreach (var (_, value) in state["decisions"]!.AsObject())
+        {
+            var decision = value!.AsObject();
+            if (!BlocksTask(decision, task)) continue;
+            Demand(result.Count < 32, "limit_exceeded", "limit_exceeded");
+            result.Add(Clone(decision["id"]));
+        }
+        return result;
+    }
+
     private static bool BlocksTask(JsonObject decision, JsonObject task)
     {
         if (!IsPendingDecision(decision))

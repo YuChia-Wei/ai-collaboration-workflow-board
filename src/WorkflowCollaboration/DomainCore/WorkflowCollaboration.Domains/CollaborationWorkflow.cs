@@ -189,6 +189,8 @@ public sealed partial class CollaborationWorkflow
             var t = (JsonObject)kv.Value!;
             Demand((Str(t, "status") == "in_progress") == (t["assignment"] is not null), "invalid_assignment_state");
             Demand(Size(t) <= 64_000, "limit_exceeded", "limit_exceeded");
+            // Both the decision and the task definition can introduce a new blocker.
+            if (_commandName is "decision.open" or "plan.revise") BlockingDecisionIds(_workflow, t);
         }
 
         foreach (var kv in finalDecisions)

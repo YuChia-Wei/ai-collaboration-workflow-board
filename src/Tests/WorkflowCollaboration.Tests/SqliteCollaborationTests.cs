@@ -128,21 +128,46 @@ public sealed class SqliteCollaborationTests : IDisposable
         var plan = CollaborationWireTests.Example("C07");
         plan["workflow_ref"] = a["workflow_ref"]!.DeepClone();
         var tasks = plan["payload"]!["task_changes"]!.AsArray();
-        var second = tasks[0]!.DeepClone();
-        second["definition"]!["id"] = "T2";
-        tasks.Add(second);
+        for (var number = 2; number <= 25; number++)
+        {
+            var additional = tasks[0]!.DeepClone();
+            additional["definition"]!["id"] = "T" + number;
+            tasks.Add(additional);
+        }
         Assert.True((bool)_store.Command(plan, _planner)["accepted"]!);
-        var context = Query("workflow.context", new JsonObject { ["workflow_ref"] = a["workflow_ref"]!.DeepClone(), ["limit"] = 1 });
-        var first = _store.Query(context, _planner)["tasks"]!;
+        // FT-Q04 starts with a valid cursor for 25 tasks at workflow revision 20.
+        for (var revision = 2; revision < 20; revision++)
+        {
+            var checkpoint = CollaborationWireTests.Example("C19");
+            checkpoint["workflow_ref"] = a["workflow_ref"]!.DeepClone();
+            checkpoint["operation_id"] = "checkpoint-" + revision;
+            checkpoint["expected_revision"] = revision;
+            Assert.True((bool)_store.Command(checkpoint, _planner)["accepted"]!);
+        }
+        var context = Query("workflow.context", new JsonObject { ["workflow_ref"] = a["workflow_ref"]!.DeepClone(), ["limit"] = 20 });
+        var snapshot = _store.Query(context, _planner);
+        Assert.Equal(20L, (long)snapshot["revision"]!);
+        var first = snapshot["tasks"]!;
+        Assert.Equal(25, (int)first["total"]!);
+        Assert.Equal(20, first["items"]!.AsArray().Count);
         Assert.Equal("T1", (string?)first["items"]![0]!["id"]);
         Assert.True((bool)first["has_more"]!);
         var next = Query("context.page", new JsonObject
         {
             ["workflow_ref"] = a["workflow_ref"]!.DeepClone(), ["section"] = "tasks", ["cursor"] = first["cursor"]!.DeepClone()
         });
-        var last = _store.Query(next, _planner)["page"]!;
-        Assert.Equal("T2", (string?)last["items"]![0]!["id"]);
+        var page = _store.Query(next, _planner);
+        Assert.Equal(20L, (long)page["revision"]!);
+        var last = page["page"]!;
+        Assert.Equal(new[] { "T21", "T22", "T23", "T24", "T25" },
+            last["items"]!.AsArray().Select(task => (string)task!["id"]!));
         Assert.False((bool)last["has_more"]!);
+        Assert.Null(last["cursor"]);
+        var otherOwner = _planner with { Owner = "another-owner" };
+        Assert.Equal("forbidden", Assert.Throws<CollaborationFault>(() => _store.Query(next, otherOwner)).Code);
+        next["payload"]!["workflow_ref"]!["store_id"] = "another-store";
+        Assert.Equal("store_mismatch", Assert.Throws<CollaborationFault>(() => _store.Query(next, _planner)).Code);
+        next["payload"]!["workflow_ref"]!["store_id"] = "local";
         next["payload"]!["section"] = "decisions";
         Assert.Equal("invalid_cursor", Assert.Throws<CollaborationFault>(() => _store.Query(next, _planner)).Code);
         next["payload"]!["section"] = "tasks";
@@ -151,9 +176,238 @@ public sealed class SqliteCollaborationTests : IDisposable
         next["payload"]!["workflow_ref"] = a["workflow_ref"]!.DeepClone();
         var start = CollaborationWireTests.Example("C02");
         start["workflow_ref"] = a["workflow_ref"]!.DeepClone();
-        start["expected_revision"] = 2;
+        start["expected_revision"] = 20;
         Assert.True((bool)_store.Command(start, _planner)["accepted"]!);
         Assert.Equal("snapshot_expired", Assert.Throws<CollaborationFault>(() => _store.Query(next, _planner)).Code);
+    }
+
+    [Fact]
+    public void ContextPageRejectsASingleHandoffThatCannotFitWithItsEnvelope()
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        var item = CollaborationWireTests.Example("C18");
+        item["workflow_ref"] = create["workflow_ref"]!.DeepClone();
+        var handoff = item["payload"]!["handoff"]!;
+        handoff["artifact_refs"] = new JsonArray();
+        Assert.True((bool)_store.Command(item, _planner)["accepted"]!);
+
+        // 63,402 ASCII bytes plus metadata fits the fact budget, but not the page envelope.
+        item["operation_id"] = "large-handoff";
+        item["expected_revision"] = 2;
+        handoff["completed"] = new string('c', 400);
+        handoff["remaining"] = "r";
+        handoff["next_step"] = "n";
+        for (var i = 0; i < 32; i++) handoff["blockers"]!.AsArray().Add(new string('b', 1000));
+        for (var i = 0; i < 31; i++) handoff["limitations"]!.AsArray().Add(new string('l', 1000));
+        Assert.True((bool)_store.Command(item, _planner)["accepted"]!);
+        var read = Query("workflow.context", new JsonObject { ["workflow_ref"] = create["workflow_ref"]!.DeepClone(), ["limit"] = 1 });
+        var first = _store.Query(read, _planner)["handoffs"]!;
+        Assert.True((bool)first["has_more"]!);
+        var next = Query("context.page", new JsonObject
+        {
+            ["workflow_ref"] = create["workflow_ref"]!.DeepClone(), ["section"] = "handoffs", ["cursor"] = first["cursor"]!.DeepClone()
+        });
+        Assert.Equal("limit_exceeded", Assert.Throws<CollaborationFault>(() => _store.Query(next, _planner)).Code);
+    }
+
+    [Fact]
+    public void FailedClaimBeforeCommitPreservesSnapshotAndCanRetryTheSameOperation()
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        JsonObject ForWorkflow(string example, int expected)
+        {
+            var command = CollaborationWireTests.Example(example);
+            command["workflow_ref"] = create["workflow_ref"]!.DeepClone();
+            command["expected_revision"] = expected;
+            return command;
+        }
+        Assert.True((bool)_store.Command(ForWorkflow("C07", 1), _planner)["accepted"]!);
+        Assert.True((bool)_store.Command(ForWorkflow("C02", 2), _planner)["accepted"]!);
+        var claim = ForWorkflow("C09", 3);
+        var body = claim.ToJsonString();
+        var read = Query("workflow.context", new JsonObject { ["workflow_ref"] = create["workflow_ref"]!.DeepClone(), ["limit"] = 1 });
+        var before = _store.Query(read, _planner);
+        Assert.True((bool)before["tasks"]!["items"]![0]!["claimable"]!);
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path }.ToString());
+        db.Open();
+        using var check = db.CreateCommand();
+        check.CommandText = "CREATE TRIGGER skip_claim BEFORE INSERT ON collaboration_receipts BEGIN SELECT RAISE(IGNORE); END";
+        check.ExecuteNonQuery();
+        Assert.Equal("storage_unavailable", Assert.Throws<CollaborationFault>(() => _store.Command(claim, _planner)).Code);
+        Assert.True(JsonNode.DeepEquals(before, _store.Query(read, _planner)));
+        var operation = Query("operation.get", new JsonObject { ["workflow_ref"] = create["workflow_ref"]!.DeepClone(),
+            ["operation_id"] = claim["operation_id"]!.DeepClone() });
+        Assert.Equal("unknown", (string?)_store.Query(operation, _planner)["outcome"]);
+
+        check.CommandText = "DROP TRIGGER skip_claim";
+        check.ExecuteNonQuery();
+        var result = _store.Command(JsonNode.Parse(body)!.AsObject(), _planner);
+        Assert.True((bool)result["accepted"]!);
+        Assert.Equal(4L, (long)result["revision"]!);
+        var task = _store.Query(read, _planner)["tasks"]!["items"]![0]!;
+        Assert.Equal("in_progress", (string?)task["status"]);
+        Assert.Equal(1L, (long)task["assignment"]!["ref"]!["generation"]!);
+    }
+
+    [Fact]
+    public void PendingDecisionLimitPreservesAReadableTaskAndResolutionFreesCapacity()
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        var reference = create["workflow_ref"]!;
+        var plan = CollaborationWireTests.Example("C07");
+        plan["workflow_ref"] = reference.DeepClone();
+        Assert.True((bool)_store.Command(plan, _planner)["accepted"]!);
+        var read = Query("workflow.context", new JsonObject { ["workflow_ref"] = reference.DeepClone(), ["limit"] = 1 });
+
+        for (var number = 1; number <= 32; number++)
+        {
+            var receipt = _store.Command(Open(number, number + 1), _planner);
+            Assert.True((bool)receipt["accepted"]!);
+        }
+        var before = _store.Query(read, _planner);
+        var blockers = before["tasks"]!["items"]![0]!["blocking_decision_ids"]!.AsArray();
+        Assert.Equal(32, blockers.Count);
+        var excess = Open(33, 34);
+        var refusal = _store.Command(excess, _planner);
+        Assert.False((bool)refusal["accepted"]!);
+        Assert.Equal("limit_exceeded", (string?)refusal["failure"]!["error"]);
+        Assert.True(JsonNode.DeepEquals(refusal, _store.Command(excess, _planner)));
+        var retained = _store.Query(read, _planner);
+        Assert.Equal(34L, (long)retained["revision"]!);
+        Assert.Equal(32, (int)retained["decisions"]!["total"]!);
+        Assert.True(JsonNode.DeepEquals(blockers, retained["tasks"]!["items"]![0]!["blocking_decision_ids"]));
+
+        var resolve = CollaborationWireTests.Example("C17");
+        resolve["workflow_ref"] = reference.DeepClone();
+        resolve["expected_revision"] = 34;
+        var decider = _planner with { Actor = new JsonObject
+            { ["subject_id"] = "reviewer", ["kind"] = "human", ["binding_id"] = "interactive" } };
+        Assert.True((bool)_store.Command(resolve, decider)["accepted"]!);
+        Assert.True((bool)_store.Command(Open(33, 35), _planner)["accepted"]!);
+        var after = _store.Query(read, _planner);
+        Assert.Equal(33, (int)after["decisions"]!["total"]!);
+        var current = after["tasks"]!["items"]![0]!["blocking_decision_ids"]!.AsArray();
+        Assert.Equal(32, current.Count);
+        Assert.DoesNotContain(current, id => (string?)id == "Q1");
+        Assert.Contains(current, id => (string?)id == "Q33");
+
+        JsonObject Open(int number, int expected)
+        {
+            var command = CollaborationWireTests.Example("C16");
+            command["workflow_ref"] = reference.DeepClone();
+            command["operation_id"] = $"open-{number}-{expected}";
+            command["payload"]!["decision_id"] = "Q" + number;
+            command["expected_revision"] = expected;
+            return command;
+        }
+    }
+
+    [Fact]
+    public void RevisionCountsEachPendingBlockerOnceAndWaiverFreesItsSlot()
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        var reference = create["workflow_ref"]!;
+        var plan = CollaborationWireTests.Example("C07");
+        plan["workflow_ref"] = reference.DeepClone();
+        Assert.True((bool)_store.Command(plan, _planner)["accepted"]!);
+
+        // Q1..Q32 point at T1. Q33 initially affects workflow closure only.
+        for (var number = 1; number <= 33; number++)
+        {
+            var open = CollaborationWireTests.Example("C16");
+            open["workflow_ref"] = reference.DeepClone();
+            open["operation_id"] = "open-" + number;
+            open["expected_revision"] = number + 1;
+            open["payload"]!["decision_id"] = "Q" + number;
+            open["payload"]!["basis"] = new JsonArray();
+            if (number == 33)
+                open["payload"]!["blocks"] = new JsonObject { ["task_ids"] = new JsonArray(), ["workflow_closure"] = true };
+            Assert.True((bool)_store.Command(open, _planner)["accepted"]!);
+        }
+        var read = Query("workflow.context", new JsonObject { ["workflow_ref"] = reference.DeepClone(), ["limit"] = 1 });
+        var before = _store.Query(read, _planner);
+        Assert.Equal(35L, (long)before["revision"]!);
+        var failed = _store.Command(Replace("too-many", 35, 1, new JsonArray("Q1", "Q33")), _planner);
+        Assert.Equal("limit_exceeded", (string?)failed["failure"]!["error"]);
+        Assert.True(JsonNode.DeepEquals(before, _store.Query(read, _planner)));
+
+        Assert.True((bool)_store.Command(Replace("same-blocker", 35, 1, new JsonArray("Q1")), _planner)["accepted"]!);
+        var both = _store.Query(read, _planner)["tasks"]!["items"]![0]!["blocking_decision_ids"]!.AsArray();
+        Assert.Equal(32, both.Count);
+        Assert.Single(both, id => (string?)id == "Q1");
+        Assert.DoesNotContain(both, id => (string?)id == "Q33");
+
+        var waive = CollaborationWireTests.Example("C17");
+        waive["workflow_ref"] = reference.DeepClone();
+        waive["expected_revision"] = 36;
+        waive["payload"]!["basis"] = new JsonArray();
+        waive["payload"]!["outcome"] = "waived";
+        waive["payload"]!["value"] = null;
+        var human = _planner with { Actor = new JsonObject
+            { ["subject_id"] = "reviewer", ["kind"] = "human", ["binding_id"] = "interactive" } };
+        Assert.True((bool)_store.Command(waive, human)["accepted"]!);
+        Assert.True((bool)_store.Command(Replace("after-waiver", 37, 2, new JsonArray("Q1", "Q33")), _planner)["accepted"]!);
+        var after = _store.Query(read, _planner);
+        Assert.Equal(33, (int)after["decisions"]!["total"]!);
+        var current = after["tasks"]!["items"]![0]!["blocking_decision_ids"]!.AsArray();
+        Assert.Equal(32, current.Count);
+        Assert.DoesNotContain(current, id => (string?)id == "Q1");
+        Assert.Contains(current, id => (string?)id == "Q33");
+
+        JsonObject Replace(string operationId, int expectedRevision, int planRevision, JsonArray decisions)
+        {
+            var command = plan.DeepClone().AsObject();
+            command["operation_id"] = operationId;
+            command["expected_revision"] = expectedRevision;
+            command["payload"]!["plan"]!["expected_document_revision"] = planRevision;
+            var change = command["payload"]!["task_changes"]![0]!;
+            change["kind"] = "replace";
+            change["expected_definition_revision"] = planRevision;
+            change["definition"]!["plan_basis"]!["revision"] = planRevision + 1;
+            change["definition"]!["decision_ids"] = decisions;
+            return command;
+        }
+    }
+
+    [Theory]
+    [InlineData("INSERT", "collaboration_documents")]
+    [InlineData("UPDATE", "collaboration_workflows")]
+    [InlineData("INSERT", "collaboration_events")]
+    [InlineData("INSERT", "collaboration_receipts")]
+    public void SkippedWriteRollsBackPlanAndLeavesOperationRetryable(string action, string table)
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        var plan = CollaborationWireTests.Example("C07");
+        plan["workflow_ref"] = create["workflow_ref"]!.DeepClone();
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path }.ToString());
+        db.Open();
+        using var check = db.CreateCommand();
+        check.CommandText = $"CREATE TRIGGER skip_change BEFORE {action} ON {table} BEGIN SELECT RAISE(IGNORE); END";
+        check.ExecuteNonQuery();
+        var fault = Assert.Throws<CollaborationFault>(() => _store.Command(plan, _planner));
+        Assert.Equal("unavailable", fault.Category);
+        Assert.Equal("storage_unavailable", fault.Code);
+        check.CommandText = "SELECT json_extract(state,'$.revision') FROM collaboration_workflows";
+        Assert.Equal(1L, check.ExecuteScalar());
+        check.CommandText = "SELECT COUNT(*) FROM collaboration_events";
+        Assert.Equal(1L, check.ExecuteScalar());
+        check.CommandText = "SELECT COUNT(*) FROM collaboration_documents";
+        Assert.Equal(0L, check.ExecuteScalar());
+        var operation = Query("operation.get", new JsonObject { ["workflow_ref"] = create["workflow_ref"]!.DeepClone(),
+            ["operation_id"] = plan["operation_id"]!.DeepClone() });
+        Assert.Equal("unknown", (string?)_store.Query(operation, _planner)["outcome"]);
+
+        check.CommandText = "DROP TRIGGER skip_change";
+        check.ExecuteNonQuery();
+        var recovered = _store.Command(plan, _planner);
+        Assert.True((bool)recovered["accepted"]!);
+        Assert.Equal(2L, (long)recovered["revision"]!);
+        Assert.True(JsonNode.DeepEquals(recovered, _store.Query(operation, _planner)["receipt"]));
     }
 
     [Fact]

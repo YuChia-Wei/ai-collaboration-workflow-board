@@ -193,12 +193,7 @@ public static class CollaborationQueries
         var ready = CollaborationWorkflow.Ready(workflow,task);
         result["ready"] = ready;
         result["claimable"] = ready && (string?)workflow["status"] == "active";
-        var blocking = new JsonArray();
-        foreach (var (_, d) in workflow["decisions"]!.AsObject())
-            if ((string?)d!["status"] == "pending" && (d["blocks"]!["task_ids"]!.AsArray().Any(id => JsonNode.DeepEquals(id,task["id"])) ||
-                definition["decision_ids"]!.AsArray().Any(id => JsonNode.DeepEquals(id,d["id"])))) blocking.Add(d["id"]!.DeepClone());
-        if (blocking.Count > 32) throw new CollaborationFault("limit_exceeded","limit_exceeded");
-        result["blocking_decision_ids"] = blocking;
+        result["blocking_decision_ids"] = CollaborationWorkflow.BlockingDecisionIds(workflow, task);
         return result;
     }
 
