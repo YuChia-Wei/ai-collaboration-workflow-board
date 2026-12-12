@@ -1,24 +1,13 @@
 # 人工 Board Workflow aggregate
 
-## Context and sources
-
-- Type：`entity`；operation：`spec-author normalize`。
-- Status/version：2026-10-13 正規化草案 v2；整理既有內容，沒有新增產品政策或核准。
-- Owner/context：Board 人工紀錄。
-- Scope：Workflow、Task、Document 的 identity、ownership、state invariants；不是新協作 assignment 模型。
-- 文件搬移基線：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；行為來源基線：`3e7ee13cda8de27c8a069a062ffd0d289584722e`（src 未變）。
-- Source authority：GitHub Issues／Projects、ARCHITECTURE.md、PLATFORM-CONTRACT.md 與 relevant src README 保持各自權威。程式推導屬來源觀察，不等於產品意圖已核准。
-- IDs：保留舊 EB／BA／LP 規則 ID；本次不改正式測試 ID，不執行產品測試或宣稱 hosted capabilities。
-
 ## Identity and structure
 
 | 模式 | 可觀察意義 | 所有權及可變性 | lifecycle |
 | --- | --- | --- | --- |
 | `board` | 本人線上人工紀錄；`framework-board/1` | trusted owner 的 Workflow 持有 tasks、documents、文字 evidence、logs、handoffs；可用 commands 寫入 | `pending/in_progress/completed/deferred` |
-| `legacy` | 舊版線上合成紀錄；命令沒有 `service_contract_version` | trusted owner 隔離；既有紀錄可用舊 commands 更新；HTTP 禁止建立新 legacy | `planned/active/blocked/completed` |
 | `source_snapshot` | 固定 repository commit 的來源原文及共通欄位投影 | 唯讀固定 dataset；不是某 owner 的執行紀錄 | 保留原值，包括 `done`、未記錄；不自動映射到新 lifecycle |
 
-`EB-01`：同名 ID 可以存在於不同模式，選取及文件讀取必須攜帶 mode。`auto` 詳情查詢的優先順序為 Board → source snapshot → legacy。新 Board 不讀寫來源 snapshot；legacy command 若 workflow ID 存在於來源 snapshot，拒絕 `source_snapshot_readonly`。
+查詢需指定紀錄種類與工作識別。來源快照唯讀；使用者可獨立建立自己的人工工作。
 
 | 欄位/集合 | 意義、限制、初始值 |
 | --- | --- |
@@ -51,27 +40,9 @@ Task 具 `id/task_id/workflow_id/schema_version/title/owner_skill/status/order/c
 
 rename 只變 metadata name，要求非空文字；archive 保存 deleted=true/deleted_at，不刪任何 revision。當 ID 位於 required_documents，一律拒絕 `required_document_archive_forbidden`，所有 lifecycle 相同。已 deleted 文件不允許 revise/rename/archive。查閱 archived 原始 revision 仍是合法讀取；寫拒絕不等於歷史不可讀。
 
-## Technical binding
-
-人工 profile 公開識別為 `framework-board/1`；namespace=personal、record_mode=board。規則的欄位與限制屬相容契約，不要求沿用 JavaScript classes。具體 D1 分表、UTF-8/hash、HTTP mapping 另見 board-web adapter 規格。
-
-`EB-02`：workflow 基本 metadata 的 UTF-8 JSON bytes 不超過 64,000，計算時排除 steps/documents/evidence/logs/handoffs。個別 task/document metadata/entry 的 64,000-byte storage admission 見 adapters 規格，不能誤當全部 aggregate 上限。
-
 ## Verification expectations
 
-EB-01..06：模式隔離、完整 candidate、單一 in_progress、completion、延期、final successor、tombstone。 本次僅文件正規化與來源/內容核對；不是 scenario 執行結果。
-
-## Assumptions, conflicts and open decisions
-
-目前沒有 required document retirement；是否收緊人工 evidence provenance 需另行決策。
-
-## Source bindings and coverage limits
-
-src/board/backend/domain/{board-workflow,values}.mjs；application/board.mjs；ARCHITECTURE.md；src/board/backend/README.md。 Source path 以 repository root 或該段明示的 src/board/backend、src/local 基底解析；全部綁定行為來源 commit。歷史測試與 provider 證據仍只適用各自 immutable subject；本次沒有重新認證。
+EB-01..06：模式隔離、完整 candidate、單一 in_progress、completion、延期、final successor、tombstone。
 
 
-## Preserved source / coverage notes
-
-重建接受至少涵蓋：`EB-01` 模式/owner 隔離；`EB-03..05` 完成、延期、單一 active 及同時接續；`EB-06` exact revisions/final successor/tombstone；`EB-07` legacy 邊與禁止建立；`EB-08..09` search/facets/缺 projection/原文；`EB-10..11` stale response、安全預覽、pending 和 conflict。這些是待驗證 oracle，非本次測試通過聲明。正式測試規格另由本目錄 test 文件管理。
-
-來源綁定：immutable HEAD 下 `src/board/backend/domain/{board-workflow,legacy-workflow,summary,values}.mjs`（模型/候選驗證/hash）、`application/{board,legacy,queries,ports}.mjs`（命令/receipt/query）、`adapters/inbound/http/handler.mjs`（現行入口）、`adapters/outbound/d1/board-repository.mjs`（持久欄位/大小）、`adapters/outbound/static/source-projection.mjs` 與 `backend/data/source-catalog.json`（固定 catalog）、`frontend/app.mjs`（UI）。開放決策：是否收緊人工 evidence provenance、是否新增 required retirement、是否提供 legacy 精確文件 HTTP 讀取、來源投影完整性及更早 Git 歷史匯入，均需另行核准；本文不宣告已解決。
+工作基本 metadata 的 UTF-8 JSON 不超過 64,000 bytes，計算時排除子項目、文件、證據、日誌及交接集合。各項 task、文件 metadata 與 entry 各自受 64,000 bytes 限制。

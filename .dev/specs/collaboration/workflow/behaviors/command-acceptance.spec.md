@@ -1,13 +1,5 @@
 # 共通命令接受規格（OP-01）
 
-## 狀態、來源及解讀方式
-
-本文件為 `spec-author/normalize` 的 production 規格，涵蓋 `workflow-board/collaboration/1` schema `1.0` 全部19 種命令、8 種查詢與接受協定。UC／CQ／OP 編號為第一版規格的局部標籤，本輪保留原 ID。實體定義、值與容量見 [領域實體規格](../entity/workflow.spec.md)。原需求 R01–R06、B01–B14、V01–V21 保持原 ID；本文件不把文件撰寫當作自動化執行證據。
-
-固定程式基線為 `3e7ee13cda8de27c8a069a062ffd0d289584722e`：[README](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/README.md)、[schema](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/schema.json)、[domain](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/domain/collaboration-workflow.mjs)、[application](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/application/collaboration.mjs)、[ports](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/application/collaboration-ports.mjs)。Issue #3 的已完成設計與 #4 契約是意圖來源；上一輪擷取的 Issue 快照見來源清單；本輪未重新判定線上狀態。#3 快照，updatedAt=`2026-10-12T13:28:04Z`。
-
-命令 application/reducer 已存在，但新 profile 的 production storage、可信 Agent 認證、query handlers、snapshot、HTTP/MCP routes 尚未提供。表內「結果」表示契約或觀察到的命令核心結果；不表示呼叫現行網站可取得。人工作業 profile、legacy、local 的同名能力不能代替。
-
 ## 共通命令入口及授權
 
 每個 command required envelope 為 `service_contract_version,schema_version,workflow_ref,operation_id,expected_revision,command,payload`。payload 精確欄位見各 UC；所有欄位 required，即使值為 null 或空陣列。create expected_revision=0，其餘正整數。client 不提供 owner/actor；accessContext 由可信 adapter 提供 `owner_id,actor,capabilities`。未認證／未授權先拒絕，不洩漏受保護 current revision、文件或回條。
@@ -19,8 +11,8 @@
 ## OP-01 原子接受、重試與並行
 
 1. inbound 解析階段拒絕 wire 格式、重複 keys、未知欄位、版本與 bytes 超限；建立可信身分。application 拷貝 input/access，validateCommand、canonical command bytes≤300000、read＋command capability、storeId 匹配後再查 operation。
-2. content_hash 為原文 UTF-8 bytes 的 SHA-256；request_digest 為 canonical JSON `{purpose:"workflow-board-command-v1",authority:{owner_id,actor},command}` 的 SHA-256。expected_revision、全部 payload、目標及完整 actor 都參與 digest。canonical object keys 依 UTF-16 排序，陣列順序不變、無 normalization/BOM/額外空白、安全十進位整數；hash 不是權限或簽章。
-3. operation key 是 canonical `[owner_id,store_id,operation_id]`，不包含 workflow ID。查到 accepted/rejected 且 digest 相同，直接回原 receipt，不再 CAS/load/clock/domain。不同 digest→operation_payload_conflict，不能改 principal/目標/payload/revision 重用 ID。
+2. content_hash 為原文 UTF-8 bytes 的 SHA-256；request_digest 為 依[協作契約](../../../../../src/BC-Contracts/Collaboration/README.md)對 purpose、可信 authority 和完整 command 的 canonical JSON 計算 SHA-256。expected_revision、全部 payload、目標及完整 actor 都參與 digest。canonical object keys 依 UTF-16 排序，陣列順序不變、無 normalization/BOM/額外空白、安全十進位整數；hash 不是權限或簽章。
+3. operation key 是 canonical `[owner_id,store_id,project_id,operation_id]`，不包含 workflow ID。查到 accepted/rejected 且 digest 相同，直接回原 receipt，不再 CAS/load/clock/domain。不同 digest→operation_payload_conflict，不能改 principal/目標/payload/revision 重用 ID。
 4. 未知 outcome 才 load complete command state、取得 clock，檢查 CAS/domain，生成 ID/facts/effects。成功提交 repository.accept，交易內先核對競爭的 operation binding，再 CAS；state、children、原文、history、event、receipt 全部或皆無。兩個不同 operation 同 revision 競爭，一個接受，另一個 definitive CAS rejection；不同 task 不因此覆寫彼此。
 5. 已通過形狀/身分檢查、可持久記錄的確定 domain/CAS 拒絕以 repository.reject 保存原 digest 的 rejected receipt。reject 與 accept 在同 operation key 序列化，不能產生矛盾結果。unavailable/unsupported 不在核心 domain catch 內記為 definitive rejection；load 失敗/不完整亦不宣稱持久拒絕。
 6. accept/reject 回傳未知或 driver exception 時，application 查原 operation；查得原 definitive 結果就回原 receipt；否則 storage_unavailable。不存在只表示 unknown，不表示從未寫入。client 保留 ID 及原請求查詢／重試；確認拒絕後，讀回協調，改內容用新 ID。operation outcomes 隨 workflow 保留，沒有清除／重用 ID 命令。
@@ -28,7 +20,6 @@
 accepted receipt required：`accepted=true,service_contract_version,schema_version,workflow_ref,operation_id,request_digest,before_revision,revision,actor,accepted_at,effects`；effects 元素含 kind/id/revision。rejected receipt required：`accepted=false` 加同版本/ref/operation/digest/actor、`expected_revision,current_revision|null,recorded_at,failure:{error,category,details}`。Event 含版本/ref/operation/revision/actor/occurred_at/name/effects；event 與 receipt 的責任不同，receipt 不表示產品核准。
 
 核心使用事件名稱 WorkflowCreated、WorkflowStarted、WorkflowPaused、WorkflowResumed、WorkflowCancelled、WorkflowCompleted、PlanRevised、DocumentAppended、TaskClaimed、TaskProgressRecorded、TaskReleased、TaskBlocked、TaskUnblocked、TaskCompleted、TaskCancelled、DecisionOpened、DecisionRecorded、HandoffRecorded、CheckpointAppended。每個新命令接受一次，重送讀回不新增事件。
-
 
 ## 共通查詢 envelope 與快照邊界
 
@@ -57,18 +48,11 @@ Fault 只有 error/category/details，領域無 HTTP status。category transport
 
 正式測試情境、測試層級及驗證責任見 [測試規格索引](../../../tests/README.md)；此連結不表示測試已執行。
 
+## 容量與錯誤分類
 
-## 容量與錯誤分類（GAP-17，2026-10-17 已決定）
-
-歷史差異：契約 README 曾對超限概括要求 `limit_exceeded`，application 則先驗證 schema。2026-10-17 使用者明確採用下列區分，本節取代原「待 owner 收斂」狀態，其他基線描述保留為歷史來源：
+以邊界判定錯誤類別。
 
 - 單次請求不符合 schema（包括 maxItems／maxLength）→ `invalid_command`／category `invalid`。例如單命令 `task_changes=101`、`decision_dispositions=101` 或單 task `dependencies=33`。
 - 請求形狀合法，但 aggregate 累積容量或 UTF-8 bytes 超限 → `limit_exceeded`／category `limit_exceeded`。例如目前已有 100 tasks，再以合法的一筆 add 增加第 101 項；字元長度合法的文件原文超過 256000 UTF-8 bytes。
 - HTTP 映射分別為 422／413；MCP 業務錯誤保留 error／category／details 並標示 isError。Schema 拒絕在 application 接受前發生；能保存的 domain 容量拒絕仍依 OP-01 保留 rejected receipt。拒絕不改 workflow、文件或 domain facts。
 - 原始 request bytes 可在 transport 解析／schema 驗證前拒絕。同時違反多項限制時不保證固定錯誤優先順序；驗證每個情境須隔離其預期原因。
-
-此決定收斂規格語意，不自行構成測試通過；來源與 bundled Worker 的執行結果另行記錄。
-
-## 技術 binding 與開放決策
-
-現行 JavaScript ESM、JSON Schema validator、嚴格 JSON parser 及 HTTP／MCP mapper 是技術 binding。Domain Fault 不持有 HTTP status；新 production repository、身分及 query handlers 尚未接入。讀完整 invariant state、原子 accept/reject 及 clock／ID 注入是 port 責任，不能以 HTTP handler 重複領域規則。credential lifecycle、cursor 保留／簽名、storage transaction 與真實故障恢復證據由 #5／#6 承接；沒有新增固定 TTL 或跨 workflow 交易保證。

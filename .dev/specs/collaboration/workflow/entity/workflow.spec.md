@@ -1,23 +1,5 @@
 # Workflow 聚合實體規格
 
-## 文件定位與來源
-
-本文件是 `spec-author/normalize` 的 entity 規格，涵蓋 `workflow-board/collaboration/1`、訊息 schema `1.0`。CD 編號是本文件新增的草稿標籤，不取代 Issue 原有 B01–B14、R01–R06 或 V01–V21。文件整理已存在的產品契約及程式觀察，不代表新增架構已核准、服務已部署或測試已執行。
-
-固定來源 commit：`3e7ee13cda8de27c8a069a062ffd0d289584722e`。以下連結皆綁定該版本：
-
-- [ARCHITECTURE.md](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/ARCHITECTURE.md)：Workflow 聚合及 profile 邊界。
-- [協作契約 README](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/README.md)：版本、容量、命令、查詢及接受協定。
-- [schema.json](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/schema.json)：所有 wire 欄位、required、nullable、enum 及長度的精確來源。
-- [domain reducer](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/domain/collaboration-workflow.mjs)、[值編碼](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/domain/collaboration-values.mjs)：觀察到的記憶體模型與規則。
-- [協作 ports](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/application/collaboration-ports.mjs)：完整命令狀態與不可變歷史要求。
-- 工作權威：[Issue #2](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/2)、[#3](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/3)、[#4](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/4)。Issue 是可變來源，讀取證據及原 ID 對照見專案規格索引；程式不能自行取代 owner 的需求決定。
-
-新協作 domain reducers 與命令 application 已存在。可信 Agent 身分、production repository、query snapshots、HTTP/MCP transport 與 Web UI 尚未接入。人工 `framework-board/1`、legacy、source snapshot、Python local 使用自己的模型；本規格不把它們的同名 task、revision 或 receipt 當成此 domain 的實作。
-
-
-類型：entity；模型種類：Workflow aggregate root；所屬：Workflow 協作 context；草案 v1。此次 normalize 使用專案選定目錄與 prose template，沒有新增獨立 aggregate 或持久化決策。
-
 ## 身分與結構
 
 ### CD-01 聚合、識別及值
@@ -26,7 +8,7 @@ Workflow 是聚合根，Task、Decision、目前 assignment、必要交付及 pl
 
 | 值／身分 | 精確結構及語意 | 約束 |
 | --- | --- | --- |
-| WorkflowRef | `store_id, namespace, record_kind, workflow_id` | namespace=`personal`、record_kind=`collaboration`；store_id 為穩定邏輯 store，不能以任意 URL 替換；owner 身分由可信邊界提供 |
+| WorkflowRef | `store_id, namespace, project_id, record_kind, workflow_id` | namespace=`personal`、record_kind=`collaboration`；store_id 為穩定邏輯 store，不能以任意 URL 替換；owner 身分由可信邊界提供 |
 | ActorRef | `subject_id, kind, binding_id` | kind=`human\|agent`；binding 是穩定委派關係，不是 token；完整值比較識別承接者 |
 | SessionRef | `label, client, skill_id` | 描述性資訊；assignment session 可 null；不建立 actor 身分 |
 | DocumentRevisionRef | `document_id, revision, content_hash` | revision>0；hash=`sha256:` 加 64 位小寫 hex；其完整身分還含外層 WorkflowRef |
@@ -115,15 +97,6 @@ request≤300000 UTF-8 bytes；文件≤256000；單筆 metadata≤64000；完�
 
 Workflow revision、TaskDefinitionRevision、DecisionRevision、DocumentRevision、Assignment generation 是不同軸，不可用單一 revision 代替。重建需保存目前完整 invariant state 與上列 immutable facts、event、accepted/rejected receipt；query projections 不可代替命令狀態，缺少歷史也不能拿 latest 填指定版次。
 
-## 驗證期待、差異及待決
-
-正式測試規格應逐項覆蓋身分隔離、DAG、ready/claimable、有效承接、plan 完整處置、決策版本、範圍排除、結案、原文 hash 及 metadata limits；所有通過結論須另附真實執行證據。本文件只做來源對照及文字檢查。
-
-已知邊界：owner/actor credential lifecycle、持久儲存及 cursor/snapshot 保留策略由 #5/#6/#7 承接；目前只有 ports 契約。自然語言 scope 細化是否仍在授權內、成果品質、外部 ref 是否真實可讀、每項 expected artifact 對應均需 owner 或更完整驗證規則，不能假設 reducer 已判斷。
-
-來源衝突不得藉重建解決：Issue 決策優先由 owner 核對，schema 決定 wire 形狀，README 決定接受語意，程式描述目前實作；若各者不同，保持差異，修規格與修程式各自取得授權。命令前後條件及原子接受詳見 [共通命令接受規格](../behaviors/command-acceptance.spec.md)。
-
-
 ## 不變條件追溯
 
 | 原標籤 | 不變條件所在段落 | 無效狀態的結果 |
@@ -136,12 +109,8 @@ Workflow revision、TaskDefinitionRevision、DecisionRevision、DocumentRevision
 | CD-06 | decision basis／修訂 | decision_revision_conflict／decision_actor_mismatch |
 | CD-07 | 不可改寫成果與證據 | evidence_exists／incomplete_criteria |
 | CD-08 | 必要交付及結案 | incomplete_requirements／decision_required |
-| CD-09 | 容量及完整命令狀態 | limit_exceeded 或目前 schema 路徑 invalid_command（GAP-17） |
+| CD-09 | 容量及完整命令狀態 | limit_exceeded 或目前 schema 路徑 invalid_command |
 
 ## 生命週期與操作定位
 
 各命令的輸入、前後條件與錯誤位於 behaviors/ 下的 UC-01–UC-19 production 規格；CD-02–CD-08 保留允許轉移及歷史語意。共通接受條件見 [OP-01](../behaviors/command-acceptance.spec.md)。
-
-## 技術 binding 及驗證定位
-
-目前 JavaScript ESM 使用完整記憶體 command state 與不可變 facts；SQL table、API DTO 與記憶體表示不要求相同。[不變條件正式測試規格](../../../tests/collaboration/workflow/invariants.test-spec.md) 和 [命令正式測試規格](../../../tests/collaboration/workflow/commands.test-spec.md) 保留原 R／B／V 及 FT 情境。未執行測試，也不以文件搬移證明 compliance。
