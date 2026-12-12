@@ -161,7 +161,10 @@ internal static class BoardMcp
         catch (ArgumentException fault) { return Error(fault.Message, "invalid"); }
         catch (ProductBacklog.Domains.BacklogConflict fault) { return Error(fault.Message, "conflict"); }
         catch (Delivery.Domains.DeliveryConflict fault) { return Error(fault.Message, "conflict"); }
-        catch (KeyNotFoundException) { return Error("product_not_found", "not_found"); }
+        catch (KeyNotFoundException fault)
+        {
+            return Error(fault.Message == "delivery_item_not_found" ? fault.Message : "product_not_found", "not_found");
+        }
         catch (SqliteException) { return Error("storage_unavailable", "unavailable"); }
     }
 

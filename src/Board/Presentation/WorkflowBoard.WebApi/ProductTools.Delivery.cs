@@ -50,6 +50,7 @@ internal static partial class ProductTools
                 false, Schema<Evidence<T>>(wire), (ctx, json) =>
                 {
                     var request = Parse<Evidence<T>>(json, wire);
+                    if (request.Payload is null) throw new JsonException();
                     var receipt = Service(ctx).Execute(new DeliveryOperation(request.ProjectId, request.OperationId,
                         request.ExpectedRevision, ctx.User.Identity!.Name!, request.Payload));
                     return JsonSerializer.SerializeToNode(receipt, wire);

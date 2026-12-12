@@ -180,6 +180,9 @@ try{
   await success("board_delivery_observe",delivery(6,{observation_id:"o1",environment_id:"qa",artifact,
     evidence:"version page",occurred_at:"2026-12-01T01:02:00.000Z"}));
   assert.deepEqual((await milestones()).deployed,[itemId]);
+  assert.equal((await call("board_delivery_read",{project_id:randomUUID()},reader)).structuredContent.error,"product_not_found");
+  assert.equal((await call("board_delivery_item",{...product,item_id:randomUUID()},reader)).structuredContent.error,"delivery_item_not_found");
+  assert.equal((await call("board_delivery_environment",{...environment,payload:null})).structuredContent.error,"invalid_json");
   const detail=await success("board_delivery_item",{...product,item_id:itemId},reader);
   assert.equal(detail.deployed,true);
   assert.equal(detail.attempts[0].handoff_id,handoff_id);
