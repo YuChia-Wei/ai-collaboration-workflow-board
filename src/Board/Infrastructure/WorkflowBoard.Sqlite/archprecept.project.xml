@@ -6,4 +6,5 @@
   <Expected type="WorkflowBoard.Sqlite.SqliteProductBacklog" role="repository" />
   <Expected type="WorkflowBoard.Sqlite.SqliteProductCatalog" role="repository" />
   <Expected type="WorkflowBoard.Sqlite.SqliteDelivery" role="repository" />
+  <Expected type="WorkflowBoard.Sqlite.SqliteSourceReplica" role="repository" />
 </ArchPrecept>

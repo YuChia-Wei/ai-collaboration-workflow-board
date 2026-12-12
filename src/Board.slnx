@@ -35,5 +35,6 @@
     <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
     <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
     <Project Path="Tests/SourceCatalog.Tests/SourceCatalog.Tests.csproj" />
+    <Project Path="Tests/SourceReplica.Tests/SourceReplica.Tests.csproj" />
   </Folder>
 </Solution>

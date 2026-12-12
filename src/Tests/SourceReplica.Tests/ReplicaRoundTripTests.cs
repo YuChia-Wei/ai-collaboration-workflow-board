@@ -1,0 +1,220 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+using Microsoft.Data.Sqlite;
+using ProductRegistry.Applications;
+using SourceReplica.Domains;
+using SourceReplica.Applications;
+using WorkflowBoard.Sqlite;
+using Xunit;
+
+namespace SourceReplica.Tests;
+
+public sealed class ReplicaRoundTripTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Environment.GetEnvironmentVariable("BOARD_BROWSER_SCRATCH") ?? Path.GetTempPath(), "replica-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly BoardDatabase _db;
+    private readonly SqliteSourceReplica _replica;
+    private readonly Guid _product = Guid.NewGuid();
+    private readonly Guid _neighbor = Guid.NewGuid();
+    private static readonly string Contract = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contract/schema.json"));
+    private static readonly JsonArray Examples = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contract/examples.json")))!.AsArray();
+
+    public ReplicaRoundTripTests()
+    {
+        _db = new(Path.Combine(_folder, "replica.sqlite"));
+        SqliteProductRegistry.Initialize(_db);
+        SqliteSourceReplica.Initialize(_db);
+        var registry = new ProductRegistryService(new SqliteProductRegistry(_db));
+        foreach (var id in new[] { _product, _neighbor }) registry.Change(new(id, Guid.NewGuid(), 0, "產品", RegistrationAction.Create));
+        _replica = new(_db);
+    }
+
+    public void Dispose()
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_folder, "replica.sqlite") }.ToString());
+        SqliteConnection.ClearPool(connection);
+        Directory.Delete(_folder, true);
+    }
+
+    private JsonObject Request(string operation, Guid? product = null, string revision = "logical-0001", int expected = 0, string? operationId = null)
+    {
+        var example = Examples.Single(x => (string?)x!["id"] == operation)!["value"]!.DeepClone().AsObject();
+        example["project_ref"]!["store_id"] = "local";
+        example["project_ref"]!["project_id"] = (product ?? _product).ToString();
+        if (example["payload"]!.AsObject().ContainsKey("source_revision")) example["payload"]!["source_revision"] = revision;
+        if (example.ContainsKey("command"))
+        {
+            example["expected_revision"] = expected;
+            example["operation_id"] = operationId ?? Guid.NewGuid().ToString("N");
+        }
+        return example;
+    }
+
+    private static void Matches(string definition, JsonNode value)
+    {
+        var contract = JsonNode.Parse(Contract)!;
+        contract["$ref"] = "#/$defs/" + definition;
+        var result = JsonSchema.FromText(contract.ToJsonString()).Evaluate(value, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(result.IsValid, value.ToJsonString() + Environment.NewLine + JsonSerializer.Serialize(result));
+    }
+
+    private JsonNode Execute(JsonObject command, string owner = "local-owner", bool canPlan = true)
+    {
+        var write = command.ContainsKey("command");
+        Matches(write ? "command" : "query", command);
+        var access = new ReplicaAccess(owner, new JsonObject {["subject_id"]="local",["kind"]="human",["binding_id"]="fixed"}, true,canPlan);
+        var instance = _replica.Execute(JsonSerializer.SerializeToElement(command), write, access);
+        Matches(write ? "receipt" : "result_" + ((string)command["query"]!).Replace('.', '_'), instance);
+        return JsonNode.Parse(instance.ToJsonString())!;
+    }
+
+    private void Publish(Guid product, string revision, int expected, string actor = "local-owner")
+    {
+        foreach (var op in new[] { "replica.begin", "replica.chunk.put", "replica.activate" })
+            Assert.True((bool)Execute(Request(op, product, revision, expected), actor)["accepted"]!);
+    }
+
+    [Fact]
+    public void Contract_examples_publish_and_read_all_eight_queries_with_exact_bytes_and_original_receipt()
+    {
+        var caps = Execute(Request("replica.capabilities"));
+        Assert.Equal(8, caps["queries"]!.AsArray().Count);
+        Assert.Empty(Execute(Request("replica.capabilities"), canPlan:false)["commands"]!.AsArray());
+        var start = Request("replica.begin");
+        var chunk = Request("replica.chunk.put");
+        var publish = Request("replica.activate", operationId:"publish");
+        Assert.Equal(0, (int)Execute(start)["revision"]!);
+        Assert.Empty(Execute(Request("replica.list"))["items"]!.AsArray());
+        Assert.Throws<ReplicaFault>(() => Execute(publish));
+        Assert.Equal(0, (int)Execute(chunk)["revision"]!);
+        var receipt = Execute(publish);
+        Assert.True((bool)receipt["accepted"]!);
+        Assert.Equal(1, (int)receipt["revision"]!);
+        Assert.True(JsonNode.DeepEquals(receipt, Execute(publish)));
+        var get = Request("replica.operation.get");
+        get["payload"]!["operation_id"] = "publish";
+        Assert.True(JsonNode.DeepEquals(receipt, Execute(get)["receipt"]));
+        var list = Execute(Request("replica.list"))["items"]!.AsArray();
+        Assert.Equal("logical-0001", (string?)Assert.Single(list)!["source_revision"]);
+        var read = Execute(Request("replica.read"));
+        Assert.Equal(1, (int)read["file_count"]!);
+        Assert.Equal(7, (int)read["total_bytes"]!);
+        var manifest = Execute(Request("replica.manifest"));
+        var metadata = read["metadata"]!.DeepClone();
+        metadata["files"] = manifest["files"]!.DeepClone();
+        Assert.True(JsonNode.DeepEquals(start["payload"]!["manifest"], metadata));
+        var file = Execute(Request("replica.file.chunk"));
+        Assert.Equal("sample\n", Encoding.UTF8.GetString(Convert.FromBase64String((string)file["content_base64"]!)));
+        var batch = Execute(Request("replica.chunks.read"));
+        Assert.Equal((string?)file["chunk_hash"], (string?)Assert.Single(batch["chunks"]!.AsArray())!["chunk_hash"]);
+        Assert.False((bool)batch["has_more"]!);
+        var board = Execute(Request("replica.board"));
+        Assert.True((bool)board["complete"]!);
+        Assert.Equal("source-board/1", (string?)board["projection_version"]);
+        Assert.Throws<ReplicaFault>(() => Execute(Request("replica.activate", expected:1)));
+    }
+
+    [Fact]
+    public async Task Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data()
+    {
+        Publish(_product, "r1", 0);
+        foreach (var op in new[] { "replica.begin", "replica.chunk.put" })
+            foreach (var revision in new[] { "r2","r3" }) Execute(Request(op, revision:revision, expected:1));
+        Assert.Equal("r1", (string?)Execute(Request("replica.list"))["items"]![0]!["source_revision"]);
+        Assert.Throws<ReplicaFault>(() => Execute(Request("replica.read", revision:"r3")));
+        var commands = new[] { Request("replica.activate", revision:"r2", expected:1), Request("replica.activate", revision:"r3", expected:1) };
+        using var gate = new Barrier(2);
+        var results = await Task.WhenAll(commands.Select(c => Task.Run(() => { gate.SignalAndWait(); return Execute(c); })));
+        Assert.Single(results, r => (bool)r["accepted"]!);
+        var refused = Assert.Single(results, r => !(bool)r["accepted"]!);
+        Assert.Equal("revision_conflict", (string?)refused["error"]);
+        for (int i=0; i<results.Length; i++) Assert.True(JsonNode.DeepEquals(results[i], Execute(commands[i])));
+        Assert.Equal(1, (int)Execute(Request("replica.read", revision:"r1"))["revision"]!);
+        var updated = (int)Execute(Request("replica.list"))["items"]![0]!["revision"]!;
+        Assert.Equal(2, updated);
+    }
+
+    [Fact]
+    public void Failed_batch_is_atomic_and_byte_budget_reports_the_exact_remaining_chunk()
+    {
+        Publish(_product, "r1", 0);
+        var file = new byte[2 * 49152];
+        Array.Fill(file, (byte)'a', 0, 49152);
+        Array.Fill(file, (byte)'b', 49152, 49152);
+        static string Hash(byte[] bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var manifest = new JsonObject
+        {
+            ["files"] = new JsonArray(new JsonObject { ["mode"]="100644",["path"]="binary.dat",["sha256"]=Hash(file),["size"]=file.Length }),
+            ["source"] = new JsonObject { ["id"]="framework-sqlite" },
+            ["workflow"] = new JsonObject { ["id"]="WF-001",["status"]="active",["title"]="Sample" }
+        };
+        // The contract's canonical key order is explicit in this ASCII-only test vector.
+        var manifestHash = Hash(Encoding.UTF8.GetBytes(manifest.ToJsonString()));
+        var begin = Request("replica.begin",revision:"large",expected:1);
+        begin["payload"]!["manifest"]=manifest; begin["payload"]!["manifest_hash"]=manifestHash;
+        Execute(begin);
+        JsonObject Chunk(int index, byte[] content) => new() { ["path"]="binary.dat",["index"]=index,
+            ["content_base64"]=Convert.ToBase64String(content),["chunk_hash"]=Hash(content) };
+        var put = Request("replica.chunk.put", revision:"large",expected:1);
+        // If the first entry were committed from this failing batch, the correct bytes subsequently conflict.
+        put["payload"]!["chunks"] = new JsonArray(Chunk(0,file[49152..]),Chunk(3,file[..49152]));
+        Assert.Throws<ReplicaFault>(()=> Execute(put));
+        put["payload"]!["chunks"] = new JsonArray(Chunk(0,file[..49152]));
+        Execute(put);
+        var activation = Request("replica.activate",revision:"large",expected:1);
+        activation["payload"]!["manifest_hash"]=manifestHash;
+        Assert.Throws<ReplicaFault>(()=>Execute(activation));
+        Assert.Equal("r1",(string?)Execute(Request("replica.list"))["items"]![0]!["source_revision"]);
+        put["operation_id"]="put-last";
+        put["payload"]!["chunks"]=new JsonArray(Chunk(1,file[49152..]));
+        Execute(put);
+        Assert.Equal(2,(int)Execute(activation)["revision"]!);
+        var read = Request("replica.chunks.read",revision:"large");
+        read["payload"]!["refs"]=new JsonArray(new JsonObject { ["path"]="binary.dat",["index"]=0 }, new JsonObject {["path"]="binary.dat",["index"]=1});
+        read["payload"]!["max_response_bytes"]=70000;
+        var first=Execute(read);
+        Assert.True((bool)first["has_more"]!);
+        Assert.Equal(1,(int)Assert.Single(first["remaining"]!.AsArray())!["index"]!);
+        Assert.Equal(file[..49152],Convert.FromBase64String((string)Assert.Single(first["chunks"]!.AsArray())!["content_base64"]!));
+        read["payload"]!["refs"]=first["remaining"]!.DeepClone();
+        var last=Execute(read);
+        Assert.False((bool)last["has_more"]!);
+        Assert.Empty(last["remaining"]!.AsArray());
+        Assert.Equal(file[49152..],Convert.FromBase64String((string)Assert.Single(last["chunks"]!.AsArray())!["content_base64"]!));
+    }
+
+    [Fact]
+    public void Project_owner_page_size_and_operation_identity_are_independent()
+    {
+        Publish(_product, "r1", 0);
+        foreach (var op in new[] { "replica.begin", "replica.chunk.put", "replica.activate" })
+        {
+            var request = Request(op, revision:"r1");
+            request["payload"]!["source_id"] = "zz";
+            Execute(request);
+        }
+        var list = Request("replica.list");
+        list["payload"]!["limit"] = 1;
+        var page = Execute(list);
+        list["payload"]!["cursor"] = page["cursor"]!.DeepClone();
+        Assert.Single(Execute(list)["items"]!.AsArray());
+        Assert.Throws<ReplicaFault>(() => Execute(list, "second-owner"));
+        list["payload"]!["limit"] = 2;
+        Assert.Throws<ReplicaFault>(() => Execute(list));
+        list["payload"]!["limit"] = 1;
+        list["project_ref"]!["project_id"] = _neighbor.ToString();
+        Assert.Throws<ReplicaFault>(() => Execute(list));
+        Assert.Empty(Execute(Request("replica.list",_neighbor))["items"]!.AsArray());
+        var command = Request("replica.begin",revision:"r4",expected:1, operationId:"saved");
+        Execute(command);
+        var get = Request("replica.operation.get",_neighbor);
+        get["payload"]!["operation_id"]="saved";
+        Assert.Equal("unknown", (string?)Execute(get)["outcome"]);
+        command["expected_revision"]=0;
+        Assert.Throws<ReplicaFault>(() => Execute(command));
+        Assert.Throws<ReplicaFault>(() => Execute(Request("replica.activate"), canPlan:false));
+    }
+}
