@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
+using ProductRegistry.Applications;
 using WorkflowBoard.Sqlite;
 using WorkflowCollaboration.Applications;
 using WorkflowCollaboration.Domains;
@@ -54,6 +55,37 @@ public sealed class SqliteCollaborationTests : IDisposable
         _store.Command(WorkflowCommand(second, "W", "first"), _planner);
         Assert.Empty(_store.Overview(_project)["items"]!.AsArray());
         Assert.Single(_store.Overview(second)["items"]!.AsArray());
+    }
+
+    [Fact]
+    public void ProjectAndRegistryUseOneProductRevisionAndKeepTheirOwnReceipts()
+    {
+        var productId = Guid.NewGuid();
+        var create = ProjectCommand(productId, "project.create", "create-project", 0);
+        Assert.True((bool)_store.Command(create, _planner)["accepted"]!);
+        var registry = new ProductRegistryService(new SqliteProductRegistry(_database));
+        Assert.Equal(new ProductSummary(productId, "Component", 1), registry.Get(productId));
+
+        var renameId = Guid.NewGuid();
+        var renamed = registry.Change(new ProductChange(productId, renameId, 1, "  門診預約  ", RegistrationAction.Rename));
+        Assert.True(renamed.Accepted);
+        var stale = ProjectCommand(productId, "project.rename", "stale-rename", 1);
+        var refused = _store.Command(stale, _planner);
+        Assert.False((bool)refused["accepted"]!);
+        Assert.Equal("revision_conflict", (string?)refused["error"]);
+        Assert.Equal(2, (int)refused["revision"]!);
+        var read = Query("project.read", new JsonObject { ["project_ref"] = ProjectRef(productId) });
+        var current = _store.Query(read, _planner);
+        Assert.Equal("門診預約", (string?)current["name"]);
+        Assert.Equal(2, (int)current["revision"]!);
+        Assert.Equal(new ProductSummary(productId, "門診預約", 2), registry.Get(productId));
+
+        var rename = ProjectCommand(productId, "project.rename", "confirm-rename", 2);
+        rename["payload"]!["name"] = "  時段管理  ";
+        Assert.True((bool)_store.Command(rename, _planner)["accepted"]!);
+        Assert.Equal(new ProductSummary(productId, "時段管理", 3), registry.Get(productId));
+        Assert.True(JsonNode.DeepEquals(refused, _store.Command(stale, _planner)));
+        Assert.Equal(renamed, registry.FindReceipt(productId, renameId));
     }
 
     [Fact]

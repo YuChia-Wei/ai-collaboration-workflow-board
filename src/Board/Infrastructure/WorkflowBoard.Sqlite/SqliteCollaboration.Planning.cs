@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
-using ProductBacklog.Domains;
 using WorkflowCollaboration.Applications;
 using WorkflowCollaboration.Domains;
 
@@ -124,8 +123,7 @@ public sealed partial class SqliteCollaboration
         var result = new JsonArray();
         if (selections.Any(item => (string?)item?["source"] == "native"))
         {
-            cmd.CommandText = "SELECT backlog FROM products WHERE id=$id";
-            var backlog = JsonSerializer.Deserialize<Backlog>((string)cmd.ExecuteScalar()!)!;
+            var backlog = SqliteProductBacklog.Read(cmd);
             foreach (var item in backlog.Items)
                 result.Add(new JsonObject { ["source"] = "native", ["item_id"] = item.Id.ToString(),
                     ["kind"] = item.Kind, ["title"] = item.Title, ["status"] = item.Status, ["source_version"] = item.SourceVersion,
@@ -133,9 +131,8 @@ public sealed partial class SqliteCollaboration
         }
         if (selections.Any(item => item?["source"] is null))
         {
-            var catalog = Object(cmd, "SELECT snapshot FROM product_catalog WHERE product_id=$id");
-            if (catalog?["pbis"] is JsonArray external)
-                foreach (var item in external) result.Add(item!.DeepClone());
+            foreach (var item in SqliteProductCatalog.Read(cmd).Pbis)
+                result.Add(JsonSerializer.SerializeToNode(item, SqliteProductCatalog.Wire));
         }
         return result;
     }

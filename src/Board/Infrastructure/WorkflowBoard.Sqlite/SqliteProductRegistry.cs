@@ -34,6 +34,11 @@ public sealed class SqliteProductRegistry : SqliteRepository, IProductRegistry
     {
         using var db = Open();
         using var cmd = db.CreateCommand();
+        return List(cmd, limit, cursor);
+    }
+
+    internal static ProductPage List(SqliteCommand cmd, int limit, Guid? cursor)
+    {
         cmd.Parameters.AddWithValue("$limit", limit);
         var afterId = "";
         if (cursor.HasValue)
@@ -98,25 +103,26 @@ public sealed class SqliteProductRegistry : SqliteRepository, IProductRegistry
         cmd.CommandText = "INSERT INTO registry_operations VALUES ($id, $op, $digest, $receipt)";
         cmd.Parameters.AddWithValue("$digest", digest);
         cmd.Parameters.AddWithValue("$receipt", JsonSerializer.Serialize(receipt));
-        cmd.ExecuteNonQuery();
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidDataException("registry_receipt_not_saved");
         tx.Commit();
         return receipt;
     }
 
-    private static void WriteProduct(SqliteCommand cmd, ProductSummary product, bool create)
+    internal static void WriteProduct(SqliteCommand cmd, ProductSummary product, bool create)
     {
         cmd.CommandText = create
             ? "INSERT INTO products(id, name, revision) VALUES ($id,$name,$revision)"
-            : "UPDATE products SET name = $name, revision = $revision WHERE id = $id";
+            : "UPDATE products SET name = $name, revision = $revision WHERE id = $id AND revision = $previous";
+        if (!create) cmd.Parameters.AddWithValue("$previous", product.Revision - 1);
         cmd.Parameters.AddWithValue("$name", product.Name);
         cmd.Parameters.AddWithValue("$revision", product.Revision);
-        cmd.ExecuteNonQuery();
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidDataException("registry_change_not_saved");
     }
 
     private static Product ReadProduct(SqliteDataReader reader) =>
         Product.Restore(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetInt32(2));
 
-    private static Product? GetProduct(SqliteCommand cmd)
+    internal static Product? GetProduct(SqliteCommand cmd)
     {
         cmd.CommandText = "SELECT id, name, revision FROM products WHERE id = $id";
         using var reader = cmd.ExecuteReader();

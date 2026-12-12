@@ -37,7 +37,7 @@ public sealed class SqliteProductCatalog(BoardDatabase database) : SqliteReposit
         return Read(cmd);
     }
 
-    private static CatalogSnapshot Read(SqliteCommand cmd)
+    internal static CatalogSnapshot Read(SqliteCommand cmd)
     {
         cmd.CommandText = "SELECT c.snapshot FROM products p LEFT JOIN product_catalog c ON p.id=c.product_id WHERE p.id=$id";
         return cmd.ExecuteScalar() switch

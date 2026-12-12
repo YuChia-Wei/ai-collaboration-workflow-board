@@ -84,7 +84,7 @@ public sealed class SqliteProductBacklog : SqliteRepository, IProductBacklog
         return receipt;
     }
 
-    private static Backlog Read(SqliteCommand cmd)
+    internal static Backlog Read(SqliteCommand cmd)
     {
         cmd.CommandText = "SELECT backlog FROM products WHERE id = $id";
         if (cmd.ExecuteScalar() is not string json)

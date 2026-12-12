@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using ProductRegistry.Domains;
+using ProductRegistry.Applications;
 using WorkflowCollaboration.Domains;
 
 namespace WorkflowBoard.Sqlite;
@@ -12,24 +12,22 @@ public sealed partial class SqliteCollaboration
     {
         var create = (string?)request["command"] == "project.create";
         var expected = request["expected_revision"]!.Deserialize<long>();
-        var current = ReadProject(cmd);
-        var revision = (int?)current?["revision"] ?? 0;
-        var error = create && current is not null ? "project_already_exists"
-            : !create && current is null ? "project_not_found"
-            : revision != expected ? "revision_conflict" : null;
-        if (error is null)
+        var current = SqliteProductRegistry.GetProduct(cmd);
+        var revision = current?.Revision ?? 0;
+        string? error;
+        try
         {
-            try
+            var action = create ? RegistrationAction.Create : RegistrationAction.Rename;
+            var decision = ProductRegistryService.Decide(Scope(reference), action, expected,
+                (string)request["payload"]!["name"]!, current);
+            error = decision.Error?.Replace("product_", "project_", StringComparison.Ordinal);
+            if (decision.Product is { } product)
             {
-                var name = Product.ValidateName((string?)request["payload"]!["name"]);
-                cmd.Parameters.AddWithValue("$name", name);
-                cmd.CommandText = create ? "INSERT INTO products(id,name,revision) VALUES($id,$name,1)"
-                    : "UPDATE products SET name=$name,revision=revision+1 WHERE id=$id";
-                cmd.ExecuteNonQuery();
-                revision++;
+                SqliteProductRegistry.WriteProduct(cmd, product, create);
+                revision = product.Revision;
             }
-            catch (ArgumentException) { error = "invalid_name"; }
         }
+        catch (ArgumentException) { error = "invalid_name"; }
         return new JsonObject
         {
             ["accepted"] = error is null, ["project_ref"] = reference.DeepClone(),
@@ -51,48 +49,31 @@ public sealed partial class SqliteCollaboration
         return Outcome(receipt);
     }
 
-    private static JsonObject? ReadProject(SqliteCommand cmd)
-    {
-        cmd.CommandText = "SELECT id,name,revision FROM products WHERE id=$id";
-        using var reader = cmd.ExecuteReader();
-        return reader.Read() ? ProjectRow(reader) : null;
-    }
+    private static JsonObject? ReadProject(SqliteCommand cmd) =>
+        SqliteProductRegistry.GetProduct(cmd) is { } product ? ProjectRow(ProductSummary.From(product)) : null;
 
-    private static JsonObject ProjectRow(SqliteDataReader row) => new()
+    private static JsonObject ProjectRow(ProductSummary row) => new()
     {
-        ["project_ref"] = new JsonObject { ["store_id"] = Store, ["namespace"] = "personal", ["project_id"] = row.GetString(0) },
-        ["name"] = row.GetString(1), ["revision"] = row.GetInt32(2), ["workflow_contract"] = Profile
+        ["project_ref"] = new JsonObject { ["store_id"] = Store, ["namespace"] = "personal", ["project_id"] = row.Id.ToString() },
+        ["name"] = row.Name, ["revision"] = row.Revision, ["workflow_contract"] = Profile
     };
 
     private static JsonObject ProjectList(SqliteCommand cmd, JsonObject payload)
     {
-        var limit = (int)payload["limit"]!;
-        var after = "";
-        cmd.Parameters.AddWithValue("$limit", limit);
-        if ((string?)payload["cursor"] is { } cursor)
+        try
         {
-            cmd.CommandText = "SELECT after_id FROM registry_pages WHERE cursor=$cursor AND page_size=$limit";
-            cmd.Parameters.AddWithValue("$cursor", cursor);
-            after = cmd.ExecuteScalar() as string ?? throw new CollaborationFault("invalid_cursor", "forbidden");
+            var cursor = (string?)payload["cursor"];
+            var page = SqliteProductRegistry.List(cmd, (int)payload["limit"]!,
+                cursor is null ? null : Guid.ParseExact(cursor, "D"));
+            return new JsonObject
+            {
+                ["items"] = new JsonArray(page.Items.Select(ProjectRow).ToArray()),
+                ["has_more"] = page.NextCursor.HasValue, ["cursor"] = page.NextCursor?.ToString()
+            };
         }
-        cmd.Parameters.AddWithValue("$after", after);
-        cmd.CommandText = "SELECT id,name,revision FROM products WHERE id>$after ORDER BY id LIMIT $limit+1";
-        var items = new JsonArray();
-        using (var reader = cmd.ExecuteReader())
-            while (reader.Read()) items.Add(ProjectRow(reader));
-        var more = items.Count > limit;
-        string? next = null;
-        if (more)
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
         {
-            items.RemoveAt(limit);
-            cmd.CommandText = """
-                INSERT INTO registry_pages(cursor,page_size,after_id) VALUES ($next,$limit,$last)
-                ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id RETURNING cursor
-                """;
-            cmd.Parameters.AddWithValue("$next", Guid.NewGuid().ToString());
-            cmd.Parameters.AddWithValue("$last", (string)items[limit-1]!["project_ref"]!["project_id"]!);
-            next = (string)cmd.ExecuteScalar()!;
+            throw new CollaborationFault("invalid_cursor", "forbidden");
         }
-        return new JsonObject { ["items"] = items, ["has_more"] = more, ["cursor"] = next };
     }
 }
