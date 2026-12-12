@@ -336,6 +336,72 @@ public sealed class FixedCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Source_actions_follow_handoff_active_task_document_and_task_precedence_in_list_and_detail()
+    {
+        string dataset = new('7', 40);
+        JsonObject workflows = new();
+        string hash = WriteBlob(_rootDir, dataset, "source"u8.ToArray());
+        JsonObject Case(string id, string status)
+        {
+            var step = new JsonObject
+            {
+                ["task_id"] = "T1", ["status"] = status, ["next_step"] = "Run checks",
+                ["source_path"] = "tasks/T1.json", ["source_document_id"] = "t1"
+            };
+            var doc = CreateDoc("plan", "plan.md", "notes/plan.md", false, 1, hash);
+            doc["next_action"] = "Read plan";
+            var workflow = CreateWorkflow(dataset, "org/repo", id, id, "active", "feature", "dev",
+                new JsonObject { ["plan"] = doc });
+            workflow["steps"] = new JsonObject { ["T1"] = step };
+            workflow["work_items"] = new JsonArray(new JsonObject { ["url"] = "https://github.com/org/repo/issues/1" });
+            workflow["next_action"] = new JsonObject { ["action"] = "Old fallback", ["priority"] = 3 };
+            workflows[id] = workflow;
+            return workflow;
+        }
+        Case("explicit", "in_progress")["handoffs"] = new JsonArray(new JsonObject
+            { ["action"] = "Start here", ["source_path"] = "handoff.md" });
+        var handoffFile = Case("file", "in_progress");
+        handoffFile["documents"]!["plan"]!["category"] = "handoff";
+        Case("active", "in_progress");
+        var explicitItem = Case("item", "todo");
+        explicitItem["work_items"]!.AsArray().Add(new JsonObject { ["id"] = "current", ["status"] = "doing" });
+        Case("document", "todo");
+        var remaining = Case("task", "todo");
+        remaining["documents"]!["plan"]!.AsObject().Remove("next_action");
+        remaining["next_action"] = null;
+        var unresolved = Case("unresolved", "in_progress");
+        unresolved["steps"]!["T1"]!["unresolved"] = true;
+        var ranked = Case("ranked", "in_progress");
+        ranked["next_action"] = new JsonObject { ["text"] = "Saved handoff", ["priority"] = 0, ["path"] = "$.next_step" };
+        var data = new JsonObject { ["source_commit"] = dataset, ["workflows"] = workflows };
+        ActivateDataset(_rootDir, dataset, WriteDataset(_rootDir, dataset, data));
+        var reader = new FixedSourceCatalog(_rootDir);
+        var items = reader.List(null, null, null, null, null, 0, 10)["items"]!.AsArray();
+        JsonObject Action(string id)
+        {
+            var detail = reader.Detail(dataset, "org/repo", id);
+            var item = items.Single(node => (string?)node!["id"] == id)!;
+            Assert.True(JsonNode.DeepEquals(detail["next_action"], item["next_action"]));
+            return detail["next_action"]!.AsObject();
+        }
+
+        Assert.Equal("Start here", (string?)Action("explicit")["action"]);
+        Assert.Equal("Read plan", (string?)Action("file")["action"]);
+        var active = Action("active");
+        Assert.Equal("Run checks", (string?)active["action"]);
+        Assert.Equal("tasks/T1.json", (string?)active["source_path"]);
+        Assert.Equal("t1", (string?)active["document_id"]);
+        Assert.Equal("current", (string?)Action("item")["id"]);
+        Assert.Equal("Read plan", (string?)Action("document")["action"]);
+        Assert.Equal("Run checks", (string?)Action("task")["action"]);
+        Assert.Equal("Read plan", (string?)Action("unresolved")["action"]);
+        Assert.Equal("Saved handoff", (string?)Action("ranked")["text"]);
+        var detail = reader.Detail(dataset, "org/repo", "unresolved");
+        Assert.Equal(0, (int)detail["task_count"]!);
+        Assert.True((bool)detail["steps"]!["T1"]!["unresolved"]!);
+    }
+
+    [Fact]
     public void Pinned_Selection_Switches_Cleanly_And_Supports_Raw_Fallback()
     {
         string datasetA = new('a', 40);

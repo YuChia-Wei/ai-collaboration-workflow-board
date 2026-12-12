@@ -482,7 +482,14 @@ public class FixedSourceCatalog
             ? wiArr
             : null;
         JsonArray? normalizedWorkItems = NormalizeWorkItems(rawWorkItems, out int recognizedWorkItemCount);
-        JsonNode? resolvedNextAction = ResolveNextAction(wfObj, normalizedWorkItems, docsById.Values);
+        var tasks = DeclaredTasks(wfObj)
+            .GroupBy(task => GetString(task, "task_id") ?? GetString(task, "id") ?? GetString(task, "key"))
+            .SelectMany(group => group.Key is null ? group.AsEnumerable()
+                : group.OrderByDescending(IsCanonicalTaskPath).Take(1))
+            .ToArray();
+        JsonNode? resolvedNextAction = ResolveNextAction(wfObj, normalizedWorkItems, tasks, docsById.Values);
+        if (wfObj.ContainsKey("steps") || wfObj.ContainsKey("tasks"))
+            wfObj["task_count"] = tasks.Length;
 
         bool wfProjectionMissing =
             (TryGetBool(wfObj, "projection_missing", out bool pm) && pm) ||
@@ -639,6 +646,7 @@ public class FixedSourceCatalog
             }
 
             return !string.IsNullOrWhiteSpace(GetString(obj, "id")) ||
+                   !string.IsNullOrWhiteSpace(GetString(obj, "task_id")) ||
                    !string.IsNullOrWhiteSpace(GetString(obj, "key")) ||
                    !string.IsNullOrWhiteSpace(GetString(obj, "title"));
         }
@@ -646,94 +654,93 @@ public class FixedSourceCatalog
         return false;
     }
 
-    private static JsonNode? ResolveNextAction(JsonObject wfObj, JsonArray? workItems, IEnumerable<DocumentRecord> documents)
+    private static IEnumerable<JsonObject> DeclaredTasks(JsonObject workflow)
     {
-        if (wfObj.TryGetPropertyValue("next_action", out JsonNode? existing) && existing is not null)
+        foreach (var key in new[] { "steps", "tasks" })
         {
-            if (existing is not JsonValue jv || !jv.TryGetValue(out string? text) || !string.IsNullOrWhiteSpace(text))
+            if (workflow[key] is JsonObject map)
             {
-                return existing.DeepClone();
-            }
-        }
-
-        if (wfObj.TryGetPropertyValue("handoffs", out JsonNode? handoffsNode) && handoffsNode is JsonArray handoffs)
-        {
-            foreach (JsonNode? h in handoffs)
-            {
-                if (h is JsonValue hv && hv.TryGetValue(out string? hs) && !string.IsNullOrWhiteSpace(hs))
+                foreach (var (id, value) in map)
                 {
-                    return JsonValue.Create(hs);
-                }
-
-                if (h is JsonObject ho && ho.Count > 0)
-                {
-                    return ho.DeepClone();
+                    if (value is not JsonObject task) continue;
+                    var copy = CloneObject(task);
+                    copy["id"] ??= GetString(task, "task_id") ?? id;
+                    if (IsRecognizedWorkItem(copy)) yield return copy;
                 }
             }
-        }
-
-        if (workItems is not null)
-        {
-            foreach (JsonNode? item in workItems)
+            else if (workflow[key] is JsonArray array)
             {
-                if (item is JsonObject obj && IsInProgressStatus(GetString(obj, "status")))
-                {
-                    return BuildWorkItemActionCandidate(obj);
-                }
+                foreach (var task in array.OfType<JsonObject>().Where(IsRecognizedWorkItem)) yield return task;
             }
         }
-
-        foreach (DocumentRecord doc in documents)
-        {
-            if (doc.Raw.TryGetPropertyValue("next_action", out JsonNode? docNext) && docNext is not null)
-            {
-                if (docNext is JsonObject dno)
-                {
-                    JsonObject cloned = CloneObject(dno);
-                    if (!cloned.ContainsKey("source_path") && doc.SourcePath is not null)
-                    {
-                        cloned["source_path"] = doc.SourcePath;
-                    }
-
-                    return cloned;
-                }
-
-                if (docNext is JsonValue dnv && dnv.TryGetValue(out string? dns) && !string.IsNullOrWhiteSpace(dns))
-                {
-                    return new JsonObject
-                    {
-                        ["action"] = dns,
-                        ["source_path"] = doc.SourcePath
-                    };
-                }
-            }
-        }
-
-        if (workItems is not null)
-        {
-            foreach (JsonNode? item in workItems)
-            {
-                if (item is JsonObject obj && !IsTerminalStatus(GetString(obj, "status")))
-                {
-                    return BuildWorkItemActionCandidate(obj);
-                }
-            }
-        }
-
-        return null;
     }
 
-    private static JsonObject BuildWorkItemActionCandidate(JsonObject obj)
+    private static JsonNode? ResolveNextAction(JsonObject workflow, JsonArray? workItems,
+        IEnumerable<JsonObject> tasks, IEnumerable<DocumentRecord> documents)
     {
-        JsonObject candidate = new();
-        CopyIfPresent(obj, candidate, "id");
-        CopyIfPresent(obj, candidate, "title");
-        CopyIfPresent(obj, candidate, "status");
-        CopyIfPresent(obj, candidate, "path");
-        CopyIfPresent(obj, candidate, "source_path");
-        CopyIfPresent(obj, candidate, "unresolved");
-        return candidate;
+        if (workflow["handoffs"] is JsonArray handoffs)
+        {
+            foreach (var handoff in handoffs)
+                if (IsAction(handoff)) return handoff!.DeepClone();
+        }
+
+        // Saved projections can carry a preselected source action and its original rank.
+        const int handoffRank = 0, activeTaskRank = 1, documentRank = 2, otherTaskRank = 3;
+        JsonNode? selected = null;
+        int bestRank = int.MaxValue;
+        void Offer(JsonNode? candidate, int rank, string? path, string? documentId)
+        {
+            if (rank >= bestRank || !IsAction(candidate)) return;
+            var action = candidate is JsonObject obj ? CloneObject(obj)
+                : new JsonObject { ["action"] = candidate!.DeepClone() };
+            if (path is not null) action["source_path"] ??= path;
+            if (documentId is not null) action["document_id"] ??= documentId;
+            selected = action;
+            bestRank = rank;
+        }
+
+        foreach (var doc in documents)
+        {
+            bool handoff = GetString(doc.Raw, "category") == "handoff" ||
+                doc.Name?.Contains("handoff", StringComparison.OrdinalIgnoreCase) == true;
+            Offer(doc.Raw["next_action"] ?? doc.Raw["next_step"],
+                handoff ? handoffRank : documentRank, doc.SourcePath, doc.Id);
+        }
+
+        var explicitItems = workItems?.OfType<JsonObject>().Where(IsRecognizedWorkItem) ?? [];
+        foreach (var task in tasks.Concat(explicitItems))
+        {
+            var status = GetString(task, "status");
+            Offer(task["next_action"] ?? task["next_step"], IsInProgressStatus(status) ? activeTaskRank : otherTaskRank,
+                GetString(task, "source_path") ?? GetString(task, "path"), GetString(task, "source_document_id"));
+        }
+
+        var saved = workflow["next_action"];
+        var savedRank = saved is JsonObject projected && TryGetInt(projected, "priority", out int priority)
+            && priority is >= handoffRank and <= otherTaskRank ? priority : documentRank;
+        if (savedRank < bestRank && IsAction(saved))
+        {
+            selected = saved!.DeepClone();
+            bestRank = savedRank;
+        }
+        var active = explicitItems.FirstOrDefault(t => IsInProgressStatus(GetString(t, "status")));
+        if (active is not null && bestRank > activeTaskRank) return WorkItemAction(active);
+        if (selected is not null) return selected;
+
+        var item = explicitItems.FirstOrDefault(t => !IsTerminalStatus(GetString(t, "status")));
+        return item is null ? null : WorkItemAction(item);
     }
+
+    private static JsonObject WorkItemAction(JsonObject item)
+    {
+        JsonObject fallback = new();
+        foreach (var key in new[] { "id", "task_id", "key", "title", "status", "path", "source_path" })
+            CopyIfPresent(item, fallback, key);
+        return fallback;
+    }
+
+    private static bool IsAction(JsonNode? node) => node is JsonObject { Count: > 0 } ||
+        (node is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text));
 
     private static void CopyIfPresent(JsonObject source, JsonObject target, string key)
     {
@@ -996,6 +1003,8 @@ public class FixedSourceCatalog
         AppendText(sb, sourceRepo);
         AppendText(sb, sourcePath);
         AppendJsonText(sb, workItems);
+        AppendJsonText(sb, raw["steps"]);
+        AppendJsonText(sb, raw["tasks"]);
         if (raw.TryGetPropertyValue("referenced_work_items", out JsonNode? refNode))
         {
             AppendJsonText(sb, refNode);
