@@ -39,10 +39,11 @@ contract. Example field labels do not prescribe a protocol or policy.
 cancellation, retries, version compatibility and observability. Mark each
 unresolved relevant policy; do not supply credentials or invented defaults.>
 
-## Verification expectations
+## Observable acceptance and existing references
 
-<Mapping, contract and failure cases; required target dependencies and
-observable assertions, without claiming execution.>
+<Source-bound observable input/output mappings, acknowledgments and failure
+outcomes. Link existing test-design/evidence IDs and actual status when available;
+leave verification methods, fixtures and assertion design to test-designer.>
 
 ## Assumptions, conflicts and open decisions
 

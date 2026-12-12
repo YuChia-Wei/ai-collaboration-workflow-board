@@ -258,7 +258,7 @@ def load_schema(inputs, package):
     metadata = load_metadata(inputs.read(package / "skill-package.yaml", "package.metadata"))
     require(type(metadata) is dict and type(metadata.get("metadata_version")) is int and
             metadata["metadata_version"] == 3 and metadata.get("id") == PACKAGE and
-            metadata.get("version") == "0.1.0", "package", "Package identity mismatch.", "blocked")
+            metadata.get("version") == "0.1.1", "package", "Package identity mismatch.", "blocked")
     require(metadata.get("configuration") == {"namespace": PACKAGE, "defaults": DEFAULTS},
             "package", "Configuration defaults do not match the selected tool.", "blocked")
     resources = metadata.get("resources")

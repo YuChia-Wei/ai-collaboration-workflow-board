@@ -1,9 +1,9 @@
 {
   "selection_version": 2,
   "catalog": {
-    "identity": "catalog:1:0.23.1:5616b9236ab15cf41d16e16eca79f9171e039f3d:fc8e6aa4ef496a06587ba748f3da1b309c30c3f33889aaff31bff66f1ff2380d",
-    "catalog_sha256": "bcc2456a4f0655c915b1c09b71730cc8c921bf5181ff3516f715e1e4c7c6cfbd",
-    "files_sha256": "061d8f74998e91800b9a159e1827e94a3943fef058031b99f34eb7bc51b41402"
+    "identity": "catalog:1:0.24.2:f9fe9f5a1ae39e7f0192f98f2b38394737b7e129:8db34da9308909937e39b68b22452ad40d9753b8292a24d32ceb891793d06c86",
+    "catalog_sha256": "2a304a634c393def5449489ef6c5943d4f3aa0b889909036c61d1b7fc466efbf",
+    "files_sha256": "82b9be7ced4657861c3e33029cad63d302ee2e0fc1dc0ec6a676e15324960960"
   },
   "skills": [
     "adr-author",
@@ -24,6 +24,7 @@
     "test-designer"
   ],
   "knowledge": [
+    "dotnet",
     "engineering-common"
   ],
   "adapters": [

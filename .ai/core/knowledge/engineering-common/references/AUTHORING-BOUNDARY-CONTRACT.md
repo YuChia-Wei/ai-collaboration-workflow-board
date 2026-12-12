@@ -9,8 +9,8 @@ distinct. Select the requested output before using the format of the input.
 | Requested result | Owner | Boundary |
 | --- | --- | --- |
 | Bounded requirement exploration, stakeholder goals, business rules and acceptance criteria | `requirement-author` | Code is observed current behavior, not confirmation of business intent. |
-| A production, entity or adapter system specification from requirements and accepted design | `spec-author` | Preserve design source identities, decisions and the selected system-spec contract. |
-| A CBF/SWF model and its required file set for a selected use case/workpiece | `problem-frame-author` | Preserve source bindings and distinguish observed/inferred behavior from approved requirements. Drafting is not compliance validation. |
+| A scoped System Specification (general contracts/data semantics) or Behavior Scenarios (sourced representative histories), standalone or embedded | `spec-author` | Preserve source identities, decisions, invariants, rejection effects and concrete before/after histories; use the product behavior manual as the default human reading view linking both, without mandatory duplicate files. |
+| A selected problem frame, including semantic reading of legacy CBF/SWF | Experimental `problem-frame-author`, explicitly selected at installation | `draft` / `review-draft` preserve source bindings and uncertainty. Machine support is limited to single-file `problem-frame.cbf@1.0.0` JSON snapshots through its declared tools; legacy YAML/SWF remain machine-unsupported. Semantic reading, structure and runtime evidence stay distinct. |
 | General test designs, GWT test scenarios or formal test specifications | `test-designer` | One owner controls test-design semantics and selected formal-test output; implementation and execution remain separate. |
 | A dedicated Story plan, draft, normalization or whole/selected-AC review | `user-story-author` | Preserve value, sources and observable AC; no upstream authoring stage is required. |
 | An unresolved domain-language, state, aggregate or invariant-ownership decision | `domain-model-designer` | Explore/design/review the model; do not select software mechanisms or rewrite accepted business policy. |
@@ -38,6 +38,28 @@ Code-only recovery may produce an explicitly observed/inferred draft when that
 is the requested task. It must not invent missing requirement/spec files,
 acceptance authority or a passing compliance verdict. Keep unresolved facts
 visible and block only the dependent claim or action under the owning contract.
+
+## General contracts, scenarios and verification
+
+System Specifications retain general rules, data semantics, invariants and
+rejection effects. Behavior Scenarios retain concrete identities, quantities,
+documents, observations and next legal actions across commands/events. Short
+scenarios can be embedded; standalone histories are authorable directly. The
+product behavior manual links both by business flow with target-owned maintenance.
+
+Discovery runs both ways. A concrete example may reveal a requirement; when the
+target's authority permits, an accepted example establishes that specific case.
+Do not infer a universal rule or neighboring outcomes. Preserve conflicting
+claims, IDs, scope and confirmation states until the designated decision owner
+resolves them; neither general wording nor an example automatically wins.
+
+`test-designer` adds risk, boundary, data, method, independent expected-value
+sources and observations. A formal Test Spec is selected for a concrete project
+or handoff need, not because a scenario exists. Implementation and actual
+execution evidence remain separately identifiable and traceable to revisions.
+When normalizing an old Test Spec, classify each passage by content: retain
+valuable design, IDs, failures and evidence links; replace only equivalent
+duplicated contracts with authoritative references. Do not merely rename it.
 
 ## Handoff
 

@@ -1,6 +1,12 @@
 # Framework 開發工具採用
 
-## 目前安裝 v0.23.1（2026-11-21）
+## 實驗分支安裝 v0.24.2（2026-12-11）
+
+從 v0.23.1 升級至正式 v0.24.2，來源 commit 為 `f9fe9f5a1ae39e7f0192f98f2b38394737b7e129`。沿用 16 個 skills、Codex adapter 與 original naming，選配 `engineering-common@0.4.4`、`dotnet@0.3.9`，bindings 為空。[官方 Release](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.24.2) · [專案選配](.ai/project/installation.json)
+
+本機以 release manifest、sidecar、engine pin 和成員雜湊校驗封存檔，再使用同版引擎 derive、inspect、plan、apply、inspect。計畫新增 63 個、更新 52 個、保留 115 個受管檔案。安裝後 230 個檔案為 `managed-bytes-consistent`。官方 reader 以 lock SHA-256 `c9d743967cc78fbbe5c9c33c1abb7c2310720f50b6a3feb4df8c6dafaea8074e` 讀回 94 個資源和 0 個 bindings。
+
+## v0.23.1 升級歷史（2026-11-21）
 
 Workflow Board 直接從 v0.20.1 升級至正式
 [v0.23.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.23.1)，

@@ -23,7 +23,7 @@ the graph is insufficient, and text search for literals, configuration and prose
 
 ## Installed skills
 
-Framework v0.23.1 is selected in `.ai/project/installation.json` and verified by
+Framework v0.24.2 is selected in `.ai/project/installation.json` and verified by
 `.ai/framework.lock`. Codex entries are `.agents/skills/<id>/SKILL.md`; read the
 selected entry and only its applicable references. Installed resources under
 `.ai/core/` and runtime entries are managed; change selection and reinstall through
@@ -39,10 +39,9 @@ the pinned installer rather than editing those files.
 | Compliance and stage selection | `spec-compliance-validator`, `software-development-orchestrator` |
 | Decisions, observations and PR content | `adr-author`, `lesson-author`, `pr-author` |
 
-`engineering-common@0.4.3` is installed as optional guidance. No normative
-knowledge bindings are adopted. Select relevant resources explicitly and preserve
-Board's existing decisions. .NET coverage is unavailable; do not substitute a
-source checkout or impose another technology stack. `ai-context-auditor`,
+`engineering-common@0.4.4` and `dotnet@0.3.9` are installed as optional guidance
+with an empty bindings list. Select relevant resources explicitly and preserve
+Board's existing decisions. `ai-context-auditor`,
 `ai-context-governance`, local backlog, `user-story-author`, `workflow-records`,
 Claude entries and sub-agent profiles are not selected.
 

@@ -61,12 +61,17 @@ authorizes a destination; no new record family or implicit config write.
 
 ## Select relevant guidance and bind the subject
 
-Within the verified task-selected allowlist, choose only the BDD topic needed:
-`member:bdd/discovery.md` for unresolved rules or example status,
-`member:bdd/formulation.md` for example precision and oracle reasoning,
-`member:bdd/automation.md` for design-to-execution boundaries, and
-`member:bdd/gherkin.md` for requested Gherkin syntax or expression review.
-`member:bdd/README.md` helps topic selection; the library example is illustration.
+Use the [shared optional-knowledge topic map](design.md#select-only-relevant-optional-knowledge)
+to locate common BDD boundary guidance, the .NET Test Spec guide and Gherkin
+placement guidance within the verified task-selected allowlist. This navigation
+does not require running design or reading the whole design method. Select each
+resource independently under this review operation's installed-resource protocol
+and its own matching saved binding/selectors.
+
+Choose guidance for the actual review question: unresolved rules or example
+status, example precision and oracles, design-to-execution claims, requested
+Gherkin syntax, architecture evidence boundaries, formal-artifact migration or
+target `.feature` enablement/storage. Examples remain illustration.
 Neither BDD knowledge nor GWT syntax is a prerequisite for general test review.
 General and GWT handoff contracts are optional task-selected guidance, not a
 requirement to load both. Missing optional knowledge leaves its named coverage
@@ -109,6 +114,13 @@ case count, generated report or green test name is not proof that a useful check
 exists, runs or covers the intended behavior. Missing specialist guidance or
 conflicting target authority limits the affected judgment, not unrelated review.
 Valid alternative expressions or levels may establish the same selected claim.
+
+For history-dependent claims, inspect whether setup injects the desired final
+state or actually executes the necessary operations on one identity. Check
+intermediate assertions, preserved earlier records, rejected side effects and
+source-derived quantities. A correct final-state fixture cannot establish earlier
+transitions. Check asynchronous acceptance/wait/completion separately when relevant.
+Retain gaps and old results with their actual revisions after a rule change.
 
 ## Report findings and limits
 

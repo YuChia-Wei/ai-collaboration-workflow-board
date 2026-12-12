@@ -119,6 +119,71 @@ Evaluate material maintainability risks through concrete consequences such as a
 broken ownership boundary or inconsistent duplicated behavior. A different valid
 design, unfamiliar library or style preference is not itself a defect.
 
+## Bounded Domain Behavior Review
+
+When the requested subject contains a domain model, inspect these paths against
+accepted target rules; this checklist does not adopt DDD or a .NET profile.
+Use the selected knowledge protocol for specialist rule coverage. A method name
+or analyzer diagnostic alone does not prove semantic enforcement.
+
+- Follow caller-side `Can*`/`Is*`/`Has*` checks into the command. Does the command
+  enforce the same precondition on every entry path, including direct/batch calls?
+- Locate each predicate/calculation's owner: entity/child/value object for owned
+  rules (including supplied external values), policy for cross-owner decisions,
+  validator for request shape and Query for display-only calculations. Does the
+  application visibly acquire external facts, or does a selected domain service
+  use an explicit port without hiding I/O inside an entity?
+- Check external mutation routes, collection aliases and mutable children. Does
+  the root protect aggregate invariants while children enforce local rules?
+  Do immutable facts and every construction path preserve valid state, including
+  any `init` usage, rather than relying solely on `required` or access labels?
+- Follow every failure after the first mutation. Can a later child/input/event
+  check leave root/child state or pending events changed? Postcondition exceptions
+  and transactions do not automatically roll back the in-memory object.
+- Identify the fact each time value describes. Does the application observe
+  now once at that fact's decision point, share it with its events, and reuse
+  the saved time on replay? Check effective dates/timezones and technical audit
+  stamps against their separate meanings.
+- Compare repeated status lists and predicates. Do names/comments match behavior,
+  and do apparently equivalent predicates have one meaning without divergence?
+- Inspect finite transition tables against all supported source states, including
+  accepted, rejected and specified no-op outcomes, state/child/event assertions
+  and duplicate/missing-row detection. Expected outcomes need accepted rules.
+- Trace reconstruction through a dedicated validated snapshot/constructor/replay
+  entry. Reject invalid identities/defaults, partial required state and usable
+  failed instances. Check historical compatibility separately from current
+  creation eligibility, no new effects/events and no public-setter bypass.
+
+Report only supported defects with the triggering path and impact. A legitimate
+alternative design, unavailable selected coverage or an unresolved business rule
+is not automatically a finding. No speculative analyzer mapping is required.
+
+## Check upstream guarantees before judging reachability
+
+A supplied cross-step guarantee can rule out a trigger only when its accepted
+business/backend contract and supporting enforcement evidence cover the actual
+entry, path, conditions and reviewed revisions. Cite its guarantee ID, owner
+acceptance, evidence and invalidation conditions. For a bounded static exclusion,
+bind the owner-accepted guarantee to a fixed revision and cite `path:line` for every covered entry's guard and effect. Establish
+that each guard dominates the effect (every route to it passes the guard first),
+its condition matches the claimed trigger, and no covered bypass remains. Label
+this a static conclusion; runtime verification requires separate observed evidence.
+Policy alone, merely locating a guard, front-end-only control, missing owner
+acceptance, mismatched conditions, unknown versions or an untraced entry leave
+the dependent reachability claim unresolved. Retain uncovered batch/alternate
+paths and their supported defects or risks separately.
+
+If an accepted business scope expressly excludes a route, report a scope
+exclusion, not universal runtime impossibility. Where a supported guarantee
+actually excludes the trigger in scope, revise that finding accordingly; retain
+a remaining defense gap only when it has a meaningful supported consequence.
+Do not assign automatic severity labels or suppress real failures on other paths.
+A disposition of protected elsewhere describes bounded protection, not always
+safe. Non-defect needs a contract/path justification; fixed-at-version needs
+actual correction/verification evidence. Record the case/step, guarantee ID,
+revision and recheck condition; new revisions keep their own conclusions while
+prior results remain attached to their original subject.
+
 ## Evaluate tests and other evidence
 
 Compare tests with observable behavior and contracts: relevant assertions, failure

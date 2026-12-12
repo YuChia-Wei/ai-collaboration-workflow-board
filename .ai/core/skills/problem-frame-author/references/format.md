@@ -1,6 +1,6 @@
 # Exact CBF snapshot format
 
-`problem-frame-author@0.1.0` owns `problem-frame.cbf@1.0.0` only. Package version,
+`problem-frame-author@0.1.1` owns `problem-frame.cbf@1.0.0` only. Package version,
 metadata integer 3, config integer 2 and record version string `1.0.0` are distinct.
 The [JSON Schema](../schemas/cbf-record-v1.schema.json) uses Draft 2020-12 and only
 contained `#/$defs` references. The sole [script](../scripts/problem_frame.py)

@@ -1,0 +1,39 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace ClockExample;
+
+// The test host supplies this instance directly to Roslyn.
+internal sealed class OrderClockAnalyzer : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor DirectClockRead = new(
+        "EXCLOCK001", "Order reads the system clock", "Supply the order occurrence time from the application",
+        "Domain", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [DirectClockRead];
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterCompilationStartAction(start =>
+        {
+            var order = start.Compilation.Assembly.GetTypeByMetadataName("Sales.Order");
+            if (order is null)
+                return;
+
+            start.RegisterOperationAction(operation =>
+            {
+                var read = (IPropertyReferenceOperation)operation.Operation;
+                if (SymbolEqualityComparer.Default.Equals(operation.ContainingSymbol.ContainingType, order)
+                    && read.Property.ContainingType.SpecialType == SpecialType.System_DateTime
+                    && read.Property.Name == "UtcNow")
+                {
+                    operation.ReportDiagnostic(Diagnostic.Create(DirectClockRead, read.Syntax.GetLocation()));
+                }
+            }, OperationKind.PropertyReference);
+        });
+    }
+}

@@ -1,6 +1,6 @@
 metadata_version: 4
 id: requirement-author
-version: 0.2.6
+version: 0.2.9
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -61,7 +61,7 @@ operations:
 knowledge_consumption:
 - id: common-requirement-authoring
   package: engineering-common
-  version: 0.4.3
+  version: 0.4.4
   operations:
   - draft
   - normalize
@@ -73,12 +73,25 @@ knowledge_consumption:
   on_missing: unavailable
 - id: common-requirement-exploration
   package: engineering-common
-  version: 0.4.3
+  version: 0.4.4
   operations:
   - explore
   resources:
   - member:bdd/discovery.md
   - member:ddd/domain-discovery.md
   - member:discovery/collaborative-discovery.md
+  requirement: optional
+  on_missing: unavailable
+- id: problem-frames-method
+  package: problem-frames
+  version: 0.1.0
+  operations:
+  - draft
+  - explore
+  - normalize
+  resources:
+  - member:examples/dispatch-confirmation.md
+  - member:guidance.md
+  - member:method.md
   requirement: optional
   on_missing: unavailable

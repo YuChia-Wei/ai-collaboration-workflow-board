@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Immutable;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace ClockExample;
+
+public sealed class OrderClockTests
+{
+    private readonly ITestOutputHelper output;
+
+    public OrderClockTests(ITestOutputHelper output)
+    {
+        this.output = output;
+    }
+
+    [Fact]
+    public async Task DirectClockReadReportsAtPropertyAccess()
+    {
+        const string read = "System.DateTime.UtcNow";
+        var source = OrderWithBody(read);
+        var diagnostic = Assert.Single(await Analyze(source));
+        Assert.Equal("EXCLOCK001", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(source.IndexOf(read, StringComparison.Ordinal), diagnostic.Location.SourceSpan.Start);
+        Assert.Equal(read.Length, diagnostic.Location.SourceSpan.Length);
+        output.WriteLine(diagnostic.ToString());
+    }
+
+    [Fact]
+    public async Task ApplicationSuppliesTimeToTheSameOrder()
+    {
+        var source = OrderWithBody("occurredOn") + """
+
+            public class PlaceOrder
+            {
+                public System.DateTime Execute(Order order) => order.Place(System.DateTime.UtcNow);
+            }
+            """;
+        Assert.Empty(await Analyze(source));
+    }
+
+    [Fact]
+    public async Task SimilarlyNamedPropertyIsOutsideTheExample()
+    {
+        var source = OrderWithBody("Imported.UtcNow") + """
+
+            public static class Imported
+            {
+                public static System.DateTime UtcNow { get; set; }
+            }
+            """;
+        Assert.Empty(await Analyze(source));
+    }
+
+    private static string OrderWithBody(string expression) => $$"""
+        namespace Sales;
+        public class Order
+        {
+            public System.DateTime Place(System.DateTime occurredOn) => {{expression}};
+        }
+        """;
+
+    private static async Task<ImmutableArray<Diagnostic>> Analyze(string source)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source, path: "Order.cs");
+        var compilation = CSharpCompilation.Create("SalesExample", [tree],
+            [MetadataReference.CreateFromFile(typeof(DateTime).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        return await compilation.WithAnalyzers([new OrderClockAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+    }
+}

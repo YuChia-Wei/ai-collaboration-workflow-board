@@ -59,29 +59,46 @@ gates justify another run. Keep this in the existing plan, not a new test ledger
 The plan is provisional where impact is not yet known: implementers reconcile
 it with actual changes and return wider impacts or scheduling changes here.
 
-Resolve each capability through explicit user selection, then the project's
-selected route, then available skill descriptions and operation contracts. These
-bundled IDs are candidates when installed, not mandatory dependencies:
+## Choose the next work from the unresolved question
 
-| Needed capability | Bundled candidate | Boundary |
+Honor the user's explicit selection first, then the project's selected route.
+Otherwise, match the needed output to an available skill's description and
+operation contract. The defaults below apply when installed.
+
+| Unresolved question | Needed output | Default candidate skill |
 | --- | --- | --- |
-| Requirements | `requirement-author` | PRD, Feature and general requirements; bounded exploration when needed. |
-| User Stories | `user-story-author` | Independent plan/draft/normalize or whole/selected-AC requirement review when available; no required upstream authoring stage. |
-| Specifications | `spec-author` | Production, entity or adapter system specifications grounded in requirements and accepted design. |
-| Problem framing | `problem-frame-author` | Commanded behavior and identified sources. |
-| Domain modeling | `domain-model-designer` | Explore language/model uncertainty; design/review responsibility, state, invariants and business consistency. |
-| Software architecture | `software-architect` | Design/review software structure, dependencies, ports and technical mechanisms against accepted behavior/model. |
-| Test design | `test-designer` | General test designs and formal test specifications; design/review, without implementation or execution. |
-| Slice implementation | `slice-implementer` | One accepted behavior, coordinated refactor or concrete test slice and its immediate checks. |
-| Local change | `local-change-implementer` | One technical target and operation preserving public contracts and the bounded dependency radius. |
-| Diagnosis | `diagnostic-analyst` | Causal investigation of an observed symptom and a repair proposal; grants no repair authority. |
-| Code review | `code-reviewer` | Defect findings in selected executable code, a diff or concrete implementation guidance. |
-| Selected compliance | `spec-compliance-validator` | Complete criterion/evidence coverage or assessment in a fixed scope, when requested or required. |
+| What value, behavior or business policy should the product deliver? | A clarified requirement, PRD or Feature with observable acceptance and any decision still owed by the stakeholder. | `requirement-author` |
+| How should this user outcome be split, expressed or reviewed as a Story? | A Story plan, draft, normalized Story or review of the whole Story or selected acceptance criteria. | `user-story-author` |
+| Who owns a business rule, state change or consistency requirement? | Clarified domain language, a model or a review of its responsibilities and invariants. | `domain-model-designer` |
+| Which structure or mechanism can meet the accepted behavior and quality constraints? | A design or review of dependencies, ports and integration mechanisms. Refer any required business-rule change to its owner. | `software-architect` |
+| How should general contracts or representative product histories be expressed? | A scoped System Specification or directly authored Behavior Scenarios, embedded or standalone, using existing sources, IDs and confirmation states. The product behavior manual links both for human reading. | `spec-author` |
+| Is a proposed mechanism feasible? | Evidence from an authorized lookup or bounded experiment with success and refutation signals and a stopping condition. | Direct investigation under project policy |
+| Where and how can the behavior be verified? | A test design, formal test specification or design review identifying the boundary, data and independent source of expected results. | `test-designer` |
+| Why does observed behavior differ from the expected result? | Causal evidence, remaining uncertainty and a repair proposal. | `diagnostic-analyst` |
+| Can one technical operation and its direct callers preserve the accepted contracts and responsibility boundaries? | A bounded implementation and immediate checks, including any necessary direct call-site edits. | `local-change-implementer` |
+| Must implementation coordinate responsibilities for one behavior or refactor, change a public contract, or deliver a concrete test slice? | One coherent increment with its internal edits and verification across the affected boundaries. | `slice-implementer` |
+| What defects are present in this code, diff or concrete implementation guidance? | Review findings against intended behavior and target rules. | `code-reviewer` |
+| How will every selected criterion be checked, or does a fixed subject satisfy it? | A coverage plan, specification review or evidence-based assessment when requested or required. | `spec-compliance-validator` |
+| What happened when a selected check ran? | Actual results from the target's commands and prerequisites. | Direct test execution under target policy |
 
-Test execution uses target-owned commands and prerequisites; no dedicated test
-skill is required. Domain-model, software-architecture and test-design artifact
-reviews stay with their respective owners. Do not route every review to the code reviewer or introduce
-compliance solely because this skill was selected.
+The experimental `problem-frame-author` requires explicit installation selection.
+When it is installed and an existing project decision or current task selects a
+problem frame/CBF purpose, use it directly without requiring the caller to name
+the skill or repeat approval. Preserve existing snapshot write authority.
+Do not install it as an ordinary default stage. Ordinary
+requirements, specifications and compliance work remain independently usable.
+If selected CBF structural evidence is required, use a genuine supplied owner
+result or the explicitly selected author; without either, report that structural
+coverage unavailable and continue only unaffected work.
+
+Reassess scope before the first edit that would exceed a local operation.
+Several direct callers can stay local. A single file can require a slice if it
+changes a public contract or coordinates responsibilities. Identify the behavior,
+affected boundaries and checks that must move together. When the wider slice
+fits accepted decisions and existing authorization, select it and carry the
+local findings forward. If a compatibility, business or scope decision is open,
+return that decision to its owner before dependent edits. The slice owns its
+internal local operations without a handoff per method.
 
 Read the selected owner's entry and applicable operation before applying it.
 If no matching skill exists, direct execution of a bounded capability may remain
@@ -89,19 +106,6 @@ possible under project policy. Label that fallback, its method and limits. If a
 required capability, permission or evidence is unavailable, mark that stage
 blocked and continue independent authorized work. A similarly named skill is not
 proof of equivalent scope, availability or output.
-
-## Choose the next work from the unresolved question
-
-| What blocks the selected outcome? | Needed judgment |
-| --- | --- |
-| Value, expected behavior, business policy or acceptance | Requirement/Story authoring and the actual stakeholder decision owner. |
-| Language, state, consistency requirement or model responsibility | Domain-model exploration/design; do not choose storage to resolve business ambiguity. |
-| Dependencies, integration, quality or a mechanism/model conflict | Software architecture; return any required business-rule change to its owner. |
-| Accepted decisions need a precise contract | Specification authoring; reuse the existing sources and IDs. |
-| Technical feasibility lacks evidence | A bounded authorized lookup or experiment with a question, scope, success/refutation signals and stopping condition. |
-| Verification boundary, data or independent oracle is unclear | Test design; unresolved expected business behavior returns to its source owner. |
-| Observed failure has no established cause | Diagnosis before assuming a repair. |
-| Accepted behavior and implementation authority are sufficient | Direct local/slice implementation and necessary checks. |
 
 Select one observable increment and solve only its blocking unknowns. Existing
 requirements/models/designs/specs can be reused without a fresh authoring pass.
@@ -144,36 +148,21 @@ action. A plan, diagnosis, review or installed capability supplies no additional
 permission. Push, PR, merge, release, provider writes, credentials and adoption
 use their actual owners and separately applicable authorization.
 
-Before delegation, select the least costly model and supported reasoning effort
-sufficient for the concrete task under the target's adopted model policy. Prefer
-deterministic tools for mechanical work. Include task category, model, effort,
-selection reason and existing authority in the handoff. Never substitute parent
-inheritance for missing selection. Reconcile runtime profile/environment overrides
-and confirm actual invocation identity; static selection is not availability or
-billing evidence. Use fresh bounded context when full-history forks cannot change
-model. Missing policy or unavailable choice stops that delegation. Escalation
-outside the approved model/effort range needs explicit authority. Keep rapid model
-preferences project-owned, separate from managed skill/role bytes; package updates
-do not adopt or replace them. Reuse an existing approved choice without asking again.
+Apply the selected specialist skill in the current session when it can complete
+the stage with the context and authority already available. Prefer deterministic
+tools for mechanical work. Honor explicit executor choices and the target's
+writer and independent-review rules.
 
-When the target has selected a sub-agent resource registry, resolve the purpose
-and adapter through its explicit route before selecting the model. Verify the
-project package and runtime projection or the selected installed framework entry.
-Keep custom authoring outside managed core. An overlapping upstream capability
-is a comparison candidate, not automatic replacement authority. Use the selected
-resource manager for project-entry adoption/rebinding and the installation owner
-for managed drift; preserve baseline, local intent and unknown entries. Coverage,
-owner adoption, file readback and runtime discovery are distinct observations.
+For example, one executor can change a behavior, its callers and its tests as
+one slice. If the user assigns that slice to a worker, keep it together there.
+When the target requires independent review, give the reviewer the fixed change
+and acceptance criteria separately from the author's work.
 
-Give each specialist or delegated worker a bounded handoff: goal and non-goals,
-source/artifact identities, accepted decisions and current approval, owned
-paths/operations, expected output and check, dependencies, stop conditions and
-the integration owner. Include workflow/task IDs only when the project selected
-them. Load any applicable target delegation or role contract. Do not fabricate
-an invocation, model identity, independence or result from a dispatch description.
+Delegate when required or when an isolated assignment offers a concrete benefit,
+such as investigating two independent upgrade paths in parallel. For a delegated
+assignment, follow the [worker selection and handoff instructions](delegation.md).
 
-Apply the selected specialist instructions directly or genuinely delegate when
-supported and useful. Review its actual result against the stage criteria before
+Review the stage result against the stage criteria before
 dependent work. Preserve domain findings and uncertainty; an aggregate summary
 must not replace the specialist's evidence with the orchestrator's assertion.
 Reconcile conflicting outputs with their owner rather than silently choosing

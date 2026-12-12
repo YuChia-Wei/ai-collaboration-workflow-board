@@ -4,7 +4,7 @@ Workflow Board 讓人從首頁看到自己的產品與正在進行的工作。�
 
 Scrum Board 可按類型推進工作，在狀態看板選擇交付對象及目標環境。例如 Bug 仍在重驗時，可以分別看到測試環境已讀回修正版本、客戶尚待交付。每個產品可調整流程、登記交付範圍、部署嘗試與環境讀回。這些紀錄保存於 Board，實際部署由原有發布工具執行。[工作狀態與交付規格](.dev/specs/portfolio/backlog/lifecycle-and-delivery.spec.md)
 
-開發協作選配 Framework v0.23.1 的 16 個 skills 與 `engineering-common@0.4.3`。原架構 skill 的用途由 `domain-model-designer` 與 `software-architect` 接續。精確清單與驗證見 [FRAMEWORK-INSTALLATION.md](FRAMEWORK-INSTALLATION.md)，Agent 入口見 [AGENTS.md](AGENTS.md)，開始方式見 [第一個有界任務](.dev/guides/first-task.md)。
+開發協作選配 Framework v0.24.2 的 16 個 skills、`engineering-common@0.4.4` 與 `dotnet@0.3.9`。[安裝與驗證](FRAMEWORK-INSTALLATION.md) · [Agent 入口](AGENTS.md) · [第一個有界任務](.dev/guides/first-task.md)
 
 開發設計、規格與經驗紀錄集中於 [.dev 開發資源](.dev/README.md)。[產品演進初期設計](.dev/design/product-evolution/README.md) 保存 Board 產品範圍、Roadmap、部署選項與 Framework 記憶提案；它是帶日期的設計快照，工作狀態仍以各專案 GitHub Issues／Projects 為準。
 

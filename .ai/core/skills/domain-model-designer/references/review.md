@@ -21,6 +21,16 @@ acceptance, and an unadopted pattern or different valid style is not a defect.
 | Examples and uncertainty | Do relevant examples/counterexamples exercise the proposed model without inventing business outcomes? Are unknowns and their impact explicit? |
 | Evolution and feasibility | Are consumer/model consequences and required architectural guarantees clear? Does the proposal hide a conflict by silently relaxing a business invariant? |
 
+For behavior ownership, follow local child/value rules, root coordination,
+entity-owned calculations with supplied facts, cross-owner policy, input shape
+and display-only Query responsibilities. Check every meaningful finite source
+state and accepted/refused/no-op outcome against sourced rules. A refused
+command preserves root/child facts and events; an advisory `Can*` cannot replace
+enforcement. Identify who obtains time/external facts and whether effective dates
+and event occurrence are distinct. For a requested reconstruction model, separate
+historical compatibility and complete restored facts from new-creation policy;
+do not turn ORM mechanics or an initialization syntax into business acceptance.
+
 Each finding identifies location, source criterion, evidence, triggering condition,
 impact, severity rationale, uncertainty and a bounded correction. Separate defects,
 questions and optional improvements. Return valid alternatives and criterion

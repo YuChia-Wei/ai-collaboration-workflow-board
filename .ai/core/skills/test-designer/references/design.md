@@ -61,13 +61,25 @@ authorizes a destination; no new record family or implicit config write.
 
 ## Select only relevant optional knowledge
 
-Within the verified task-selected allowlist, use `member:bdd/README.md` when
-help selecting BDD guidance is needed. Select `member:bdd/discovery.md` for
-rules, examples, counterexamples and unknowns; `member:bdd/formulation.md` for
-precise examples and their oracles; `member:bdd/automation.md` for connecting
-design to implementation and actual execution evidence. Use
-`member:bdd/gherkin.md` only for requested Gherkin expression or syntax judgment.
-`member:bdd/examples/library-renewal.md` is optional illustration, never target policy.
+Use `knowledge_consumption` in [the package metadata](../skill-package.yaml)
+as the exact resource inventory; the topics below are navigation, not a load list.
+Within the verified task-selected allowlist, select only what the task needs:
+
+- BDD sources and expression: use the common BDD index for topic selection,
+  discovery for rules, counterexamples and unknowns, formulation for precise
+  examples and oracles, automation for design-to-execution mapping, and Gherkin
+  for requested syntax/expression judgment. The library renewal example is
+  optional illustration, never target policy.
+- Domain and architecture boundaries: use common
+  `member:bdd/architecture-boundaries.md` when choosing what domain, application
+  or selected delivery-mechanism examples prove.
+- Formal Test Spec: use .NET `member:testing/test-spec-guide.md` for a
+  target-selected formal artifact, its product-knowledge boundaries or migration.
+- Gherkin files: use .NET `member:testing/gherkin-feature-storage.md` when
+  target `.feature` enablement or storage is in scope.
+
+Select each .NET guide independently only when its own saved binding and
+selectors match; neither guide requires the other or the common boundary guide.
 Do not load every BDD topic because a task mentions tests, or require BDD first.
 A technical test request with complete sources can proceed directly without
 reading the BDD index or any BDD resource.
@@ -143,6 +155,77 @@ Keep planned levels separate from executable facilities. Missing infrastructure
 leaves required claims blocked/not executable; isolated checks can establish
 only their own claims, not replace required integration. Use the smallest credible
 fixture, and never mock the subject being verified.
+
+## State fixtures and operation histories
+
+Prioritize histories sharing mutable data, whose order changes outcomes, or with
+specified partial-failure effects. Identify the precise claim before choosing:
+
+| Design | Subject/action and independent expectations | Claim and blind spot |
+| --- | --- | --- |
+| Direct state fixture | Construct the specified state; exercise the next real operation; calculate expectations from accepted rules | Isolates the guard/transition from that state; does not verify how earlier operations produced it |
+| Executed history | Keep one identity; execute the relevant preceding operations and next action; assert intermediate and final values/effects against independent expectations | Covers accumulated transitions at that boundary; controlled ports still do not prove real adapters or UI |
+
+### Writer/reader pairing across records
+
+Inventory each relevant writer step and the fields/values it leaves in each
+record, including temporary zero/disabled values, stale old items and absent
+data. Pair it with reader steps and their assumed meaning, authoritative source
+and required synchronization point. Prioritize pairs where a writer value can
+violate the next reader's sourced assumption, rather than enumerate all operation
+permutations. Keep shared record, guarantee, scenario and step IDs.
+
+For each selected pair, source independent expected values from accepted
+contracts/cases; current code/output is not the oracle. Exercise the writer then
+reader when their interaction is the claim, observing intermediate replicas and
+outbound requests. Direct final-state fixtures only prove the reader at that
+state. Cover old/new item identities and each authoritative record needed by the
+claim; do not infer correctness from a common status label. Missing synchronization
+policy or oracle remains unresolved. A supplied upstream guarantee excludes a
+trigger only within its supported entry/path/revision coverage; alternate batch
+entries and front-end-only restrictions need their own treatment.
+
+Return the pairing design as a caller-selected artifact with method and case/step
+IDs so spec-author can reference it without requiring this package for history
+authoring. Recheck impacted pairs at changed repository revisions, preserving
+original results and distinguishing designed checks from actual execution.
+
+For example, a final-state fixture can hide cancellation failing to release a
+reservation: it injects the expected remaining quantity instead of exercising
+the cancellation. Execute the relevant sequence and inspect the intermediate
+reservation when that is the claim. A single valid state can still suffice to
+test a guard refusing a quantity above the available amount. Use an object or
+component boundary for local transition claims; include application, persistence
+or publication only when those real interactions are the claim. Do not require
+every sequence to run through UI or external services.
+
+For each design record target, operations, source-derived expected values,
+observations/assertions and excluded claims. Do not copy expected values from
+the subject, shared production calculation or captured current output. Separate
+setup from actual actions: a helper that injects a final state does not execute
+the history. Map rule/scenario/step IDs to actual test IDs, calls and assertions
+when implemented, including rejection and preserved earlier records.
+
+When asynchronous processing is relevant, distinguish request acceptance,
+waiting and confirmed completion. Source the observations and permitted next
+actions at each point; acceptance alone proves no completed quantity change.
+Record the completion signal, bounded wait/timeout and unknown outcome without
+inventing target policy or replacing a required real interaction with a mock.
+
+Reuse the existing general or GWT handoff; no new pipeline or record family is
+needed. Preserve real failures, environment, risks, deferred cases and original
+IDs during formal-spec migration. Replace duplicated rules with source references
+only after identifying authoritative equivalent content; keep valuable fixture,
+oracle, observation and failure design. A migration must not silently replace
+the source business model with a different example model. For a closed schema, put traceability
+in an authorized companion rather than adding fields.
+
+Design and semantic review establish planned coverage/consistency, not execution.
+Use `spec-compliance-validator plan-validation` for complete criterion/evidence
+planning, `review-semantics` for fixed-source semantic assessment, and
+`assess-runtime` for authentic target evidence when requested. If CBF is selected,
+its structural result comes from `problem-frame-author`'s actual owner operation;
+ordinary behavior examples need no CBF conversion. Missing evidence stays missing.
 
 ## Express the design in the selected form
 

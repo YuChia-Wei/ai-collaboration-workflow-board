@@ -1,9 +1,16 @@
 # Specification presentation guide
 
 The [authoring method](authoring.md) owns artifact selection, source binding and
-uncertainty. Honor the target contract, schema and format; the three packaged
-prose templates are defaults only. This guide creates no schema or required stage.
+uncertainty. Honor the target contract, schema and format; the packaged
+contract and Behavior Scenarios outlines are defaults only. This guide creates no schema or required stage.
 See [organization guidance](spec-organization-guide.md) for target-owned locations.
+
+## Choose the human reading view
+
+Default to a product behavior manual that follows the business flow and links
+scoped general System Specifications with sourced Behavior Scenarios. Short
+histories may live inline; use the portable scenario outline for standalone
+authoring. Follow target ownership and formats, with no mandatory duplicate files.
 
 ## Express accepted behavior and design
 
@@ -42,8 +49,7 @@ a mocking library, test fixture or runner.
 
 Reference existing test-design artifacts and scenario IDs where useful.
 Formal-test specifications, test-case matrices, fixtures, oracles and assertion
-design belong to `test-designer`; they are related artifacts rather than a fourth
-spec-author type. Observable contract examples, including GWT, may be authored
+design belong to `test-designer`; they are related artifacts rather than product-behavior authoring goals. Observable contract examples, including GWT, may be authored
 here; notation alone does not turn them into test-design artifacts.
 Do not silently route an explicitly selected skill to a different output: clarify
 the bounded mismatch with the caller. No mandatory authoring pipeline is implied.

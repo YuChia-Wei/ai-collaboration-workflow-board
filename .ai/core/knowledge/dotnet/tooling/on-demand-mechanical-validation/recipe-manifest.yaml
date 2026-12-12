@@ -1,0 +1,86 @@
+schema_version: "1.0"
+recipe_id: "dotnet-target-selected-on-demand-mechanical-validation"
+technology_profile: "dotnet-backend"
+delivery_state: "reference-only"
+default_selection_state: "not-selected"
+compilable_payload: false
+framework_sdk_requirement: "none"
+activation_contract: "none"
+activation_inference_from_presence: "forbidden"
+provider_contract:
+  path: "provider-contract.yaml"
+  schema: "provider-contract.schema.yaml"
+  capability_id: "dotnet.mechanical-validation"
+  recommendation_status: "official-recommended"
+  default_selection_state: "not-selected"
+  canonical_provider_package_identity: "unknown"
+  framework_delivery: "real-provider-unavailable"
+semantic_ownership:
+  canonical_catalog: "../../engineering-rule-catalog.yaml"
+  binding_only: true
+materials:
+  provider_contract:
+    path: "provider-contract.yaml"
+    evidence_tier: "reference-only"
+  provider_contract_schema:
+    path: "provider-contract.schema.yaml"
+    evidence_tier: "reference-only"
+  provider_selection_template:
+    path: "templates/provider-selection.template.yaml"
+    evidence_tier: "reference-only"
+  minimal_diagnostic_analyzer_template:
+    path: "templates/minimal-diagnostic-analyzer.cs.template"
+    evidence_tier: "reference-only"
+  minimal_diagnostic_analyzer_test_template:
+    path: "templates/minimal-diagnostic-analyzer-test.cs.template"
+    evidence_tier: "reference-only"
+  code_fix_decision_template:
+    path: "templates/code-fix-decision.md"
+    evidence_tier: "reference-only"
+  diagnostic_mapping:
+    path: "diagnostic-mapping.yaml"
+    evidence_tier: "reference-only"
+  analyzer_project_recipe:
+    path: "recipes/analyzer-project.md"
+    evidence_tier: "reference-only"
+  clock_example_project:
+    path: "examples/aggregate-clock/ClockExample.csproj.template"
+    evidence_tier: "reference-only"
+  clock_example_analyzer:
+    path: "examples/aggregate-clock/OrderClockAnalyzer.cs.template"
+    evidence_tier: "reference-only"
+  clock_example_tests:
+    path: "examples/aggregate-clock/OrderClockTests.cs.template"
+    evidence_tier: "reference-only"
+  analyzer_severity_recipe:
+    path: "recipes/analyzer-severity.editorconfig.snippet"
+    evidence_tier: "reference-only"
+  projection_registration_recipe:
+    path: "recipes/projection-registration-test.md"
+    evidence_tier: "reference-only"
+target_ownership:
+  selection: "explicit target owner decision"
+  provider_selection_record: "target-owned after copy"
+  provider_package_identity: "target evidence required"
+  readiness_receipt: "target-owned"
+  compatibility_receipt: "target-owned"
+  execution_receipt: "target-owned"
+  project_creation: "target-owned"
+  sdk_and_target_framework: "target-owned"
+  roslyn_and_package_versions: "target-owned"
+  implementation_and_tests: "target-owned"
+  project_wiring: "target-owned"
+  severity_and_warnings_as_errors: "target-owned"
+  invocation_and_ci: "target-owned"
+  compatibility_and_freshness_evidence: "target-owned"
+unsupported_framework_claims:
+  - "bundled executable provider"
+  - "reference-in-place activation"
+  - "materialized activation"
+  - "framework-verified analyzer compatibility"
+  - "framework-verified target configuration"
+  - "framework-known provider package identity"
+  - "framework-verified provider readiness"
+  - "framework-verified provider execution"
+  - "automatic provider selection or installation"
+  - "Engineering Guardrails availability or cutover"

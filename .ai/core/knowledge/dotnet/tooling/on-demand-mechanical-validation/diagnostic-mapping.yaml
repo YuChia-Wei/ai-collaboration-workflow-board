@@ -1,0 +1,154 @@
+schema_version: "1.0"
+mapping_id: "dotnet-backend-diagnostic-reference-mapping"
+evidence_tier: "reference-only"
+binding_status: "implementation-not-supplied"
+semantic_owner: "canonical standards and engineering-rule-catalog.yaml"
+compatibility_claim: "none; target implementation and validation required"
+diagnostics:
+  - diagnostic_id: "DBA1001"
+    reference_severity: "error"
+    summary: "Enforce aggregate/query repository boundaries, compatibility inheritance, Aggregate Root constraints, the portable two-method aggregate contract, and no public generic writable CRUD port."
+    canonical_rule_ids: []
+    semantic_sources: ["../../integration/persistence/repository-standards.md"]
+  - diagnostic_id: "DBA1002"
+    reference_severity: "error"
+    summary: "Use Cases and Handlers do not inject IServiceProvider."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1003"
+    reference_severity: "warning"
+    summary: "Aggregates and Entities do not reference Infrastructure types such as DbContext."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/aggregate-standards.md"]
+  - diagnostic_id: "DBA1004"
+    reference_severity: "warning"
+    summary: "Concrete controller classes declare ApiControllerAttribute when the controller profile is selected."
+    canonical_rule_ids: []
+    semantic_sources: ["../../application-types/web-api/controller-standards.md"]
+  - diagnostic_id: "DBA1005"
+    reference_severity: "error"
+    summary: "Controllers do not reference DbContext or call SaveChanges."
+    canonical_rule_ids: []
+    semantic_sources: ["../../application-types/web-api/controller-standards.md"]
+  - diagnostic_id: "DBA1006"
+    reference_severity: "error"
+    summary: "Controllers do not directly construct Handler or Use Case types."
+    canonical_rule_ids: []
+    semantic_sources: ["../../application-types/web-api/controller-standards.md"]
+  - diagnostic_id: "DBA1007"
+    reference_severity: "warning"
+    summary: "Object mappers follow the selected static-only mapper policy."
+    canonical_rule_ids: []
+    semantic_sources: ["../../integration/persistence/mapper-standards.md"]
+  - diagnostic_id: "DBA1008"
+    reference_severity: "warning"
+    summary: "Object mappers do not depend on repositories, Use Cases, or Handlers."
+    canonical_rule_ids: []
+    semantic_sources: ["../../integration/persistence/mapper-standards.md"]
+  - diagnostic_id: "DBA1009"
+    reference_severity: "warning"
+    summary: "Event-sourced Aggregate product state mutates only inside deterministic When transitions."
+    canonical_rule_ids: ["AGGREGATE-ES-001"]
+    semantic_sources: ["../../architecture/ddd-cqrs/building-blocks-reconstruction.md", "../../architecture/ddd-cqrs/aggregate-standards.md"]
+  - diagnostic_id: "DBA1010"
+    reference_severity: "error"
+    summary: "Use Cases do not use service location or attribute-based property injection."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1011"
+    reference_severity: "error"
+    summary: "Handlers do not mix Command and Query marker responsibilities."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1012"
+    reference_severity: "error"
+    summary: "Use Cases do not directly construct repositories."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1013"
+    reference_severity: "warning"
+    summary: "Projection services do not call EF persistence write operations."
+    canonical_rule_ids: []
+    semantic_sources: ["../../integration/persistence/projection-standards.md"]
+  - diagnostic_id: "DBA1014"
+    reference_severity: "error"
+    summary: "Controllers do not inject concrete Handlers, buses, dispatchers, write repositories, or Domain services; a pure-query exception requires target evidence."
+    canonical_rule_ids: []
+    semantic_sources: ["../../application-types/web-api/controller-standards.md"]
+  - diagnostic_id: "DBA1015"
+    reference_severity: "error"
+    summary: "Use Case contracts use ExecuteAsync with a required CancellationToken and transport-neutral input, and do not also expose Handle or HandleAsync."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1016"
+    reference_severity: "error"
+    summary: "Use Cases do not inject IMessageBus, a mediator or dispatcher, or another Use Case."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+  - diagnostic_id: "DBA1017"
+    reference_severity: "error"
+    summary: "CommandHandler and QueryHandler adapters each delegate to exactly one Use Case and do not depend on repositories or Domain services."
+    canonical_rule_ids: []
+    semantic_sources: ["../../architecture/ddd-cqrs/usecase-standards.md"]
+
+# A target can select the following released provider independently of the DBA references.
+optional_provider:
+  package: ArchPrecept.Analyzers.Core
+  version: "0.2.0"
+  catalog: https://github.com/YuChia-Wei/ArchPrecept/blob/268e67269a482a2e4f46e33f81a8c52b867d19cc/rules/catalog.xml
+  manuals: https://github.com/YuChia-Wei/ArchPrecept/tree/268e67269a482a2e4f46e33f81a8c52b867d19cc/docs/diagnostics
+  activation: "Select the ddd profile or explicitly enable the individual rule. With no configuration the profile is legacy. Severity alone does not enable a rule."
+  subject: "Entity or Aggregate recognized through a built-in contract, inheritance or exact role mapping. APDDD0001 reports invalid configuration. APDDD0002 describes evaluation scope."
+  diagnostics:
+    - diagnostic_id: APDDD1025
+      upstream_rule: AP-ENTITY-001
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-MUTATION-001]
+      detects: "Instance property or indexer setters accessible to public or assembly callers, including accessible inherited setters."
+      limit: "An init accessor passes this declaration check. Review creation paths and cross-field invariants."
+    - diagnostic_id: APDDD1026
+      upstream_rule: AP-ENTITY-002
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-MUTATION-001]
+      detects: "A public instance field or an instance property with a public getter exposes an array or a recognized mutable collection type."
+      limit: "Read-only interface types can still expose mutable objects through aliases or casts."
+    - diagnostic_id: APDDD1027
+      upstream_rule: AP-ENTITY-003
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-MUTATION-001]
+      detects: "External writes to an existing entity member, including a root assigning a child entity's field or property."
+      limit: "Uses the receiver's static role and the writer's type. Calls to a method require separate review of its effects."
+    - diagnostic_id: APDDD1028
+      upstream_rule: AP-ENTITY-004
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-MUTATION-001, MAP-EVENTS-001]
+      detects: "Field or property assignments in an entity object initializer outside a recognized construction or restoration site."
+      limit: "The entity or its nested types, recognized repositories, mapped persistence-layer mappers and recognized test projects have exceptions. An allowed initializer does not establish a valid snapshot."
+    - diagnostic_id: APDDD1029
+      upstream_rule: AP-ENTITY-005
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-CLOCK-001]
+      detects: "Direct DateTime.Now/UtcNow/Today, DateTimeOffset.Now/UtcNow and TimeProvider.GetUtcNow/GetLocalNow reads."
+      limit: "Review custom wrappers, indirect calls and the business meaning of a supplied timestamp."
+    - diagnostic_id: APDDD1030
+      upstream_rule: AP-ENTITY-006
+      default_severity: error
+      canonical_rule_ids: [AGGREGATE-CLOCK-001, AGGREGATE-PURITY-001]
+      detects: "TimeProvider or derived clock types on fields, properties or constructor parameters."
+      limit: "Custom clock interfaces require domain review."
+    - diagnostic_id: APDDD1031
+      upstream_rule: AP-ENTITY-007
+      default_severity: info
+      canonical_rule_ids: [AGGREGATE-CLOCK-001]
+      detects: "An ordinary method takes a TimeProvider parameter, including recognized derived types or generic constraints."
+      limit: "A method that accepts a time value still needs review of where and when the caller obtained it."
+    - diagnostic_id: APDDD1032
+      upstream_rule: AP-ENTITY-008
+      default_severity: warning
+      canonical_rule_ids: [AGGREGATE-PURITY-001]
+      detects: "Recognized I/O dependencies (including HttpClient and mapped ports), async methods and standard Task or ValueTask return types."
+      limit: "An async signature alone can trigger this rule. A dependency recognized only as a db-context belongs to APDDD1003 (legacy or core profile, or explicit activation). Indirect effects and custom I/O need review."
+  behavior_checks:
+    CONTRACT-SEMANTICS-001: "Use a rejected command to verify preconditions, unchanged state and unchanged pending events."
+    MAP-EVENTS-001: "Restore a complete nested snapshot and reject incomplete or incompatible state. APDDD1028 checks initializer placement only."
+    AGGREGATE-ES-001: "Exercise replay, pending events and confirmation separately. APDDD1009 checks recognized state mutations in event-sourced aggregates; it does not establish replay or storage behavior."

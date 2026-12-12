@@ -1,6 +1,6 @@
 metadata_version: 4
 id: spec-author
-version: 0.3.3
+version: 0.3.11
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -19,6 +19,7 @@ resources:
   references:
   - references/adapter-template.md
   - references/authoring.md
+  - references/behavior-scenarios-template.md
   - references/entity-template.md
   - references/knowledge.md
   - references/production-template.md
@@ -31,7 +32,7 @@ operations:
 - id: draft
   execution: instruction
   inputs:
-  - Requested specification type, bounded subject and source requirements or explicit observations
+  - Requested System Specification or Behavior Scenarios goal, bounded subject and source requirements, accepted examples or explicit observations
   - Accepted target decisions and rules with optional selected template, schema and output destination
   outputs:
   - Selected specification draft with preserved source bindings and explicit uncertainty
@@ -41,7 +42,7 @@ operations:
 - id: normalize
   execution: instruction
   inputs:
-  - Existing specification, selected type and authorized normalization scope
+  - Existing System Specification or Behavior Scenarios, selected goal and authorized normalization scope
   - Source bindings and target format contract with optional selected template and destination
   outputs:
   - Normalized specification preserving identities, meaning and the selected target contract
@@ -51,7 +52,7 @@ operations:
 knowledge_consumption:
 - id: common-specification
   package: engineering-common
-  version: 0.4.3
+  version: 0.4.4
   operations:
   - draft
   - normalize
@@ -60,5 +61,17 @@ knowledge_consumption:
   - member:ddd/domain-discovery.md
   - member:ddd/tactical-design.md
   - member:references/AUTHORING-BOUNDARY-CONTRACT.md
+  requirement: optional
+  on_missing: unavailable
+- id: problem-frames-method
+  package: problem-frames
+  version: 0.1.0
+  operations:
+  - draft
+  - normalize
+  resources:
+  - member:examples/dispatch-confirmation.md
+  - member:guidance.md
+  - member:method.md
   requirement: optional
   on_missing: unavailable

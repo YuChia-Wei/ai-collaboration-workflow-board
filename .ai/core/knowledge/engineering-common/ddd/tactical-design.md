@@ -42,6 +42,39 @@ These choices do not require inheritance hierarchies or universal base classes.
 Repository and factory abstractions should serve an actual model need.
 DDD alone does not require one repository per table or an ORM.
 
+### Place a decision with its business owner
+
+First distinguish a command, a business decision and a display calculation.
+External callers request mutation through the Aggregate Root's business methods;
+the root coordinates aggregate-wide invariants and delegates a child's local
+rules to that child. Being reachable from a root does not transfer every rule
+to the root.
+
+| Question | Responsibility |
+| --- | --- |
+| Does this rule concern this entity's own state or behavior? | Keep it on that entity, including predicates and calculations. A root can delegate to its value objects and children. |
+| Does it need external facts that the caller can supply as values? | Keep an entity-owned rule on the entity. A parameter does not turn it into a domain service. The application acquires the facts. |
+| Does the rule classify one meaningful value, such as terminal statuses? | Put that classification on the value object or a domain-owned enum helper, once. The root delegates; do not invent a value object for every primitive. |
+| Does it govern several aggregates, or lack a suitable entity owner? | Use a domain service or policy. Prefer explicit supplied facts and a decision result; mutation still goes through each root. |
+| Does it only check the incoming request's shape? | Use an application/input validator. Entity/value-object construction and commands still enforce their own business constraints, including constraints that look like format checks. |
+| Is it only for display, without affecting a business decision? | Use a Query/read model/projection. A calculation shared by display and business decisions retains its domain owner; reuse that meaning rather than copying divergent formulas. |
+
+For example, ownership by a supplied member ID and a shipment charge calculated
+from supplied prices and the entity's quantities remain entity rules. Product
+eligibility across catalog/member/subscription facts can belong to a policy.
+The application obtains those facts; the policy must not hide external reads.
+If a selected target architecture requires a domain service to fetch facts,
+make that dependency an explicit domain port, with its I/O and failure behavior
+visible. Do not move service injection or I/O into entities, or let a service
+write another aggregate's fields.
+
+Name commands with business verbs. Boolean predicates should make their meaning
+clear (`Is`, `Has`, `Can` are useful conventions); distinguish an optional `Find`
+from a required `Get` by its documented failure contract. Keep names, comments
+and behavior aligned. Reuse one predicate for one concept, including from the
+command that enforces it; separate genuinely different concepts explicitly.
+A caller's `Can*` answer is advisory and never replaces command-side validation.
+
 ## Distinguish local completion from later external work
 
 Ask which facts can be committed under the chosen local consistency boundary.
