@@ -72,8 +72,10 @@ public sealed record ProductDelivery
         RequireText(command.Recipient, 160);
         RequireText(command.EvidenceKind, 160);
         RequireEvidence(command.Evidence, command.OccurredAt);
-        var draft = Handoffs.FirstOrDefault(h => h.HandoffId == command.HandoffId) ?? throw new KeyNotFoundException("handoff_not_found");
+        var draft = FindHandoff(command.HandoffId);
         if (draft.Status != "draft") throw new DeliveryConflict("handoff_already_recorded");
+        if (draft.Artifact != command.Artifact && Attempts.Any(a => a.HandoffId == draft.HandoffId))
+            throw new DeliveryConflict("handoff_artifact_mismatch");
         if ((Policy.Recipient != "" && Policy.Recipient != command.Recipient) || Policy.EvidenceKind != command.EvidenceKind)
             throw new DeliveryConflict("delivery_policy_mismatch");
         var recorded = draft with { Status = "recorded", DraftArtifact = draft.Artifact, DraftRecipient = draft.Recipient,
@@ -91,29 +93,49 @@ public sealed record ProductDelivery
         if (environment.Retired) throw new DeliveryConflict("environment_retired");
         if (Attempts.Any(a => a.AttemptId == command.AttemptId)) throw new DeliveryConflict("deployment_attempt_exists");
         if (command.Result is not ("succeeded" or "failed")) throw new ArgumentException("invalid_deployment_result");
-        var effect = AttemptEffect(command);
+        var (effect, handoffId) = AttemptOrigin(command);
         var scope = Snapshot(command.Scope, items);
+        if (handoffId is not null) CheckHandoff(handoffId, command.Artifact, scope);
         if (scope.Any(i => i.Included && !Applicability.GetValueOrDefault(i.ItemId, true)))
             throw new ArgumentException("deployment_not_applicable");
         var attempt = new DeploymentAttempt(command.AttemptId, environment.EnvironmentId, environment.Name, command.Artifact,
-            command.Mode, effect, command.PreviousId, command.Result, command.Evidence, command.OccurredAt, now, scope);
+            command.Mode, effect, command.PreviousId, command.Result, command.Evidence, command.OccurredAt, now, scope, handoffId);
         return this with { Attempts = Attempts.Add(attempt) };
     }
 
-    private string AttemptEffect(RecordAttempt command)
+    private Handoff FindHandoff(string id) =>
+        Handoffs.FirstOrDefault(h => h.HandoffId == id) ?? throw new KeyNotFoundException("handoff_not_found");
+
+    private void CheckHandoff(string id, string artifact, IEnumerable<ScopeOutcome> scope)
+    {
+        RequireId(id);
+        var handoff = FindHandoff(id);
+        if (handoff.Artifact != artifact) throw new DeliveryConflict("handoff_artifact_mismatch");
+        foreach (var item in scope.Where(s => s.Included))
+        {
+            var selected = handoff.Scope.FirstOrDefault(s => s.Included && s.ItemId == item.ItemId);
+            if (selected is null || (selected.Coverage == "partial" &&
+                (item.Coverage != "partial" || item.Outcome != selected.Outcome)))
+                throw new ArgumentException("invalid_handoff_scope");
+        }
+    }
+
+    private (string Effect, string? HandoffId) AttemptOrigin(RecordAttempt command)
     {
         if (command.Mode == "deploy")
-            return command.PreviousId is null ? "install" : throw new ArgumentException("unexpected_previous_attempt");
+            return command.PreviousId is null ? ("install", command.HandoffId) : throw new ArgumentException("unexpected_previous_attempt");
         if (command.Mode is not ("retry" or "rollback")) throw new ArgumentException("invalid_deployment_mode");
+        if (command.HandoffId is not null) throw new ArgumentException("unexpected_handoff");
         var previous = Attempts.FirstOrDefault(a => a.AttemptId == command.PreviousId);
         if (previous is null || previous.EnvironmentId != command.EnvironmentId ||
             string.CompareOrdinal(previous.OccurredAt, command.OccurredAt) > 0)
             throw new ArgumentException("invalid_previous_attempt");
         if (command.Mode == "retry")
             return previous.Result == "failed" && previous.Artifact == command.Artifact
-                ? previous.Effect : throw new ArgumentException("invalid_retry");
+                ? (previous.Effect, previous.HandoffId) : throw new ArgumentException("invalid_retry");
+        // A rollback identifies the affected installation, not the handoff that supplied the restored artifact.
         return previous.Result == "succeeded" && previous.Artifact != command.Artifact
-            ? "restore" : throw new ArgumentException("invalid_rollback");
+            ? ("restore", null) : throw new ArgumentException("invalid_rollback");
     }
 
     private ProductDelivery Observe(ObserveEnvironment command, DateTimeOffset now)

@@ -43,6 +43,74 @@ public sealed class DeliveryEvidenceTests
     }
 
     [Fact]
+    public void Same_artifact_in_two_handoffs_does_not_conflate_their_attempts_or_confirm_a_draft()
+    {
+        Apply(new SetEnvironment("qa", "QA", "", false));
+        Apply(new SetEnvironment("uat", "UAT", "", false));
+        Apply(new DraftHandoff("a", "v1", "甲", [Include(Story), Include(Fix)]));
+        Apply(new DraftHandoff("b", "v1", "乙", [Include(Story)]));
+        Apply(Deploy("q1", "qa", "v1", Story, One) with { HandoffId = "a" });
+        Apply(Deploy("q2", "qa", "v1", Story, Two));
+        Assert.False(Read(Story).Delivered);
+        var confirm = new RecordHandoff("a", "v1", "甲", "交付紀錄", "收據", Three);
+        Assert.Equal("handoff_artifact_mismatch", Assert.Throws<DeliveryConflict>(() => Apply(confirm with { Artifact = "v2" })).Message);
+        Assert.Equal("draft", _delivery.Handoffs[0].Status);
+        Apply(confirm);
+        Apply(Deploy("u1", "uat", "v1", Story, Four) with
+        {
+            HandoffId = "a", Scope = [new(Story, "只含平日", true), new(Fix, "延後", false)]
+        });
+        Apply(Deploy("u2", "uat", "v1", Story, Five) with { HandoffId = "b" });
+
+        Assert.True(Read(Story).Delivered);
+        Assert.False(Read(Story, "乙").Delivered);
+        Assert.Equal(["a", null, "a", "b"], _delivery.Attempts.Select(a => a.HandoffId));
+        Assert.Equal(["qa", "uat"], _delivery.Attempts.Where(a => a.HandoffId == "a").Select(a => a.EnvironmentId));
+        Assert.False(Read(Story, environment: "uat").Deployed);
+    }
+
+    [Fact]
+    public void Linked_deployment_rejects_unversioned_mismatched_or_expanded_handoffs()
+    {
+        Apply(new SetEnvironment("qa", "QA", "", false));
+        Apply(new DraftHandoff("unknown-version", "", "甲", [Include(Story)]));
+        Apply(new DraftHandoff("drop", "v1", "甲", [new(Story, "只含平日", true), new(Fix, "延後", false)]));
+        var attempt = Deploy("q", "qa", "v1", Story, One) with { HandoffId = "drop" };
+        Assert.Equal("handoff_not_found", Assert.Throws<KeyNotFoundException>(() => Apply(attempt with { HandoffId = "missing" })).Message);
+        Assert.Equal("handoff_artifact_mismatch", Assert.Throws<DeliveryConflict>(() => Apply(attempt with { HandoffId = "unknown-version" })).Message);
+        Assert.Equal("handoff_artifact_mismatch", Assert.Throws<DeliveryConflict>(() => Apply(attempt with { Artifact = "V1" })).Message);
+        foreach (var row in new SelectOutcome[] { Include(Feature), Include(Fix), new(Story, "只含平日", true, "full"), new(Story, "假日", true) })
+            Assert.Equal("invalid_handoff_scope", Assert.Throws<ArgumentException>(() => Apply(attempt with { Scope = [row] })).Message);
+        Assert.Empty(_delivery.Attempts);
+        Assert.Equal(3, _delivery.Revision);
+        Apply(attempt with { Scope = [new(Story, "只含平日", true), new(Fix, "延期", false)] });
+        Assert.Equal("drop", Assert.Single(_delivery.Attempts).HandoffId);
+    }
+
+    [Fact]
+    public void Retry_preserves_installation_scope_limit_and_rollback_does_not_claim_a_target_handoff()
+    {
+        Apply(new SetEnvironment("qa", "QA", "", false));
+        Apply(new DraftHandoff("drop", "v2", "甲", [Include(Story)]));
+        Apply(Deploy("q", "qa", "v2", Story, One, result: "failed") with { HandoffId = "drop" });
+        var retry = Deploy("retry", "qa", "v2", Story, Two, "retry", previous: "q");
+        Assert.Equal("unexpected_handoff", Assert.Throws<ArgumentException>(() => Apply(retry with { HandoffId = "drop" })).Message);
+        Assert.Equal("invalid_handoff_scope", Assert.Throws<ArgumentException>(() => Apply(retry with { Scope = [Include(Fix)] })).Message);
+        Apply(retry);
+        Assert.Equal("drop", _delivery.Attempts[^1].HandoffId);
+        var rollback = Deploy("rollback", "qa", "v1", Story, Three, "rollback", "failed", "retry");
+        Assert.Equal("unexpected_handoff", Assert.Throws<ArgumentException>(() => Apply(rollback with { HandoffId = "drop" })).Message);
+        Apply(rollback);
+        Apply(Deploy("restore", "qa", "v1", Story, Four, "retry", previous: "rollback"));
+        Assert.Equal(["q", "retry", "rollback"], _delivery.Attempts.Skip(1).Select(a => a.PreviousId));
+        Assert.All(_delivery.Attempts.Skip(2), a =>
+        {
+            Assert.Null(a.HandoffId);
+            Assert.Equal("restore", a.Effect);
+        });
+    }
+
+    [Fact]
     public void Environment_readback_is_scoped_and_reports_an_unconfirmed_newer_attempt()
     {
         Apply(new SetEnvironment("qa", "QA", "", false));

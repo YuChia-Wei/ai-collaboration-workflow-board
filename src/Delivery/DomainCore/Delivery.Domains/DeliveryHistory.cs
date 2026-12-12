@@ -12,7 +12,7 @@ public sealed record Handoff(string HandoffId, string Status, string Artifact, s
     string? EvidenceKind = null, string? Evidence = null, string? OccurredAt = null, DateTimeOffset? RecordedAt = null);
 public sealed record DeploymentAttempt(string AttemptId, string EnvironmentId, string EnvironmentName, string Artifact,
     string Mode, string Effect, string? PreviousId, string Result, string Evidence, string OccurredAt,
-    DateTimeOffset RecordedAt, IImmutableList<ScopeOutcome> Scope);
+    DateTimeOffset RecordedAt, IImmutableList<ScopeOutcome> Scope, string? HandoffId = null);
 public sealed record EnvironmentObservation(string ObservationId, string EnvironmentId, string EnvironmentName,
     string Artifact, string Evidence, string OccurredAt, DateTimeOffset RecordedAt);
 public sealed record ItemDelivery(bool Delivered, bool Partial, bool Deployable, bool Deployed, bool PartialDeployment, bool AwaitingObservation,

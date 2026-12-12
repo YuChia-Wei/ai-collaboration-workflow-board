@@ -38,11 +38,17 @@
 | delivery.applicability | item_id、deployable | 對特定原生項目明示部署是否適用。 |
 | delivery.draft | handoff_id、artifact、recipient、scope | 建立 status=draft 的交付範圍。產物與對象可先傳空字串。 |
 | delivery.record | handoff_id、artifact、recipient、evidence_kind、evidence、occurred_at | 完成既有草案並保存其範圍、交付時的政策、產物、受領人及依據。 |
-| delivery.attempt | attempt_id、environment_id、artifact、mode、previous_id、result、evidence、occurred_at、scope | 記下某次 deploy、retry 或 rollback 及 succeeded／failed 結果。 |
+| delivery.attempt | attempt_id、environment_id、artifact、mode、previous_id、result、evidence、occurred_at、scope，deploy 可另填 handoff_id | 記下某次 deploy、retry 或 rollback 及 succeeded／failed 結果。 |
 | delivery.observe | observation_id、environment_id、artifact、evidence、occurred_at | 獨立保存環境讀回的版本、證據及觀察時間。 |
 
 scope 的每列包含 `item_id,outcome,included` 和可選的 `coverage`（partial／full，預設 partial）。同一產品的每張原生卡最多列一次，範圍共 1 至 30 列，至少一列 included=true。outcome 說明包含的成果或延期原因，保存時另擷取所選卡的 title 與 source_version。交付凍結時須符合當時的 recipient、evidence_kind 政策，並填上確切產物及依據。宣告的版本／digest 供查證來源，Board 不會自行下載或驗證其內容。
 
-首筆 deploy 的 previous_id 為 null。retry 引用同一環境、同一產物的較早失敗嘗試。rollback 引用同一環境的較早成功嘗試，指定不同的回復目標產物。嘗試的發生時間不可早於所引用的前筆。artifact 需以固定版本、產物識別或 digest 表達，服務拒絕常見的浮動名稱，例如 latest。成功嘗試與環境讀回是分別送出的命令。相同環境在同一觀察時間回報兩種不同產物會得到衝突。紀錄是使用者提交的證據，來源系統的證實與信任邊界另行查核。
+首筆 deploy 的 previous_id 為 null。指定 `handoff_id` 可將同一份交付的部署分別記在 QA、UAT 等環境，讀回時以 `attempts[].handoff_id` 追溯。省略或傳 null 表示獨立登錄。既有無關聯的紀錄也維持獨立，即使版本相同也不會自動歸到某份交付。登錄嘗試不會確認交付，也不會建立環境讀回。
+
+- 只能引用同產品的草案或已確認交付。查無該識別回 404 `handoff_not_found`。交付須已指定確切產物且與部署完全相同。任何嘗試引用草案後，即使嘗試失敗，確認交付時仍須保留原產物。兩處不符均回 409 `handoff_artifact_mismatch`。
+- 部署的 included=true 項目須在該份交付中明列包含。全項可縮為部分成果，部分成果須保留 partial 和原 outcome。原先延期或未列的項目不得改為包含，違反時回 400 `invalid_handoff_scope`。
+- retry 引用同一環境、同一產物的較早失敗嘗試。讀回時沿用前筆的 handoff_id，同樣受該交付範圍限制。rollback 引用同一環境的較早成功嘗試，指定不同的回復目標產物。回復與其重試可沿 previous_id 查被回復的嘗試，handoff_id 為 null，以免把原交付誤當回復目標。retry 與 rollback 請省略 handoff_id 或傳 null，另行指定會回 400 `unexpected_handoff`。
+
+嘗試的發生時間不可早於所引用的前筆。artifact 需以固定版本、產物識別或 digest 表達，服務拒絕常見的浮動名稱，例如 latest。成功嘗試與環境讀回是分別送出的命令。相同環境在同一觀察時間回報兩種不同產物會得到衝突。紀錄是使用者提交的證據，來源系統的證實與信任邊界另行查核。
 
 每筆 attempt 另記 `effect`。一般部署為 install，回復為 restore，重試沿用前一筆的 effect。若需要判讀卡片的 Deployed，取指定環境最新觀察的產物，查找該環境在觀察當下或更早、effect 為 install 的成功嘗試，且其確切產物與所需卡片範圍相符。較新嘗試尚未讀回時顯示目前待確認。回復與回復後重試的範圍表示這次操作影響的項目。原生卡標記 deployable=false 時仍能追查既有嘗試。
