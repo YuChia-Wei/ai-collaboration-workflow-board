@@ -1,0 +1,20 @@
+# Board 對 AICF 與 ArchPrecept 的實作回饋
+
+## AICF 0.24.2 下游 Git 政策
+
+發行標籤 v0.24.2 的來源為 `f9fe9f5a1ae39e7f0192f98f2b38394737b7e129`。Framework 自身的 [.dev/standards/GIT-COMMIT-POLICY.yaml](https://github.com/YuChia-Wei/ai-collaboration-framework/blob/v0.24.2/.dev/standards/GIT-COMMIT-POLICY.yaml) 及 `tools/maintenance/validate-git-commits.py` 定義了完整訊息及驗證。下游 [初始化範本](../../.ai/core/skills/ai-context-init/templates/public-root/AGENTS.md) 只要求遵循既有政策。[.NET 工具指引](../../.ai/core/knowledge/dotnet/tooling/development-tools.md) 也把政策歸給目標端。未設定政策的新專案無法從選用的技能得知預設格式、執行者署名或驗證方式。
+
+建議讓下游能選用有版本的 Git policy 與同版驗證器。初始化、升級及提交前都應說明政策來自專案、套件或未設定，並讓既有專案自行決定採用起點。驗收應包含全新安裝、已有政策、選擇不採用、非預設分支、部分紀錄缺少模型資訊及採用前舊歷程。Board 的[規範](git.md)與[檢查程式](../../src/Tooling/Git/commits.mjs) 可作為下游案例。
+
+## 協調、測試設計與交付
+
+- 從業務事實與修訂開始，再決定編譯邊界。要求說明同一程序集內如何限制交叉依賴，以及維持分開的成本。以實際寫入點核對領域地圖。
+- 多代理工作先指定共享 solution、套件、組裝入口與驗收腳本的整合者。每個提交都要檢查所引用路徑確實存在於該提交內。只看最後一個 checkout 會漏掉遺失的專案及未加入 Git 的測試檔。
+- 測試設計應指出真實入口及先後順序。直接送出 HTTP 命令無法證明表單能建立相同資料。先停機再匯入也無法證明先還原再切換。保留失敗條件、拒絕後狀態及重送的獨立判定依據。見[驗收對照](../specs/tests/internal-mvp.md)。
+- 變更可攜性驗收時應分開處理原子發布的保證與檔案機制。共享儲存下 FT-X06、FT-X07 驗證 namespace 首次發布的競爭與交易中斷。FT-X05 仍需不同實體庫與真正的來源停機。全站資料搬遷另有範圍。
+
+## ArchPrecept 0.2.0
+
+將兩個獨立儲存介面各自宣告為同一專案的 `Role name="repository"` 可重現 APDDD0001 Duplicate entry。Board 使用單一明確標記介面，並保留每個具體介面的 Expected。建議文件示範此模式，或支援同角色多個明確識別型別及重複映射檢查，以避免因分析工具需要而引入純標記。
+
+APDDD0002 可用於檢查載入狀態及辨識數量。建議分列已載入、已辨識、規則已評估、規則無適用對象四種訊息，顯示各條規則所涵蓋的型別及跳過原因。Board 的[架構檢查](../../src/Tooling/Architecture/check.mjs) 另檢查實際參考與明文寫入，無法涵蓋動態 SQL 或所有生成碼。[獨立樣本](../../src/Tooling/Architecture/probe.mjs) 用 DateTimeOffset 成功、TimeProvider 觸發 APDDD1031 的對照確認單一規則有效。沒有角色的入口、工具或測試需分別判讀。

@@ -1,5 +1,7 @@
 # 開發文件
 
+[Git 提交規範](standards/git.md) · [AICF 與 ArchPrecept 回饋](standards/framework-feedback.md)
+
 [產品規格索引](specs/README.md) 收錄產品規劃、工作協作、交付、來源閱讀及可攜資料的行為契約。實際測試路徑見 [MVP 驗收對照](specs/tests/internal-mvp.md)。
 
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
