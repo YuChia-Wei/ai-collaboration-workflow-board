@@ -5,6 +5,7 @@ import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {startBoard} from "../../Tooling/Local/run.mjs";
+import {productTools} from "../../Clients/WorkflowBoard.Cli/product-tools.mjs";
 import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
 import replicas from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 import {Client,StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
@@ -235,10 +236,25 @@ try{
   assert.ok(readCatalog.data.every(t=>t.annotations.readOnlyHint));
   assert.equal((await cli("board_delivery_read",product,reader)).data.revision,7);
   assert.equal((await cli("board_planning_read",{project_id:randomUUID()},reader,2)).error.code,"invalid_project_scope");
-  const reorder=change(4,{itemId,beforeId:null});
+  const reorder={...change(4,{itemId,beforeId:null}),operation_id:"ABCDEF01-1234-4321-ABCD-0123456789AB"};
   const moved=await cli("board_backlog_move",reorder);
   assert.equal(moved.status,"accepted");
   assert.deepEqual(await success("board_backlog_move",reorder),moved.data);
+  assert.deepEqual((await cli("board_workflow_link",link)).data,linked);
+  assert.deepEqual((await cli("board_delivery_environment",environment)).data,registered);
+  const alteredReceipt=async(name,args,from,to)=>{
+    const substitute=async(input,init)=>{
+      const response=await fetch(input,init);
+      if(!response.ok || response.status===202) return response;
+      const body=await response.text();
+      return new Response(body.replaceAll(from,to),{headers:{"Content-Type":response.headers.get("Content-Type")}});
+    };
+    await assert.rejects(productTools({project:product.project_id,endpoint:board.url},
+      {name,arguments:args},substitute),/invalid_receipt/);
+  };
+  await alteredReceipt("board_backlog_move",reorder,product.project_id,randomUUID());
+  await alteredReceipt("board_workflow_link",link,link.workflow_id,"WF-2");
+  await alteredReceipt("board_delivery_environment",environment,environment.operation_id,randomUUID());
   assert.equal((await cli("board_backlog_move",reorder,reader,2)).error.code,"unknown_or_forbidden_tool");
   console.log("PASS CLI tool selection, scoped read, write and HTTP replay");
 

@@ -52,7 +52,7 @@ try{
   try{
    const result=await productTools(config,{name:config.name,arguments:args});
    const data=result.structuredContent;
-   if(!data || !read && !result.isError && (data.accepted!==true || data.operationId!==args.operation_id && data.operation_id!==args.operation_id))
+   if(!data || !read && !result.isError && data.accepted!==true)
     throw new Error('invalid_receipt');
    emit({status:result.isError?'rejected':read?'ok':'accepted',data},result.isError?4:0);
   }catch{

@@ -1,5 +1,19 @@
 import {Client,StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 
+// Backlog and delivery use GUIDs. Collaboration operation and workflow IDs are opaque.
+function verifyReceipt(args,result){
+  const data=result.structuredContent;
+  if (!args.operation_id || result.isError && data?.accepted===undefined) return;
+  const project=args.project_id.toLowerCase();
+  const ref=data?.workflow_ref;
+  const matches=args.workflow_id!==undefined
+    ? ref?.project_id===project && ref.store_id==="local" && ref.namespace==="personal" &&
+      ref.record_kind==="collaboration" && ref.workflow_id===args.workflow_id && data.operation_id===args.operation_id
+    : (data?.productId??data?.product_id)===project &&
+      (data.operationId??data.operation_id)===args.operation_id.toLowerCase();
+  if (!matches || data.accepted!==!result.isError) throw new Error("invalid_receipt");
+}
+
 // Use Board's own typed inputs, grants and receipts on all three client paths.
 // Open one stateless connection per operation so a restarted Board can change grants.
 export async function productTools({endpoint,token,project,timeoutMs=15000},request,fetcher=fetch) {
@@ -17,7 +31,11 @@ export async function productTools({endpoint,token,project,timeoutMs=15000},requ
   });
   try {
     await client.connect(transport);
-    if (request) return await client.callTool(request);
+    if (request) {
+      const result=await client.callTool(request);
+      verifyReceipt(request.arguments,result);
+      return result;
+    }
     const {tools}=await client.listTools();
     return tools.map(tool=>{
       const input=tool.inputSchema.properties.project_id;
