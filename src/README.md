@@ -18,12 +18,12 @@ npm start
 | --- | --- |
 | [Board.slnx](Board.slnx) | Gateway、Web API、各領域、工作紀錄客戶端及 .NET 測試專案 |
 | [Frontend/Web](Frontend/Web) | React 產品總覽、Scrum Board、Workflow Board、交付、工作紀錄與來源閱讀 |
-| [ProductRegistry](ProductRegistry) | 產品身分、目錄、建立與改名 |
-| [ProductBacklog](ProductBacklog) | 待辦階層與排序、Bug、Sprint、狀態轉換與歷史 |
+| [ProductRegistry](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) | 產品身分、目錄、建立與改名 |
+| [ProductBacklog](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog) | 待辦階層與排序、Bug、Sprint、狀態轉換與歷史 |
 | [WorkflowCollaboration](WorkflowCollaboration) | 協作計畫、執行任務、版本文件、審閱、交接與 PBI 關聯 |
 | [Delivery](Delivery) | 政策、交付對象與產物、嘗試與環境觀察 |
 | [WorkRecords](WorkRecords/README.md) | 人工紀錄、本機可攜工作、匯出與完整性檢查 |
-| [SourceCatalog](SourceCatalog) · [SourceReplica](SourceReplica) | 帶版本的 PBI 觀察、固定來源目錄、原始位元組與任務卡投影 |
+| [SourceCatalog](Sources/DomainCore/Sources.Domains/SourceCatalog) · [SourceReplica](Sources/DomainCore/Sources.Domains/SourceReplica) | 帶版本的 PBI 觀察、固定來源目錄、原始位元組與任務卡投影 |
 | [Clients](Clients) | CLI、Windows 憑證 profile 及協作與來源副本的 stdio MCP |
 | [Board/Infrastructure](Board/Infrastructure) | SQLite 持久化、修訂、操作回條與交易 |
 | [Board/Presentation](Board/Presentation) | Board Web API 的 HTTP 入口與組裝 |
@@ -50,6 +50,6 @@ MCP 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作目�
 
 ## 驗證
 
-`npm run build` 建置前端和整個方案。每次 C# 編譯載入 `ArchPrecept.Analyzers.Core`，版本由 [Directory.Build.props](Directory.Build.props) 鎖定；各專案在 `obj/` 輸出 SARIF。編譯警告視為錯誤。領域角色與各編譯單元的可評估範圍可從 SARIF 的 `APDDD0002` 查看。[ArchPrecept](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.2.0)
+`npm run build` 建置前端和整個方案。`npm run check:architecture` 檢查專案參考、寫入權及分析器結果。還原完成後，可用 `node Tooling/Architecture/probe.mjs <既有暫存目錄>` 編譯正反例檢查 APDDD1031。`npm test` 也會執行此檢查與 Git 訊息規則的反例。每次 C# 編譯載入 `ArchPrecept.Analyzers.Core`，版本與測試套件由 [Directory.Packages.props](Directory.Packages.props) 統一管理。[NuGet.Config](NuGet.Config) 將這個方案的還原來源限定為 nuget.org。各專案在 `obj/` 輸出 SARIF。編譯警告視為錯誤。領域角色與各編譯單元的可評估範圍可從 SARIF 的 `APDDD0002` 查看。[ArchPrecept](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.2.0)
 
 `dotnet test Board.slnx` 執行六個 .NET 測試專案。`npm test` 另執行實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的驗收。測試使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。[情境與執行入口對照](../.dev/specs/tests/internal-mvp.md)

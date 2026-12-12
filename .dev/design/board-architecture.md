@@ -1,6 +1,59 @@
 # Workflow Board MVP 架構
 
-使用者從同一個 YARP 網址操作產品。React、CLI 與 MCP 透過 HTTP 存取 Board Web API，API 在單一 ASP.NET Core 程序中組裝領域。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [.NET 方案](../../src/Board.slnx)
+Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+
+## 先決定業務責任，再配置程序集
+
+產品規劃回答要做什麼，工作協作記錄如何執行，交付追蹤實際交給誰及環境中的版本。工作紀錄另有作者、審閱與可攜規則。來源資料負責保留在其他系統觀察到的事實。ProductOverview 只做查詢，沒有自己的寫入狀態。
+
+| 業務範圍 | 同組責任 | 需要保留的隔離 |
+| --- | --- | --- |
+| ProductPlanning | ProductRegistry、ProductBacklog | 登錄與待辦各有修訂。建立空產品、改名與排入 Sprint 各依自己的規則。 |
+| WorkflowCollaboration | 工作、任務、決策、PBI 關聯 | 依產品與工作識別隔離狀態，保留建立關聯時的版本。 |
+| Delivery | 交付、部署嘗試、環境讀回 | 待辦完成不能證明已交付，部署嘗試不能證明實際生效。 |
+| WorkRecords | 人工紀錄、本機可攜紀錄 | 命令欄位、讀寫權、審閱者與還原目標依紀錄種類區分。 |
+| Sources | SourceCatalog、SourceReplica | 可替換的觀察、唯讀固定目錄與已發布的不可變副本各有身分。 |
+
+### 選擇五組的取捨
+
+| 選項 | 核心專案數 | 總數 | 得失 |
+| --- | ---: | ---: | --- |
+| 四組，Delivery 併入 ProductPlanning | 8 | 20 | 少維護兩個專案。規劃與交付可直接互相引用，需額外保護交付修訂、證據與環境讀回。 |
+| **五組，Delivery 獨立** | **10** | **22** | 讓獨立交付事實有編譯邊界。登錄與待辦、觀察與副本各在同組內保留名稱空間和各自的規則。 |
+| 七組，登錄、待辦、觀察與副本各自獨立 | 14 | 26 | 每一項責任都可由專案參考限制。多出四個專案及其設定，同一 API、共用 SQLite 與整合測試仍須一起組裝。 |
+
+三種配置都保留 6 個主機與支援專案以及 6 個測試專案。只有在依賴、發布或隔離需求確實改變時，才需要重估程序集邊界。
+
+## 專案與依賴方向
+
+下圖箭頭表示編譯時參考。每組 Applications 僅參考同組 Domains。共用 SQLite 專案實作應用介面，Web API 負責組裝。React 靜態主機及 Node.js 用戶端另行建置。
+
+```mermaid
+flowchart LR
+  Gateway["WorkflowBoard.Gateway"] --> Access["WorkflowBoard.GatewayAccess"]
+  Api["WorkflowBoard.WebApi"] --> Access
+  Api --> Files["SourceCatalog.Files · 唯讀"]
+  Api --> Sql["WorkflowBoard.Sqlite"]
+  Api --> Apps
+  Sql --> Apps
+  subgraph Apps["5 個 Applications"]
+    P["ProductPlanning.Applications"]
+    W["WorkflowCollaboration.Applications"]
+    D["Delivery.Applications"]
+    R["WorkRecords.Applications"]
+    S["Sources.Applications"]
+  end
+  P --> PD["ProductPlanning.Domains"]
+  W --> WD["WorkflowCollaboration.Domains"]
+  D --> DD["Delivery.Domains"]
+  R --> RD["WorkRecords.Domains"]
+  Client["WorkRecords.Client"] --> RD
+  S --> SD["Sources.Domains"]
+```
+
+每組的核心位於 `src/<範圍>/DomainCore/<範圍>.Domains` 和同層的 `<範圍>.Applications`。ProductPlanning 下的 ProductRegistry、ProductBacklog，以及 Sources 下的 SourceCatalog、SourceReplica，各自有子目錄並保留原名稱空間。例如 [ProductRegistry 的領域程式](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) 和 [SourceReplica 的應用介面](../../src/Sources/DomainCore/Sources.Applications/SourceReplica)。
+
+圖中 6 個外圍專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [Sources/Infrastructure/SourceCatalog.Files](../../src/Sources/Infrastructure/SourceCatalog.Files)。[測試](../../src/Tests) 依驗證範圍保留 BoardPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceCatalog.Tests、SourceReplica.Tests。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
 
 ## 請求與資料路徑
 
@@ -46,9 +99,16 @@ flowchart TD
   Delivery --> Attempts["部署嘗試 · 環境與確切產物"]
   Delivery --> Readback["環境讀回 · 觀察時間與版本"]
   Workflow --> Overview["讀取投影 · 產品總覽"]
+  Observed --> Overview
 ```
 
 例如同一產品的待辦修訂是 8。把 Story 排入 Sprint 後待辦修訂成為 9。從 Story 建立 workflow 時，協作端重新核對所選版本並保存快照。後續修改 Story 標題，當時的選取仍可追查。交付範圍保存確切成果、對象與產物。要回答某環境實際生效的版本，須將該環境的部署嘗試與獨立讀回對上。[規劃契約](../../src/BC-Contracts/Planning/README.md) · [協作契約](../../src/BC-Contracts/Collaboration/README.md)
+
+### 共享交易與寫入權
+
+- **產品登錄只有一個寫入者**。產品頁與協作命令均由 ProductRegistry 判斷建立或改名，交由同一登錄介面寫入。協作入口在原交易內轉換命令與回條，避免複製產品規則。[協作入口](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Projects.cs) · [登錄寫入](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteProductRegistry.cs)
+- **建立或補連 PBI**。同一個 SQLite 交易內，協作介面透過 ProductBacklog 或 SourceCatalog 的讀取方法取得已選項目。比對所有項目的產品、識別與版本後，才保存工作修訂、快照、事件和成功回條。任一選取過期時保留拒絕回條，原工作與關聯不變。查核原操作可復原遺失的回應。[選取核對](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Planning.cs)
+- **讀取總覽**。ProductOverview 只組合來源觀察與工作摘要。單一產品查詢失敗時呈現缺口，保留其他產品的可讀結果。[總覽查詢](../../src/Board/Presentation/WorkflowBoard.WebApi/ProductOverviewEndpoints.cs)
 
 ## 匯入、發布與還原
 

@@ -22,6 +22,10 @@ Prefer codebase-memory-mcp `search_graph`, `trace_path`, `get_code_snippet`, and
 `query_graph`; index missing/stale projects first. Use tracked-file fallback when
 the graph is insufficient, and text search for literals, configuration and prose.
 
+## Git and validation
+
+Follow [the Board Git policy](.dev/standards/git.md) for issue subjects, workflow evidence and actual contributor attribution. Keep package versions in `src/Directory.Packages.props`. Run `npm run build` and `npm test` from `src` for integrated changes.
+
 ## Installed skills
 
 Framework v0.24.2 is selected in `.ai/project/installation.json` and verified by
@@ -64,7 +68,7 @@ See `FRAMEWORK-INSTALLATION.md` for exact selection, validation and maintenance.
 ## Repository-specific starting point
 
 Open `src/Board.slnx` for the .NET projects. Gateway is the
-YARP entry point. Board/Presentation hosts the API. ProductRegistry and ProductBacklog own their domain and application projects.
-Board/Infrastructure contains their SQLite adapters. See the [product specification index](.dev/specs/README.md). Frontend/Web builds and serves React independently. Follow the root README for dependency installation, build and
+YARP entry point. Board/Presentation hosts the API. ProductPlanning groups ProductRegistry and ProductBacklog. Sources groups SourceCatalog and SourceReplica. Delivery, WorkflowCollaboration and WorkRecords each own a domain and application pair. Preserve responsibility and independent revisions inside each pair.
+Board/Infrastructure contains the SQLite adapters. See the [product specification index](.dev/specs/README.md). Frontend/Web builds and serves React independently. Follow the root README for dependency installation, build and
 the browser smoke test. Use the actual results of local runs and hosted CI when
 reporting validation. Keep deployment subject to the user's authorization.
