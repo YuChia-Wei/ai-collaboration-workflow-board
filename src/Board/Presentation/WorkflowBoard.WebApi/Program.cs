@@ -48,6 +48,7 @@ builder.Services.AddSingleton<ICollaborationStore, SqliteCollaboration>();
 builder.Services.AddSingleton<IWorkRecords, SqliteWorkRecords>();
 builder.Services.AddSingleton<SourceReplica.Applications.ISourceReplica, SqliteSourceReplica>();
 builder.Services.AddSingleton<SourceReplica.Applications.ReplicaService>();
+builder.Services.AddBoardMcp();
 var app = builder.Build();
 
 app.Use(async (context, next) =>
@@ -76,6 +77,12 @@ app.Use(async (context, next) =>
         return;
     }
     context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, (string)access.Actor["subject_id"]!)], "Board"));
+    // MCP uses POST for discovery, reads and writes. Authorize the selected tool with this request's binding.
+    if (context.GetEndpoint()?.Metadata.GetMetadata<BoardMcp.Endpoint>() is not null)
+    {
+        await BoardMcp.Dispatch(context, next);
+        return;
+    }
     var readQuery = HttpMethods.IsPost(context.Request.Method) &&
         (context.Request.Path == "/api/local/collaboration/queries" || context.Request.Path == "/api/local/source-replica/queries"
             || recordProfile && context.Request.Path.Value!.EndsWith("/preflight",StringComparison.OrdinalIgnoreCase));
@@ -122,6 +129,7 @@ products.MapWorkRecords();
 app.MapCollaboration();
 app.MapFixedSourceCatalog();
 app.MapSourceReplica(canPlan);
+app.MapMcp("/mcp").WithMetadata(new BoardMcp.Endpoint());
 products.MapGet("/{id:guid}/planning", (Guid id, HttpContext context, ProductRegistryService registry, IProductCatalog catalog,
     ProductBacklogService backlog, ICollaborationStore collaboration, IDelivery delivery) =>
     Results.Ok(new

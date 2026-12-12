@@ -5,6 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {startBoard} from "../../Tooling/Local/run.mjs";
 import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
+import replicas from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 
 const directory=await mkdtemp(join(process.env.BOARD_TEST_SCRATCH || tmpdir(),"board-mcp-"));
 const reader=randomBytes(32).toString("hex");
@@ -53,6 +54,37 @@ try{
   assert.equal(projects.isError,false,JSON.stringify(projects));
   assert.deepEqual(projects.structuredContent.items,[]);
   console.log("PASS MCP HTTP over YARP, anonymous and read-only discovery, project list, invalid bearer and Origin");
+  const project_ref={store_id:"local",namespace:"personal",project_id:randomUUID()};
+  const workflow_ref={...project_ref,record_kind:"collaboration",workflow_id:"WF-1"};
+  const create={...sample("P01"),project_ref};
+  const success=async(name,args,token)=>{
+    const reply=await call(name,args,token);
+    assert.equal(reply.isError,false,JSON.stringify(reply));
+    assert.deepEqual(reply.structuredContent,JSON.parse(reply.content[0].text));
+    return reply.structuredContent;
+  };
+  const bad=JSON.stringify({jsonrpc:"2.0",id:81,method:"tools/call",params:{name:"board_project_create",arguments:create}});
+  for(const raw of ['"expected_revision":0,"expected_\\u0072evision":0','"expected_revision":-0','"expected_revision":0e0'])
+    assert.equal((await send(board.url,bad.replace('"expected_revision":0',raw))).status,400);
+  assert.equal((await call("board_project_create",create,reader)).isError,true);
+  assert.equal((await call("board_project_list",create)).isError,true);
+  assert.deepEqual((await success("board_project_list",sample("P03"))).items,[]);
+  const created=await success("board_project_create",create);
+  assert.equal(created.revision,1);
+  assert.deepEqual(await success("board_project_create",create),created);
+  const start={...sample("C01"),workflow_ref};
+  const receipt=await success("board_workflow_create",start);
+  assert.equal(receipt.revision,1);
+  assert.deepEqual(await success("board_workflow_create",start),receipt);
+  const context=sample("Q03");
+  context.payload.workflow_ref=workflow_ref;
+  assert.equal((await success("board_workflow_context",context,reader)).workflow.title,start.payload.title);
+  const capability={...replicas.find(x=>x.id==="replica.capabilities").value,project_ref};
+  assert.deepEqual((await success("source_replica_capabilities",capability,reader)).commands,[]);
+  const writable=await list();
+  assert.ok(writable.some(t=>t.name==="source_replica_begin"));
+  assert.ok(!tools.some(t=>t.name==="source_replica_begin"));
+  console.log("PASS strict wire input, project and workflow replay, collaboration and replica grants");
 }finally{
   await board?.stop();
   await rm(directory,{recursive:true,force:true});

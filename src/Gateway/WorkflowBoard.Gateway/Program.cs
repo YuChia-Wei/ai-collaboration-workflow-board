@@ -9,6 +9,7 @@ builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
 var key = GatewayCredential.Read(builder.Configuration["Board:GatewayKey"]);
 var routes = new[]
 {
+    new RouteConfig { RouteId = "board-mcp", ClusterId = "board", Match = new RouteMatch { Path = "/mcp" } },
     new RouteConfig { RouteId = "board-api", ClusterId = "board", Match = new RouteMatch { Path = "/api/{**path}" } },
     new RouteConfig { RouteId = "web", ClusterId = "web", Match = new RouteMatch { Path = "/{**path}" } }
 };
@@ -39,7 +40,8 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
-    if (context.Request.Path.StartsWithSegments("/api") && context.Request.Headers.TryGetValue("Origin", out var origin)
+    if ((context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+        && context.Request.Headers.TryGetValue("Origin", out var origin)
         && (!Uri.TryCreate(origin.ToString(), UriKind.Absolute, out var source)
             || !string.Equals(source.GetLeftPart(UriPartial.Authority), $"{context.Request.Scheme}://{context.Request.Host}",
                 StringComparison.OrdinalIgnoreCase)))

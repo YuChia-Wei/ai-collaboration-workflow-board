@@ -35,7 +35,10 @@ internal static class SourceReplicaEndpoints
 
     private static IResult Error(string code, int status)
     {
-        var category = status switch
+        return Results.Json(new { error = code, category = Category(status), details = new { } }, statusCode: status);
+    }
+
+    internal static string Category(int status) => status switch
         {
             403 => "forbidden",
             404 => "not_found",
@@ -44,6 +47,4 @@ internal static class SourceReplicaEndpoints
             503 => "unavailable",
             _ => "invalid"
         };
-        return Results.Json(new { error = code, category, details = new { } }, statusCode: status);
-    }
 }

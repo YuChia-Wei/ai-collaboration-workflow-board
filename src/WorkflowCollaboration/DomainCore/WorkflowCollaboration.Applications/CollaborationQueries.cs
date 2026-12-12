@@ -63,7 +63,7 @@ public static class CollaborationQueries
         return Bounded(result);
     }
 
-    private static JsonObject Capabilities(JsonObject scope, IReadOnlySet<string> capabilities)
+    public static JsonArray AvailableCommands(IReadOnlySet<string> capabilities)
     {
         var commands = new JsonArray();
         void Add(string capability, params string[] names)
@@ -75,10 +75,15 @@ public static class CollaborationQueries
         Add("execute","task.claim","task.progress","task.complete");
         if (capabilities.Contains("execute") || capabilities.Contains("manage")) { commands.Add("task.release"); commands.Add("task.block"); }
         Add("decide","decision.resolve");
+        return commands;
+    }
+
+    private static JsonObject Capabilities(JsonObject scope, IReadOnlySet<string> capabilities)
+    {
         return new JsonObject
         {
             ["service_contract_version"] = Profile, ["schema_version"] = "2.0", ["store_id"] = "local",
-            ["namespace"] = "personal", ["project_id"] = scope["project_id"]!.DeepClone(), ["commands"] = commands,
+            ["namespace"] = "personal", ["project_id"] = scope["project_id"]!.DeepClone(), ["commands"] = AvailableCommands(capabilities),
             ["queries"] = new JsonArray("capabilities","workflow.find","workflow.context","context.page","task.read","decision.read","document.read","operation.get"),
             ["contract_status"] = "implemented", ["limits"] = new JsonObject
             {
