@@ -9,6 +9,8 @@
 - 後置條件：建立 pending decision revision=1；不把 task 狀態改為 blocked；成功增加 Workflow revision 一次，狀態、facts、event 與 receipt 原子可見。
 - 拒絕／失敗：decision_exists、task_not_found、revision_not_found；一般形狀／身分／CAS 錯誤仍適用。拒絕不留下部分領域效果。
 
+例如 T1 已有 32 個不同的待決阻擋，新增第 33 個回 `limit_exceeded`。即使同一問題也關聯了尚有餘額的 T2，兩項任務的阻擋清單都不改變。解決一個原問題後，可用新的操作識別和最新修訂再次提出問題。重送先前被拒的原操作仍得到原拒絕回條。
+
 ## 規則、狀態效果與替代路徑
 
 payload=`decision_id,question,options,required_decider,blocks,basis`；read/plan。新 ID、blocks task IDs 及 basis 文件存在。創建 revision 1/pending/resolution=null，保存完整 decision fact。question≤4000、options≤16 各≤1000、basis≤32。已有 ID decision_exists。若 task 正執行，新 pending 阻擋可禁止 complete 但仍允許 progress/handoff。不把所有 task 自動變 approval（R03/R06/V09）。

@@ -73,6 +73,8 @@ execution_impact=none 要 task_changes、decision_dispositions 皆空，completi
 
 Decision 的 `id,revision,question,options,required_decider,blocks,basis,status,resolution` 中，blocks=`{task_ids[],workflow_closure}`，basis 是指定文件 refs，required_decider=`{kind:human}` 或 `{kind:subject,subject_id}`。open 建 revision=1/status=pending/resolution=null；引用 task 與文件須存在。pending 且 blocks.task_ids 包含 task 或 task.decision_ids 引用 decision，皆阻擋該 task；新增同名或其他問題不能消除原 pending decision。
 
+每項任務最多同時受 32 個待決事項阻擋（CD-09）。按 decision ID 計算上述兩條關聯的聯集，雙向指出同一問題只計一次。只阻擋工作結案且未關聯此任務的決策不占用名額。提出問題或修訂計畫時，檢查整筆變更後每項任務的聯集。任何一項超過上限，整筆拒絕並回報 `limit_exceeded`，先前的工作修訂與關聯仍可讀。決策成為 decided 或 waived 後釋出該名額，保留其歷史與工作內的決策總數。
+
 resolve 要 decision revision 及 basis 陣列完全相等（包含順序），pending 及 decide 能力；human 要可信 human actor，subject 要指定 subject_id。decided 要非空 value，waived value=null；記 reason、actor、decided_at，新 revision+1。options 是上下文提示，現行 schema/reducer 不限制 value 必須是 options 成員。
 
 plan disposition 包含 decision_id、expected_decision_revision、action、basis、reason。reconsider→新 pending revision/resolution=null；carry_forward 要先前 decided，保留原 value，產生新 decided revision 並記目前 actor/reason/time；waive→新 waived revision/value=null。carry_forward/waive 均須符合原 required_decider；reconsider 由 plan 授權路徑執行。每版 decision 追加 fact，不覆寫歷史決定。

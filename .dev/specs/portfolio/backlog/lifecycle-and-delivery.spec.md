@@ -1,6 +1,6 @@
 # 原生 PBI 的生命週期、交付及部署追溯
 
-工作階段、交付對象與環境讀回各有獨立的事實來源。ProductBacklog 管理工作階段。交付與部署追溯屬後續實作。[待辦操作](../../../../src/BC-Contracts/Board/README.md) · [交付規劃契約](../../../../src/BC-Contracts/Planning/README.md)
+工作階段、交付對象與環境讀回各有獨立的事實來源。ProductBacklog 管理工作階段。Delivery 在本機保存交付、部署嘗試及環境觀察紀錄。實際向外部供應端部署與自動取得環境狀態留待後續整合。[待辦操作](../../../../src/BC-Contracts/Board/README.md) · [交付規劃契約](../../../../src/BC-Contracts/Planning/README.md)
 
 ## 工作狀態
 

@@ -38,6 +38,8 @@ ProjectRef 由 store_id、namespace=personal、project_id 組成。WorkflowRef �
 
 容量限制：request 300000 UTF-8 bytes、單份文件 256000 bytes、單筆 metadata 64000 bytes、context header 16000 bytes、context／page response 64000 bytes；每 workflow 最多 100 tasks、100 decisions，每 task 最多 32 dependencies，query page 最多 20 個項目，find 最多 50 筆。Schema 的 maxLength 是字元數，**不能代替 UTF-8 bytes 上限**。這些是接受限制，不是效能測試結論；需同時滿足筆數與 bytes。依 2026-10-17 owner 採用的 GAP-17 決定，單次請求不符合 schema（包括 maxItems／maxLength）回報 `invalid_command`；請求形狀合法，但 aggregate 累積容量或 UTF-8 bytes 超限，回報 `limit_exceeded`。Transport 的原始 request bytes 限制可在 schema 驗證前拒絕；不承諾同時違反多項限制時固定先報哪一項。不分段接受命令，也不靜默刪除欄位。所有寫入必須保證必要 context header 可在預算內完整取得。
 
+每項任務的 `blocking_decision_ids` 最多 32 筆。取 `blocks.task_ids` 指向此任務及任務定義的 `decision_ids` 所引用的 pending 決策聯集，同一 ID 只計一次。`decision.open` 或 `plan.revise` 使聯集增加到 33 筆時，以 `limit_exceeded` 拒絕整筆命令。決策解決或豁免後釋出阻擋名額，仍計入每份工作最多 100 筆決策的限制。
+
 
 HTTP／MCP adapters 都呼叫相同入口：
 

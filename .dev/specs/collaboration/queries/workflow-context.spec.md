@@ -10,7 +10,9 @@
 
 ## 結果與規則
 
-context 含版本/ref/revision/workflow header/tasks/decisions/handoffs/missing；limit 為 1–20，同一 revision，完整 header，集合有界分頁
+context 含版本/ref/revision/workflow header/tasks/decisions/handoffs/missing；limit 為 1–20，同一 revision，完整 header，集合有界分頁。
+
+任務摘要的 `blocking_decision_ids` 列出[任務受到的全部待決阻擋](../workflow/entity/workflow.spec.md)，即使當頁 decisions 僅列出其中一筆，也須保留該任務的完整 ID 聯集。
 
 所有精確欄位、required、nullable、enum、陣列上限與錯誤形狀以固定 schema 的 query 及 named result definition 為準。
 [共通 envelope、容量、錯誤與快照邊界](../workflow/behaviors/command-acceptance.spec.md) 固定完整 context header、同 revision 分頁／點讀及 missing 語意；必須讀到指定修訂。Find 不宣稱跨 Workflow 原子全站 snapshot。Resume 是 context 加按需指定版本讀取的 client 用例，不自動 claim。
