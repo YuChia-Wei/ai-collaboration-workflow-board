@@ -20,12 +20,18 @@ internal static partial class ProductTools
         [property: JsonPropertyName("operation_id")] Guid OperationId);
     private sealed record Change<T>([property: JsonPropertyName("project_id")] Guid ProjectId,
         [property: JsonPropertyName("operation_id")] Guid OperationId,
-        [property: JsonPropertyName("expected_revision")] int ExpectedRevision, T Data);
+        [property: JsonPropertyName("expected_revision")] int ExpectedRevision, T Data) where T : notnull;
 
     private static readonly Entry[] Tools = [.. BacklogTools(), .. PlanningTools(), .. DeliveryTools()];
 
-    internal static IEnumerable<Entry> Available(CollaborationAccess access) =>
-        Tools.Where(t => t.Descriptor.Annotations!.ReadOnlyHint == true || access.Capabilities.Contains("plan"));
+    internal static IEnumerable<Entry> Available(CollaborationAccess access, string group) =>
+        Tools.Where(t => group is "" or "product" || group == Area(t.Descriptor.Name))
+            .Where(t => t.Descriptor.Annotations!.ReadOnlyHint == true || access.Capabilities.Contains("plan"));
+
+    private static string Area(string name) =>
+        name.StartsWith("board_delivery_", StringComparison.Ordinal) ? "delivery" :
+        name.StartsWith("board_backlog_", StringComparison.Ordinal) || name.StartsWith("board_sprint_", StringComparison.Ordinal)
+            ? "backlog" : "planning";
 
     private static JsonElement Schema<T>(JsonSerializerOptions wire)
     {
@@ -75,7 +81,7 @@ internal static partial class ProductTools
         yield return Write<CreateSprint>("sprint_create", "createSprint", "Create a named sprint and optional following periods.");
         yield return Write<RescheduleSprint>("sprint_reschedule", "rescheduleSprint", "Move a sprint and optionally its following periods.");
 
-        Entry Write<T>(string name, string type, string description)
+        Entry Write<T>(string name, string type, string description) where T : class
         {
             string revision = typeof(CalendarChange).IsAssignableFrom(typeof(T)) ? "calendarRevision" : "revision";
             return Define(name, description + $" Use {revision} from board_backlog_read as expected_revision.",

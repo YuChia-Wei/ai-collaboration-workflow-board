@@ -6,6 +6,9 @@ import {join} from "node:path";
 import {startBoard} from "../../Tooling/Local/run.mjs";
 import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
 import replicas from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
+import {Client,StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
+import {StdioClientTransport} from "@modelcontextprotocol/client/stdio";
+import {fileURLToPath} from "node:url";
 
 const directory=await mkdtemp(join(process.env.BOARD_TEST_SCRATCH || tmpdir(),"board-mcp-"));
 function grant(index,subject,rights){
@@ -181,6 +184,35 @@ try{
   assert.equal(detail.attempts[0].handoff_id,handoff_id);
   assert.equal((await backlog()).revision,3);
   console.log("PASS delivery evidence, handoff, deployment attempts and independent observation");
+
+  const httpClient=new Client({name:"board-http-test",version:"1"});
+  const stdioClient=new Client({name:"board-stdio-test",version:"1"});
+  try{
+    await httpClient.connect(new StreamableHTTPClientTransport(new URL("/mcp?group=backlog",board.url)));
+    const scoped=(await httpClient.listTools()).tools;
+    assert.ok(scoped.some(t=>t.name==="board_sprint_create"));
+    assert.ok(scoped.every(t=>/^board_(sprint|backlog)_/.test(t.name)));
+    const wrongGroup=await httpClient.callTool({name:"board_delivery_read",arguments:product});
+    assert.equal(wrongGroup.isError,true);
+    await stdioClient.connect(new StdioClientTransport({command:process.execPath,
+      args:[fileURLToPath(new URL("../../Clients/WorkflowBoard.Mcp/main.mjs",import.meta.url))],
+      env:{...process.env,BOARD_ENDPOINT:board.url,BOARD_PROJECT_ID:product.project_id}}));
+    const offered=(await stdioClient.listTools()).tools;
+    assert.deepEqual(offered.map(t=>t.name).sort(),writable.map(t=>t.name).sort());
+    const operation=change(3,{itemId:randomUUID(),title:"from stdio",kind:"Epic"});
+    const submit={name:"board_backlog_create",arguments:operation};
+    const fromStdio=await stdioClient.callTool(submit);
+    assert.equal(fromStdio.structuredContent.revision,4);
+    assert.deepEqual((await httpClient.callTool(submit)).structuredContent,fromStdio.structuredContent);
+    assert.equal((await backlog()).items.length,2);
+    await assert.rejects(stdioClient.callTool({name:"board_backlog_read",arguments:{project_id:randomUUID()}}));
+    const deliveryRead=await stdioClient.callTool({name:"board_delivery_read",arguments:product});
+    assert.equal(deliveryRead.structuredContent.revision,7);
+  }finally{
+    await stdioClient.close();
+    await httpClient.close();
+  }
+  console.log("PASS official SDK HTTP groups, stdio project boundary and shared receipt");
 
   const executeTools=await list(alice);
   assert.ok(executeTools.some(t=>t.name==="board_task_claim"));

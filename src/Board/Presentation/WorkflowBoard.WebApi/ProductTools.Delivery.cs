@@ -8,7 +8,7 @@ internal static partial class ProductTools
 {
     private sealed record Milestones(Guid ProjectId, string? Recipient = null, string? Environment = null);
     private sealed record ItemStatus(Guid ProjectId, Guid ItemId, string? Recipient = null, string? Environment = null);
-    private sealed record Evidence<T>(Guid ProjectId, Guid OperationId, int ExpectedRevision, T Payload);
+    private sealed record Evidence<T>(Guid ProjectId, Guid OperationId, int ExpectedRevision, T Payload) where T : DeliveryChange;
 
     private static IEnumerable<Entry> DeliveryTools()
     {

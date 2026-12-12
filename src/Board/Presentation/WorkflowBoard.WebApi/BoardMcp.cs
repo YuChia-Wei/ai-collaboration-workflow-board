@@ -24,8 +24,9 @@ internal static class BoardMcp
             {
                 var context = Current(request.Services!);
                 var access = Access(context);
-                var tools = Available(access).Select(t => t.Descriptor)
-                    .Concat(ProductTools.Available(access).Select(t => t.Descriptor)).ToList();
+                var group = context.Request.Query["group"].ToString();
+                var tools = Available(access, group).Select(t => t.Descriptor)
+                    .Concat(ProductTools.Available(access, group).Select(t => t.Descriptor)).ToList();
                 return ValueTask.FromResult(new ListToolsResult { Tools = tools });
             })
             .WithCallToolHandler((request, _) =>
@@ -110,10 +111,11 @@ internal static class BoardMcp
         }
     }
 
-    private static IEnumerable<Entry> Available(CollaborationAccess access)
+    private static IEnumerable<Entry> Available(CollaborationAccess access, string group)
     {
         var commands = CollaborationQueries.AvailableCommands(access.Capabilities).Select(x => (string)x!).ToHashSet();
-        return Contracts.Where(t => t.Kind == "query" ||
+        return Contracts.Where(t => group == "" || group == (t.Replica ? "source" : "collaboration"))
+            .Where(t => t.Kind == "query" ||
             (t.Replica || t.Operation.StartsWith("project.", StringComparison.Ordinal)
                 ? access.Capabilities.Contains("plan") : commands.Contains(t.Operation)));
     }
@@ -121,13 +123,14 @@ internal static class BoardMcp
     private static CallToolResult Call(HttpContext context, CallToolRequestParams request)
     {
         var access = Access(context);
-        var entry = Available(access).FirstOrDefault(t => t.Descriptor.Name == request.Name);
+        var group = context.Request.Query["group"].ToString();
+        var entry = Available(access, group).FirstOrDefault(t => t.Descriptor.Name == request.Name);
         try
         {
             var args = JsonSerializer.SerializeToElement(request.Arguments);
             if (entry is null)
             {
-                var tool = ProductTools.Available(access).FirstOrDefault(t => t.Descriptor.Name == request.Name);
+                var tool = ProductTools.Available(access, group).FirstOrDefault(t => t.Descriptor.Name == request.Name);
                 if (tool is null) return Error("forbidden", "forbidden");
                 var value = tool.Invoke(context, args);
                 return value is null ? Error("operation_unknown", "not_found") : Reply(value, (bool?)value["accepted"] == false);

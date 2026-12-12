@@ -4,6 +4,7 @@ import collaboration from "../../BC-Contracts/Collaboration/schema.json" with { 
 import replica from "../../BC-Contracts/SourceReplica/schema.json" with { type: "json" };
 import {createRemoteCollaborationClient} from "../WorkflowBoard.Cli/client.mjs";
 import {parseContractJson} from "../WorkflowBoard.Cli/strict-json.mjs";
+import {productTools} from "../WorkflowBoard.Cli/product-tools.mjs";
 
 const serverInfo = { name: "workflow-board", version: "1.0.0" };
 const protocols = ["2025-11-25", "2025-06-18"];
@@ -39,9 +40,10 @@ export function createMcpServer({endpoint, project, token, fetcher = fetch}) {
       origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
     throw new Error("請提供本機 Board gateway 網址。");
   let initialized = false;
-  const client = createRemoteCollaborationClient({
+  const config = {
     endpoint:origin.origin, store:"local", namespace:"personal", project:project || null, token, timeoutMs:15000
-  },fetcher);
+  };
+  const client = createRemoteCollaborationClient(config,fetcher);
   const tools = schemas.flatMap(({path,prefix,schema}) => ["query","command"].flatMap(kind =>
     toolsFor(schema,kind).map(({operation,inputSchema}) => ({
       name:prefix+"_"+operation.replaceAll(".","_"),inputSchema,description:operation,
@@ -94,10 +96,17 @@ export function createMcpServer({endpoint, project, token, fetcher = fetch}) {
     try {
       if(request.method === "tools/list"){
         const offered=await available();
-        return reply({tools:offered.map(({path,kind,operation,...descriptor})=>descriptor)});
+        const descriptors=offered.map(({path,kind,operation,...descriptor})=>descriptor);
+        if(project) descriptors.push(...await productTools(config,null,fetcher));
+        return reply({tools:descriptors});
       }
       const entry = tools.find(t=>t.name===p.name);
       const envelope = p.arguments;
+      if(!entry && project && typeof p.name==="string" && p.name.startsWith("board_")){
+        if(!isObject(envelope) || envelope.project_id!==project)
+          return bad(-32602,"Target outside selected project");
+        return reply(await productTools(config,{name:p.name,arguments:envelope},fetcher));
+      }
       if (!entry || !isObject(envelope) || envelope[entry.kind] !== entry.operation)
         return bad(-32602,"Tool name or arguments invalid");
       const target = envelope.workflow_ref ?? envelope.project_ref ?? envelope.payload?.workflow_ref ??
