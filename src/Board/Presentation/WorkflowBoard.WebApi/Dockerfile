@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY Directory.Build.props archprecept.repository.xml ./
+COPY Directory.Build.props Directory.Packages.props NuGet.Config archprecept.repository.xml ./
 COPY BuildingBlocks/WorkflowBoard.GatewayAccess/ BuildingBlocks/WorkflowBoard.GatewayAccess/
 COPY ProductRegistry/ ProductRegistry/
 COPY ProductBacklog/ ProductBacklog/

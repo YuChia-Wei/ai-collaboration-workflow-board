@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <ArchPreceptVersion>0.2.0</ArchPreceptVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="ArchPrecept.Analyzers.Core" Version="[$(ArchPreceptVersion)]" />
+    <PackageVersion Include="ArchPrecept.Contracts.Domain" Version="[$(ArchPreceptVersion)]" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+    <PackageVersion Include="JsonSchema.Net" Version="7.4.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>
