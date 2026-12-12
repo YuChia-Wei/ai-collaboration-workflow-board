@@ -5,4 +5,14 @@
   <Folder Name="/Gateway/">
     <Project Path="Gateway/WorkflowBoard.Gateway/WorkflowBoard.Gateway.csproj" />
   </Folder>
+  <Folder Name="/ProductRegistry/DomainCore/">
+    <Project Path="ProductRegistry/DomainCore/ProductRegistry.Domains/ProductRegistry.Domains.csproj" />
+    <Project Path="ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
+  </Folder>
+  <Folder Name="/Board/Infrastructure/">
+    <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
+  </Folder>
 </Solution>

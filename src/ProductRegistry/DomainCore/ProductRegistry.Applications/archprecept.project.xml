@@ -1,0 +1,4 @@
+<ArchPrecept version="1" layer="application">
+  <Role name="repository" metadataName="ProductRegistry.Applications.IProductRegistry" assembly="ProductRegistry.Applications" />
+  <Expected type="ProductRegistry.Applications.IProductRegistry" role="repository" />
+</ArchPrecept>
