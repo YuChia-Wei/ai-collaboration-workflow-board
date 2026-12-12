@@ -7,7 +7,7 @@ namespace WorkflowBoard.WebApi;
 
 internal static class DeliveryEndpoints
 {
-    private static readonly JsonSerializerOptions Wire = new()
+    internal static readonly JsonSerializerOptions Wire = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

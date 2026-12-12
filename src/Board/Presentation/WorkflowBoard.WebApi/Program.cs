@@ -128,7 +128,7 @@ products.MapGet("/{id:guid}/planning", (Guid id, HttpContext context, ProductReg
         catalog = System.Text.Json.JsonSerializer.SerializeToNode(catalog.Read(id), SqliteProductCatalog.Wire),
         backlog = backlog.GetBacklog(id),
         workflows = collaboration.Overview(id)["items"],
-        delivery = delivery.Get(id),
+        delivery = System.Text.Json.JsonSerializer.SerializeToNode(delivery.Get(id), DeliveryEndpoints.Wire),
         can_plan = CollaborationIdentity.Resolve(context,app.Configuration).Capabilities.Contains("plan")
     }));
 app.Run();

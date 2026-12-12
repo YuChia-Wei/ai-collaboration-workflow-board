@@ -61,6 +61,16 @@ try {
   await page.getByLabel("證據", { exact: true }).fill("簽收文件 A");
   await click("確認交付");
   await page.getByText("整項已交付", { exact: true }).waitFor();
+  const read = async path => {
+    const response = await fetch(board.url + apiPath + path);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const handoff = await read("/delivery");
+  assert.equal(handoff.handoffs.length, 1);
+  assert.equal(handoff.policy.evidence_kind, "交付紀錄");
+  assert.equal(handoff.policy.primary_environment_id, null);
+  assert.deepEqual((await read("/planning")).delivery, handoff);
   await page.goto(board.url + "/?board=scrum&layout=stages&kind=Epic&recipient=" + encodeURIComponent("診所甲") + "#" + product);
   const delivered = page.locator(".lanes section").filter({ has: page.getByRole("heading", { name: "已交付", exact: true }) });
   await delivered.getByRole("link", { name: "預約成果" }).click();
