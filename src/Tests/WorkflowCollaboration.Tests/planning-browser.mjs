@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+
+export async function verifyPlanningLinks(page, board, project, send) {
+  const base = "/api/local/products/" + project;
+  const cardId = randomUUID();
+  const timestamp = "2026-01-15T00:00:00.000Z";
+  const observations = [
+    {repository_id:"repo-A",issue_id:"I-12",number:12,title:"來源甲",source_version:"A-v1",observed_at:timestamp,issue_state:"open",project_status:null},
+    {repository_id:"repo-B",issue_id:"I-12",number:12,title:"來源乙",source_version:"B-v1",observed_at:timestamp,issue_state:"closed",project_status:"Done"}
+  ];
+  async function observe(expected_revision,coverage,pbis) {
+    const result = await send(base+"/catalog/operations/"+randomUUID(),{expected_revision,catalog:{coverage,observed_at:timestamp,pbis}},"PUT");
+    assert.equal(result.accepted,true);
+  }
+  await observe(0,"partial",observations);
+  await send(base+"/backlog/operations/"+randomUUID(),{type:"create",expectedRevision:0,data:{kind:"Epic",itemId:cardId,title:"院內預約"}},"PUT");
+  const readPlanning = async ()=>(await page.request.get(board.url+base+"/planning")).json();
+  await page.goto(board.url+"/?board=workflows#"+project);
+  await page.getByRole("button",{name:/建立新工作 \(/}).click();
+  const form = page.getByTestId("create-workflow-form");
+  await form.getByLabel("建立工作時的外部項目分組").selectOption("state");
+  await form.getByText("open",{exact:true}).waitFor();
+  await form.getByText("closed",{exact:true}).waitFor();
+  const external = form.getByRole("checkbox",{name:/repo-B.*#12.*來源乙.*closed/});
+  await external.check();
+  assert.equal(await form.getByRole("checkbox",{name:/repo-A.*#12/}).isChecked(),false);
+  await form.getByLabel("建立工作時的外部項目分組").selectOption("project_status");
+  await form.getByText("Done",{exact:true}).waitFor();
+  assert.equal(await external.isChecked(),true);
+  await form.getByPlaceholder("工作標題",{exact:true}).fill("跨來源工作");
+  await form.getByPlaceholder("工作目標 (goal)",{exact:true}).fill("核對兩張獨立的來源卡");
+
+  // The write reaches the real host and commits; only the page's first response is lost.
+  const attempts=[];
+  let lookups=0;
+  page.on("request",request=>{
+    if (request.url().endsWith("/collaboration/queries") && request.postDataJSON()?.query==="operation.get") lookups++;
+  });
+  const routePattern = "**/workflows/*/operations/*";
+  await page.route(routePattern,async route=>{
+    const req=route.request();
+    attempts.push({url:req.url(),body:req.postData()});
+    if (attempts.length===1) {
+      assert.equal((await route.fetch()).status(),200);
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  const submit = form.getByRole("button",{name:/送出建立工作/});
+  await submit.click();
+  const pending = page.getByTestId("board-pending-operation");
+  await pending.getByRole("button",{name:"重送相同請求"}).waitFor();
+  assert.equal(await submit.isDisabled(),true);
+  await pending.getByRole("button",{name:"重送相同請求"}).click();
+  const details = page.getByRole("region",{name:"工作詳情"});
+  await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  assert.equal(lookups,1);
+  assert.equal(attempts.length,2);
+  assert.deepEqual(attempts[0],attempts[1]);
+  await page.unroute(routePattern);
+  const workflow = new URL(page.url()).searchParams.get("workflow");
+  const record = async ()=>(await readPlanning()).workflows.filter(w=>w.title==="跨來源工作");
+  const created = await record();
+  assert.equal(created.length,1);
+  assert.equal(created[0].revision,1);
+  assert.equal(created[0].pbis[0].repository_id,"repo-B");
+  assert.equal(created[0].pbis[0].source_version,"B-v1");
+
+  await details.getByLabel("院內預約").check();
+  await details.getByRole("button",{name:"連結所選項目"}).click();
+  const native = details.getByRole("link",{name:/原生.*院內預約/});
+  await native.click();
+  const related = page.getByTestId("pbi-workflows");
+  await related.getByText("跨來源工作",{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("item"),cardId);
+  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("workflow"),workflow);
+  assert.equal(new URL(page.url()).searchParams.has("item"),false);
+  const saved = details.getByRole("link",{name:/外部.*repo-B.*來源乙/});
+  await saved.click();
+  assert.equal(new URL(page.url()).searchParams.get("issue"),"I-12");
+  await related.getByText(/狀態：closed/).waitFor();
+  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("repo"),false);
+  await observe(1,"complete",[]);
+  await saved.locator("..").getByRole("button",{name:"解除關聯"}).click();
+  await details.getByText(new RegExp(" · r3 · "+workflow+"$")).waitFor();
+  const history = details.locator("details").filter({hasText:"建立與關聯歷史"});
+  await history.locator("summary").click();
+  await history.getByRole("link",{name:/外部.*repo-B.*來源乙/}).last().click();
+  await page.getByText(/歷史選取快照 · repo-B · B-v1/).waitFor();
+  await related.getByText(/歷史儲存版本：B-v1/).waitFor();
+  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  const [stored] = await record();
+  assert.deepEqual(stored.history.map(e=>e.action),["created","linked","unlinked"]);
+  assert.equal(stored.pbis[0].item_id,cardId);
+
+  // A malformed successful response must be distinguishable from an empty product.
+  await page.route("**/planning",route=>route.fulfill({json:{product:{id:project},workflows:[]}}),{times:1});
+  await page.getByRole("navigation",{name:"看板導覽"}).getByRole("button",{name:"重新整理"}).click();
+  await page.getByText(/產品規劃資料缺漏/).waitFor();
+  await page.getByRole("button",{name:"重試",exact:true}).click();
+  await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  await native.click();
+  await related.getByRole("button",{name:"從此項目建立工作"}).click();
+  await related.getByPlaceholder("工作標題（選填）").fill("快速建立的院內工作");
+  await related.getByRole("button",{name:"送出建立並關聯"}).click();
+  await related.getByRole("heading",{name:"關聯工作流程（目前連結：2）"}).waitFor();
+  const second = (await readPlanning()).workflows.find(w=>w.title==="快速建立的院內工作");
+  assert.equal(second.pbis.length,1);
+  assert.equal(second.pbis[0].item_id,cardId);
+  await related.getByText(new RegExp("產品 "+project+".*工作 "+second.workflow_id+".*修訂 1")).waitFor();
+}

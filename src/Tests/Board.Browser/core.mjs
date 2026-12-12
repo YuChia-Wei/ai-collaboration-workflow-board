@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import { chromium } from "playwright-core";
+import { startBoard } from "../../Tooling/Local/run.mjs";
+import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
+
+const run = promisify(execFile);
+const hash = value => createHash("sha256").update(value).digest("hex");
+const parent = process.env.BOARD_BROWSER_SCRATCH || tmpdir();
+await mkdir(parent,{recursive:true});
+const directory = await mkdtemp(join(parent,"board-core-"));
+const dataset = "a".repeat(40);
+const source = "local-fixture";
+const product = randomUUID(), item = randomUUID();
+const profileToken = randomUUID();
+const binding = "Board__Collaboration__Bindings__profile__";
+for (const [key, value] of Object.entries({TokenSha256:hash(profileToken),SubjectId:"profile-reader",
+  BindingId:"win-reader",Kind:"agent",Capabilities__0:"read"})) process.env[binding + key] = value;
+const text = "# 接手時先查來源版本。\n\n[統計原件](stats.json)\n";
+const digest = hash(text);
+const stats='{"sample":9007199254740993456789,"count":1,"count":2}';
+const statsDigest=hash(stats);
+const metadata = {source_commit:dataset,workflow_count:31,document_count:3,workflows:{
+  W1:{id:"W1",workflow_id:"W1",title:"固定來源工作",goal:"保留原文",status:null,mapped_status:"deferred",
+    owner_skill:"inspector",workflow_kind:"audit",updated_at:"2026-09-23T16:10:34+00:00",
+    source:{repo:source,commit:dataset,path:"docs/W1",locator:"docs/W1/next.md"},
+    steps:{T1:{id:"T1",title:"核對貨架",status:"done",source_path:"docs/W1/next.md",result_summary:"當日已讀取",model:"fixture-model"},
+      T2:{id:"T2",title:"複核貨架",source_status:"waiting"}},
+    unparsed_task_documents:[{id:"D1",name:"保留未解析的任務原文"}],
+    logs:[{text:"已重新讀回首頁"}],handoffs:[{next_step:"請檢查翌日紀錄"}],
+    evidence:{scan:{id:"scan",result:"掃描器列印 3 行"}},
+    documents:{D1:{
+      id:"D1",name:"交接原文",source_path:"docs/W1/next.md",source_hash:digest,
+      binary_reference:false,revisions:[{revision:1,hash:digest,created_at:null}]},
+      D2:{id:"D2",name:"統計原件",source_path:"docs/W1/stats.json",revisions:[{revision:1,hash:statsDigest}]},
+      D3:{id:"D3",name:"示意圖",source_path:"docs/W1/plan.png",size_bytes:140,binary_reference:true,
+        source_url:"https://example.invalid/fixture/blob/"+dataset+"/docs/W1/plan.png",revisions:[{revision:1,hash:hash("reference only")}]}}}}};
+for(let i=2;i<=31;i++) metadata.workflows["W"+i]={id:"W"+i,title:"其餘工作 "+i,source:{repo:source,commit:dataset}};
+const file = join(directory,"datasets",dataset);
+await mkdir(join(file,"blobs"),{recursive:true});
+await writeFile(join(file,"blobs",digest),text);
+await writeFile(join(file,"blobs",statsDigest),stats);
+await writeFile(join(file,"catalog.json"),JSON.stringify(metadata));
+await writeFile(join(directory,"active.json"),JSON.stringify({dataset,manifest_hash:"sha256:"+hash(JSON.stringify(metadata))}));
+process.env.Board__SourceCatalog=directory;
+
+const board=await startBoard({port:0,database:join(directory,"board.sqlite")});
+let browser, rpc;
+async function http(path, method="GET", body) {
+  const response = await fetch(board.url+path,{method,headers:{"Content-Type":"application/json"},body:body && JSON.stringify(body)});
+  const data=await response.json();
+  assert.ok(response.ok,JSON.stringify(data));
+  return data;
+}
+async function cli(...args) {
+  const {stdout}=await run(process.execPath,["Clients/WorkflowBoard.Cli/main.mjs",...args,"--json","--project",product,"--endpoint",board.url],
+    {cwd:new URL("../../",import.meta.url),windowsHide:true,timeout:15000});
+  return JSON.parse(stdout);
+}
+async function checkWindowsProfile() {
+  const name = "board-test-" + randomUUID();
+  const script = "Clients/WorkflowBoard.Cli/windows-cli.ps1";
+  const invoke = (action, args = [], input) => {
+    const pending = run("pwsh", ["-NoProfile","-NonInteractive","-File",script,action,name,...args],
+      {cwd:new URL("../../",import.meta.url),windowsHide:true,timeout:20000});
+    pending.child.stdin.end(input);
+    return pending;
+  };
+  try {
+    const configured = await invoke("configure", ["--stdin"], JSON.stringify({
+      version:1, endpoint:board.url, store:"local", namespace:"personal", board_token:profileToken,
+      expires_at:new Date(Date.now()+600000).toISOString()
+    }));
+    assert.equal(JSON.parse(configured.stdout).credential_configured,true);
+    for (const result of [configured, await invoke("status")])
+      assert.equal((result.stdout+result.stderr).includes(profileToken),false);
+    const response=JSON.parse((await invoke("run", ["capabilities","--project",product,"--json"])).stdout);
+    assert.deepEqual(response.data.commands,[]);
+  } finally { await invoke("remove"); }
+}
+try {
+  const base="/api/local/products/"+product;
+  await http(base,"PUT",{operationId:randomUUID(),expectedRevision:0,name:"內部核心驗收"});
+  if (process.platform === "win32") await checkWindowsProfile();
+  await http(base+"/backlog/operations/"+randomUUID(),"PUT",{expectedRevision:0,type:"create",data:{
+    itemId:item,kind:"Bug",title:"同一份工作",expectedBehavior:"星期日休診",actualBehavior:"仍可預約"}});
+  const card=(await http(base+"/backlog")).items[0];
+  const rejected = await fetch(board.url+base+"/backlog/operations/"+randomUUID(),{method:"PUT",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({expectedRevision:1,type:"edit",data:{itemId:item,title:card.title,description:"",relatedStoryId:null,
+    expectedBehavior:"星期日休診",actualBehavior:"仍可預約",status:"closed"}})});
+  assert.equal(rejected.status,409);
+  assert.equal((await http(base+"/backlog")).revision,1);
+  const created=await http(base+"/workflows/W1/operations/create","PUT",{type:"workflow.create",expectedRevision:0,title:"核對週日資料",
+    goal:"保留來源選取版本",pbis:[{source:"native",item_id:item,source_version:card.sourceVersion}]});
+  assert.equal(created.accepted,true);
+  const ref={store_id:"local",namespace:"personal",project_id:product,record_kind:"collaboration",workflow_id:"W1"};
+  const envelope={service_contract_version:"workflow-board/collaboration/2",schema_version:"2.0"};
+  const selected=await cli("context","--workflow","W1","--all");
+  assert.equal(selected.data.workflow.title,"核對週日資料");
+  const input=join(directory,"start.json");
+  const plan=examples.find(e=>e.id==="C07").value;
+  await http("/api/local/collaboration/commands","POST",{...plan,workflow_ref:ref});
+  await writeFile(input,JSON.stringify({...envelope,workflow_ref:ref,operation_id:"start-once",expected_revision:2,command:"workflow.start",payload:{}}));
+  assert.equal((await cli("submit","--file",input)).data.revision,3);
+  assert.equal((await cli("submit","--file",input)).data.revision,3);
+  const planning=await http(base+"/planning");
+  assert.equal(planning.workflows[0].status,"active");
+  assert.equal(planning.workflows[0].pbis[0].source_version,card.sourceVersion);
+
+  rpc=spawn(process.execPath,["Clients/WorkflowBoard.Mcp/main.mjs"],{cwd:new URL("../../",import.meta.url),
+    env:{...process.env, BOARD_PROJECT_ID:product,BOARD_ENDPOINT:board.url},stdio:["pipe","pipe","inherit"],windowsHide:true});
+  const lines=createInterface({input:rpc.stdout})[Symbol.asyncIterator]();
+  let nextId=0;
+  async function call(method,params){
+    const id=++nextId;rpc.stdin.write(JSON.stringify({jsonrpc:"2.0",id,method,params})+"\n");
+    const timeout=AbortSignal.timeout(10000);
+    const line=await Promise.race([lines.next(),new Promise((_,reject)=>timeout.addEventListener("abort",()=>reject(Error("MCP timeout")),{once:true}))]);
+    assert.equal(line.done,false);
+    const response=JSON.parse(line.value);assert.equal(response.id,id);assert.ok(response.result,JSON.stringify(response));return response.result;
+  }
+  await call("initialize",{protocolVersion:"2025-11-25",clientInfo:{name:"acceptance",version:"1"},capabilities:{}});
+  assert.ok((await call("tools/list",{})).tools.some(t=>t.name==="board_workflow_context"));
+  const read=await call("tools/call",{name:"board_workflow_context",arguments:{...envelope,query:"workflow.context",payload:{workflow_ref:ref,limit:10}}});
+  assert.equal(read.isError,false,JSON.stringify(read));
+  assert.equal(read.structuredContent.workflow.status,"active");
+  assert.equal(read.structuredContent.revision,3);
+  const decision=examples.find(e=>e.id==="C16").value;
+  const opened=await http("/api/local/collaboration/commands","POST",{
+    ...decision,workflow_ref:ref,expected_revision:3
+  });
+  assert.equal(opened.revision,4);
+  const unavailableProduct = randomUUID();
+  await http("/api/local/products/"+unavailableProduct,"PUT",{
+    operationId:randomUUID(),expectedRevision:0,name:"部分讀取範例"
+  });
+  const status=await http("/api/local/source-catalog/status");
+  assert.equal(status.available,true,JSON.stringify(status));
+  assert.equal(status.workflow_count,31);
+  browser=await chromium.launch(process.env.BOARD_BROWSER_PATH?{executablePath:process.env.BOARD_BROWSER_PATH}:{channel:process.platform==="win32"?"msedge":"chrome"});
+  const page=await browser.newPage();page.setDefaultTimeout(10000);
+  const faults=[];page.on("pageerror",err=>faults.push(err.message));
+  const summary=await http(base+"/overview");
+  assert.deepEqual(summary.catalog,{revision:0,coverage:"unknown",observed_at:null});
+  assert.equal(summary.active_workflows[0].pbi_count,1);
+  assert.equal(summary.workflow_count,1);
+  assert.equal(summary.can_plan,true);
+  await page.route("**/api/local/products/"+unavailableProduct+"/overview",
+    route=>route.fulfill({status:503,contentType:"application/json",body:'{"error":"read_unavailable"}'}));
+  await page.goto(board.url);
+  await page.getByRole("alert").filter({hasText:"有 1 個產品讀取失敗"}).waitFor();
+  await page.getByText("待決事項 · 採用哪個方案",{exact:true}).waitFor();
+  await page.getByText("已讀取 1 個產品 · 共 1 個工作流程 · 1 個執行中",{exact:true}).waitFor();
+  await page.getByRole("link",{name:"核對週日資料"}).click();
+  await page.getByText("保留來源選取版本",{exact:false}).first().waitFor();
+  await page.getByRole("link",{name:"固定來源目錄"}).click();
+  await page.getByRole("status").filter({hasText:"顯示第 1 至 30 筆"}).waitFor();
+  assert.equal(await page.getByRole("list",{name:"來源工作清單"}).getByRole("listitem").count(),30);
+  await page.getByRole("button",{name:"下一頁"}).click();
+  await page.getByRole("status").filter({hasText:"第 31 至 31 筆"}).waitFor();
+  await page.getByLabel("搜尋",{exact:true}).fill("no-fixed-match");
+  await page.getByRole("button",{name:"套用篩選"}).click();
+  await page.getByText("沒有符合條件的工作",{exact:true}).waitFor();
+  await page.getByLabel("搜尋",{exact:true}).fill("固定來源工作");
+  await page.getByRole("button",{name:"套用篩選"}).click();
+  await page.getByRole("button",{name:"固定來源工作"}).click();
+  const fixed=page.getByRole("region",{name:"來源工作詳情"});
+  for (const value of ["ID W1","原始狀態 未記錄","對應狀態 deferred","類型 audit","負責 skill inspector",
+    "任務完成 1/2（僅計已辨識任務）","文件 3","2026-09-23T16:10:34+00:00"])
+    await fixed.getByText(value,{exact:true}).waitFor();
+  let originalReads=0;
+  page.on("request",req=>{if(new URL(req.url()).pathname.endsWith("/source-catalog/document"))originalReads++;});
+  await fixed.getByRole("button",{name:"任務",exact:true}).click();
+  await fixed.getByRole("heading",{name:"核對貨架",exact:true}).waitFor();
+  await fixed.getByText("原始狀態 done（歷史狀態）",{exact:true}).waitFor();
+  await fixed.getByText("原始狀態 waiting",{exact:true}).waitFor();
+  await fixed.getByText("fixture-model",{exact:true}).waitFor();
+  await fixed.getByRole("button",{name:"保留未解析的任務原文"}).waitFor();
+  for(const [tab,value] of [["日誌","已重新讀回首頁"],["交接","請檢查翌日紀錄"],["證據","掃描器列印 3 行"]]){
+    await fixed.getByRole("button",{name:tab,exact:true}).click();
+    await fixed.getByText(value,{exact:true}).waitFor();
+  }
+  await fixed.getByRole("button",{name:"文件",exact:true}).click();
+  assert.equal(originalReads,0);
+  assert.equal(await fixed.getByRole("link",{name:"開啟來源原件"}).getAttribute("href"),
+    "https://example.invalid/fixture/blob/"+dataset+"/docs/W1/plan.png");
+  const report=fixed.getByRole("listitem").filter({hasText:"交接原文"});
+  await report.getByRole("button",{name:"閱讀第 1 版"}).click();
+  const original=page.getByRole("article",{name:"已核對文件"});
+  await original.getByRole("heading",{name:"接手時先查來源版本。"}).waitFor();
+  await original.getByRole("button",{name:"統計原件"}).click();
+  await original.getByRole("alert").filter({hasText:"重複鍵"}).waitFor();
+  await original.getByText("9007199254740993456789",{exact:true}).waitFor();
+  assert.equal(await original.locator("pre").innerText(),stats);
+  const readyToDownload=page.waitForEvent("download");
+  await original.getByRole("button",{name:"下載已核對原檔"}).click();
+  const downloaded=await readyToDownload;
+  assert.equal(downloaded.suggestedFilename(),"stats.json");
+  const chunks=[];
+  for await(const chunk of await downloaded.createReadStream()) chunks.push(chunk);
+  assert.equal(Buffer.concat(chunks).toString("utf8"),stats);
+  let signalSlow,startLate;
+  const intercepted=new Promise(resolve=>signalSlow=resolve), resumeLate=new Promise(resolve=>startLate=resolve);
+  await page.route("**/source-catalog/document?*",async route=>{
+    if(new URL(route.request().url()).searchParams.get("doc")!=="D1")return route.continue();
+    const response=await route.fetch();
+    signalSlow(); await resumeLate;
+    try { await route.fulfill({response}); } catch (err) { if(!/abort|cancel|closed|Invalid Interception/i.test(err.message))throw err; }
+  });
+  await report.getByRole("button",{name:"閱讀第 1 版"}).click();
+  await intercepted;
+  await fixed.getByRole("listitem").filter({hasText:"統計原件"}).getByRole("button",{name:"閱讀第 1 版"}).click();
+  await original.getByText("9007199254740993456789",{exact:true}).waitFor();
+  startLate(); await page.unrouteAll({behavior:"wait"});
+  assert.equal(await original.getByRole("heading",{name:"接手時先查來源版本。"}).count(),0);
+  assert.deepEqual(faults,[]);
+  console.log("PASS YARP, cross-product overview, native PBI link, CLI replay, MCP handoff, pinned catalog and exact document");
+} finally {
+  rpc?.stdin.end();
+  rpc?.kill();
+  await browser?.close();
+  await board.stop();
+}
