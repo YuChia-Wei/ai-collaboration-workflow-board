@@ -9,7 +9,8 @@
   "scripts": {
     "build": "npm --prefix Frontend/Web run build && dotnet build Board.slnx",
     "start": "node Tooling/Local/run.mjs",
-    "test": "dotnet test Board.slnx && npm run test:acceptance",
+    "check:architecture": "node Tooling/Architecture/check.mjs",
+    "test": "dotnet test Board.slnx && npm run check:architecture && node --test Tooling/Git/commits.test.mjs Tooling/Architecture/rules.test.mjs && npm run test:acceptance",
     "test:acceptance": "node Tests/Board.Browser/smoke.mjs && node Tests/ProductRegistry/registry.mjs && node Tests/ProductBacklog/backlog.mjs && node Tests/ProductBacklog/browser.mjs && node Tests/Delivery.Tests/browser.mjs && node Tests/WorkflowCollaboration.Tests/browser.mjs && node Tests/WorkRecords.Tests/gateway.mjs && node --test Tests/SourceReplica.Tests/client.mjs && node Tests/SourceReplica.Tests/browser.mjs && node Tests/Board.Browser/clients.mjs && node Tests/Board.Browser/core.mjs"
   },
   "devDependencies": {
