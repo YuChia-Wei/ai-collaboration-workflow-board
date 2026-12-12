@@ -1,0 +1,20 @@
+.work-records {
+  min-width: 0;
+  container-type: inline-size;
+}
+.record-layout, .record-document-layout {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: minmax(15rem, 30%) minmax(0, 1fr);
+}
+.record-document-layout {
+  gap: .75rem;
+  grid-template-columns: minmax(11rem, 28%) minmax(0, 1fr);
+}
+.record-layout > *, .record-document-layout > * { min-width: 0; }
+.work-records pre { overflow: auto; max-width: 100%; }
+.work-records input, .work-records select, .work-records textarea { max-width: 100%; }
+@container (max-width: 55rem) {
+  .record-layout, .record-document-layout { grid-template-columns: minmax(0, 1fr); }
+}
