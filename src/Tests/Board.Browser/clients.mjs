@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {randomBytes, createHash} from "node:crypto";
 import {mkdir,mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -7,6 +9,7 @@ import {startBoard} from "../../Tooling/Local/run.mjs";
 import {createMcpServer} from "../../Clients/WorkflowBoard.Mcp/main.mjs";
 import {createRemoteCollaborationClient} from "../../Clients/WorkflowBoard.Cli/client.mjs";
 import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
+import wireVectors from "../../BC-Contracts/Collaboration/vectors.json" with {type:"json"};
 import sourceExamples from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 
 const scratch=process.env.BOARD_BROWSER_SCRATCH||tmpdir();
@@ -33,6 +36,24 @@ try{
     return call;
   }
   const create={...examples.find(x=>x.value.command==="project.create").value,project_ref};
+  // Send raw bytes through stdio: object fixtures would erase duplicate keys and exponents.
+  const call=JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"board_project_create",arguments:create}});
+  const malformed=['"expected_revision":0,"expected_\\u0072evision":0','"expected_revision":0e0','"expected_revision":-0']
+    .map(token=>call.replace('"expected_revision":0',token));
+  for (const {json} of wireVectors.invalid)
+    malformed.push(call.replace('"expected_revision":0','"expected_revision":'+json));
+  const child=spawnSync(process.execPath,[fileURLToPath(new URL("../../Clients/WorkflowBoard.Mcp/main.mjs",import.meta.url))],{
+    input:[JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-11-25",
+      capabilities:{},clientInfo:{name:"stdio",version:"1"}}}),
+      JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}),...malformed,
+      JSON.stringify({jsonrpc:"2.0",id:3,method:"tools/list",params:{}})].join("\n")+"\n",
+    env:{...process.env,BOARD_ENDPOINT:board.url,BOARD_PROJECT_ID:project},encoding:"utf8",timeout:30000
+  });
+  assert.equal(child.status,0,child.stderr);
+  const replies=child.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+  assert.deepEqual(replies.slice(1,-1).map(x=>x.error?.code),malformed.map(()=>-32700));
+  assert.ok(replies.at(-1).result.tools.some(t=>t.name==="board_project_create"));
+  assert.equal((await fetch(board.url+"/api/local/products/"+project)).status,404);
   const unscoped=await session({project:null});
   assert.deepEqual((await unscoped("tools/list",{})).result.tools.map(t=>t.name),["board_project_list"]);
   const planner=await session();

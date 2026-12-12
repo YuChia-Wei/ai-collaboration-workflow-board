@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import collaboration from "../../BC-Contracts/Collaboration/schema.json" with { type: "json" };
 import replica from "../../BC-Contracts/SourceReplica/schema.json" with { type: "json" };
 import {createRemoteCollaborationClient} from "../WorkflowBoard.Cli/client.mjs";
+import {parseContractJson} from "../WorkflowBoard.Cli/strict-json.mjs";
 
 const serverInfo = { name: "workflow-board", version: "1.0.0" };
 const protocols = ["2025-11-25", "2025-06-18"];
@@ -122,7 +123,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     project:process.env.BOARD_PROJECT_ID, token:process.env.WORKFLOW_BOARD_TOKEN});
   for await (const line of createInterface({input:process.stdin,crlfDelay:Infinity})) {
     let response;
-    try { response = await handle(JSON.parse(line)); }
+    try { response = await handle(parseContractJson(line, 1_048_576)); }
     catch { response = {jsonrpc:"2.0",id:null,error:{code:-32700,message:"Parse error"}}; }
     if (response) process.stdout.write(JSON.stringify(response)+"\n");
   }
