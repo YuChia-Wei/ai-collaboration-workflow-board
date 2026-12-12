@@ -2,11 +2,12 @@
 
 | 範圍 | 行為與介面 |
 | --- | --- |
+| 領域分類與一致性 | [限界上下文、聚合、實體、值物件與讀取模型](domain-map.md#領域分類規則) · [各入口的用詞](domain-map.md#使用者看到的名稱) |
 | 產品登錄與待辦規劃 | [本機操作與驗收](local-board.spec.md) · [Board HTTP 契約](../../src/BC-Contracts/Board/README.md) |
 | 原生規劃與 Sprint | [項目、Bug、同層排序及排期](portfolio/backlog/native-backlog.spec.md) |
 | 生命週期、交付與環境 | [階段配置、工作轉換、部分交付與環境讀回](portfolio/backlog/lifecycle-and-delivery.spec.md) |
 | 產品總覽及工作關聯 | [跨產品讀取與 PBI／workflow](portfolio/product-board.spec.md) · [Planning 契約](../../src/BC-Contracts/Planning/README.md) |
-| 工作協作 | [聚合](collaboration/workflow/entity/workflow.spec.md) · [命令接受與各命令](collaboration/workflow/behaviors/command-acceptance.spec.md) · [專案範圍](collaboration/queries/project-registry-and-scope.spec.md) · [查詢與快照](collaboration/queries/workflow-context.spec.md) |
+| 工作流（工作協作） | [聚合](collaboration/workflow/entity/workflow.spec.md) · [命令接受與各命令](collaboration/workflow/behaviors/command-acceptance.spec.md) · [專案範圍](collaboration/queries/project-registry-and-scope.spec.md) · [查詢與快照](collaboration/queries/workflow-context.spec.md) |
 | 接手與審閱 | [HTTP、CLI 與 MCP](collaboration/adapters/clients-and-access.spec.md) · [工作審閱](collaboration/adapters/workflow-review.spec.md) |
 | 人工工作紀錄 | [聚合](board-human/workflow/entity/workflow.spec.md) · [操作](board-human/workflow/behaviors/commands.spec.md) · [閱讀文件](board-web/adapters/document-reading.spec.md) |
 | 來源目錄與副本 | [來源目錄](source-catalog/queries/catalog.spec.md) · [固定副本、驗證及讀回](source-catalog/replica.spec.md) |

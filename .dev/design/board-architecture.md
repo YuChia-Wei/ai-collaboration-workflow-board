@@ -8,7 +8,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 | 業務範圍 | 同組責任 | 需要保留的隔離 |
 | --- | --- | --- |
-| ProductPlanning | ProductRegistry、ProductBacklog | 登錄與待辦各有修訂。建立空產品、改名與排入 Sprint 各依自己的規則。 |
+| ProductPlanning | ProductRegistry、SprintCalendar、ProductBacklog | 登錄、行事曆與待辦各有修訂。建立 Sprint 只改行事曆，替卡片換期只改待辦。 |
 | WorkflowCollaboration | 工作、任務、決策、PBI 關聯 | 依產品與工作識別隔離狀態，保留建立關聯時的版本。 |
 | Delivery | 交付、部署嘗試、環境讀回 | 待辦完成不能證明已交付，部署嘗試不能證明實際生效。 |
 | WorkRecords | 人工紀錄、本機可攜紀錄 | 命令欄位、讀寫權、審閱者與還原目標依紀錄種類區分。 |
@@ -55,6 +55,8 @@ flowchart LR
 
 每組的核心位於 `src/<範圍>/DomainCore/<範圍>.Domains` 和同層的 `<範圍>.Applications`。ProductPlanning 下的 ProductRegistry、ProductBacklog，以及 Sources 下的 SourceCatalog、SourceReplica，各自有子目錄並保留原名稱空間。例如 [ProductRegistry 的領域程式](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) 和 [SourceReplica 的應用介面](../../src/Sources/DomainCore/Sources.Applications/SourceReplica)。
 
+[SprintCalendar](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) 與 [Backlog](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) 是同一產品規劃語境中的兩個聚合根，共用 ProductBacklog 目錄與 Web API。
+
 圖中 6 個外圍專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [Sources/Infrastructure/SourceCatalog.Files](../../src/Sources/Infrastructure/SourceCatalog.Files)。[測試](../../src/Tests) 依驗證範圍保留 BoardPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceCatalog.Tests、SourceReplica.Tests。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
 
 ## 請求與資料路徑
@@ -78,7 +80,8 @@ YARP 驗證來源並附加服務間憑證。API 解析本機使用者或服務�
 | 能力 | 程式入口 | 擁有的狀態或可讀內容 | 資料來源 |
 | --- | --- | --- | --- |
 | 產品登錄 | `ProductRegistry` | 保存產品 ID、名稱與登錄修訂。即使尚無工作，也能建立及選取產品。 | SQLite |
-| 產品待辦 | `ProductBacklog` | 保存 Epic、Feature、Story、Task、Bug 的次序、Sprint、詳細工作階段與轉換歷史。各產品共用一個待辦修訂。 | SQLite |
+| Sprint 行事曆 | `SprintCalendar` | 保存產品預設週期與不重疊的具名期間，每產品有自己的行事曆修訂。 | SQLite |
+| 產品待辦 | `ProductBacklog` | 保存 Epic、Feature、Story、Task、Bug 的次序、各卡選擇的 Sprint 識別、詳細工作階段與轉換歷史。每產品有自己的待辦修訂。 | SQLite |
 | 工作協作 | `WorkflowCollaboration` | workflow 保存任務承接、相依、決策、文件版本、證據、交接及 PBI 選取快照。工作與規劃卡各有自己的狀態。 | SQLite |
 | 交付與環境 | `Delivery` | 保存交付政策、草案、受領對象、範圍、確切產物、部署嘗試與環境讀回。交付修訂與待辦修訂各自推進。 | SQLite |
 | 產品來源觀察 | `SourceCatalog` | 依產品替換外部 PBI 的觀察版本、涵蓋情形及觀察時間。選取觀察可建立工作關聯。 | SQLite |
@@ -94,6 +97,8 @@ YARP 驗證來源並附加服務間憑證。API 解析本機使用者或服務�
 ```mermaid
 flowchart TD
   Registry["登錄選定產品"] --> Backlog["Scrum Board · 原生 PBI"]
+  Registry --> Calendar["SprintCalendar · 週期與具名期間"]
+  Calendar -->|"供待辦核對所選 Sprint 識別"| Backlog
   Registry --> Observed["來源觀察 · 外部 PBI"]
   Backlog -->|"選取卡片與來源版本"| Workflow["Workflow Board · 工作與連結歷史"]
   Observed -->|"選取卡片與觀察版本"| Workflow
@@ -104,10 +109,11 @@ flowchart TD
   Observed --> Overview
 ```
 
-例如同一產品的待辦修訂是 8。把 Story 排入 Sprint 後待辦修訂成為 9。從 Story 建立 workflow 時，協作端重新核對所選版本並保存快照。後續修改 Story 標題，當時的選取仍可追查。交付範圍保存確切成果、對象與產物。要回答某環境實際生效的版本，須將該環境的部署嘗試與獨立讀回對上。[規劃契約](../../src/BC-Contracts/Planning/README.md) · [協作契約](../../src/BC-Contracts/Collaboration/README.md)
+例如同一產品的待辦修訂是 8，行事曆修訂是 2。把 Story 排入既有 Sprint 後，待辦修訂成為 9，行事曆仍為 2。從 Story 建立 workflow 時，協作端重新核對所選版本並保存快照。後續修改 Story 標題，當時的選取仍可追查。交付範圍保存確切成果、對象與產物。要回答某環境實際生效的版本，須將該環境的部署嘗試與獨立讀回對上。[規劃契約](../../src/BC-Contracts/Planning/README.md) · [協作契約](../../src/BC-Contracts/Collaboration/README.md)
 
 ### 共享交易與寫入權
 
+- **待辦與行事曆**。一次[排程查詢](../../src/BC-Contracts/Board/product-backlog.md)讀回兩份資料。指定 Sprint 時核對同產品的行事曆。寫入只推進目標聚合的修訂，與回條一起提交。兩類操作共用產品內的操作識別，重試能查回原結果。既有產品分離資料時，從原待辦讀取預設和期間，存入 `sprint_calendars`。兩份修訂皆從原修訂起算，保留卡片的指派、來源版本與已保存的回條。
 - **產品登錄只有一個寫入者**。產品頁與協作命令均由 ProductRegistry 判斷建立或改名，交由同一登錄介面寫入。協作入口在原交易內轉換命令與回條，避免複製產品規則。[協作入口](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Projects.cs) · [登錄寫入](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteProductRegistry.cs)
 - **建立或補連 PBI**。同一個 SQLite 交易內，協作介面透過 ProductBacklog 或 SourceCatalog 的讀取方法取得已選項目。比對所有項目的產品、識別與版本後，才保存工作修訂、快照、事件和成功回條。任一選取過期時保留拒絕回條，原工作與關聯不變。查核原操作可復原遺失的回應。[選取核對](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Planning.cs)
 - **讀取總覽**。ProductOverview 只組合來源觀察與工作摘要。單一產品查詢失敗時呈現缺口，保留其他產品的可讀結果。[總覽查詢](../../src/Board/Presentation/WorkflowBoard.WebApi/ProductOverviewEndpoints.cs)

@@ -68,7 +68,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 
 <section id="domains"><h2>五個業務範圍</h2>
 <div class="split">
-<article><h3>產品規劃</h3><code>ProductPlanning</code><p><strong>ProductRegistry</strong> 登錄空產品及管理名稱。<strong>ProductBacklog</strong> 管理原生卡、Bug、Sprint、階段配置及轉換歷史。</p><p class="source">登錄修訂與待辦修訂各自推進</p></article>
+<article><h3>產品規劃</h3><code>ProductPlanning</code><p><strong>ProductRegistry</strong> 登錄產品及管理名稱。<strong>SprintCalendar</strong> 管理預設週期和具名期間。<strong>ProductBacklog</strong> 管理原生卡、排期指派、流程及轉換歷史。</p><p class="source">登錄、行事曆與待辦各自推進修訂</p></article>
 <article><h3>工作協作</h3><code>WorkflowCollaboration</code><p>管理任務承接、計畫、決策、文件版本、證據、交接與 PBI 選取快照。規劃任務與可認領的協作任務各有生命週期。</p><p class="source">每一份 workflow 有自己的修訂</p></article>
 <article><h3>交付與環境</h3><code>Delivery</code><p>保存政策、受領人、成果範圍與確切產物。分開記錄部署嘗試和環境中實際讀到的版本。</p><p class="source">交付有獨立的修訂與證據</p></article>
 <article><h3>人工與本機可攜紀錄</h3><code>WorkRecords</code><p>人工紀錄保留步驟、原文及交接。可攜紀錄另有審閱者、附件、匯出、預檢與還原。</p><p class="source">命令與權限依紀錄種類區分</p></article>
@@ -103,7 +103,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </section>
 
 <section id="transaction"><h2>共享交易中的寫入權</h2>
-<p><strong>產品登錄只有一個寫入者。</strong>產品頁與協作入口都使用 ProductRegistry 的決策與寫入方法。改名不會變更產品識別與待辦修訂。</p>
+<p><strong>產品登錄只有一個寫入者。</strong>產品頁與協作入口都使用 ProductRegistry 的決策與寫入方法。改名不會變更產品識別、待辦及行事曆修訂。</p>
+<p><strong>同一份排程查詢，兩個聚合根。</strong>建立 Sprint 與選擇性更新預設一起提交，只推進行事曆修訂。為卡片換期只寫入待辦。兩者各自與回條一起提交，操作識別在產品內共用。拆分既有資料時，兩份修訂從原待辦修訂起算，沿用既有排程、指派、卡片版本及回條。</p>
 <ol class="steps">
 <li><strong>開始交易</strong>先查原操作的回條，避免重送時建立重複工作。</li>
 <li><strong>向擁有者讀取</strong>ProductBacklog 讀取原生卡，SourceCatalog 讀取外部觀察。</li>
@@ -112,7 +113,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </ol>
 <p class="note">被拒絕的選取保留拒絕回條，原工作、事件與關聯維持不變。回應遺失時可用原操作核對結果。</p>
 </section>
-<section id="trace"><h2>從卡片追查到交付</h2><ol class="steps"><li><strong>Story 排入 Sprint</strong>待辦修訂從 8 推進到 9。</li><li><strong>選取卡片建立工作</strong>協作端確認所選版本，保存標題、來源及連結歷史。</li><li><strong>登記一次交付</strong>交付端保存確切產物、受領人，以及這次包含或延期的成果。</li><li><strong>核對環境</strong>將環境中的部署嘗試與該環境實際觀察到的版本核對。</li></ol>
+<section id="trace"><h2>從卡片追查到交付</h2><ol class="steps"><li><strong>Story 排入 Sprint</strong>選定產品的行事曆提供期間供待辦核對。待辦修訂從 8 推進到 9，行事曆仍為 2。</li><li><strong>選取卡片建立工作</strong>協作端確認所選版本，保存標題、來源及連結歷史。</li><li><strong>登記一次交付</strong>交付端保存確切產物、受領人，以及這次包含或延期的成果。</li><li><strong>核對環境</strong>將環境中的部署嘗試與該環境實際觀察到的版本核對。</li></ol>
 <p>之後對 Story 改名，仍可讀到 workflow 建立當時選取的標題。跨產品總覽依可讀產品彙整活動、受阻任務和待決事項；單一產品讀取失敗時顯示涵蓋缺口。</p></section>
 <section id="access"><h2>權限與可攜資料</h2><dl>
 <dt>協作與產品規劃</dt><dd>API 解析本機身分或主機配置的 bearer 綁定，依 read、plan、execute、manage、decide、change_scope 判定。部署的唯讀設定阻止寫入。</dd>

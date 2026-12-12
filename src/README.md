@@ -12,6 +12,12 @@ npm start
 
 開啟 <http://127.0.0.1:5180>。本機啟動器管理三個程序，Ctrl+C 可一起停止。YARP 將 `/api/` 轉送到 Board API，頁面與靜態資源轉送到獨立的 React 前端。每次啟動會產生服務間金鑰。
 
+## 使用工作首頁
+
+有規劃權限時，選「建立私人產品」，再選「規劃需求」或「直接建立工作流」。已有產品時，從工作首頁開啟執行中的工作流，或選擇產品的「需求看板」或「工作流」。Ctrl+K 可搜尋產品、工作流、原生需求及外部觀察。窄螢幕從左上角開啟導覽。
+
+「需求看板」提供待辦階層、同層拖曳排序與狀態看板。從「設定」安排 Sprint 或編輯狀態流程。「工作流」提供執行任務、決策、交接和審閱草稿。在「交付追蹤」的「交付清單」新增草案、確認交付。「環境部署」記錄部署結果與查核版本。「設定」管理環境和交付規則。登錄只保存證據，不會執行部署。產品改名、工作紀錄、來源觀察、副本及固定來源目錄都在「管理與資料」。工作紀錄另行保存步驟、文件與證據，與工作流的任務各自獨立。詳見[操作設計](../.dev/design/product-evolution/web-ui.md)。
+
 ## 專案與契約
 
 | 路徑 | 內容 |
@@ -19,7 +25,8 @@ npm start
 | [Board.slnx](Board.slnx) | Gateway、Web API、各領域、工作紀錄客戶端及 .NET 測試專案 |
 | [Frontend/Web](Frontend/Web) | React 產品總覽、Scrum Board、Workflow Board、交付、工作紀錄與來源閱讀 |
 | [ProductRegistry](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) | 產品身分、目錄、建立與改名 |
-| [ProductBacklog](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog) | 待辦階層與排序、Bug、Sprint、狀態轉換與歷史 |
+| [ProductBacklog](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) | 待辦階層與排序、Bug、每張卡的 Sprint 指派、狀態轉換與歷史 |
+| [SprintCalendar](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) | 同一規劃模組內的獨立聚合，管理每個產品的預設週期、具名期間與重疊檢查 |
 | [WorkflowCollaboration](WorkflowCollaboration) | 協作計畫、執行任務、版本文件、審閱、交接與 PBI 關聯 |
 | [Delivery](Delivery) | 政策、交付對象與產物、嘗試與環境觀察 |
 | [WorkRecords](WorkRecords/README.md) | 人工紀錄、本機可攜工作、匯出與完整性檢查 |
@@ -36,6 +43,8 @@ npm start
 每個部署提供一個本機單人資料空間。預設 `Board__Access=Planner` 可讀寫；設為 `ReadOnly` 後重啟即可唯讀瀏覽。API 依伺服器設定執行權限檢查。瀏覽器以 `GET /api/local/access` 讀取可用操作。使用者切換產品時，每個產品各自維護登錄修訂、待辦修訂與操作回條。
 
 本機 SQLite 預設位置為 `Board/Presentation/WorkflowBoard.WebApi/App_Data/workflow-board.sqlite`。`Board__Database` 可指定資料檔絕對路徑。容器設定與持久化空間見[Compose 使用方式](../container-compose/README.md)。
+
+首次升級時，Board 在一筆交易中將舊待辦的期間與預設移入 `sprint_calendars`。兩個聚合沿用原修訂為起點，之後各自遞增。既有回條仍以產品與操作識別查詢。升級前應保存一致的資料庫備份。同步更新 Web 與 Board，重新載入舊分頁。舊版 Board 無法讀取拆分後的期間，資料庫會拒絕將行事曆寫回待辦。若需降版，應先處理升級後的新增資料，再搭配升級前的備份還原。
 
 在本機啟動 Board 後，另開終端機，在 `src/` 列出產品。將輸出的產品 ID 與畫面上的 workflow ID 帶入下一個命令。
 
@@ -60,7 +69,7 @@ MCP 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作目�
 
 | 指令 | 測試專案 | 實際變異的產品程式 |
 | --- | --- | --- |
-| `npm run test:mutation:backlog` | [BoardPlanning.Tests](Tests/BoardPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs) |
+| `npm run test:mutation:backlog` | [BoardPlanning.Tests](Tests/BoardPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs)、[SprintCalendar.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) |
 | `npm run test:mutation:workflow` | [WorkflowCollaboration.Tests](Tests/WorkflowCollaboration.Tests/stryker-config.json) | [CollaborationWorkflow.Rules.cs](WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/CollaborationWorkflow.Rules.cs) |
 
 每個指令會還原[本機工具清單](dotnet-tools.json)，先建置測試專案，再由 Stryker.NET 跑原始測試及變異版本。必須有 .NET 10 執行環境。共用同一份工作目錄時，請等建置、一般測試或另一輪 Stryker 結束再開始。並行分析可能清掉彼此正在使用的參考組件。
