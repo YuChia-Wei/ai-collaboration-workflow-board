@@ -8,10 +8,18 @@ import examples from "../../BC-Contracts/Collaboration/examples.json" with {type
 import replicas from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 
 const directory=await mkdtemp(join(process.env.BOARD_TEST_SCRATCH || tmpdir(),"board-mcp-"));
-const reader=randomBytes(32).toString("hex");
-const binding={SubjectId:"test-reader",BindingId:"read-1",Kind:"agent",Capabilities__0:"read",
-  TokenSha256:createHash("sha256").update(reader).digest("hex")};
-for(const [field,value] of Object.entries(binding))process.env["Board__Collaboration__Bindings__0__"+field]=value;
+function grant(index,subject,rights){
+  const token=randomBytes(32).toString("hex");
+  const prefix="Board__Collaboration__Bindings__"+index+"__";
+  const binding={SubjectId:subject,BindingId:"grant-"+subject,Kind:"agent",
+    TokenSha256:createHash("sha256").update(token).digest("hex")};
+  for(const [field,value] of Object.entries(binding))process.env[prefix+field]=value;
+  rights.forEach((right,i)=>process.env[prefix+"Capabilities__"+i]=right);
+  return token;
+}
+const reader=grant(0,"test-reader",["read"]);
+const alice=grant(1,"agent-A",["read","execute"]);
+const bob=grant(2,"agent-B",["read","execute"]);
 const version="2025-11-25";
 const headers={Accept:"application/json, text/event-stream","Content-Type":"application/json","MCP-Protocol-Version":version};
 const send=(url,message,extra={})=>fetch(url+"/mcp",{method:"POST",headers:{...headers,...extra},
@@ -173,6 +181,44 @@ try{
   assert.equal(detail.attempts[0].handoff_id,handoff_id);
   assert.equal((await backlog()).revision,3);
   console.log("PASS delivery evidence, handoff, deployment attempts and independent observation");
+
+  const executeTools=await list(alice);
+  assert.ok(executeTools.some(t=>t.name==="board_task_claim"));
+  assert.ok(!executeTools.some(t=>["board_delivery_record","board_plan_revise","board_decision_resolve"].includes(t.name)));
+  const command=(id,expected_revision)=>({...sample(id),workflow_ref,expected_revision});
+  await success("board_plan_revise",command("C07",3));
+  await success("board_workflow_start",command("C02",4));
+  const claim=await success("board_task_claim",command("C09",5),alice);
+  assert.equal(claim.actor.subject_id,"agent-A");
+  const task=sample("Q07");
+  Object.assign(task.payload,{workflow_ref,at_revision:6});
+  const assignment=(await success("board_task_read",task,alice)).summary.assignment.ref;
+  const progress=command("C10",6);
+  progress.payload.assignment=assignment;
+  assert.equal((await call("board_task_progress",{...progress,operation_id:"other-actor"},bob)).isError,true);
+  const logged=await success("board_task_progress",progress,alice);
+  assert.deepEqual(await success("board_task_progress",progress,alice),logged);
+  const release=command("C11",7);
+  release.payload.assignment=assignment;
+  await success("board_task_release",release,alice);
+  task.payload.at_revision=8;
+  const after=await success("board_task_read",task,bob);
+  assert.equal(after.progress.actor.subject_id,"agent-A");
+  assert.equal(after.summary.assignment,null);
+  const second=await success("board_task_claim",{...command("C09",8),operation_id:"second-claim"},bob);
+  assert.equal(second.actor.subject_id,"agent-B");
+  assert.equal(second.revision,9);
+  console.log("PASS A claims, B cannot report as A, release preserves attribution and B takes over");
+
+  await board.stop();
+  process.env.Board__Access="ReadOnly";
+  board=await startBoard({port:0,database:join(directory,"board.sqlite")});
+  assert.ok((await list()).every(t=>t.annotations.readOnlyHint));
+  assert.ok((await list(bob)).every(t=>t.annotations.readOnlyHint));
+  assert.equal((await call("board_backlog_create",card)).isError,true);
+  assert.equal((await call("board_task_claim",command("C09",9),bob)).isError,true);
+  assert.equal((await success("board_workflow_context",context)).revision,9);
+  console.log("PASS ReadOnly deployment constrains anonymous and bearer MCP writes after restart");
 }finally{
   await board?.stop();
   await rm(directory,{recursive:true,force:true});
