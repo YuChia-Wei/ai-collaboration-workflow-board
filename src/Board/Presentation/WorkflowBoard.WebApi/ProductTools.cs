@@ -22,7 +22,7 @@ internal static partial class ProductTools
         [property: JsonPropertyName("operation_id")] Guid OperationId,
         [property: JsonPropertyName("expected_revision")] int ExpectedRevision, T Data);
 
-    private static readonly Entry[] Tools = [.. BacklogTools()];
+    private static readonly Entry[] Tools = [.. BacklogTools(), .. PlanningTools()];
 
     internal static IEnumerable<Entry> Available(CollaborationAccess access) =>
         Tools.Where(t => t.Descriptor.Annotations!.ReadOnlyHint == true || access.Capabilities.Contains("plan"));

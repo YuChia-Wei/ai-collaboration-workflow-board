@@ -120,6 +120,28 @@ try{
   assert.ok(createSchema.properties.data.properties.itemId);
   assert.deepEqual(createSchema.required.sort(),["data","expected_revision","operation_id","project_id"]);
   console.log("PASS Scrum and Sprint revisions, scoped receipts, replay, denied and stale commands");
+
+  const ref={source:"native",item_id:itemId,source_version:current.items[0].sourceVersion};
+  const link={...product,workflow_id:"WF-1",operation_id:"link-1",expected_revision:1,pbis:[ref]};
+  const planning=()=>success("board_planning_read",product,reader);
+  assert.equal((await call("board_workflow_link",link,reader)).isError,true);
+  const staleLink=await call("board_workflow_link",{...link,operation_id:"link-stale",pbis:[{...ref,source_version:"stale"}]});
+  assert.equal(staleLink.isError,true);
+  assert.equal(staleLink.structuredContent.failure.error,"pbi_version_conflict");
+  assert.equal((await planning()).workflows[0].pbis.length,0);
+  const linked=await success("board_workflow_link",link);
+  assert.deepEqual(await success("board_workflow_link",link),linked);
+  assert.equal(linked.revision,2);
+  assert.equal((await planning()).workflows[0].pbis[0].title,"Edited");
+  const op=sample("Q06");
+  op.payload={workflow_ref,operation_id:link.operation_id};
+  assert.deepEqual((await success("board_operation_get",op,reader)).receipt,linked);
+  await success("board_workflow_unlink",{...link,expected_revision:2,operation_id:"unlink-1"});
+  assert.equal((await planning()).workflows[0].pbis.length,0);
+  await success("board_workflow_create_with_pbis",{...link,workflow_id:"WF-2",operation_id:"create-with-link",
+    expected_revision:0,title:"Linked",goal:"Preserve selected version"});
+  assert.equal((await planning()).workflows.find(w=>w.workflow_id==="WF-2").pbis[0].source_version,ref.source_version);
+  console.log("PASS PBI selection, stale refusal, receipt lookup, link, unlink and creation");
 }finally{
   await board?.stop();
   await rm(directory,{recursive:true,force:true});
