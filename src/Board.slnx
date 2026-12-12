@@ -20,8 +20,16 @@
     <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
   </Folder>
+  <Folder Name="/SourceCatalog/DomainCore/">
+    <Project Path="SourceCatalog/DomainCore/SourceCatalog.Applications/SourceCatalog.Applications.csproj" />
+    <Project Path="SourceCatalog/DomainCore/SourceCatalog.Domains/SourceCatalog.Domains.csproj" />
+  </Folder>
+  <Folder Name="/SourceCatalog/Infrastructure/">
+    <Project Path="SourceCatalog/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
+  </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
     <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
+    <Project Path="Tests/SourceCatalog.Tests/SourceCatalog.Tests.csproj" />
   </Folder>
 </Solution>
