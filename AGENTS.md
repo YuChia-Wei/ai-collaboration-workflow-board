@@ -21,10 +21,16 @@ do not replace live Issues/Projects or authorize implementation.
 Prefer codebase-memory-mcp `search_graph`, `trace_path`, `get_code_snippet`, and
 `query_graph`; index missing/stale projects first. Use tracked-file fallback when
 the graph is insufficient, and text search for literals, configuration and prose.
+For cross-project .NET refactoring, prefer Rider MCP for semantic references
+and diagnostics after checking the loaded solution and checkout. See the
+[Board development rules](.dev/standards/development.md) for fallbacks, shared
+file ownership and keeping decisions and both diagram formats current.
 
 ## Git and validation
 
-Follow [the Board Git policy](.dev/standards/git.md) for issue subjects, workflow evidence and actual contributor attribution. Keep package versions in `src/Directory.Packages.props`. Run `npm run build` and `npm test` from `src` for integrated changes.
+Follow [the Board Git policy](.dev/standards/git.md) for issue subjects, workflow evidence and actual contributor attribution.
+Commit a behavior with its direct tests by default. Test-first commits should
+record the observed failure and the follow-up result. Keep package versions in `src/Directory.Packages.props`. Run `npm run build` and `npm test` from `src` for integrated changes.
 
 ## Installed skills
 
