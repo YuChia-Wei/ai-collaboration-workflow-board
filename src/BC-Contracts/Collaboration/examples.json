@@ -1001,6 +1001,7 @@
         "decision_ids": [],
         "workstream": null
       },
+      "progress": null,
       "result": null
     }
   },

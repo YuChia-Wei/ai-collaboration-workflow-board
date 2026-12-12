@@ -40,6 +40,8 @@ create 成功從不存在建立 draft，接受後 revision=1。draft→active �
 
 ### CD-03 Task 與定義版本
 
+工作計畫說明整份工作的實作方式與順序。任務說明只界定該任務要做的事，任務的完成條件界定如何驗證。可先在草稿建立任務。定義的 `plan_basis` 必填，尚無計畫時填 null。這種任務可查閱、仍不可認領，`ready` 與 `claimable` 均為 false。已取消任務與歷史定義可保留當時的 null。有效承接與完成成果一律有明確的計畫版本。
+
 Task 身分是外層 workflow 加 task ID。TaskDefinition 的 required 欄位是 `id,title,description,scope,completion_criteria,dependencies,plan_basis,inputs,expected_artifacts,decision_ids,workstream`。title≤160、description≤8000；completion criteria 1–32 個，每項≤1000；dependencies 最多32 且去重，inputs/expected_artifacts/decision_ids 最多32，decision_ids 去重；workstream 為 null 或≤160 字串。非空文字須符合 schema 的非空白條件。
 
 內部 Task 包含 `id,definition,definition_revision,status,generation,assignment,result,progress`，以及命令寫入的 block_reason、unblock_resolution、cancel_reason。新 task definition_revision=1、generation=0、status=pending、assignment/result/progress=null。replace 遞增定義版本；保留原 status/generation/progress、assignment=null/result=null；completed/cancelled 不可 replace，有 active assignment 不可 replace。每版定義以 fact 留存。
@@ -65,9 +67,13 @@ claim 與終止都追加 immutable assignment fact，包含 task_id、status（a
 
 Document 是不可變 revision 原文：`workflow_ref,ref,content,created_at,actor`。DocumentWrite=`document_id,expected_document_revision,content`；不存在要 expected_document_revision=0，存在要匹配 head，產生 revision+1。content_hash 由原文 UTF-8 bytes 算出，非 client 自填；CRLF/LF 得不同 hash。purpose=`plan|supporting|result` 首次建立後不可改。
 
-plan.revise 的新 plan 本身也是新增文件版次，與 tasks/decisions/requirements 同次接受；新／replace task 的 plan_basis 必須精確等於這份新 ref。unaffected task 保留舊 plan basis。所有未終態 task 必須在 task_changes 或 unaffected_task_ids 恰好出現一次，兩者不可交集。不可刪除 task 歷史；取消走 task.cancel。
+所有未終態任務必須在 `task_changes` 或 `unaffected_task_ids` 恰好出現一次，兩者不可交集。取消走 `task.cancel` 並保留歷史。
 
-execution_impact=none 要 task_changes、decision_dispositions 皆空，completion_requirements 與 requirement_dispositions 完全相同。declared 表示呼叫者明示影響；服務驗證版本、引用與授權，不宣稱理解自然語言 diff。replace 改掉既有 decision 所依據的 task 文件時，須明示該 decision disposition；移除 task.decision_ids 中關聯則須 waive，不可透過移除引用解除阻擋。
+- 僅新增任務時，`plan.revise` 的 `plan` 為 null。任務與新增的必要交付同次接受，工作計畫、既有定義、承接及決策保持原狀。新定義沿用該工作目前的計畫引用，沒有計畫時為 null。
+- 提供工作計畫時，新增一個文件版本，與任務、決策及交付清單同次接受。新建與替換任務的 `plan_basis` 精確等於這份新引用。
+- 首次補上工作計畫會為尚無計畫依據且列為 unaffected 的未終態任務建立新定義版本。只補入計畫引用，保留任務內容與舊版歷史。若已有計畫，後續修改計畫時 unaffected 任務保留原定義與計畫依據。
+
+execution_impact=none 要 task_changes、decision_dispositions 皆空，completion_requirements 與 requirement_dispositions 完全相同，且沒有要補入首版計畫依據的任務。declared 表示呼叫者明示影響。服務驗證版本、引用與授權，不宣稱理解自然語言 diff。replace 改掉既有 decision 所依據的 task 文件時，須明示該 decision disposition。移除 task.decision_ids 中關聯則須 waive，不可透過移除引用解除阻擋。
 
 ### CD-06 Decision 與版本沿用
 

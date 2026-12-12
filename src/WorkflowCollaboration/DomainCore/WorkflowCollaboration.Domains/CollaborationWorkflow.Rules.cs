@@ -31,7 +31,7 @@ public sealed partial class CollaborationWorkflow
         }
 
         var definition = Obj(task, "definition");
-        if (definition is null)
+        if (definition?["plan_basis"] is null)
         {
             return false;
         }
@@ -185,7 +185,8 @@ public sealed partial class CollaborationWorkflow
 
     private static List<JsonObject> TaskDocs(JsonObject definition)
     {
-        var docs = new List<JsonObject> { Obj(definition, "plan_basis")! };
+        var docs = new List<JsonObject>();
+        if (Obj(definition, "plan_basis") is { } basis) docs.Add(basis);
         foreach (var inputNode in Arr(definition, "inputs")!)
         {
             var input = (JsonObject)inputNode!;

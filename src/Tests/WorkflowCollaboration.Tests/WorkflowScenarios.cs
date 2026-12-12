@@ -12,6 +12,65 @@ public sealed class WorkflowScenarios
     private JsonNode? Assignment => Task?["assignment"]?["ref"]?.DeepClone();
 
     [Fact]
+    public void FirstPlanBindsAnExistingDraftTaskAndKeepsItsUnboundHistory()
+    {
+        Send("C01");
+        Send("C07", p =>
+        {
+            p["plan"] = null;
+            p["task_changes"]![0]!["definition"]!["plan_basis"] = null;
+        });
+        Assert.Null(_state!["plan"]);
+        Assert.Null(Task!["definition"]!["plan_basis"]);
+        Assert.Empty(_state["facts"]!["documents"]!.AsArray());
+        Assert.False(CollaborationWorkflow.Ready(_state,Task.AsObject()));
+        Assert.Equal("no_ready_task",Assert.Throws<CollaborationFault>(() => Send("C02")).Code);
+        static void Bind(JsonObject p)
+        {
+            p["task_changes"] = new JsonArray();
+            p["unaffected_task_ids"] = new JsonArray("T1");
+        }
+        Assert.Equal("undeclared_execution_change",Assert.Throws<CollaborationFault>(() =>
+            Send("C07", p => { Bind(p); p["execution_impact"] = "none"; })).Code);
+        Assert.Null(_state["plan"]);
+        Send("C07", Bind);
+        Assert.True(CollaborationWorkflow.Ready(_state,Task.AsObject()));
+        Assert.Equal(2L,(long)Task["definition_revision"]!);
+        Assert.True(JsonNode.DeepEquals(_state["plan"],Task["definition"]!["plan_basis"]));
+        var history = _state["facts"]!["task_definitions"]!.AsArray();
+        Assert.Equal(2,history.Count);
+        Assert.Null(history[0]!["definition"]!["plan_basis"]);
+        Assert.True(JsonNode.DeepEquals(history[1]!["definition"],Task["definition"]));
+        Send("C02");
+        Assert.Equal("definition_conflict",Assert.Throws<CollaborationFault>(() => Send("C09")).Code);
+        Send("C09", p => p["expected_definition_revision"] = 2);
+        Assert.True(JsonNode.DeepEquals(_state["plan"],Task["assignment"]!["plan_basis"]));
+    }
+
+    [Fact]
+    public void TaskOnlyAdditionMustUseCurrentPlanAndCannotChangeThePlanOrOtherTasks()
+    {
+        Send("C01"); Send("C07"); Send("C02"); Send("C09");
+        var before = _state!.DeepClone();
+        static void Add(JsonObject p)
+        {
+            p["plan"] = null;
+            p["task_changes"]![0]!["definition"]!["id"] = "T2";
+            p["unaffected_task_ids"] = new JsonArray("T1");
+        }
+        Assert.Equal("invalid_plan_basis",Assert.Throws<CollaborationFault>(() =>
+            Send("C07", p => { Add(p); p["task_changes"]![0]!["definition"]!["plan_basis"] = null; })).Code);
+        Assert.Equal("invalid_task_changes",Assert.Throws<CollaborationFault>(() =>
+            Send("C07", p => { Add(p); p["task_changes"] = new JsonArray(); })).Code);
+        Assert.True(JsonNode.DeepEquals(before,_state));
+        Send("C07", Add);
+        Assert.True(JsonNode.DeepEquals(before["plan"],_state["plan"]));
+        Assert.True(JsonNode.DeepEquals(before["facts"]!["documents"],_state["facts"]!["documents"]));
+        Assert.True(JsonNode.DeepEquals(before["tasks"]!["T1"],Task));
+        Assert.True(JsonNode.DeepEquals(before["plan"],_state["tasks"]!["T2"]!["definition"]!["plan_basis"]));
+    }
+
+    [Fact]
     public void PlanClaimAndCompletionRecordSpecificEvidenceWithoutAdvancingOtherFacts()
     {
         Send("C01");

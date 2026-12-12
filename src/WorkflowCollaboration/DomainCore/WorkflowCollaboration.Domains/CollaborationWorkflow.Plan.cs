@@ -66,7 +66,38 @@ public sealed partial class CollaborationWorkflow
                 "undeclared_execution_change");
         }
 
-        var plan = AppendDocument(Obj(_payload, "plan")!, "plan");
+        var write = Obj(_payload, "plan");
+        var previousPlan = Obj(_workflow, "plan");
+        if (write is null)
+        {
+            Demand(taskChanges.Count > 0 && taskChanges.All(change => (string?)change!["kind"] == "add") &&
+                decisionDispositionsArr.Count == 0 && Equal(requirementDispositionsArr, _workflow["requirement_dispositions"]),
+                "invalid_task_changes");
+            var existingRequirements = Arr(_workflow, "completion_requirements")!;
+            foreach (var requirement in completionRequirementsArr.OfType<JsonObject>())
+            {
+                if (existingRequirements.Any(original => Equal(original, requirement))) continue;
+                Demand(Arr(requirement, "document_refs")!.Count == 0 &&
+                    Arr(requirement, "task_ids")!.All(taskId => changed.Contains(StrVal(taskId)!)),
+                    "invalid_requirements");
+            }
+        }
+
+        var plan = write is null ? previousPlan : AppendDocument(write, "plan");
+        if (previousPlan is null && plan is not null && unaffectedIdList.Count > 0)
+        {
+            // The first plan gives pending draft tasks an execution basis without rewriting their history.
+            Demand(Str(_payload, "execution_impact") == "declared", "undeclared_execution_change");
+            foreach (var id in unaffectedIdList)
+            {
+                var prior = Obj(tasksMap, id)!;
+                var definition = CloneObj(Obj(prior, "definition")!);
+                Demand(definition["plan_basis"] is null && prior["assignment"] is null, "invalid_plan_basis");
+                definition["plan_basis"] = CloneObj(plan);
+                RecordDefinition(tasksMap, definition, prior);
+            }
+        }
+
         var requiredReconsideration = new HashSet<string>(StringComparer.Ordinal);
         var removedDecisions = new HashSet<string>(StringComparer.Ordinal);
         var decisionsMap = Obj(_workflow, "decisions")!;
@@ -146,28 +177,7 @@ public sealed partial class CollaborationWorkflow
                 GetDecision(StrVal(qidNode)!);
             }
 
-            var revision = Increment(prior is null ? 0L : GetInt64(prior["definition_revision"]));
-            tasksMap[defId] = new JsonObject
-            {
-                ["id"] = defId,
-                ["definition"] = CloneObj(definition),
-                ["definition_revision"] = revision,
-                ["status"] = prior is null ? "pending" : Str(prior, "status"),
-                ["generation"] = prior is null ? 0L : GetInt64(prior["generation"]),
-                ["assignment"] = null,
-                ["result"] = null,
-                ["progress"] = prior is null ? null : Clone(prior["progress"])
-            };
-
-            _freshTaskDefinitions.Add(new JsonObject
-            {
-                ["task_id"] = defId,
-                ["definition_revision"] = revision,
-                ["definition"] = CloneObj(definition),
-                ["created_at"] = _time,
-                ["actor"] = CloneObj(_actor)
-            });
-            AddEffect("task", defId, revision);
+            RecordDefinition(tasksMap, definition, prior);
         }
 
         var dispositionIds = new List<string>(decisionDispositionsArr.Count);
@@ -295,7 +305,34 @@ public sealed partial class CollaborationWorkflow
 
         _workflow["completion_requirements"] = Clone(completionRequirementsArr);
         _workflow["requirement_dispositions"] = Clone(requirementDispositionsArr);
-        _workflow["plan"] = CloneObj(plan);
+        if (write is not null) _workflow["plan"] = Clone(plan);
         Demand(tasksMap.Count == 0 || completionRequirementsArr.Count > 0, "invalid_requirements");
+    }
+
+    private void RecordDefinition(JsonObject tasksMap, JsonObject definition, JsonObject? prior)
+    {
+        var defId = Str(definition, "id")!;
+        var revision = Increment(prior is null ? 0L : GetInt64(prior["definition_revision"]));
+        tasksMap[defId] = new JsonObject
+        {
+            ["id"] = defId,
+            ["definition"] = CloneObj(definition),
+            ["definition_revision"] = revision,
+            ["status"] = prior is null ? "pending" : Str(prior, "status"),
+            ["generation"] = prior is null ? 0L : GetInt64(prior["generation"]),
+            ["assignment"] = null,
+            ["result"] = null,
+            ["progress"] = prior is null ? null : Clone(prior["progress"])
+        };
+
+        _freshTaskDefinitions.Add(new JsonObject
+        {
+            ["task_id"] = defId,
+            ["definition_revision"] = revision,
+            ["definition"] = CloneObj(definition),
+            ["created_at"] = _time,
+            ["actor"] = CloneObj(_actor)
+        });
+        AddEffect("task", defId, revision);
     }
 }

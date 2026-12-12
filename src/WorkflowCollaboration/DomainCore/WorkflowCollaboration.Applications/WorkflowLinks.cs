@@ -64,6 +64,7 @@ public static class WorkflowLinks
         summary["history"] = state["history"]?.DeepClone() ?? new JsonArray(Created(state));
         summary["pending_decisions"] = Attention(state["decisions"]!.AsObject(), "pending");
         summary["blocked_tasks"] = Attention(state["tasks"]!.AsObject(), "blocked");
+        summary["document_heads"] = state["document_heads"]?.DeepClone() ?? new JsonObject();
         var facts = state["facts"];
         summary["evidence"] = facts?["evidence"]?.DeepClone() ?? new JsonArray();
         summary["checkpoints"] = facts?["checkpoints"]?.DeepClone() ?? new JsonArray();

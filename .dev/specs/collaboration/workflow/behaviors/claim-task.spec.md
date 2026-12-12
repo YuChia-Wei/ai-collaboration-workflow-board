@@ -11,6 +11,8 @@
 
 ## 規則、狀態效果與替代路徑
 
+任務必須有明確的計畫依據才能就緒。成功認領時，承接紀錄保留該任務定義的完整計畫引用。尚無計畫依據的任務不能認領。
+
 payload=`task_id,expected_definition_revision,session|null`；read/execute。workflow active、task pending 無 assignment、所有前置 completed、external inputs available 且 observed_at 非 null、無阻擋 pending decision；definition revision 相符。可信 IDs port 產生新 assignment ID，generation+1，綁完整 actor、definition revision、task plan basis/session/started_at；task→in_progress，追加 active assignment history。拒絕 task_not_found、task_not_ready、definition_conflict、duplicate_generated_id/invalid_generated_id（unavailable）。R01/B02–B03/V03–V04/V16：同 task 競爭只有一個有效承接，不同 ready tasks 可在 CAS 協調後並行。
 
 ## 合作邊界與操作語意

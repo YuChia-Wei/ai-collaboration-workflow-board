@@ -44,6 +44,36 @@ public sealed class SqliteCollaborationTests : IDisposable
     }
 
     [Fact]
+    public void PlanningOverviewExposesOnlyTheLatestDocumentReferenceAndPurpose()
+    {
+        var create = WorkflowCommand(_project, "W", "create");
+        _store.Command(create, _planner);
+        var append = CollaborationWireTests.Example("C08");
+        append["workflow_ref"] = create["workflow_ref"]!.DeepClone();
+        Assert.True((bool)_store.Command(append, _planner)["accepted"]!);
+        append["operation_id"] = "second";
+        append["expected_revision"] = 2;
+        append["payload"]!["document"]!["expected_document_revision"] = 1;
+        append["payload"]!["document"]!["content"] = "abc";
+        Assert.True((bool)_store.Command(append, _planner)["accepted"]!);
+
+        var summary = _store.Overview(_project)["items"]![0]!;
+        var expected = JsonNode.Parse("""
+            {"result":{"purpose":"result","ref":{"document_id":"result","revision":2,
+              "content_hash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}}}
+            """);
+        Assert.True(JsonNode.DeepEquals(expected, summary["document_heads"]));
+        Assert.Null(summary["facts"]);
+        Assert.Null(summary["documents"]);
+        var read = Query("document.read", new JsonObject
+        {
+            ["workflow_ref"] = summary["workflow_ref"]!.DeepClone(),
+            ["document_ref"] = summary["document_heads"]!["result"]!["ref"]!.DeepClone()
+        });
+        Assert.Equal("abc", (string?)_store.Query(read, _planner)["content"]);
+    }
+
+    [Fact]
     public void ProductAndWorkflowReceiptsShareOneScopedOperationIdentity()
     {
         var command = WorkflowCommand(_project, "W", "register");

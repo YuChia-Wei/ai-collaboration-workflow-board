@@ -348,7 +348,10 @@
           "uniqueItems": true
         },
         "plan_basis": {
-          "$ref": "#/$defs/document_ref"
+          "anyOf": [
+            { "$ref": "#/$defs/document_ref" },
+            { "type": "null" }
+          ]
         },
         "inputs": {
           "type": "array",
@@ -1261,7 +1264,10 @@
               "type": "object",
               "properties": {
                 "plan": {
-                  "$ref": "#/$defs/document_write"
+                  "anyOf": [
+                    { "$ref": "#/$defs/document_write" },
+                    { "type": "null" }
+                  ]
                 },
                 "execution_impact": {
                   "enum": [
@@ -2836,7 +2842,10 @@
           "maxItems": 32
         },
         "plan_basis": {
-          "$ref": "#/$defs/document_ref"
+          "anyOf": [
+            { "$ref": "#/$defs/document_ref" },
+            { "type": "null" }
+          ]
         },
         "assignment": {
           "anyOf": [
@@ -3932,6 +3941,31 @@
         "definition": {
           "$ref": "#/$defs/task_definition"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000,
+                  "pattern": "\\S"
+                },
+                "evidence_ids": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/id" },
+                  "maxItems": 32
+                },
+                "actor": { "$ref": "#/$defs/actor_ref" },
+                "at": { "$ref": "#/$defs/timestamp" }
+              },
+              "required": ["summary", "evidence_ids", "actor", "at"],
+              "additionalProperties": false
+            },
+            { "type": "null" }
+          ]
+        },
         "result": {
           "anyOf": [
             {
@@ -3948,6 +3982,7 @@
         "snapshot_revision",
         "summary",
         "definition",
+        "progress",
         "result"
       ],
       "additionalProperties": false

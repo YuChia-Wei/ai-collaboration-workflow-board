@@ -74,7 +74,7 @@ accessContext 由可信 identity adapter 提供 `owner_id`、ActorRef（subject_
 | 命令 | 必須另外驗證的行為 |
 | --- | --- |
 | workflow.create | 建立 draft；不得覆蓋既有 ref；scope／skill／來源引用完整，允許先沒有 plan／tasks |
-| plan.revise | 保存新 plan 原文與任務／決策／交付清單變更；新 document revision = expected_document_revision+1；全部在同一次接受中完成 |
+| plan.revise | 可只新增任務，也可儲存工作計畫並同時處理任務、決策與交付清單。只有提供計畫文件才會產生新文件版本。 |
 | document.append | 只追加 supporting／result 文件；驗證原文 bytes、hash 與預期文件版本，不藉此更改目前 plan |
 | workflow.start | Draft 有目前 plan、scope 及至少一個 ready task；ready 不依賴 workflow active |
 | workflow.pause／resume | Active→paused／paused→active；pause 阻止新 claim，但現有 assignment 可以回報／交接／完成 |
@@ -91,7 +91,19 @@ accessContext 由可信 identity adapter 提供 `owner_id`、ActorRef（subject_
 | handoff.record | 保存資訊／完成後交辦意圖；沒有釋出語意。未完成工作的釋出須用 task.release／block，不能只留下 handoff 就認定釋出 |
 | checkpoint.append | 保存觀察、指定文件 refs 與下一步；不改 task、assignment、decision 或 workflow lifecycle |
 
-plan.revise 的 task_changes 支援 add／replace；取消用 task.cancel，不透過刪除 task 消除歷史。所有未終態 tasks 必須恰好出現在 task_changes 或 unaffected_task_ids 一次；completed／cancelled 的定義不可 replace。無 active assignment 才能改工作定義，改動後 TaskDefinitionRevision 遞增；未受影響的 task 保留原 plan basis。新增／變更後的整張 DAG 需檢查不存在、自指、跨 workflow 與循環，不接受截斷的 command state。
+### 工作計畫與新增任務
+
+工作計畫說明整份工作的做法與順序。任務說明只描述這一項工作，完成條件也逐項記在任務定義。Web、CLI 與 MCP 都使用 `plan.revise`，`payload.plan` 與每份定義的 `plan_basis` 均須提供，允許為 null 的情形如下。
+
+| 操作 | 計畫與任務版本 |
+| --- | --- |
+| 只新增任務 | `plan: null`、`execution_impact: "declared"`，至少一個 add，不接受 replace、決策處置或範圍處置變更。保留既有交付，新交付只能引用此次新增的任務。計畫保持原狀，新任務的 `plan_basis` 必須精確等於目前計畫引用，尚無計畫時為 null。 |
+| 儲存工作計畫 | 提供 DocumentWrite，新文件版本為 `expected_document_revision + 1`。新建或替換的任務定義使用新計畫的完整引用。已有計畫依據且列為 unaffected 的任務保留其原版本。 |
+| 首次補計畫 | 有未結束的草稿任務時須宣告 `declared`。列在 `unaffected_task_ids` 的任務保留內容，由工作一併建立含首版計畫依據的新定義版本。已取消任務與歷史定義維持原樣。 |
+
+所有未終態任務必須恰好出現在 `task_changes` 或 `unaffected_task_ids` 一次。僅未承接的非終態任務可 replace，變更後定義版次遞增。取消使用 `task.cancel` 並保留歷史。任何變更都要檢查完整依賴圖，禁止引用不存在的任務、自己、其他工作或形成循環。
+
+以 [C07](examples.json) 的資料為例，若先送出 `plan: null` 並將 T1 的 `plan_basis` 設成 null，T1 定義第 1 版會保留在草稿中。下一次使用新的操作識別及最新工作版本，送出原 C07 的計畫、空的 `task_changes`、`unaffected_task_ids: ["T1"]`，其餘欄位保留。接受後計畫為第 1 版，T1 定義為第 2 版。直接送出原 C07 仍可同時建立計畫與 T1，各為第 1 版。
 
 execution_impact=none 時 task_changes 與 decision_dispositions 必須為空，既有交付及處置清單必須相同。Declared 影響由有權呼叫者提出，服務僅驗證可機械判定的版本／引用／授權；不宣稱已理解自然語言差異。Plan 引用新決策依據時，decision_dispositions 必須明列；reconsider 產生新 pending decision revision 並保留原 revision，carry_forward／waive 須符合原決定者要求。決定紀錄本身不可覆寫，decide／waive 也產生新 revision。
 
@@ -106,10 +118,12 @@ execution_impact=none 時 task_changes 與 decision_dispositions 必須為空，
 | workflow.find | 在授權 owner、store 與 project 內搜尋有界摘要。結果 find_result |
 | workflow.context | 在同一 workflow revision 取得完整 header（goal、scope、plan、skill、外部 refs、必要交付與處置），及 tasks／decisions／handoffs 有界頁面。結果 context |
 | context.page | Cursor 綁定 owner、store、project、workflow、section、snapshot revision、查詢／頁面位置；同 revision 後續頁。結果 context_page |
-| task.read | 以 at_revision 及指定 definition_revision 取得完整工作定義、對應狀態／assignment／結果。結果 task_record |
+| task.read | 以 at_revision 及指定 definition_revision 取得完整工作定義、對應狀態、assignment、最新進度與結果。回傳 task_record，未回報進度時 progress 為 null。定義及摘要同時呈現該版的 plan_basis。 |
 | decision.read | 以 at_revision 及指定 decision_revision 取得問題、適用範圍、依據及決定結果／實際 actor。結果 decision_record |
 | document.read | 按 DocumentRevisionRef 取得原文並核對 content_hash；不存在的版本回報 not_found，不能換成最新版。結果 document |
 | operation.get | 先以 owner／store／project／operation ID 查原結果，再核對所請求的 WorkflowRef。結果 operation_result：accepted、rejected 或 unknown |
+
+`workflow.context`、`context.page` 與 `task.read` 均保留未指定計畫的 `plan_basis: null`。任務此時 `ready`、`claimable` 皆為 false，尚未建立的計畫不列入 `missing`。承接及完成成果仍要求完整的計畫引用。首次補計畫後須重新讀取任務定義版本，再以最新版本認領。
 
 Context header 不能截斷；集合頁可少於 limit 以遵守 bytes 上限，須提供 total、has_more、cursor。每個非空剩餘集合要有有效 cursor；若連單項都無法放入預算，回報 limit_exceeded，不回傳不會前進的空頁。has_more=false 時 cursor=null；有缺漏以 missing 明列，缺漏資料不能被當成完整內容。
 

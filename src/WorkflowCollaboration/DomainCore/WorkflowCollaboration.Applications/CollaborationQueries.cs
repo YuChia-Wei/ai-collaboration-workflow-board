@@ -36,6 +36,7 @@ public static class CollaborationQueries
                 result["snapshot_revision"] = state["revision"]!.DeepClone();
                 result["summary"] = Task(state, task.AsObject());
                 result["definition"] = task["definition"]!.DeepClone();
+                result["progress"] = task["progress"]?.DeepClone();
                 result["result"] = task["result"]?.DeepClone();
                 break;
             case "decision.read":
@@ -189,7 +190,7 @@ public static class CollaborationQueries
     {
         var result = Fields(task,"id","status","definition_revision","assignment");
         var definition = task["definition"]!;
-        foreach (var key in new[] { "title","dependencies","plan_basis" }) result[key] = definition[key]!.DeepClone();
+        foreach (var key in new[] { "title","dependencies","plan_basis" }) result[key] = definition[key]?.DeepClone();
         var ready = CollaborationWorkflow.Ready(workflow,task);
         result["ready"] = ready;
         result["claimable"] = ready && (string?)workflow["status"] == "active";
