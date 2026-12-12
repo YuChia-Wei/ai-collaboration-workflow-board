@@ -112,6 +112,15 @@ try {
   assert.equal(reopened.items.find(item => item.id === epic).stateId, "doing");
   assert.equal(reopened.revision, before.revision + 3);
 
+  // A delivery target opens an editor; dropping there is not proof of a delivery.
+  await card("開發中").dragTo(lane("已交付"));
+  await dialog().getByLabel("交付對象", { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("deliveryItem"), epic);
+  assert.equal((await (await page.request.get(board.url + productPath + "/delivery")).json()).handoffs.length, 0);
+  await button(dialog(), "關閉視窗").click();
+  await page.goto(board.url + boardPath);
+  assert.deepEqual(await backlog(), reopened);
+
   await page.getByLabel("工作類型").selectOption("Bug");
   await card("New", "週日誤開放").dragTo(lane("Triaged"));
   await card("Triaged", "週日誤開放").waitFor();

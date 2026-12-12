@@ -141,7 +141,7 @@ async function verifyDeliveryIndependence(page,id) {
   assert.deepEqual(await http(base+"/delivery"),before);
   await page.goto(board.url+"/?board=delivery&deliveryItem="+story+"#"+id);
   const item=page.getByRole("region",{name:"待辦交付狀態"});
-  await item.getByText("部署結果待環境讀回",{exact:true}).waitFor();
+  await item.getByText("待核對實際版本",{exact:true}).waitFor();
   await item.getByText("尚無已交付成果",{exact:true}).waitFor();
   assert.equal(await item.getByText("已部署",{exact:true}).count(),0);
   await record(3,"delivery.observe",{observation_id:"qa-2",environment_id:"qa",artifact:"v1",
