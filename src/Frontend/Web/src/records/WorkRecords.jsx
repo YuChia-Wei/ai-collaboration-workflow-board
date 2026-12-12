@@ -45,9 +45,7 @@ function RecordScope({ product, canPlan }) {
     <section className="work-records" style={S.root} aria-label={`工作紀錄 - ${productName}`}>
       <header style={S.header}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '18px' }}>
-            工作紀錄（{productName}）
-          </h2>
+          <h1>工作紀錄</h1>
           {!canPlan && <div style={S.muted}>唯讀</div>}
         </div>
 
@@ -70,6 +68,15 @@ function RecordScope({ product, canPlan }) {
           </button>
         </div>
       </header>
+
+      <div className="record-purpose">
+        <p>{mode === 'human'
+          ? '按步驟記錄工作過程，保存文件、證據與交接內容，方便日後查核。'
+          : '依命名空間保存工作步驟、文件與附件，可依權限審閱、匯出或還原紀錄。'}</p>
+        <p>這裡的紀錄獨立保存。要建立或認領任務，請前往
+          <a href={'?board=workflows#' + encodeURIComponent(productId)} target="_blank" rel="noopener noreferrer">工作流（另開分頁）</a>。
+        </p>
+      </div>
 
       {mode === 'local' && <div style={{ ...S.subCard, marginBottom: '12px' }}>
           <div style={S.row}>
@@ -392,7 +399,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
       const wf = result.data?.workflow;
       if (getWorkflowId(wf) !== wfId || wf.namespace !== (mode === 'local' ? activeNamespace : 'personal') ||
           !Number.isSafeInteger(wf.revision) || wf.revision < 1) {
-        setDetailError('回應的工作識別、資料範圍或修訂不符，請重新讀取。');
+        setDetailError('回應的紀錄編號、資料範圍或修訂不符，請重新讀取。');
         return;
       }
       setContextData(result.data);
@@ -673,7 +680,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
           setCmdSubmitting(false);
           setCmdBanner({
             type: 'ok',
-            text: `重試核對完成：伺服器已受理原命令（operation_id: ${envelope.operation_id}，revision: ${receipt.revision ?? '—'}），未重複送出。`,
+            text: '已確認工作紀錄儲存成功，沒有重複送出。',
           });
           fetchWorkflows();
           if (envelope.workflow_id) {
@@ -733,7 +740,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
         setLastReceipt(postRes.data || null);
         setCmdBanner({
           type: 'ok',
-          text: `命令已受理（type: ${envelope.type}，operation_id: ${envelope.operation_id}，revision: ${postRes.data?.revision ?? '—'}）。`,
+          text: envelope.type === 'create_workflow' ? '已建立工作紀錄。' : '已儲存工作紀錄。',
         });
         setEditorOperationId(generateOperationId(envelope.type));
         fetchWorkflows();
@@ -1195,7 +1202,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
             disabled={!canPlan}
             onClick={() => setActiveToolPanel((p) => (p === 'create' ? 'none' : 'create'))}
           >
-            建立工作流
+            新增工作紀錄
           </button>
           <button
             type="button"
@@ -1218,7 +1225,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
             有一筆命令尚未確認
           </div>
           <div style={{ fontSize: '12px', marginBottom: '8px' }}>
-            命令：<code>{pendingCmd.envelope.type}</code> ｜ workflow：<code>{pendingCmd.envelope.workflow_id}</code> ｜
+            命令：<code>{pendingCmd.envelope.type}</code> ｜ 紀錄編號：<code>{pendingCmd.envelope.workflow_id}</code> ｜
             operation_id：<code>{pendingCmd.envelope.operation_id}</code> ｜ expected_revision：
             <code>{pendingCmd.envelope.expected_revision}</code> ｜ 已嘗試：{pendingCmd.attempts} 次
             {pendingCmd.lastError ? ` ｜ 最後狀態：${pendingCmd.lastError}` : ''}
@@ -1300,13 +1307,8 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
       ) : null}
 
       {lastReceipt ? (
-        <div style={{ ...S.subCard, marginBottom: '12px' }} aria-live="polite">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: '12px' }}>最近一次成功回執（Receipt）</strong>
-            <button type="button" style={S.btn} onClick={() => setLastReceipt(null)}>
-              隱藏
-            </button>
-          </div>
+        <details key={lastReceipt.operation_id} className="record-receipt">
+          <summary>最近一次操作明細</summary>
           <div style={{ fontSize: '12px', marginTop: '4px' }}>
             operation_id：<code>{lastReceipt.operation_id || '—'}</code> ｜ workflow_id：
             <code>{lastReceipt.workflow_id || '—'}</code> ｜ revision：
@@ -1314,13 +1316,13 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
             <code>{lastReceipt.principal || '—'}</code> ｜ payload_hash：
             <code>{lastReceipt.payload_hash || '—'}</code>
           </div>
-        </div>
+        </details>
       ) : null}
 
       {activeToolPanel === 'create' ? (
         <div style={{ ...S.card, marginBottom: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <h3 style={{ margin: 0, fontSize: '15px' }}>建立工作流</h3>
+            <h3 style={{ margin: 0, fontSize: '15px' }}>新增工作紀錄</h3>
             <button type="button" style={S.btn} onClick={() => setActiveToolPanel('none')}>
               關閉
             </button>
@@ -1330,18 +1332,18 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
             : <form onSubmit={handleCreateWorkflowSubmit} style={S.col}>
             <div style={S.row}>
               <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-cw-id">
-                Workflow ID *
+                紀錄編號 *
                 <input
                   id="wr-cw-id"
                   required
                   style={S.input}
                   value={createForm.workflow_id}
                   onChange={(e) => setCreateForm({ ...createForm, workflow_id: e.target.value })}
-                  placeholder="例如 wf-2026-01"
+                  placeholder="例如 audit-2026-01"
                 />
               </label>
               <label style={{ ...S.label, flex: '2 1 240px' }} htmlFor="wr-cw-title">
-                標題（title）*
+                標題 *
                 <input
                   id="wr-cw-title"
                   required
@@ -1351,7 +1353,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                 />
               </label>
               <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-cw-kind">
-                類型（workflow_kind）*
+                類型 *
                 <input
                   id="wr-cw-kind"
                   required
@@ -1362,7 +1364,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
               </label>
             </div>
             <label style={S.label} htmlFor="wr-cw-goal">
-              目標（goal）*
+              目標 *
               <textarea
                 id="wr-cw-goal"
                 required
@@ -1374,7 +1376,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
             </label>
             <div style={S.row}>
               <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-cw-owner">
-                負責技能（owner_skill）*
+                負責技能 *
                 <input
                   id="wr-cw-owner"
                   required
@@ -1384,7 +1386,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                 />
               </label>
               <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-cw-scope">
-                授權範圍（authorized_scope）*
+                授權範圍 *
                 <input
                   id="wr-cw-scope"
                   required
@@ -1394,7 +1396,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                 />
               </label>
               <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-cw-next">
-                下一步（next_step）*
+                下一步 *
                 <input
                   id="wr-cw-next"
                   required
@@ -1404,7 +1406,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                 />
               </label>
               <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-cw-nextowner">
-                下一步負責人（next_owner）*
+                下一步負責人 *
                 <input
                   id="wr-cw-nextowner"
                   required
@@ -1420,7 +1422,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                 style={{ ...S.btnPrimary, ...(cmdSubmitting || !canPlan ? S.btnDisabled : {}) }}
                 disabled={cmdSubmitting || !canPlan}
               >
-                {cmdSubmitting ? '提交中…' : '提交建立工作流'}
+                {cmdSubmitting ? '提交中…' : '儲存紀錄'}
               </button>
               <button
                 type="button"
@@ -1663,7 +1665,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
         refresh={fetchWorkflows} close={() => setActiveToolPanel('none')}/>}
 
       <div className="record-layout">
-        <aside style={S.card} aria-label="工作流列表">
+        <aside style={S.card} aria-label="工作紀錄列表">
           <div style={S.col}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, fontSize: '15px' }}>工作紀錄列表</h3>
@@ -1741,7 +1743,9 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
 
               {!listLoading && workflows.length === 0 && !listError ? (
                 <div style={S.alertInfo}>
-                  查無符合條件的工作紀錄。可調整篩選條件、切換模式或建立新的工作流。
+                  {queryText || statusFilter || externalLinkFilter
+                    ? '找不到符合條件的紀錄，請調整搜尋或篩選條件。'
+                    : '目前沒有工作紀錄。'}
                 </div>
               ) : null}
 
@@ -1760,7 +1764,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
                       <strong style={{ fontSize: '13px', wordBreak: 'break-all' }}>{wf.title || id}</strong>
-                      <span style={{ ...S.badge, ...S.badgeInfo }}>{mode}</span>
+                      <span style={{ ...S.badge, ...S.badgeInfo }}>{mode === 'human' ? '人工' : '本機可攜'}</span>
                     </div>
                     <div style={S.row}>
                       <span style={S.badge}>
@@ -1774,11 +1778,11 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                       ) : null}
                     </div>
                     <div style={S.muted}>
-                      ID：<code>{id}</code> ｜ kind：{wf.workflow_kind || '—'} ｜ owner：{wf.owner_skill || '—'}
+                      紀錄編號：<code>{id}</code> ｜ 類型：{wf.workflow_kind || '—'} ｜ 負責技能：{wf.owner_skill || '—'}
                     </div>
                     <div style={S.muted}>
-                      任務完成：{st.completedTasks}/{st.totalTasks}
-                      {st.hasUnparsedTasks ? '（僅計已辨識任務）' : ''} ｜ 文件數：{st.docCount}
+                      步驟完成：{st.completedTasks}/{st.totalTasks}
+                      {st.hasUnparsedTasks ? '（僅計已辨識步驟）' : ''} ｜ 文件數：{st.docCount}
                     </div>
                   </button>
                 );
@@ -1811,22 +1815,24 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
           </div>
         </aside>
 
-        <main style={S.card} aria-label="工作流詳細內容">
+        <main style={S.card} aria-label="工作紀錄詳細內容">
           {!selectedWorkflowId ? (
             <div style={S.alertInfo}>
-              請從左側列表選取一筆工作紀錄以檢視概覽、任務、文件、日誌、交接與證據。
+              {canPlan && !listLoading && !listError && workflows.length === 0 && !queryText && !statusFilter && !externalLinkFilter
+                ? '從「新增工作紀錄」開始，先寫下目標與下一步，再逐項補上步驟與證據。'
+                : '選取一筆工作紀錄，查看步驟、文件、日誌、交接與證據。'}
             </div>
           ) : (
             <div aria-busy={detailLoading}>
               {detailLoading ? (
                 <div role="status" aria-live="polite" style={{ ...S.muted, marginBottom: '8px' }}>
-                  正在載入工作流上下文…
+                  正在載入工作紀錄詳情…
                 </div>
               ) : null}
 
               {detailError ? (
                 <div role="alert" style={{ ...S.alertErr, marginBottom: '8px' }}>
-                  載入工作流上下文失敗：{detailError}
+                  載入工作紀錄詳情失敗：{detailError}
                 </div>
               ) : null}
 
@@ -1837,8 +1843,8 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                       <div>
                         <h3 style={{ margin: 0, fontSize: '17px' }}>{workflow.title || selectedWorkflowId}</h3>
                         <div style={S.muted}>
-                          ID：<code>{selectedWorkflowId}</code> ｜ Revision：<code>{wfRevision}</code> ｜ Phase：
-                          <code>{workflow.phase || '—'}</code> ｜ 模式：<code>{mode}</code>
+                          紀錄編號：<code>{selectedWorkflowId}</code> ｜ 版本：<code>{wfRevision}</code> ｜ 階段：
+                          <code>{workflow.phase || '—'}</code> ｜ 模式：{mode === 'human' ? '人工紀錄' : '本機可攜紀錄'}
                         </div>
                       </div>
                       <div style={S.row}>
@@ -1899,12 +1905,12 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                   {activeTab === 'overview' ? (
                     <div role="tabpanel" id="wr-panel-overview" aria-labelledby="wr-tab-overview" style={S.col}>
                       <div style={S.subCard}>
-                        <div><strong>目標（goal）：</strong>{workflow.goal || '—'}</div>
-                        <div><strong>類型（workflow_kind）：</strong>{workflow.workflow_kind || '—'}</div>
-                        <div><strong>負責技能（owner_skill）：</strong>{workflow.owner_skill || '—'}</div>
-                        <div><strong>授權範圍（authorized_scope）：</strong>{workflow.authorized_scope || '—'}</div>
-                        <div><strong>下一步（next_step）：</strong>{workflow.next_step || '—'}</div>
-                        <div><strong>下一步負責人（next_owner）：</strong>{workflow.next_owner || '—'}</div>
+                        <div><strong>目標：</strong>{workflow.goal || '—'}</div>
+                        <div><strong>類型：</strong>{workflow.workflow_kind || '—'}</div>
+                        <div><strong>負責技能：</strong>{workflow.owner_skill || '—'}</div>
+                        <div><strong>授權範圍：</strong>{workflow.authorized_scope || '—'}</div>
+                        <div><strong>下一步：</strong>{workflow.next_step || '—'}</div>
+                        <div><strong>下一步負責人：</strong>{workflow.next_owner || '—'}</div>
                         {workflow.result_summary || workflow.workflow_result ? (
                           <div>
                             <strong>完成摘要：</strong>
@@ -1961,7 +1967,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                       {canMutate && mode === 'human' ? (
                         <form onSubmit={handleUpdateWorkflowSubmit} style={{ ...S.subCard, ...S.col }}>
                           <strong style={{ fontSize: '13px' }}>
-                            更新工作流中繼資料（update_workflow，不可直接覆寫 status）
+                            編輯工作紀錄（請到「步驟」分頁變更狀態）
                           </strong>
                           <div style={S.row}>
                             <label style={{ ...S.label, flex: '1 1 200px' }} htmlFor="wr-up-title">
@@ -1974,7 +1980,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               />
                             </label>
                             <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-up-kind">
-                              workflow_kind
+                              類型
                               <input
                                 id="wr-up-kind"
                                 style={S.input}
@@ -1983,7 +1989,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               />
                             </label>
                             <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-up-owner">
-                              owner_skill
+                              負責技能
                               <input
                                 id="wr-up-owner"
                                 style={S.input}
@@ -2004,7 +2010,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                           </label>
                           <div style={S.row}>
                             <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-up-scope">
-                              authorized_scope
+                              授權範圍
                               <input
                                 id="wr-up-scope"
                                 style={S.input}
@@ -2013,7 +2019,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               />
                             </label>
                             <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-up-next">
-                              next_step
+                              下一步
                               <input
                                 id="wr-up-next"
                                 style={S.input}
@@ -2022,7 +2028,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               />
                             </label>
                             <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-up-nextowner">
-                              next_owner
+                              下一步負責人
                               <input
                                 id="wr-up-nextowner"
                                 style={S.input}
@@ -2033,7 +2039,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                           </div>
                           <div style={S.row}>
                             <button type="submit" style={S.btnPrimary} disabled={cmdSubmitting}>
-                              儲存中繼資料
+                              儲存變更
                             </button>
                             <button
                               type="button"
@@ -2059,13 +2065,13 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                         ) : null}
                         {wfStats.hasUnparsedTasks ? (
                           <span style={{ ...S.badge, ...S.badgeWarn }}>
-                            含 {wfStats.unparsedCount} 筆未辨識任務，統計僅計已辨識任務
+                            含 {wfStats.unparsedCount} 筆未辨識步驟，統計僅計已辨識步驟
                           </span>
                         ) : null}
                       </div>
 
                       {tasks.length === 0 ? (
-                        <div style={S.alertInfo}>目前尚未建立任務。</div>
+                        <div style={S.alertInfo}>目前尚未建立步驟。</div>
                       ) : (
                         <div style={S.col}>
                           {tasks.map((t) => {
@@ -2076,7 +2082,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               <div key={tid} style={S.subCard}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                                   <strong>
-                                    <code>{tid}</code> — {t.title || '（未命名任務）'}
+                                    <code>{tid}</code> — {t.title || '（未命名步驟）'}
                                   </strong>
                                   <div style={S.row}>
                                     <span style={{ ...S.badge, ...S.badgeInfo }}>
@@ -2088,7 +2094,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                   </div>
                                 </div>
                                 <div style={S.muted}>
-                                  owner_skill：{t.owner_skill || '—'} ｜ 依賴：
+                                  負責技能：{t.owner_skill || '—'} ｜ 依賴：
                                   {Array.isArray(t.dependencies) && t.dependencies.length > 0
                                     ? t.dependencies.join(', ')
                                     : '無'}{' '}
@@ -2117,7 +2123,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                 ) : null}
                                 {taskLink ? (
                                   <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                                    來源任務原文：
+                                    來源步驟原文：
                                     <a href={taskLink} target="_blank" rel="noopener noreferrer">
                                       {taskLink}
                                     </a>
@@ -2132,7 +2138,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                       {unparsedTasks.length > 0 ? (
                         <div style={S.alertWarn}>
                           <div style={{ fontWeight: 700, marginBottom: '4px' }}>
-                            未辨識任務（僅供參考，不計入完成數）：
+                            未辨識步驟（僅供參考，不計入完成數）：
                           </div>
                           <pre style={S.pre}>{JSON.stringify(unparsedTasks, null, 2)}</pre>
                         </div>
@@ -2144,11 +2150,11 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                         <>
                           <form onSubmit={handleAddTaskSubmit} style={{ ...S.subCard, ...S.col }}>
                             <strong style={{ fontSize: '13px' }}>
-                              新增任務（add_task）
+                              新增步驟
                             </strong>
                             <div style={S.row}>
                               <label style={{ ...S.label, flex: '1 1 130px' }} htmlFor="wr-tk-id">
-                                任務 ID *
+                                步驟編號 *
                                 <input
                                   id="wr-tk-id"
                                   required
@@ -2159,7 +2165,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                 />
                               </label>
                               <label style={{ ...S.label, flex: '2 1 220px' }} htmlFor="wr-tk-title">
-                                任務標題 *
+                                步驟名稱 *
                                 <input
                                   id="wr-tk-title"
                                   required
@@ -2169,7 +2175,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                 />
                               </label>
                               <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-tk-owner">
-                                owner_skill *
+                                負責技能 *
                                 <input
                                   id="wr-tk-owner"
                                   required
@@ -2181,7 +2187,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                             </div>
                             {tasks.length > 0 ? (
                               <div style={{ fontSize: '12px' }}>
-                                <strong>前置依賴（dependencies）：</strong>
+                                <strong>前置步驟</strong>
                                 <div style={S.row}>
                                   {tasks.map((t) => {
                                     const tid = String(t.id);
@@ -2209,25 +2215,25 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                             ) : null}
                             <div style={S.row}>
                               <button type="submit" style={S.btnPrimary} disabled={cmdSubmitting}>
-                                提交新增任務
+                                提交新增步驟
                               </button>
                             </div>
                           </form>
 
                           <form onSubmit={handleTransitionSubmit} style={{ ...S.subCard, ...S.col }}>
                             <strong style={{ fontSize: '13px' }}>
-                              狀態轉換與接續（transition，可在同一命令完成舊任務並啟動下一個任務）
+                              更新步驟與紀錄狀態（可同時完成目前步驟並啟動下一步）
                             </strong>
                             <div style={S.row}>
                               <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-tr-task">
-                                目標任務（task_id）
+                                目標步驟
                                 <select
                                   id="wr-tr-task"
                                   style={S.input}
                                   value={transitionForm.task_id}
                                   onChange={(e) => setTransitionForm({ ...transitionForm, task_id: e.target.value })}
                                 >
-                                  <option value="">（不選取任務）</option>
+                                  <option value="">（不選取步驟）</option>
                                   {tasks.map((t) => (
                                     <option key={t.id} value={t.id}>
                                       {t.id} ({t.status}) - {t.title}
@@ -2236,7 +2242,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                 </select>
                               </label>
                               <label style={{ ...S.label, flex: '1 1 140px' }} htmlFor="wr-tr-status">
-                                任務狀態（status）
+                                步驟狀態
                                 <select
                                   id="wr-tr-status"
                                   style={S.input}
@@ -2252,7 +2258,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               </label>
                               {mode === 'human' ? (
                                 <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-tr-finding">
-                                  任務 finding_status
+                                  步驟檢核結論
                                   <select
                                     id="wr-tr-finding"
                                     style={S.input}
@@ -2273,7 +2279,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                             </div>
 
                             <label style={S.label} htmlFor="wr-tr-summary">
-                              任務結果摘要（result_summary，completed 任務必填；evidence_ids 可為空）
+                              步驟結果摘要（完成時必填）
                               <input
                                 id="wr-tr-summary"
                                 style={S.input}
@@ -2342,7 +2348,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
 
                                 <div style={S.row}>
                                   <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-tr-nexttask">
-                                    接續啟動任務（next_task_id，限依賴已完成的 pending/deferred）
+                                    接續啟動步驟（僅列出已完成前置步驟的待處理或延期項目）
                                     <select
                                       id="wr-tr-nexttask"
                                       style={S.input}
@@ -2361,7 +2367,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                   </label>
 
                                   <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-tr-wfstatus">
-                                    工作流狀態（workflow_status）
+                                    紀錄狀態
                                     <select
                                       id="wr-tr-wfstatus"
                                       style={S.input}
@@ -2379,7 +2385,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                   </label>
 
                                   <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-tr-wffinding">
-                                    workflow_finding_status
+                                    紀錄檢核結論
                                     <select
                                       id="wr-tr-wffinding"
                                       style={S.input}
@@ -2403,7 +2409,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
 
                                 <div style={S.row}>
                                   <label style={{ ...S.label, flex: '2 1 220px' }} htmlFor="wr-tr-wfres">
-                                    工作流完成摘要（workflow_result）
+                                    紀錄完成摘要
                                     <input
                                       id="wr-tr-wfres"
                                       style={S.input}
@@ -2414,7 +2420,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                     />
                                   </label>
                                   <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-tr-nstep">
-                                    next_step
+                                    下一步
                                     <input
                                       id="wr-tr-nstep"
                                       style={S.input}
@@ -2425,7 +2431,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                                     />
                                   </label>
                                   <label style={{ ...S.label, flex: '1 1 150px' }} htmlFor="wr-tr-nowner">
-                                    next_owner
+                                    下一步負責人
                                     <input
                                       id="wr-tr-nowner"
                                       style={S.input}
@@ -2948,8 +2954,8 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                   {activeTab === 'handoff' ? (
                     <div role="tabpanel" id="wr-panel-handoff" aria-labelledby="wr-tab-handoff" style={S.col}>
                       <div style={S.subCard}>
-                        <div><strong>目前下一步（next_step）：</strong>{workflow.next_step || '—'}</div>
-                        <div><strong>目前負責人（next_owner）：</strong>{workflow.next_owner || '—'}</div>
+                        <div><strong>目前下一步：</strong>{workflow.next_step || '—'}</div>
+                        <div><strong>目前負責人：</strong>{workflow.next_owner || '—'}</div>
                       </div>
 
                       {handoffs.length === 0 ? (
@@ -2979,7 +2985,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                           <strong style={{ fontSize: '13px' }}>提交交接（handoff）</strong>
                           <div style={S.row}>
                             <label style={{ ...S.label, flex: '1 1 200px' }} htmlFor="wr-ho-next">
-                              next_step *
+                              下一步 *
                               <input
                                 id="wr-ho-next"
                                 required
@@ -2989,7 +2995,7 @@ function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, 
                               />
                             </label>
                             <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-ho-owner">
-                              next_owner *
+                              下一步負責人 *
                               <input
                                 id="wr-ho-owner"
                                 required

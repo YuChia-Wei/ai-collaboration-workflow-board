@@ -41,7 +41,7 @@ export function PortableCreate({ submit, edit, disabled }) {
   }
   return <form style={S.col} onSubmit={create}>
     <div style={S.row}>
-      <Field id="wr-cw-id" label="工作 ID"/>
+      <Field id="wr-cw-id" label="紀錄編號"/>
       <Field id="wr-cw-title" label="標題"/>
       <Field id="wr-cw-goal" label="目標"/>
       <Field id="wr-cw-scope" label="授權範圍"/>
@@ -58,7 +58,7 @@ export function PortableCreate({ submit, edit, disabled }) {
       <Field id="wr-cw-nextowner" label="下一步負責人"/>
     </div>
     <div style={S.row}>
-      <button type="submit" style={S.btnPrimary} disabled={disabled}>提交建立工作流</button>
+      <button type="submit" style={S.btnPrimary} disabled={disabled}>儲存紀錄</button>
       <button type="submit" style={S.btn} value="edit" formNoValidate>帶入進階編輯器</button>
     </div>
   </form>;
@@ -73,14 +73,14 @@ export function PortableUpdate({ workflow, submit, edit, disabled }) {
     else submit('update_workflow', payload);
   }
   return <form style={{ ...S.subCard, ...S.col }} onSubmit={update}>
-    <strong>更新本機工作紀錄</strong>
+    <strong>編輯工作紀錄</strong>
     <div style={S.row}>
-      <StateOptions id="wr-up-status" status={workflow.status} label="工作狀態"/>
+      <StateOptions id="wr-up-status" status={workflow.status} label="紀錄狀態"/>
       <Field id="wr-up-next" label="下一步" initial={workflow.next_step}/>
       <Field id="wr-up-nextowner" label="下一步負責人" initial={workflow.next_owner}/>
     </div>
     <div style={S.row}>
-      <button type="submit" style={S.btnPrimary} disabled={disabled}>儲存中繼資料</button>
+      <button type="submit" style={S.btnPrimary} disabled={disabled}>儲存變更</button>
       <button type="submit" style={S.btn} value="edit">帶入進階編輯器</button>
     </div>
   </form>;
@@ -107,7 +107,7 @@ export function PortableSteps({ tasks, evidences, submit, disabled }) {
     <form style={{ ...S.subCard, ...S.col }} onSubmit={add}>
       <strong>新增步驟</strong>
       <div style={S.row}>
-        <Field id="wr-task-id" label="步驟 ID"/>
+        <Field id="wr-task-id" label="步驟編號"/>
         <Field id="wr-task-title" label="步驟名稱"/>
         <Field id="wr-task-owner" label="負責技能"/>
         <Field id="wr-task-order" label="順序" type="number" min={0} initial={tasks.length + 1}/>

@@ -73,7 +73,7 @@ const STATUS_MAP = {
 
 export const TABS = [
   { id: 'overview', label: '概覽' },
-  { id: 'tasks', label: '任務' },
+  { id: 'tasks', label: '步驟' },
   { id: 'documents', label: '文件' },
   { id: 'logs', label: '日誌' },
   { id: 'handoff', label: '交接' },

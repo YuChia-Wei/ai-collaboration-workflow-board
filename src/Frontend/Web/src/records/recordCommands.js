@@ -131,7 +131,7 @@ export function getCommandTemplate(mode, commandType, wf) {
     const localTemplates = {
       create_workflow: {
         title: '本機工作紀錄範例',
-        goal: '驗證本機工作流命令與可攜匯出',
+        goal: '核對工作紀錄與匯出內容',
         authorized_scope: 'local-workspace',
         source: { repo: 'local', branch: 'main', commit: 'r1' },
         policy_version: '1',
@@ -188,21 +188,21 @@ export function getCommandTemplate(mode, commandType, wf) {
 
   const humanTemplates = {
     create_workflow: {
-      title: '新人工工作紀錄',
-      goal: '記錄需求核對、任務推進與交付證據',
+      title: '人工紀錄範例',
+      goal: '記錄查核步驟與交付證據',
       workflow_kind: 'feature',
       owner_skill: 'slice-implementer',
       authorized_scope: 'board-records',
-      next_step: '新增第一張任務卡',
+      next_step: '新增第一個步驟',
       next_owner: 'slice-implementer',
     },
     update_workflow: {
-      title: wf?.title || '更新工作標題',
-      goal: wf?.goal || '更新工作目標',
+      title: wf?.title || '更新紀錄標題',
+      goal: wf?.goal || '更新紀錄目標',
       workflow_kind: wf?.workflow_kind || 'feature',
       owner_skill: wf?.owner_skill || 'slice-implementer',
       authorized_scope: wf?.authorized_scope || 'board-records',
-      next_step: wf?.next_step || '確認下一步任務',
+      next_step: wf?.next_step || '確認下一個步驟',
       next_owner: wf?.next_owner || 'slice-implementer',
     },
     add_task: {
@@ -218,7 +218,7 @@ export function getCommandTemplate(mode, commandType, wf) {
       finding_status: 'no_findings',
       evidence_ids: [],
       workflow_status: 'in_progress',
-      next_step: '接續下一項任務',
+      next_step: '接續下一個步驟',
       next_owner: wf?.next_owner || 'slice-implementer',
     },
     document: {
@@ -286,7 +286,7 @@ export function validateEnvelopeClient(mode, envelope) {
     return '命令封包必須為 JSON 物件。';
   }
   if (!envelope.workflow_id || typeof envelope.workflow_id !== 'string' || !envelope.workflow_id.trim()) {
-    return '請提供非空的 workflow_id。';
+    return '請填寫紀錄編號（workflow_id）。';
   }
   if (
     !envelope.operation_id ||

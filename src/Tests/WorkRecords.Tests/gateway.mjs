@@ -172,9 +172,23 @@ try {
   page.setDefaultTimeout(10000);
   const faults=[]; page.on("pageerror",e=>faults.push(e.message));
   await page.goto(board.url+"/?board=records#"+product);
-  await page.getByRole("button",{name:"建立工作流",exact:true}).click();
+  await page.getByRole("heading",{name:"工作紀錄",exact:true}).waitFor();
+  await page.getByText(/按步驟記錄工作過程/).waitFor();
+  await page.getByText(/從「新增工作紀錄」開始/).waitFor();
+  await page.getByRole("button",{name:"新增工作紀錄",exact:true}).click();
+  await page.getByLabel("紀錄編號 *",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:/建立工作流/}).count(),0);
   for(const [field,value] of Object.entries({id:"manual",title:"人工巡檢",kind:"review",goal:"核對庫存",owner:"ops",scope:"機房",next:"取得紀錄",nextowner:"ops"}))
     await page.locator("#wr-cw-"+field).fill(value);
+  // Opening the independent workflow board must preserve the unsubmitted record in this tab.
+  const [workflowPage]=await Promise.all([
+    page.context().waitForEvent("page",{timeout:10000}),
+    page.getByRole("link",{name:"工作流（另開分頁）"}).click()
+  ]);
+  try {
+    await workflowPage.waitForURL(board.url+"/?board=workflows#"+product,{timeout:10000});
+    assert.equal(await page.locator("#wr-cw-title").inputValue(),"人工巡檢");
+  } finally { await workflowPage.close(); }
   // Simulate an ambiguous reply after the real server commits. The next attempt must perform a receipt lookup.
   let count=0;
   await page.route("**/records/human/commands",async route=>{
@@ -183,12 +197,22 @@ try {
     assert.equal(committed.status(),200);
     await route.abort("failed");
   });
-  await page.getByRole("button",{name:"提交建立工作流",exact:true}).click();
+  await page.getByRole("button",{name:"儲存紀錄",exact:true}).click();
   await page.getByRole("button",{name:/重試核對原命令/}).waitFor();
   await page.reload();
   await page.getByRole("button",{name:/重試核對原命令/}).click();
-  await page.locator("#wr-tab-tasks").click();
+  await page.getByText("已確認工作紀錄儲存成功，沒有重複送出。").waitFor();
+  const receipt=page.getByText("最近一次操作明細");
+  const operation=page.locator("details").filter({has:receipt}).getByText(/operation_id：/);
+  await receipt.waitFor();
+  assert.equal(await operation.isVisible(),false);
+  await receipt.click();
+  await operation.waitFor();
+  await receipt.click();
+  await page.getByRole("tab",{name:/^步驟/}).click();
   await page.locator("#wr-panel-tasks").waitFor();
+  await page.getByText("目前尚未建立步驟。").waitFor();
+  await page.getByLabel("步驟編號 *",{exact:true}).waitFor();
   assert.equal(count,1);
   await page.unroute("**/records/human/commands");
   const markdown="# 庫存報告\n\n- [x] 已核對\n\n<script>window.wrong=true</script>\n\n[參考](https://example.invalid/report)";

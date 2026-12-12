@@ -21,10 +21,10 @@ async function verifySelection(page, origin, product) {
     await pending.promise;
     await route.fulfill({status:503,json:{error:"offline"}});
   },{times:1});
-  const details=page.getByRole("main",{name:"工作流詳細內容"});
+  const details=page.getByRole("main",{name:"工作紀錄詳細內容"});
   try {
     await page.getByRole("button",{name:/人工清點-two/}).click();
-    await details.getByText(/正在載入工作流上下文/).waitFor();
+    await details.getByText(/正在載入工作紀錄詳情/).waitFor();
     assert.equal(await details.locator("form").count(),0);
     assert.equal(await details.getByText("人工清點-one").count(),0);
   } finally { pending.resolve(); }
@@ -45,8 +45,9 @@ async function openLocal(page,origin,id,token) {
 export async function verifyRecordForms(page,origin,product,writer,target,restorer) {
   await verifySelection(page,origin,product);
   await openLocal(page,origin,product,writer);
+  await page.getByText(/依命名空間保存工作步驟、文件與附件/).waitFor();
   const click=name=>page.getByRole("button",{name,exact:true}).click();
-  const details=page.getByRole("main",{name:"工作流詳細內容"});
+  const details=page.getByRole("main",{name:"工作紀錄詳細內容"});
   const submit=async (name,revision)=>{
     const response=page.waitForResponse(r=>r.url().includes("/records/local/commands?"));
     await click(name);
@@ -57,16 +58,18 @@ export async function verifyRecordForms(page,origin,product,writer,target,restor
   };
 
   // LR-01..04. All mutations start in the actual portable forms.
-  await click("建立工作流");
+  await click("新增工作紀錄");
+  await page.getByLabel("紀錄編號",{exact:true}).waitFor();
   for (const [key,value] of Object.entries({id:"portable",title:"可攜盤點",goal:"記錄結果",scope:"機房",
     repo:"inventory",branch:"main",commit:"r77",policy:"3",template:"5",next:"執行",nextowner:"ops"})) {
     await page.locator("#wr-cw-"+key).fill(value);
   }
-  await submit("提交建立工作流",1);
+  await submit("儲存紀錄",1);
+  await page.getByText("已建立工作紀錄。").waitFor();
   await page.locator("#wr-up-next").fill("核對設備");
   await page.locator("#wr-up-status").selectOption("active");
-  await submit("儲存中繼資料",2);
-  await page.locator("#wr-tab-tasks").click();
+  await submit("儲存變更",2);
+  await page.getByRole("tab",{name:/^步驟/}).click();
   for(const [key,value] of Object.entries({id:"check",title:"確認設備",owner:"ops",order:"7"}))
     await page.locator("#wr-task-"+key).fill(value);
   await submit("提交新增步驟",3);
