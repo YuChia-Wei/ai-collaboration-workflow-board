@@ -130,6 +130,40 @@ public sealed class BacklogSprintBoundaryTests : IDisposable
             sprints.Select(s => s.StartDate));
     }
 
+    [Theory]
+    [InlineData(21, 1, true)]  // Mon 21 through Sun 27, immediately before the existing sprint.
+    [InlineData(22, 2, false)] // Tue 22 through Mon 28, sharing the existing sprint's first day.
+    public void Should_allow_an_earlier_sprint_only_when_it_ends_before_the_existing_start(
+        int startDay, int startWeekday, bool shouldAccept)
+    {
+        var productId = GivenRegisteredProduct("補排前一期");
+        var service = _db.CreateBacklogService();
+        var existingId = Guid.NewGuid();
+        Assert.True(service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 0, "local-owner",
+            new CreateSprint(existingId, "年末", new DateOnly(2026, 12, 28)))).Accepted);
+        Assert.True(service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 1, "local-owner",
+            new ConfigureSprints(1, startWeekday))).Accepted);
+
+        var earlierId = Guid.NewGuid();
+        var result = service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 2, "local-owner",
+            new CreateSprint(earlierId, "前一期", new DateOnly(2026, 12, startDay))));
+
+        Assert.Equal(shouldAccept, result.Accepted);
+        var saved = _db.Reopen().CreateBacklogService().GetBacklog(productId);
+        if (shouldAccept)
+        {
+            Assert.Equal(3, saved.Revision);
+            Assert.Equal(new[] { earlierId, existingId }, saved.Sprints.Select(s => s.Id));
+            Assert.Equal(new DateOnly(2026, 12, 27), saved.Sprints.First().EndDate);
+        }
+        else
+        {
+            Assert.Equal(409, result.Status);
+            Assert.Equal(2, saved.Revision);
+            Assert.Equal(existingId, Assert.Single(saved.Sprints).Id);
+        }
+    }
+
     [Fact]
     public void Should_reject_sprint_exceeding_dateonly_max_value_and_invalid_cadence()
     {
