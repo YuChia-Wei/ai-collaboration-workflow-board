@@ -70,6 +70,7 @@ public sealed class BacklogSprintBoundaryTests : IDisposable
     [InlineData(2024, 2, 26, 1, 1, 2024, 3, 3)]
     [InlineData(2026, 12, 31, 1, 4, 2027, 1, 6)]
     [InlineData(2023, 1, 1, 3, 7, 2023, 1, 21)]
+    [InlineData(9999, 12, 25, 1, 6, 9999, 12, 31)]
     public void Should_calculate_inclusive_sprint_end_date_matching_calendar_oracle_across_year_and_leap_boundaries(
         int startYear, int startMonth, int startDay, int durationWeeks, int startWeekday,
         int expectedEndYear, int expectedEndMonth, int expectedEndDay)
@@ -162,6 +163,54 @@ public sealed class BacklogSprintBoundaryTests : IDisposable
             Assert.Equal(2, saved.Revision);
             Assert.Equal(existingId, Assert.Single(saved.Sprints).Id);
         }
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(160, true)]
+    [InlineData(161, false)]
+    public void Should_require_a_nonempty_sprint_name_of_at_most_160_characters(int length, bool shouldAccept)
+    {
+        var productId = GivenRegisteredProduct("名稱邊界");
+        var service = _db.CreateBacklogService();
+        var name = new string('期', length);
+
+        var result = service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 0, "local-owner",
+            new CreateSprint(Guid.NewGuid(), name, new DateOnly(2026, 12, 28))));
+
+        Assert.Equal(shouldAccept, result.Accepted);
+        var saved = service.GetBacklog(productId);
+        if (shouldAccept)
+        {
+            Assert.Equal(name, Assert.Single(saved.Sprints).Name);
+        }
+        else
+        {
+            Assert.Equal(400, result.Status);
+            Assert.Empty(saved.Sprints);
+            Assert.Equal(0, saved.Revision);
+        }
+    }
+
+    [Fact]
+    public void Should_reject_reusing_a_sprint_id_even_for_a_disjoint_period()
+    {
+        var productId = GivenRegisteredProduct("期間識別");
+        var service = _db.CreateBacklogService();
+        var sprintId = Guid.NewGuid();
+        var firstStart = new DateOnly(2026, 12, 28);
+        Assert.True(service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 0, "local-owner",
+            new CreateSprint(sprintId, "原期間", firstStart))).Accepted);
+
+        var duplicate = service.Execute(new BacklogOperation(productId, Guid.NewGuid(), 1, "local-owner",
+            new CreateSprint(sprintId, "下一期", new DateOnly(2027, 1, 11))));
+
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(409, duplicate.Status);
+        var saved = _db.Reopen().CreateBacklogService().GetBacklog(productId);
+        Assert.Equal(1, saved.Revision);
+        Assert.Equal(new Sprint(sprintId, "原期間", firstStart, new DateOnly(2027, 1, 10)),
+            Assert.Single(saved.Sprints));
     }
 
     [Fact]
