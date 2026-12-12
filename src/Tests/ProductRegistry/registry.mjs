@@ -80,9 +80,21 @@ try {
     ? { executablePath: process.env.BOARD_BROWSER_PATH }
     : { channel: process.platform === "win32" ? "msedge" : "chrome" });
   const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
   await page.goto(board.url);
+  await page.getByRole("button", { name: "建立私人產品" }).click();
   await page.getByLabel("產品名稱", { exact: true }).fill("可獨立建立的產品");
+  const discard = page.waitForEvent("dialog").then(async dialog => {
+    assert.equal(dialog.type(),"confirm");
+    await dialog.dismiss();
+  });
+  await page.mouse.click(10,10);
+  await discard;
+  assert.equal(await page.getByLabel("產品名稱", { exact: true }).inputValue(),"可獨立建立的產品");
   await page.getByRole("button", { name: "建立產品" }).click();
+  await page.getByRole("link", { name: /規劃需求/ }).click();
   await page.getByRole("heading", { name: "可獨立建立的產品", exact: true }).waitFor();
   const bookmark = page.url();
   await page.route("**/api/local/products/*/name", async route => {
@@ -94,13 +106,53 @@ try {
       accepted: false, revision: 1, error: "revision_conflict",
     } });
   }, { times: 1 });
+  await page.getByText("管理與資料", {exact:true}).click();
+  await page.getByRole("button", { name:"變更產品名稱" }).click();
   await page.getByLabel("新產品名稱").fill("找回原操作後的名稱");
   await page.getByRole("button", { name: "重新命名" }).click();
-  await page.getByRole("button", { name: "確認並重送相同請求" }).click();
+  const retryRename = page.getByRole("button", { name: "確認並重送相同請求" });
+  await retryRename.waitFor();
+  await page.mouse.click(10,10);
+  await page.keyboard.press("Escape");
+  await retryRename.click();
   await page.getByRole("heading", { name: "找回原操作後的名稱", exact: true }).waitFor();
   await page.goto(bookmark);
   await page.getByRole("heading", { name: "找回原操作後的名稱", exact: true }).waitFor();
   assert.equal((await request("/" + new URL(bookmark).hash.slice(1))).body.revision, 2);
+  await page.getByRole("button", {name:/切換產品/}).click();
+  await page.getByLabel("搜尋關鍵字").fill("登錄產品");
+  await page.getByRole("dialog").getByText(id(3), {exact:true}).waitFor();
+  assert.equal(await page.getByRole("dialog").getByRole("link",{name:/登錄產品/}).count(), 2);
+  await page.getByRole("dialog").getByRole("link", {name:"登錄產品 " + id(1),exact:true}).click();
+  await page.getByRole("heading", {name:"登錄產品",exact:true}).waitFor();
+  assert.equal(new URL(page.url()).hash, "#" + id(1));
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("button", {name:"開啟導覽"}).click();
+  await page.getByRole("dialog").getByRole("link", {name:"工作首頁"}).click();
+  await page.getByRole("heading",{name:"工作首頁"}).waitFor();
+  await page.getByRole("button",{name:"建立私人產品"}).click();
+  await page.getByLabel("產品名稱", {exact:true}).fill("不需先建立需求");
+  await page.getByRole("button",{name:"建立產品",exact:true}).click();
+  await page.getByRole("link",{name:/直接建立工作流/}).click();
+  await page.getByRole("heading",{name:"不需先建立需求"}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("create"),"1");
+  await page.getByLabel("工作流名稱").fill("調查週日開診規則");
+  await page.getByLabel("工作流目標").fill("向診所確認例外時段");
+  await page.getByRole("button",{name:"建立工作流草稿"}).click();
+  await page.getByRole("heading",{name:"調查週日開診規則"}).waitFor();
+  await page.getByRole("button",{name:"編寫計畫"}).waitFor();
+  const planning = (await request("/" + new URL(page.url()).hash.slice(1) + "/planning")).body;
+  assert.equal(planning.workflows.length, 1);
+  assert.equal(planning.workflows[0].status,"draft");
+  assert.deepEqual(planning.workflows[0].pbis,[]);
+  await page.getByRole("button",{name:"開啟導覽"}).click();
+  await page.getByRole("dialog").getByRole("link",{name:"工作首頁"}).click();
+  await page.getByRole("heading",{name:"工作首頁"}).waitFor();
+  await page.getByRole("button",{name:"開啟導覽"}).click();
+  await page.getByRole("dialog").getByRole("button",{name:/切換產品 · 不需先建立需求/}).waitFor();
+  await page.getByRole("dialog").getByRole("link",{name:"調查週日開診規則"}).click();
+  await page.getByRole("heading",{name:"調查週日開診規則"}).waitFor();
+  assert.deepEqual(errors, []);
   console.log("PASS product registration, bounded catalog, revision conflict, receipts across restart, browser rename recovery and bookmark");
 } finally {
   try { await browser?.close(); }

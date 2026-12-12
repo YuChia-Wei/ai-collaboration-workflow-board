@@ -1,18 +1,13 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  styles,
   getProductId,
-  getProductName,
   fetchProductPlanning,
   createPlanningOperationRequest,
   generateOperationId,
   readUrlState,
   writeUrlState,
-  permitBoardNavigation,
-  statusLabel,
   coverageLabel,
   formatDateTime,
-  extractNativeId,
   extractNativeVersion,
   toPbiSelectionPayload,
   pbiSelectionKey,
@@ -20,20 +15,25 @@ import {
 } from './api';
 import { ProductOverview } from './ProductOverview';
 import { PbiWorkflows } from './PbiWorkflows';
-import { WorkflowDetail } from './WorkflowDetail';
+import { BackToWorkflows, WorkflowDetail } from './WorkflowDetail';
 import { useWorkflowOperations } from './WorkflowOperations';
 
+import { Icon } from '../ui.jsx';
+
+function creating() {
+  return new URLSearchParams(location.search).get('create') === '1';
+}
+
 const LIFECYCLE_GROUPS = [
-  { key: 'draft', label: '草稿 / 規劃中', matches: ['draft', 'planned', 'ready'] },
   { key: 'active', label: '執行中', matches: ['active', 'running', 'in_progress', 'blocked'] },
+  { key: 'draft', label: '草稿', matches: ['draft', 'planned', 'ready'] },
   { key: 'paused', label: '暫停', matches: ['paused'] },
   { key: 'completed', label: '已完成', matches: ['completed', 'done'] },
-  { key: 'cancelled', label: '已取消 / 結束', matches: ['cancelled', 'canceled', 'archived', 'terminated'] }
+  { key: 'cancelled', label: '已取消', matches: ['cancelled', 'canceled', 'archived', 'terminated'] }
 ];
 
-export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
+export function WorkflowBoard({ product, canPlan = false }) {
   const productId = getProductId(product);
-  const productName = getProductName(product);
 
   const [planning, setPlanning] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -43,13 +43,26 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
     const url = readUrlState();
     return url.workflowId || '';
   });
+  const previousWorkflow = useRef(selectedWorkflowId);
+  const listHeading = useRef(null);
+  useLayoutEffect(() => {
+    if (previousWorkflow.current && !selectedWorkflowId && listHeading.current) {
+      listHeading.current.focus({preventScroll:true});
+      window.scrollTo(0,0);
+    }
+    previousWorkflow.current = selectedWorkflowId;
+  }, [selectedWorkflowId]);
 
   const {pendingOp, submit} = useWorkflowOperations();
   const [lastReceiptInfo, setLastReceiptInfo] = useState(null);
   const [opError, setOpError] = useState('');
+  const feedback = useRef(null);
+  useEffect(()=>{
+    if ((lastReceiptInfo && !lastReceiptInfo.keepPosition) || opError) feedback.current?.scrollIntoView({block:'nearest'});
+  },[lastReceiptInfo,opError,selectedWorkflowId]);
 
   // Create workflow form state
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(creating);
   const [createTitle, setCreateTitle] = useState('');
   const [createGoal, setCreateGoal] = useState('');
   const [selectedPbiKeys, setSelectedPbiKeys] = useState({});
@@ -79,6 +92,7 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
     const syncFromUrl = () => {
       const url = readUrlState();
       setSelectedWorkflowId(url.workflowId || '');
+      setShowCreateForm(creating());
     };
     window.addEventListener('popstate', syncFromUrl);
     window.addEventListener('hashchange', syncFromUrl);
@@ -97,17 +111,18 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
     });
   };
 
-  const runOperation = async (preparedOp, successMessage) => {
+  const runOperation = async (preparedOp, successMessage, {keepPosition=false}={}) => {
     setOpError('');
+    setLastReceiptInfo(null);
     const result = await submit(preparedOp, 'workflow');
     if (!result) return false;
     if (result.outcome === 'accepted') {
       setLastReceiptInfo({
+        keepPosition,
         text: successMessage,
         operationId: preparedOp.operationId,
-        revision: result.receipt?.revision ?? result.receipt?.workflow?.revision ?? null,
-        scope: result.receipt?.scope ?? result.receipt?.workflow_ref ?? preparedOp.target,
-        summary: result.receipt?.summary ?? successMessage
+        revision: result.receipt.revision,
+        workflowId: preparedOp.target.workflowId
       });
       await loadPlanning();
       if (preparedOp.openCreatedWorkflow) {
@@ -120,7 +135,9 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
       return true;
     }
     if (result.outcome === 'rejected') {
-      setOpError(`${result.message} [${result.errorCode}]。請重新整理查閱最新狀態後再送出新意圖。`);
+      const message = '未儲存操作（'+result.errorCode+'），請重新讀取、核對內容後再送出。';
+      if (preparedOp.method === 'POST') throw new Error(message);
+      setOpError(message);
       return false;
     }
     return false;
@@ -141,12 +158,12 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
       body: {
         type: 'workflow.create',
         expectedRevision: 0,
-        title: createTitle.trim() || `新工作流程 ${wfId}`,
-        goal: createGoal.trim() || '協作處理工作範圍',
+        title: createTitle.trim(),
+        goal: createGoal.trim(),
         pbis
       }
     });
-    await runOperation({...prepared,openCreatedWorkflow:true}, `已建立工作流程 ${wfId}（關聯 ${pbis.length} 筆 PBI）。`);
+    await runOperation({...prepared,openCreatedWorkflow:true}, '已建立工作流草稿，關聯 '+pbis.length+' 筆需求。');
   };
 
   const groupedCatalog = useMemo(() => {
@@ -193,79 +210,40 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
     return cols;
   }, [planning, productId]);
 
-  if (!productId) {
-    return <div style={styles.container}>請先選擇一個產品。</div>;
+
+  function toggleCreate() {
+    const url = new URL(location.href);
+    if (showCreateForm) url.searchParams.delete('create');
+    else url.searchParams.set('create', '1');
+    window.history.replaceState(window.history.state, '', url);
+    setShowCreateForm(!showCreateForm);
+    setOpError('');
   }
 
-  return (
-    <div style={styles.container} data-testid="workflow-board">
-      <nav style={{ ...styles.card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }} aria-label="看板導覽">
-        <div>
-          <strong>{productName}</strong>{' '}
-          <span style={{ ...styles.mono, color: '#64748b' }}>#{productId}</span>
-          {!canPlan && (
-            <span style={{ ...styles.badge, marginLeft: '8px', backgroundColor: '#fef3c7', color: '#92400e' }}>
-              唯讀權限
-            </span>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            style={styles.button}
-            onClick={() => {
-              if (writeUrlState({ board: 'scrum', workflowId: '', productId, replace: false })) onSwitchBoard?.('scrum');
-            }}
-          >
-            Scrum Board
-          </button>
-          <button
-            type="button"
-            style={styles.primaryButton}
-            aria-current="page"
-            onClick={() => selectWorkflow('')}
-          >
-            Workflow Board（當前看板）
-          </button>
-          <button type="button" style={styles.button} onClick={() => {if (permitBoardNavigation()) loadPlanning();}} disabled={loading || locked}>
-            {loading ? '載入中...' : '重新整理'}
-          </button>
-        </div>
-      </nav>
+  function selectPbi(item, checked) {
+    const key = pbiSelectionKey(item);
+    setSelectedPbiKeys(keys => ({...keys, [key]:checked}));
+  }
 
-      {opError && (
-        <div style={styles.errorBanner} data-testid="board-op-error">
-          {opError}
+  if (!productId) return <p>請先選擇一個產品。</p>;
+  return <div className="wf-board" data-testid="workflow-board">
+    {opError && <div ref={feedback} role="alert" data-testid="board-op-error">{opError}</div>}
+    {lastReceiptInfo?.workflowId===selectedWorkflowId && <div ref={feedback} className="wf-receipt" role="status" data-testid="board-op-receipt">
+      <details>
+        <summary>{lastReceiptInfo.text}</summary>
+        <p>操作 {lastReceiptInfo.operationId} · 產品 {productId} · 工作流 {lastReceiptInfo.workflowId} · 修訂 {lastReceiptInfo.revision}</p>
+      </details>
+    </div>}
+    {loadError ? <div role="alert" className="wf-row">
+          {selectedWorkflowId && <BackToWorkflows productId={productId}/>}
+          {loadError} <button onClick={() => loadPlanning()}>重試</button>
         </div>
-      )}
-
-      {lastReceiptInfo && (
-        <div style={styles.successBanner} data-testid="board-op-receipt">
-          <strong>{lastReceiptInfo.summary}</strong> · Operation ID:{' '}
-          <span style={styles.mono}>{lastReceiptInfo.operationId}</span>
-          {lastReceiptInfo.scope && <span> · 產品 {lastReceiptInfo.scope.project_id} · 工作 {lastReceiptInfo.scope.workflow_id}</span>}
-          {lastReceiptInfo.revision != null ? ` · 修訂：${lastReceiptInfo.revision}` : ''}
+      : !planning ? <p role="status">正在讀取工作流…</p>
+      : selectedWorkflowId && !selectedWorkflow ? <div role="alert" data-testid="wrong-product-or-missing-workflow">
+          <BackToWorkflows productId={productId}/> 此產品查無這個工作流。
+          <details><summary>查看工作流 ID</summary>{selectedWorkflowId}</details>
         </div>
-      )}
-
-      {loadError ? (
-        <div style={styles.errorBanner}>
-          {loadError}
-          <button type="button" style={{ ...styles.button, marginLeft: '10px' }} onClick={() => loadPlanning()}>
-            重試
-          </button>
-        </div>
-      ) : !planning ? (
-        <div style={styles.card}>載入產品 Workflow 看板中...</div>
-      ) : selectedWorkflowId && !selectedWorkflow ? (
-        <div style={styles.warnBanner} data-testid="wrong-product-or-missing-workflow">
-          <div>此產品查無工作（workflow ID: {selectedWorkflowId}）。</div>
-          <button type="button" style={{ ...styles.button, marginTop: '8px' }} onClick={() => selectWorkflow('')}>
-            返回此產品的 Workflow Board
-          </button>
-        </div>
-      ) : selectedWorkflow ? (
-        <WorkflowDetail
+      : selectedWorkflow ? <WorkflowDetail
           key={selectedWorkflowId}
           productId={productId}
           planningWorkflow={selectedWorkflow}
@@ -274,186 +252,99 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
           canPlan={canPlan}
           pendingOp={pendingOp}
           onRunOperation={runOperation}
-          onBackToBoard={() => selectWorkflow('')}
           onRefreshPlanning={loadPlanning}
         />
-      ) : (
-        <div>
-          <div style={styles.headerRow}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: '20px' }}>Workflow 生命週期看板</h2>
-              <div style={{ fontSize: '13px', color: '#475569' }}>
-                共 {planning.workflows.length} 筆工作流程 · 原生 PBI {planning.backlog.items.length} 筆 · 外部觀察{' '}
-                {planning.catalog.pbis.length} 筆
-              </div>
-            </div>
-            {canPlan && (
-              <button
-                type="button"
-                style={locked ? styles.disabledButton : styles.primaryButton}
-                disabled={locked}
-                onClick={() => setShowCreateForm((v) => !v)}
-              >
-                {showCreateForm ? '關閉建立工作表單' : '建立新工作 (可無 PBI 或多選 PBI)'}
-              </button>
-            )}
-          </div>
-
-          {canPlan && showCreateForm && (
-            <form onSubmit={handleCreateWorkflow} style={styles.card} data-testid="create-workflow-form">
-              <h3 style={{ marginTop: 0, fontSize: '16px' }}>建立新工作流程 (expectedRevision: 0)</h3>
-              <div style={{ display: 'grid', gap: '8px', marginBottom: '10px' }}>
-                <input
-                  type="text"
-                  value={createTitle}
-                  onChange={(e) => setCreateTitle(e.target.value)}
-                  placeholder="工作標題"
-                  style={styles.input}
-                  disabled={locked}
-                />
-                <input
-                  type="text"
-                  value={createGoal}
-                  onChange={(e) => setCreateGoal(e.target.value)}
-                  placeholder="工作目標 (goal)"
-                  style={styles.input}
-                  disabled={locked}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px', marginBottom: '12px' }}>
-                <div style={styles.subCard}>
-                  <div style={{ fontWeight: 600, marginBottom: '6px' }}>
-                    選取原生 PBI ({planning.backlog.items.length})
-                  </div>
-                  {planning.backlog.items.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>目前沒有原生 PBI（可建立無 PBI 的工作）。</div>
-                  ) : (
-                    <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                      {planning.backlog.items.map((item) => {
-                        const id = extractNativeId(item);
-                        const key = pbiSelectionKey(item);
-                        return (
-                          <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '3px 0' }}>
-                            <input
-                              type="checkbox"
-                              checked={Boolean(selectedPbiKeys[key])}
-                              disabled={locked}
-                              onChange={(e) => setSelectedPbiKeys((p) => ({ ...p, [key]: e.target.checked }))}
-                            />
-                            <span>
-                              {id} {item.title || ''} (v:{extractNativeVersion(item)})
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div style={styles.subCard}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <strong>外部觀察 PBI ({planning.catalog.pbis.length})</strong>
-                    <select
-                      aria-label="建立工作時的外部項目分組"
-                      value={extGroupBy}
-                      onChange={(e) => setExtGroupBy(e.target.value)}
-                      style={{ fontSize: '12px', padding: '2px 6px' }}
-                    >
-                      <option value="auto">自動分組</option>
-                      <option value="project_status">依 Project 狀態</option>
-                      <option value="state">依 Issue 開關狀態</option>
-                    </select>
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#475569', marginBottom: '6px' }}>
-                    修訂：{planning.catalog.revision} · 涵蓋：{coverageLabel(planning.catalog.coverage)} · 觀察時間：
-                    {planning.catalog.observed_at ? formatDateTime(planning.catalog.observed_at) : '空'}
-                  </div>
-                  {planning.catalog.pbis.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: '#64748b' }} data-testid="catalog-empty-state">
-                      {planning.catalog.coverage === 'complete'
-                        ? '已確認零筆外部項目（complete 且清單為空）。'
-                        : planning.catalog.coverage === 'partial'
-                          ? '目前僅部分觀察且清單為空，尚未確認為零筆。'
-                          : planning.catalog.coverage === 'stale'
-                            ? '沿用過期觀察且清單為空，請注意資料時效。'
-                            : '尚未載入外部觀察（修訂 0 / unknown）。'}
-                    </div>
-                  ) : (
-                    <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                      {groupedCatalog.groups.map(([groupName, groupItems]) => (
-                        <div key={groupName} style={{ marginBottom: '6px' }}>
-                          <div style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{groupName}</div>
-                          {groupItems.map((item) => {
-                            const key = pbiSelectionKey(item);
-                            return (
-                              <label key={key} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '12px', padding: '3px 0' }}>
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(selectedPbiKeys[key])}
-                                  disabled={locked}
-                                  onChange={(e) => setSelectedPbiKeys((p) => ({ ...p, [key]: e.target.checked }))}
-                                />
-                                <span>
-                                  <strong>{item.repository_id}</strong> #{item.issue_number ?? item.number ?? item.issue_id}{' '}
-                                  {item.title} · 狀態：{item.issue_state}
-                                  {item.project_status ? ` · Project：${item.project_status}` : ''} · v:{item.source_version} ·{' '}
-                                  {formatDateTime(item.observed_at)}
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <button type="submit" style={locked ? styles.disabledButton : styles.primaryButton} disabled={locked}>
-                送出建立工作（已選 {Object.values(selectedPbiKeys).filter(Boolean).length} 筆 PBI）
-              </button>
-            </form>
-          )}
-
-          <div style={{ overflowX: 'auto', paddingBottom: '8px' }} data-testid="workflow-board-columns">
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${groupedWorkflows.length}, minmax(250px, 1fr))`, gap: '12px', minWidth: `${groupedWorkflows.length * 250}px` }}>
-              {groupedWorkflows.map((col) => (
-                <div key={col.key} style={styles.card} data-testid={`wf-col-${col.key}`}>
-                  <div style={{ fontWeight: 600, marginBottom: '10px', fontSize: '14px' }}>
-                    {col.label} ({col.workflows.length})
-                  </div>
-                  {col.workflows.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: '#94a3b8' }}>尚無此狀態工作</div>
-                  ) : (
-                    col.workflows.map((wf) => {
-                      const wfId = wf.workflow_ref?.workflow_id ?? wf.workflow_id;
-                      return (
-                        <div key={workflowRefKey(wf, productId)} style={styles.subCard}>
-                          <div style={{ fontWeight: 600, fontSize: '14px' }}>{wf.title || wfId}</div>
-                          <div style={{ fontSize: '12px', color: '#475569', margin: '4px 0' }}>
-                            <span style={styles.badge}>{statusLabel(wf.status)}</span>
-                            <span style={{ ...styles.mono, marginLeft: '6px' }}>rev {wf.revision}</span>
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#475569', marginBottom: '8px' }}>
-                            關聯 PBI：{wf.pbis.length} · 受阻：{wf.blocked_tasks} · 待決：{wf.pending_decisions}
-                            <div>更新：{formatDateTime(wf.updated_at)}</div>
-                          </div>
-                          <button type="button" style={styles.primaryButton} onClick={() => selectWorkflow(wfId)}>
-                            開啟詳情
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              ))}
-            </div>
+      : <>
+        <div className="wf-between">
+          <h1 tabIndex={-1} ref={listHeading}>工作流</h1>
+          <div className="wf-row">
+            <button disabled={locked || loading} onClick={() => {
+              setSelectedPbiKeys({});
+              loadPlanning();
+            }}>{loading ? '正在讀取…' : '重新整理'}</button>
+            {canPlan && <button className="primary" disabled={locked} onClick={toggleCreate} aria-expanded={showCreateForm}>
+              <Icon name={showCreateForm ? 'close' : 'plus'} size={16}/>
+              {showCreateForm ? '取消建立' : '建立工作流'}
+            </button>}
           </div>
         </div>
-      )}
-    </div>
-  );
+        <p className="wf-lead">共 {planning.workflows.length} 個工作流。選擇工作流來規劃任務、追蹤執行進度與交接。</p>
+        {canPlan && showCreateForm &&
+          <form className="wf-create wf-panel" onSubmit={handleCreateWorkflow} data-testid="create-workflow-form">
+            <h2>建立工作流草稿</h2>
+            <label>工作流名稱<input required maxLength={160} value={createTitle} onChange={e=>setCreateTitle(e.target.value)} placeholder="例如，確認跨月預約規則"/></label>
+            <label>工作流目標<textarea required rows={2} value={createGoal} onChange={e=>setCreateGoal(e.target.value)}/></label>
+            <div>
+              <h3>關聯需求</h3>
+              <p className="wf-lead">可以多選，也可以先建立工作流，之後再補上關聯。重新整理會重設勾選。</p>
+            </div>
+            <div className="wf-picker">
+              <section>
+                <h4>產品需求 · {planning.backlog.items.length}</h4>
+                {planning.backlog.items.length === 0 && <p>尚未建立需求。</p>}
+                {planning.backlog.items.map(item=>
+                  <label key={pbiSelectionKey(item)}>
+                    <input type="checkbox" checked={Boolean(selectedPbiKeys[pbiSelectionKey(item)])} onChange={e=>selectPbi(item,e.target.checked)}/>
+                    <span>{item.title}<small>版本 {extractNativeVersion(item)}</small></span>
+                  </label>)}
+              </section>
+              <section>
+                <div className="wf-between">
+                  <h4>外部觀察</h4>
+                  <select aria-label="建立工作流時的外部項目分組" value={extGroupBy} onChange={e=>setExtGroupBy(e.target.value)}>
+                    <option value="auto">自動分組</option>
+                    <option value="project_status">依 Project 狀態</option>
+                    <option value="state">依 Issue 開關狀態</option>
+                  </select>
+                </div>
+                <small>修訂 {planning.catalog.revision} · {coverageLabel(planning.catalog.coverage)} · {formatDateTime(planning.catalog.observed_at)}</small>
+                {!planning.catalog.pbis.length && <p data-testid="catalog-empty-state">
+                  {planning.catalog.coverage === 'complete' ? '已確認零筆外部項目。' : '目前沒有可選項目，尚未確認來源是否為空。'}
+                </p>}
+                {groupedCatalog.groups.map(([name,items])=>
+                  <div key={name}>
+                    <h4>{name}</h4>
+                    {items.map(item=><label key={pbiSelectionKey(item)}>
+                      <input type="checkbox" checked={Boolean(selectedPbiKeys[pbiSelectionKey(item)])} onChange={e=>selectPbi(item,e.target.checked)}/>
+                      <span>{item.repository_id} #{item.issue_number ?? item.number ?? item.issue_id} {item.title}
+                        <small>狀態：{item.issue_state} {item.project_status && '· '+item.project_status} · {item.source_version} · {formatDateTime(item.observed_at)}</small>
+                      </span>
+                    </label>)}
+                  </div>)}
+              </section>
+            </div>
+            <div className="wf-between">
+              <small>已選取 {Object.values(selectedPbiKeys).filter(Boolean).length} 筆需求</small>
+              <button className="primary" disabled={locked || loading || !createTitle.trim() || !createGoal.trim()}>建立工作流草稿</button>
+            </div>
+          </form>}
+        {!planning.workflows.length && !showCreateForm &&
+          <section className="wf-empty">
+            <Icon name="board" size={32}/>
+            <h2>還沒有工作流</h2>
+            <p>{canPlan ? '可以從工作流目標開始，之後再關聯需求。' : '目前只有檢視權限。'}</p>
+            <a href={'?board=scrum#'+encodeURIComponent(productId)}>前往需求看板 →</a>
+          </section>}
+        <div data-testid="workflow-board-columns">
+          {groupedWorkflows.filter(g=>g.workflows.length).map(group=>
+            <section key={group.key} className="wf-group" data-testid={'wf-col-'+group.key}>
+              <h2>{group.label} <span className="wf-count">{group.workflows.length}</span></h2>
+              <div className="wf-panel">
+                {group.workflows.map(wf=>
+                  <button type="button" className="wf-list-item" key={workflowRefKey(wf.workflow_ref)} onClick={()=>selectWorkflow(wf.workflow_id)}>
+                    <span className="wf-flex">
+                      <small>版本 {wf.revision} · {formatDateTime(wf.updated_at)}</small>
+                      <strong>{wf.title || '未命名工作流'}</strong>
+                      <small>關聯 {wf.pbis.length}　受阻 {wf.blocked_tasks}　待決 {wf.pending_decisions}</small>
+                    </span>
+                    {wf.pending_decisions > 0 && <span className="wf-attention">待決</span>}
+                    <Icon name="right" size={16}/>
+                  </button>)}
+              </div>
+            </section>)}
+        </div>
+      </>}
+  </div>;
 }
 
 export { ProductOverview, PbiWorkflows };

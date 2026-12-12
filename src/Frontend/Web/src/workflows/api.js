@@ -7,138 +7,11 @@ export const TERMINAL_WORKFLOW_STATUSES = new Set([
 ]);
 
 export const TASK_BOARD_COLUMNS = [
-  { key: 'pending', label: '待處理 (pending)' },
-  { key: 'in_progress', label: '進行中 (in_progress)' },
-  { key: 'blocked', label: '受阻 (blocked)' },
-  { key: 'completed', label: '已完成 (completed)' }
+  { key: 'pending', label: '待開始', icon: 'pending' },
+  { key: 'in_progress', label: '進行中', icon: 'doing' },
+  { key: 'blocked', label: '受阻', icon: 'block' },
+  { key: 'completed', label: '已完成', icon: 'done' }
 ];
-
-export const styles = {
-  container: {
-    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans TC', sans-serif",
-    color: '#0f172a',
-    lineHeight: 1.5,
-    maxWidth: '1280px',
-    margin: '0 auto',
-    padding: '16px'
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    border: '1px solid #cbd5e1',
-    borderRadius: '8px',
-    padding: '14px',
-    marginBottom: '12px',
-    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
-  },
-  subCard: {
-    backgroundColor: '#f8fafc',
-    border: '1px solid #e2e8f0',
-    borderRadius: '6px',
-    padding: '10px',
-    marginBottom: '8px'
-  },
-  headerRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '10px',
-    marginBottom: '12px'
-  },
-  button: {
-    padding: '6px 12px',
-    borderRadius: '6px',
-    border: '1px solid #cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#0f172a',
-    cursor: 'pointer',
-    fontSize: '13px',
-    fontWeight: 500
-  },
-  primaryButton: {
-    padding: '6px 12px',
-    borderRadius: '6px',
-    border: '1px solid #1d4ed8',
-    backgroundColor: '#2563eb',
-    color: '#ffffff',
-    cursor: 'pointer',
-    fontSize: '13px',
-    fontWeight: 500
-  },
-  dangerButton: {
-    padding: '6px 12px',
-    borderRadius: '6px',
-    border: '1px solid #b91c1c',
-    backgroundColor: '#dc2626',
-    color: '#ffffff',
-    cursor: 'pointer',
-    fontSize: '13px',
-    fontWeight: 500
-  },
-  disabledButton: {
-    padding: '6px 12px',
-    borderRadius: '6px',
-    border: '1px solid #e2e8f0',
-    backgroundColor: '#f1f5f9',
-    color: '#94a3b8',
-    cursor: 'not-allowed',
-    fontSize: '13px',
-    fontWeight: 500
-  },
-  badge: {
-    display: 'inline-block',
-    padding: '2px 8px',
-    borderRadius: '999px',
-    fontSize: '12px',
-    fontWeight: 600,
-    backgroundColor: '#e2e8f0',
-    color: '#334155'
-  },
-  infoBanner: {
-    backgroundColor: '#eff6ff',
-    border: '1px solid #93c5fd',
-    color: '#1e3a8a',
-    borderRadius: '8px',
-    padding: '12px',
-    marginBottom: '12px'
-  },
-  warnBanner: {
-    backgroundColor: '#fffbeb',
-    border: '1px solid #fcd34d',
-    color: '#92400e',
-    borderRadius: '8px',
-    padding: '12px',
-    marginBottom: '12px'
-  },
-  errorBanner: {
-    backgroundColor: '#fef2f2',
-    border: '1px solid #fca5a5',
-    color: '#991b1b',
-    borderRadius: '8px',
-    padding: '12px',
-    marginBottom: '12px'
-  },
-  successBanner: {
-    backgroundColor: '#f0fdf4',
-    border: '1px solid #86efac',
-    color: '#166534',
-    borderRadius: '8px',
-    padding: '12px',
-    marginBottom: '12px'
-  },
-  input: {
-    width: '100%',
-    boxSizing: 'border-box',
-    padding: '7px 10px',
-    borderRadius: '6px',
-    border: '1px solid #cbd5e1',
-    fontSize: '13px'
-  },
-  mono: {
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-    fontSize: '12px'
-  }
-};
 
 export function getProductId(product) {
   if (!product) return '';
@@ -202,23 +75,23 @@ export function isWorkflowActive(workflow) {
 export function statusLabel(status) {
   const key = String(status ?? '').trim().toLowerCase();
   const map = {
-    draft: '草稿 (draft)',
-    planned: '已規劃 (planned)',
-    ready: '就緒 (ready)',
-    active: '執行中 (active)',
-    running: '執行中 (running)',
-    in_progress: '進行中 (in_progress)',
-    paused: '暫停 (paused)',
-    blocked: '受阻 (blocked)',
-    pending: '待處理 (pending)',
-    completed: '已完成 (completed)',
-    done: '已完成 (done)',
-    cancelled: '已取消 (cancelled)',
-    canceled: '已取消 (canceled)',
-    archived: '已封存 (archived)',
-    deferred: '延後 (deferred)',
-    open: '開啟 (open)',
-    closed: '關閉 (closed)'
+    draft: '草稿',
+    planned: '已規劃',
+    ready: '就緒',
+    active: '執行中',
+    running: '執行中',
+    in_progress: '進行中',
+    paused: '暫停',
+    blocked: '受阻',
+    pending: '待處理',
+    completed: '已完成',
+    done: '已完成',
+    cancelled: '已取消',
+    canceled: '已取消',
+    archived: '已封存',
+    deferred: '延後',
+    open: '開啟',
+    closed: '關閉'
   };
   return map[key] || (status ? String(status) : '未知');
 }
@@ -304,9 +177,7 @@ export function formatSavedPbiLabel(pbi) {
     const title = pbi.title ? ` ${pbi.title}` : '';
     return `[外部] ${pbi.repository_id} #${num}${title}`;
   }
-  const id = extractNativeId(pbi);
-  const title = pbi.title ? ` ${pbi.title}` : '';
-  return `[原生] ${id}${title}`;
+  return `[原生] ${pbi.title || '未命名需求'}`;
 }
 
 export function normalizePlanningPayload(raw, fallbackProductId = '') {
@@ -319,9 +190,9 @@ export function normalizePlanningPayload(raw, fallbackProductId = '') {
     const ref = wf.workflow_ref;
     if (!sameRef(ref,buildWorkflowRef(wf.workflow_id,product.id)) ||
         !Array.isArray(wf.pbis) || !Array.isArray(wf.history) || !Array.isArray(wf.pending_decisions) || !Array.isArray(wf.blocked_tasks))
-      throw new Error('工作清單範圍或資料不完整。');
+      throw new Error('工作流清單範圍或資料不完整。');
     const key = workflowRefKey(ref);
-    if (seen.has(key)) throw new Error('產品規劃含有重複的工作識別。');
+    if (seen.has(key)) throw new Error('產品規劃含有重複的工作流識別。');
     seen.add(key);
     return {
       ...wf,
@@ -374,7 +245,7 @@ export function writeUrlState({ board, workflowId, productId, replace = false })
   if (productId) {
     url.hash = `#${encodeURIComponent(productId)}`;
   }
-  for (const key of ['repo','issue','item']) url.searchParams.delete(key);
+  for (const key of ['repo','issue','item','create','layout','kind','task']) url.searchParams.delete(key);
   const method = replace ? 'replaceState' : 'pushState';
   window.history[method]({}, '', url.toString());
   window.dispatchEvent(new PopStateEvent('popstate'));
@@ -452,13 +323,29 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 
+const boardActor = {subject_id:'local-owner',kind:'agent',binding_id:'local-board'};
+
+export function assignedToBoard(task) {
+  const actor = task.assignment?.actor;
+  return actor && actor.subject_id===boardActor.subject_id && actor.kind===boardActor.kind && actor.binding_id===boardActor.binding_id;
+}
+
+export function claimPayload(task) {
+  return {task_id:task.id,expected_definition_revision:task.definition_revision,session:null};
+}
+
+export function readTask(snapshot, task, signal) {
+  return sendCollaborationQuery({workflowRef:snapshot.workflow_ref,query:'task.read',signal,
+    payload:{task_id:task.id,definition_revision:task.definition_revision,at_revision:snapshot.revision}});
+}
+
 export async function sendPreparedOperation(op, signal) {
   const body = JSON.parse(op.bodyString);
   const ref = buildWorkflowRef(op.target.workflowId, op.target.productId);
   const raw = op.method === 'POST' ? body : {
     command: body.type, operation_id: op.operationId, workflow_ref: ref, expected_revision: body.expectedRevision, payload: body
   };
-  const authority = {owner_id:'local-owner', actor:{subject_id:'local-owner',kind:'agent',binding_id:'local-board'}};
+  const authority = {owner_id:'local-owner', actor:boardActor};
   const purpose = op.method === 'POST' ? 'workflow-board-command-v2' : 'workflow-board-planning';
   try {
     const digest = await sha256Utf8(canonical({purpose, authority, command:raw}));
@@ -501,14 +388,14 @@ export async function sendCollaborationQuery({workflowRef, query, payload={}, si
   if (query === 'operation.get') {
     const scoped = value.receipt || value;
     if (!sameRef(scoped.workflow_ref,workflowRef) || scoped.operation_id !== payload.operation_id)
-      throw new Error('回條與原始工作不符。');
+      throw new Error('回條與原始工作流不符。');
     return value;
   }
   if (query === 'capabilities' || query === 'workflow.find') return value;
-  if (!sameRef(value.workflow_ref,workflowRef)) throw new Error('讀回的工作識別不符。');
+  if (!sameRef(value.workflow_ref,workflowRef)) throw new Error('讀回的工作流識別不符。');
   if (query === 'context.page' && (value.section !== payload.section || !Number.isInteger(value.revision))) throw new Error('讀回的分頁不符。');
-  if (query === 'workflow.context' && (value.service_contract_version !== COLLABORATION_CONTRACT_VERSION || value.schema_version !== COLLABORATION_SCHEMA_VERSION || !Number.isInteger(value.revision))) throw new Error('工作快照版本不符。');
-  if (query === 'task.read' && (value.snapshot_revision !== payload.at_revision || value.summary?.id !== payload.task_id || value.summary?.definition_revision !== payload.definition_revision)) throw new Error('工作定義版次不符。');
+  if (query === 'workflow.context' && (value.service_contract_version !== COLLABORATION_CONTRACT_VERSION || value.schema_version !== COLLABORATION_SCHEMA_VERSION || !Number.isInteger(value.revision))) throw new Error('工作流快照版本不符。');
+  if (query === 'task.read' && (value.snapshot_revision !== payload.at_revision || value.summary?.id !== payload.task_id || value.summary?.definition_revision !== payload.definition_revision)) throw new Error('任務定義版次不符。');
   if (query === 'decision.read' && (value.snapshot_revision !== payload.at_revision || value.decision?.id !== payload.decision_id || value.decision?.revision !== payload.decision_revision)) throw new Error('決策版次不符。');
   if (query === 'document.read' && (value.ref?.document_id !== payload.document_ref.document_id || value.ref?.revision !== payload.document_ref.revision || value.ref?.content_hash !== payload.document_ref.content_hash || typeof value.content !== 'string' || await sha256Utf8(value.content) !== value.ref.content_hash)) throw new Error('文件版次或內容雜湊不符。');
   return value;
@@ -523,16 +410,16 @@ export async function loadWorkflowContext(workflowRef, signal) {
     const total = page.total;
     while (true) {
       if (page.total !== total || !Array.isArray(page.items) || records.length + page.items.length > total)
-        throw new Error('工作分頁筆數不符。');
+        throw new Error('工作流分頁筆數不符。');
       records.push(...page.items);
       if (!page.has_more) break;
-      if (!page.items.length || !page.cursor || seen.has(page.cursor)) throw new Error('工作分頁無法前進。');
+      if (!page.items.length || !page.cursor || seen.has(page.cursor)) throw new Error('工作流分頁無法前進。');
       seen.add(page.cursor);
       const next = await sendCollaborationQuery({workflowRef,query:'context.page',payload:{section,cursor:page.cursor},signal});
-      if (next.revision !== result.revision) throw new Error('分頁工作快照已變更。');
+      if (next.revision !== result.revision) throw new Error('分頁工作流快照已變更。');
       page = next.page;
     }
-    if (records.length !== total) throw new Error('未讀完同一份工作快照。');
+    if (records.length !== total) throw new Error('未讀完同一份工作流快照。');
     result[section] = records;
   }
   return result;

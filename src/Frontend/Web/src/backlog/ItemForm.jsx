@@ -9,10 +9,30 @@ export const parents = {
 };
 export const kinds = Object.keys(parents);
 
-export function ItemForm({ board, item, run, onDone }) {
-  const [kind, setKind] = useState(item?.kind ?? "Epic");
+export const childKind = kind => kinds.find(k => parents[k] === kind);
+
+export function SprintPicker({ board, value }) {
+  return <label>
+    Sprint
+    <select name="sprint" defaultValue={value ?? ""}>
+      <option value="">未排期</option>
+      {board.sprints.map((s) => (
+        <option key={s.id} value={s.id}>{s.name}</option>
+      ))}
+    </select>
+  </label>;
+}
+
+export function ItemForm({ board, item, parent, initialKind, run, onDone }) {
+  const [kind, setKind] = useState(item?.kind ?? childKind(parent?.kind) ?? initialKind ?? "Epic");
+  const [chosenParent, setChosenParent] = useState("");
+  const [epic, setEpic] = useState("");
+  const parentKind = !item && !parent && parents[kind];
+  const candidates = parentKind ? board.items.filter(i => i.kind === parentKind) : [];
+  const epics = board.items.filter(i => i.kind === "Epic");
+  const needsFeature = parentKind === "Feature" && (chosenParent === "new" || !candidates.length);
+  const needsEpic = needsFeature && (epic === "new" || !epics.length);
   const isBug = kind === "Bug";
-  const parentKind = parents[kind];
   async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -22,13 +42,21 @@ export function ItemForm({ board, item, run, onDone }) {
       title: values.get("title").trim(),
       description: values.get("description").trim(),
       sprintId: values.get("sprint") || null,
-      expectedBehavior: isBug ? values.get("expected").trim() : "",
-      actualBehavior: isBug ? values.get("actual").trim() : "",
-      relatedStoryId: isBug ? values.get("story") || null : null,
     };
-    if (!item)
-      Object.assign(data, { kind, parentId: values.get("parent") || null });
-    if (await run(item ? "edit" : "create", data)) {
+    let type = item ? "edit" : "create";
+    if (needsFeature) {
+      type = "createStoryWithParents";
+      data.epicId = needsEpic ? crypto.randomUUID() : epic;
+      if (needsEpic) data.epicTitle = values.get("epicTitle").trim();
+      data.featureId = crypto.randomUUID();
+      data.featureTitle = values.get("featureTitle").trim();
+    } else {
+      if (!item) Object.assign(data, { kind, parentId: parent?.id ?? (chosenParent || null) });
+      data.expectedBehavior = isBug ? values.get("expected").trim() : "";
+      data.actualBehavior = isBug ? values.get("actual").trim() : "";
+      data.relatedStoryId = isBug ? values.get("story") || null : null;
+    }
+    if (await run(type, data)) {
       if (!item) {
         form.reset();
         setKind("Epic");
@@ -39,43 +67,44 @@ export function ItemForm({ board, item, run, onDone }) {
   return (
     <form onSubmit={submit}>
       <div className="fields">
-        {!item && (
+        {parent && <p className="parent-preview">上層 · {parent.displayName}</p>}
+        {!item && !parent && (
           <label>
             類型
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              {kinds.map((k) => (
+            <select value={kind} onChange={(e) => { setKind(e.target.value); setChosenParent(""); setEpic(""); }}>
+              {kinds.filter(k => !parents[k] || k === "User Story" || board.items.some(i => i.kind === parents[k])).map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
           </label>
         )}
-        {!item && parentKind && (
-          <label>
-            父項目
-            <select key={kind} name="parent" required defaultValue="">
-              <option value="">選擇 {parentKind}</option>
-              {board.items
-                .filter((i) => i.kind === parentKind)
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.title}
-                  </option>
-                ))}
-            </select>
-          </label>
-        )}
-        <label>
-          Sprint
-          <select name="sprint" defaultValue={item?.sprintId ?? ""}>
-            <option value="">未排期</option>
-            {board.sprints.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SprintPicker board={board} value={item?.sprintId} />
       </div>
+      {parentKind && candidates.length > 0 && <label>
+        所屬 {parentKind}
+        <select required value={chosenParent} onChange={e => setChosenParent(e.target.value)}>
+          <option value="">選擇 {parentKind}</option>
+          {candidates.map(i => <option key={i.id} value={i.id}>{i.displayName}</option>)}
+          {kind === "User Story" && <option value="new">＋ 一併建立 Feature</option>}
+        </select>
+      </label>}
+      {needsFeature && <fieldset className="story-parents">
+        <legend>一併建立上層需求</legend>
+        <p>User Story 隸屬於 Feature。填寫缺少的上層，送出時一起建立。Sprint 只指派給這張 User Story。</p>
+        {epics.length > 0 && <label>所屬 Epic
+          <select required value={epic} onChange={e => setEpic(e.target.value)}>
+            <option value="">選擇 Epic</option>
+            {epics.map(i => <option key={i.id} value={i.id}>{i.displayName}</option>)}
+            <option value="new">＋ 一併建立 Epic</option>
+          </select>
+        </label>}
+        {needsEpic && <label>Epic 名稱
+          <input name="epicTitle" maxLength={300} required pattern=".*\S.*" placeholder="例如，線上預約"/>
+        </label>}
+        <label>Feature 名稱
+          <input name="featureTitle" maxLength={300} required pattern=".*\S.*" placeholder="例如，時段查詢"/>
+        </label>
+      </fieldset>}
       <label>
         標題
         <input
@@ -124,14 +153,14 @@ export function ItemForm({ board, item, run, onDone }) {
                 .filter((i) => i.kind === "User Story")
                 .map((i) => (
                   <option key={i.id} value={i.id}>
-                    {i.title}
+                    {i.displayName}
                   </option>
                 ))}
             </select>
           </label>
         </>
       )}
-      <button>{item ? "儲存修改" : "新增待辦"}</button>
+      <button className="primary">{item ? "儲存修改" : "建立需求"}</button>
     </form>
   );
 }
@@ -187,7 +216,7 @@ export function TransitionForm({ board, item, run, target }) {
                 .filter((i) => i.kind === "Bug" && i.id !== item.id)
                 .map((i) => (
                   <option value={i.id} key={i.id}>
-                    {i.title}
+                    {i.displayName}
                   </option>
                 ))}
             </select>

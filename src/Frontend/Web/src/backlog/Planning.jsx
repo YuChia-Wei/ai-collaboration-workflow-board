@@ -1,117 +1,6 @@
 import React, { useState } from "react";
 import { kinds } from "./ItemForm";
 
-const days = [
-  "星期一",
-  "星期二",
-  "星期三",
-  "星期四",
-  "星期五",
-  "星期六",
-  "星期日",
-];
-
-export function Sprints({ board, run, canPlan }) {
-  const { sprintSettings: cadence, sprints, items } = board;
-  return (
-    <>
-      <section>
-        <h2>Sprint 行事曆</h2>
-        <p>
-          每 {cadence.durationWeeks} 週一個 Sprint，從
-          {days[cadence.startWeekday - 1]}開始。
-        </p>
-        {sprints.length ? (
-          <ol className="sprint-list">
-            {sprints.map((s) => (
-              <li key={s.id}>
-                <strong>{s.name}</strong>
-                <span>
-                  {s.startDate} — {s.endDate}
-                </span>
-                <span>
-                  {items.filter((i) => i.sprintId === s.id).length} 項待辦
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="empty">尚未規劃 Sprint。</p>
-        )}
-      </section>
-      {canPlan && (
-        <>
-          <section>
-            <h2>建立 Sprint</h2>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = e.currentTarget,
-                  v = new FormData(form);
-                if (
-                  await run("createSprint", {
-                    sprintId: crypto.randomUUID(),
-                    name: v.get("name"),
-                    startDate: v.get("date"),
-                  })
-                )
-                  form.reset();
-              }}
-            >
-              <div className="fields">
-                <label>
-                  Sprint 名稱
-                  <input required name="name" maxLength={160} />
-                </label>
-                <label>
-                  開始日期
-                  <input required type="date" name="date" />
-                </label>
-              </div>
-              <button>建立 Sprint</button>
-            </form>
-          </section>
-          <section>
-            <h2>規劃週期</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const v = new FormData(e.currentTarget);
-                run("configureSprints", {
-                  durationWeeks: Number(v.get("weeks")),
-                  startWeekday: Number(v.get("day")),
-                });
-              }}
-            >
-              <div className="fields">
-                <label>
-                  週數
-                  <select defaultValue={cadence.durationWeeks} name="weeks">
-                    {[1, 2, 3, 4].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  起始星期
-                  <select name="day" defaultValue={cadence.startWeekday}>
-                    {days.map((d, i) => (
-                      <option value={i + 1} key={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <button>儲存週期</button>
-            </form>
-          </section>
-        </>
-      )}
-    </>
-  );
-}
-
 function FlowForm({ kind, flow, run, canPlan }) {
   const [draft, setDraft] = useState(() => structuredClone(flow));
   const [newId, setNewId] = useState("");
@@ -147,7 +36,7 @@ function FlowForm({ kind, flow, run, canPlan }) {
   }
   return (
     <section>
-      <h2>{kind} 工作流程</h2>
+      <h2>{kind} 狀態流程</h2>
       <label>
         初始階段
         <select
@@ -299,7 +188,7 @@ function FlowForm({ kind, flow, run, canPlan }) {
             className="save-flow"
             onClick={() => run("configureFlow", { kind, flow: draft })}
           >
-            儲存工作流程
+            儲存狀態流程
           </button>
         </>
       )}

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./board.css";
 import { ProductDirectory } from "./product-registry.jsx";
 import { ProductWorkspace } from "./ProductWorkspace.jsx";
-import "./board.css";
+import { WorkflowOperations } from "./workflows/WorkflowOperations.jsx";
 
 function App() {
   const [pageUrl, setPageUrl] = useState(location.href);
@@ -29,9 +30,11 @@ function App() {
     return () => controller.abort();
   }, [attempt]);
   if (!access) return <main>{error ? <div role="alert">{error} <button onClick={()=>setAttempt(n=>n+1)}>重試</button></div> : "載入 Board…"}</main>;
-  return <ProductDirectory selectedId={selected} onSelect={id=>{ location.hash = id; setPageUrl(location.href); }} canPlan={access.canPlan}>
-    {product => <ProductWorkspace key={product.id} product={product} canPlan={access.canPlan}/>}
-  </ProductDirectory>;
+  return <WorkflowOperations>
+    <ProductDirectory selectedId={selected} canPlan={access.canPlan}>
+      {product => <ProductWorkspace key={product.id} product={product} canPlan={access.canPlan}/>}
+    </ProductDirectory>
+  </WorkflowOperations>;
 }
 
 createRoot(document.getElementById("root")).render(<App />);

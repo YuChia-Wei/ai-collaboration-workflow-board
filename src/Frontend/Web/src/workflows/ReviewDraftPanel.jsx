@@ -88,7 +88,7 @@ export function ReviewDraftPanel({snapshot, onDirtyChange}) {
     {candidates.map(c=><button key={c.kind+c.id} onClick={()=>change(c)}>{c.title} · r{c.revision}</button>)}
     {error && <p role="alert">{error}</p>}
     {selection && detail && <div><h4>{selection.title}</h4>
-      <p>{selection.id} · 目標版次 {selection.revision} · 工作快照 {revision}</p>
+      <p>{selection.id} · 目標版次 {selection.revision} · 工作流快照 {revision}</p>
       <pre>{JSON.stringify(detail.resolution ?? detail.result ?? detail.options,null,2)}</pre>
       <label>建議處置<select value={outcome} onChange={e=>edit(setOutcome,e.target.value)}>
         <option value="">選擇處置</option>{choices.map(([v,t])=><option value={v} key={v}>{t}</option>)}</select></label>

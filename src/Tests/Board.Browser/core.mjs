@@ -255,12 +255,23 @@ try {
   await page.goto(board.url);
   await page.getByRole("alert").filter({hasText:"有 1 個產品讀取失敗"}).waitFor();
   await page.getByRole("article").filter({has:page.getByRole("heading",{name:"部分讀取範例",exact:true})})
-    .getByRole("alert").filter({hasText:"此產品的工作暫時無法讀取"}).waitFor();
+    .getByRole("alert").filter({hasText:"此產品的工作流暫時無法讀取"}).waitFor();
   await page.getByText("待決事項 · 採用哪個方案",{exact:true}).waitFor();
-  await page.getByText("已讀取 1 個產品 · 共 1 個工作流程 · 1 個執行中",{exact:true}).waitFor();
+  await page.getByText("已讀取 1 個產品 · 共 1 個工作流 · 1 個執行中",{exact:true}).waitFor();
+  await page.getByRole("link",{name:/有阻礙或待決/}).click();
+  await page.getByText("待決事項 · 採用哪個方案",{exact:true}).waitFor();
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog");
+  await search.getByLabel("搜尋關鍵字").fill("同一份工作");
+  assert.equal(new URL(await search.getByRole("link",{name:/同一份工作/}).getAttribute("href"), board.url).searchParams.get("item"), item);
+  await search.getByLabel("搜尋關鍵字").fill("核對週日");
+  assert.equal(new URL(await search.getByRole("link",{name:/核對週日資料/}).getAttribute("href"), board.url).searchParams.get("workflow"), "W1");
+  await page.keyboard.press("Escape");
+  await search.waitFor({state:"hidden"});
   assert.deepEqual(await http(base+"/planning"),beforeOverview);
   await page.getByRole("link",{name:"核對週日資料"}).click();
   await page.getByText("保留來源選取版本",{exact:false}).first().waitFor();
+  await page.getByText("管理與資料",{exact:true}).click();
   await page.getByRole("link",{name:"固定來源目錄"}).click();
   await page.getByRole("status").filter({hasText:"顯示第 1 至 30 筆"}).waitFor();
   assert.equal(await page.getByRole("list",{name:"來源工作清單"}).getByRole("listitem").count(),30);
@@ -323,6 +334,30 @@ try {
   assert.equal(await original.getByRole("heading",{name:"接手時先查來源版本。"}).count(),0);
   await verifyDeliveryIndependence(page,unavailableProduct);
   assert.deepEqual(faults,[]);
+  // A task saved through the CLI can be read through MCP without inventing a plan document.
+  const draftRef={...ref,workflow_id:"draft-first"};
+  await http(base+"/workflows/draft-first/operations/create-draft","PUT",{
+    type:"workflow.create",expectedRevision:0,title:"先新增任務",goal:"跨入口核對計畫依據",pbis:[]});
+  const addTask=structuredClone(plan);
+  addTask.workflow_ref=draftRef;
+  addTask.operation_id="add-before-plan";
+  addTask.payload.plan=null;
+  addTask.payload.task_changes[0].definition.plan_basis=null;
+  const taskFile=join(directory,"add-task.json");
+  await writeFile(taskFile,JSON.stringify(addTask));
+  assert.equal((await cli("submit","--file",taskFile)).data.revision,2);
+  const unbound=await call("tools/call",{name:"board_task_read",arguments:{...envelope,query:"task.read",
+    payload:{workflow_ref:draftRef,task_id:"T1",definition_revision:1,at_revision:2}}});
+  assert.equal(unbound.isError,false,JSON.stringify(unbound));
+  assert.equal(unbound.structuredContent.definition.plan_basis,null);
+  assert.equal(unbound.structuredContent.summary.plan_basis,null);
+  assert.equal(unbound.structuredContent.summary.ready,false);
+  const bind=await call("tools/call",{name:"board_plan_revise",arguments:{...plan,workflow_ref:draftRef,
+    operation_id:"bind-first-plan",expected_revision:2,payload:{...plan.payload,task_changes:[],unaffected_task_ids:["T1"]}}});
+  assert.equal(bind.isError,false,JSON.stringify(bind));
+  const bound=await cli("task","--workflow","draft-first","--task","T1","--definition-revision","2","--at-revision","3");
+  assert.deepEqual(bound.data.definition.plan_basis,plan.payload.task_changes[0].definition.plan_basis);
+  assert.equal(bound.data.summary.ready,true);
   console.log("PASS YARP, cross-product overview, native PBI link, CLI replay, MCP handoff, pinned catalog and exact document");
 } finally {
   rpc?.stdin.end();

@@ -17,19 +17,19 @@ export async function verifyPlanningLinks(page, board, project, send) {
   await send(base+"/backlog/operations/"+randomUUID(),{type:"create",expectedRevision:0,data:{kind:"Epic",itemId:cardId,title:"院內預約"}},"PUT");
   const readPlanning = async ()=>(await page.request.get(board.url+base+"/planning")).json();
   await page.goto(board.url+"/?board=workflows#"+project);
-  await page.getByRole("button",{name:/建立新工作 \(/}).click();
+  await page.getByRole("button",{name:"建立工作流",exact:true}).click();
   const form = page.getByTestId("create-workflow-form");
-  await form.getByLabel("建立工作時的外部項目分組").selectOption("state");
+  await form.getByLabel("建立工作流時的外部項目分組").selectOption("state");
   await form.getByText("open",{exact:true}).waitFor();
   await form.getByText("closed",{exact:true}).waitFor();
   const external = form.getByRole("checkbox",{name:/repo-B.*#12.*來源乙.*closed/});
   await external.check();
   assert.equal(await form.getByRole("checkbox",{name:/repo-A.*#12/}).isChecked(),false);
-  await form.getByLabel("建立工作時的外部項目分組").selectOption("project_status");
+  await form.getByLabel("建立工作流時的外部項目分組").selectOption("project_status");
   await form.getByText("Done",{exact:true}).waitFor();
   assert.equal(await external.isChecked(),true);
-  await form.getByPlaceholder("工作標題",{exact:true}).fill("跨來源工作");
-  await form.getByPlaceholder("工作目標 (goal)",{exact:true}).fill("核對兩張獨立的來源卡");
+  await form.getByLabel("工作流名稱",{exact:true}).fill("跨來源工作");
+  await form.getByLabel("工作流目標",{exact:true}).fill("核對兩張獨立的來源卡");
 
   // The write reaches the real host and commits; only the page's first response is lost.
   const attempts=[];
@@ -46,14 +46,18 @@ export async function verifyPlanningLinks(page, board, project, send) {
       await route.abort("failed");
     } else await route.continue();
   });
-  const submit = form.getByRole("button",{name:/送出建立工作/});
+  const submit = form.getByRole("button",{name:"建立工作流草稿"});
   await submit.click();
   const pending = page.getByTestId("board-pending-operation");
   await pending.getByRole("button",{name:"重送相同請求"}).waitFor();
+  const guid = /[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/i;
+  assert.doesNotMatch(await pending.innerText(),guid);
   assert.equal(await submit.isDisabled(),true);
   await pending.getByRole("button",{name:"重送相同請求"}).click();
-  const details = page.getByRole("region",{name:"工作詳情"});
+  const details = page.getByRole("region",{name:"工作流詳情"});
   await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  assert.doesNotMatch(await details.innerText(),guid);
+  assert.doesNotMatch(await page.getByTestId("board-op-receipt").innerText(),guid);
   assert.equal(lookups,1);
   assert.equal(attempts.length,2);
   assert.deepEqual(attempts[0],attempts[1]);
@@ -66,6 +70,8 @@ export async function verifyPlanningLinks(page, board, project, send) {
   assert.equal(created[0].pbis[0].repository_id,"repo-B");
   assert.equal(created[0].pbis[0].source_version,"B-v1");
 
+  const links = details.getByRole("button",{name:"關聯需求",exact:true});
+  await links.click();
   await details.getByLabel("院內預約").check();
   await details.getByRole("button",{name:"連結所選項目"}).click();
   const native = details.getByRole("link",{name:/原生.*院內預約/});
@@ -73,26 +79,28 @@ export async function verifyPlanningLinks(page, board, project, send) {
   const related = page.getByTestId("pbi-workflows");
   await related.getByText("跨來源工作",{exact:true}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("item"),cardId);
-  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await related.getByRole("button",{name:/跨來源工作/}).click();
   await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("workflow"),workflow);
   assert.equal(new URL(page.url()).searchParams.has("item"),false);
   const saved = details.getByRole("link",{name:/外部.*repo-B.*來源乙/});
+  await links.click();
   await saved.click();
   assert.equal(new URL(page.url()).searchParams.get("issue"),"I-12");
   await related.getByText(/狀態：closed/).waitFor();
-  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await related.getByRole("button",{name:/跨來源工作/}).click();
   await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
   assert.equal(new URL(page.url()).searchParams.has("repo"),false);
   await observe(1,"complete",[]);
+  await links.click();
   await saved.locator("..").getByRole("button",{name:"解除關聯"}).click();
-  await details.getByText(new RegExp(" · r3 · "+workflow+"$")).waitFor();
+  await details.getByText("工作流版本 3",{exact:true}).waitFor();
   const history = details.locator("details").filter({hasText:"建立與關聯歷史"});
   await history.locator("summary").click();
   await history.getByRole("link",{name:/外部.*repo-B.*來源乙/}).last().click();
   await page.getByText(/歷史選取快照 · repo-B · B-v1/).waitFor();
   await related.getByText(/歷史儲存版本：B-v1/).waitFor();
-  await related.getByRole("button",{name:"開啟工作詳情"}).click();
+  await related.getByRole("button",{name:/跨來源工作/}).click();
   await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
   const [stored] = await record();
   assert.deepEqual(stored.history.map(e=>e.action),["created","linked","unlinked"]);
@@ -100,13 +108,14 @@ export async function verifyPlanningLinks(page, board, project, send) {
 
   // A malformed successful response must be distinguishable from an empty product.
   await page.route("**/planning",route=>route.fulfill({json:{product:{id:project},workflows:[]}}),{times:1});
-  await page.getByRole("navigation",{name:"看板導覽"}).getByRole("button",{name:"重新整理"}).click();
+  await details.getByRole("button",{name:"重新讀取工作流"}).click();
   await page.getByText(/產品規劃資料缺漏/).waitFor();
   await page.getByRole("button",{name:"重試",exact:true}).click();
   await details.getByRole("heading",{name:"跨來源工作",exact:true}).waitFor();
+  await links.click();
   await native.click();
-  await related.getByRole("button",{name:"從此項目建立工作"}).click();
-  await related.getByPlaceholder("工作標題（選填）").fill("快速建立的院內工作");
+  await related.getByRole("button",{name:"建立工作流",exact:true}).click();
+  await related.getByPlaceholder("工作流名稱（選填）").fill("快速建立的院內工作");
   const submitted = [];
   await page.route(routePattern, async route => {
     submitted.push([route.request().url(), route.request().postData()]);
@@ -120,12 +129,12 @@ export async function verifyPlanningLinks(page, board, project, send) {
   const retry = page.getByTestId("pbi-pending-op").getByRole("button",{name:"重送相同請求"});
   await retry.waitFor();
   assert.ok(await page.getByRole("button",{name:"關閉詳情", exact:true}).isDisabled());
-  assert.ok(await page.getByRole("button",{name:"Sprint",exact:true}).isDisabled());
-  assert.ok(await page.getByRole("button",{name:"新增待辦",exact:true}).isDisabled());
+  assert.ok(await page.getByRole("button",{name:"設定",exact:true}).isDisabled());
+  assert.ok(await page.getByRole("button",{name:"新增需求",exact:true}).isDisabled());
   await page.getByRole("navigation",{name:"產品功能"}).getByRole("link",{name:"Workflow Board"}).click();
   assert.equal(new URL(page.url()).searchParams.get("item"),cardId);
   await retry.click();
-  await related.getByRole("heading",{name:"關聯工作流程（目前連結：2）"}).waitFor();
+  await related.getByRole("heading",{name:"關聯工作流 · 2"}).waitFor();
   await page.unroute(routePattern);
   assert.equal(submitted.length,2);
   assert.deepEqual(submitted[0],submitted[1]);
@@ -134,7 +143,12 @@ export async function verifyPlanningLinks(page, board, project, send) {
   const [second] = quick;
   assert.equal(second.pbis.length,1);
   assert.equal(second.pbis[0].item_id,cardId);
-  await related.getByText(new RegExp("產品 "+project+".*工作 "+second.workflow_id+".*修訂 1")).waitFor();
+  const feedback = related.getByRole("status");
+  await feedback.getByText("已建立工作流草稿「快速建立的院內工作」並關聯此需求。",{exact:true}).waitFor();
+  assert.doesNotMatch(await related.innerText(),guid);
+  await feedback.getByText("操作明細",{exact:true}).click();
+  await feedback.getByText(new RegExp("操作 OP-.*產品 "+project+".*工作流 "+second.workflow_id+".*修訂 1")).waitFor();
+  await feedback.getByText("操作明細",{exact:true}).click();
 
   // Another writer unlinks the card after Planning was read and before the context read.
   const race = "**/collaboration/queries";
@@ -151,10 +165,12 @@ export async function verifyPlanningLinks(page, board, project, send) {
     }
     return route.continue();
   });
-  await page.goto(board.url+"/?board=workflows&workflow="+second.workflow_id+"#"+project);
-  await details.getByText("目前沒有關聯工作項目。").waitFor();
+  await feedback.getByRole("button",{name:"開啟工作流",exact:true}).click();
+  await links.click();
+  assert.equal(new URL(page.url()).searchParams.get("workflow"),second.workflow_id);
+  await details.getByText("目前沒有關聯需求。").waitFor();
   assert.ok(unlinked);
-  await details.getByText(new RegExp(" · r2 · "+second.workflow_id+"$")).waitFor();
+  await details.getByText("工作流版本 2",{exact:true}).waitFor();
   assert.equal(await details.getByRole("button",{name:"解除關聯"}).count(),0);
   await page.unroute(race);
 
@@ -177,16 +193,18 @@ export async function verifyPlanningLinks(page, board, project, send) {
     response.url().endsWith("/collaboration/queries") && (await response.json()).revision === 4);
   await page.reload();
   await latest;
-  await details.getByRole("alert").filter({hasText:"工作版本已變更"}).waitFor();
+  await details.getByRole("alert").filter({hasText:"工作流版本已變更"}).waitFor();
   assert.equal(changes,2);
-  for (const name of ["解除關聯", "連結所選項目", "協作操作", "審閱草稿"]) {
+  assert.equal(await details.getByText("管理工作流",{exact:true}).count(),0);
+  for (const name of ["解除關聯", "連結所選項目", "交接紀錄", "審閱草稿"]) {
     assert.equal(await details.getByRole("button",{name,exact:true}).count(),0);
   }
   await page.unroute(race);
-  await details.getByRole("button",{name:"重新讀取工作",exact:true}).click();
-  await details.getByText(new RegExp(" · r4 · "+second.workflow_id+"$")).waitFor();
-  await details.getByText("目前沒有關聯工作項目。").waitFor();
-  await details.getByRole("button",{name:"協作操作",exact:true}).waitFor();
+  await details.getByRole("button",{name:"重新讀取工作流",exact:true}).click();
+  await details.getByText("工作流版本 4",{exact:true}).waitFor();
+  await links.click();
+  await details.getByText("目前沒有關聯需求。").waitFor();
+  await details.getByRole("button",{name:"交接紀錄",exact:true}).waitFor();
 
   // A valid native selection must not be committed if the second, external selection expired.
   await observe(2,"complete",observations);
