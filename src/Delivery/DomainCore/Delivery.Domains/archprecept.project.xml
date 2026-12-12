@@ -1,0 +1,4 @@
+<ArchPrecept version="1" layer="domain">
+  <Role name="aggregate" metadataName="Delivery.Domains.ProductDelivery" assembly="Delivery.Domains" />
+  <Expected type="Delivery.Domains.ProductDelivery" role="aggregate" />
+</ArchPrecept>

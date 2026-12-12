@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <ProjectReference Include="../../../ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
     <ProjectReference Include="../../../ProductBacklog/DomainCore/ProductBacklog.Applications/ProductBacklog.Applications.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />

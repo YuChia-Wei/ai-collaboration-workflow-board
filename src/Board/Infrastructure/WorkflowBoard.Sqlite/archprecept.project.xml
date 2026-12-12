@@ -4,4 +4,5 @@
   <Role name="db-context" metadataName="Microsoft.Data.Sqlite.SqliteConnection" assembly="Microsoft.Data.Sqlite" />
   <Expected type="WorkflowBoard.Sqlite.SqliteProductRegistry" role="repository" />
   <Expected type="WorkflowBoard.Sqlite.SqliteProductBacklog" role="repository" />
+  <Expected type="WorkflowBoard.Sqlite.SqliteDelivery" role="repository" />
 </ArchPrecept>

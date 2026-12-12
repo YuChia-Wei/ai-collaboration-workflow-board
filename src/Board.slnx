@@ -16,7 +16,12 @@
   <Folder Name="/Board/Infrastructure/">
     <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
   </Folder>
+  <Folder Name="/Delivery/DomainCore/">
+    <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
+  </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
+    <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
   </Folder>
 </Solution>

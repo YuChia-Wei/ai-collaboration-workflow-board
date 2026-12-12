@@ -1,0 +1,11 @@
+.delivery { max-width: 68rem; }
+.delivery > section, .delivery > fieldset { margin-block: 1.5rem; }
+.delivery section > h3 { margin: 1.2rem 0 .4rem; }
+.delivery details { padding: .55rem .25rem; border-bottom: 1px solid #d1dcd7; }
+.delivery summary { cursor: pointer; overflow-wrap: anywhere; }
+.delivery p, .delivery li { overflow-wrap: anywhere; }
+.delivery-form { display: grid; gap: .75rem; max-width: 48rem; }
+.delivery-form fieldset { margin: 0; min-width: 0; }
+.delivery-form fieldset button { margin: .35rem 0; }
+.delivery-form input:not([type=checkbox]), .delivery-form select { max-width: 100%; }
+.delivery-scope { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; align-items: end; padding-block: .4rem; }
