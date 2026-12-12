@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using ProductBacklog.Applications;
 using ProductRegistry.Applications;
 using WorkflowBoard.Sqlite;
 
@@ -25,6 +26,8 @@ public sealed class TemporaryBoardDatabase : IDisposable
     public ProductRegistryService CreateRegistryService() =>
         new(new SqliteProductRegistry(Database));
 
+    public ProductBacklogService CreateBacklogService() =>
+        new(new SqliteProductBacklog(Database));
 
     /// <summary>
     /// Opens a fresh BoardDatabase handle pointing to the same SQLite file to verify persistence across restarts.
@@ -39,11 +42,14 @@ public sealed class TemporaryBoardDatabase : IDisposable
     public ProductRegistryService CreateIndependentRegistryService() =>
         new(new SqliteProductRegistry(OpenAndInitialize(DatabasePath)));
 
+    public ProductBacklogService CreateIndependentBacklogService() =>
+        new(new SqliteProductBacklog(OpenAndInitialize(DatabasePath)));
 
     private static BoardDatabase OpenAndInitialize(string path)
     {
         var db = new BoardDatabase(path);
         SqliteProductRegistry.Initialize(db);
+        SqliteProductBacklog.Initialize(db);
         return db;
     }
 

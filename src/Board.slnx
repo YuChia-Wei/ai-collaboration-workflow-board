@@ -9,6 +9,10 @@
     <Project Path="ProductRegistry/DomainCore/ProductRegistry.Domains/ProductRegistry.Domains.csproj" />
     <Project Path="ProductRegistry/DomainCore/ProductRegistry.Applications/ProductRegistry.Applications.csproj" />
   </Folder>
+  <Folder Name="/ProductBacklog/DomainCore/">
+    <Project Path="ProductBacklog/DomainCore/ProductBacklog.Domains/ProductBacklog.Domains.csproj" />
+    <Project Path="ProductBacklog/DomainCore/ProductBacklog.Applications/ProductBacklog.Applications.csproj" />
+  </Folder>
   <Folder Name="/Board/Infrastructure/">
     <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
   </Folder>
