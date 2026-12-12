@@ -3,7 +3,6 @@ using System.Text.Json;
 using Delivery.Applications;
 using Delivery.Domains;
 using Microsoft.Data.Sqlite;
-using ProductBacklog.Domains;
 
 namespace WorkflowBoard.Sqlite;
 
@@ -104,9 +103,8 @@ public sealed class SqliteDelivery : SqliteRepository, IDelivery
 
     private static Dictionary<Guid, ProductItem> ReadItems(SqliteCommand cmd)
     {
-        cmd.CommandText = "SELECT backlog FROM products WHERE id=$id";
-        var json = (string)cmd.ExecuteScalar()!;
-        return JsonSerializer.Deserialize<Backlog>(json)!.Items.ToDictionary(i => i.Id, i => new ProductItem(i.Id, i.Title, i.SourceVersion, i.ParentId));
+        return SqliteProductBacklog.Read(cmd).Items.ToDictionary(i => i.Id,
+            i => new ProductItem(i.Id, i.Title, i.SourceVersion, i.ParentId));
     }
 
     private static DeliveryReceipt? ReadReceipt(SqliteCommand cmd, string? digest)

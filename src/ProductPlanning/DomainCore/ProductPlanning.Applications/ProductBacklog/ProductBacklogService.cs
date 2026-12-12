@@ -1,5 +1,3 @@
-using ProductBacklog.Domains;
-
 namespace ProductBacklog.Applications;
 
 public sealed class ProductBacklogService
@@ -11,7 +9,7 @@ public sealed class ProductBacklogService
         _backlogs = backlogs;
     }
 
-    public Backlog GetBacklog(Guid productId) => _backlogs.Get(productId);
+    public BacklogView GetBacklog(Guid productId) => _backlogs.Get(productId);
 
     public BacklogReceipt? FindReceipt(Guid productId, Guid operationId) => _backlogs.FindReceipt(productId, operationId);
 

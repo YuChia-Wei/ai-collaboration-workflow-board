@@ -5,7 +5,7 @@ namespace ProductBacklog.Domains;
 
 public sealed record Item(
     Guid Id, string Kind, string Title, string Description, Guid? ParentId,
-    Guid? RelatedStoryId, string ExpectedBehavior, string ActualBehavior, Guid? SprintId,
+    Guid? RelatedStoryId, string ExpectedBehavior, string ActualBehavior, SprintId? SprintId,
     string StateId, string Status, string SourceVersion, DateTimeOffset UpdatedAt,
     IImmutableList<StateChange> History) : IDomainEntity<Guid>;
 

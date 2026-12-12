@@ -27,6 +27,14 @@ test("only the registry can create products or change their identity fields", ()
     "UPDATE products SET backlog = $value,\nrevision = revision + 1 WHERE id = $id"), /writes belong/);
 });
 
+test("calendar and backlog writers cannot change one another's storage", () => {
+  const inspect = (file, sql) => sourceBoundary("WorkflowBoard.Sqlite", file, 'cmd.CommandText = """\n' + sql + '\n""";');
+  inspect("SqliteSprintCalendar.cs", "INSERT INTO sprint_calendars(product_id, body) VALUES ($id, $body)");
+  assert.throws(() => inspect("SqliteProductBacklog.cs", "UPDATE sprint_calendars SET body = $body"), /writes belong/);
+  assert.throws(() => inspect("SqliteProductRegistry.cs", "DELETE FROM main.sprint_calendars"), /writes belong/);
+  assert.throws(() => inspect("SqliteSprintCalendar.cs", "UPDATE products SET backlog = $data WHERE id = $id"), /writes belong/);
+});
+
 test("a loaded analyzer with missing roles or invalid settings fails closed", () => {
   const scope = fields => ({ruleId:"APDDD0002",properties:{customProperties:fields}});
   const assembly = {scopeKind:"assembly",assembly:"Sources.Domains",layer:"domain",status:"configured"};

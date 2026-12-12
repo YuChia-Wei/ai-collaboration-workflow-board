@@ -1,7 +1,9 @@
 <ArchPrecept version="1" layer="domain">
   <Expected type="ProductRegistry.Domains.Product" role="aggregate" />
-  <Role name="aggregate" metadataName="ProductBacklog.Domains.Backlog" assembly="ProductPlanning.Domains" />
   <Expected type="ProductBacklog.Domains.Backlog" role="aggregate" />
+  <Expected type="ProductBacklog.Domains.SprintCalendar" role="aggregate" />
+  <Expected type="ProductBacklog.Domains.SprintId" role="value-object" />
+  <Expected type="ProductBacklog.Domains.SprintPeriod" role="value-object" />
   <Expected type="ProductBacklog.Domains.Item" role="entity" />
   <Expected type="ProductBacklog.Domains.Sprint" role="entity" />
   <Expected type="ProductBacklog.Domains.SprintSettings" role="value-object" />

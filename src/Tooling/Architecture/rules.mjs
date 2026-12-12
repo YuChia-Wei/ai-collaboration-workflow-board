@@ -64,9 +64,13 @@ export function sourceBoundary(project, file, source) {
     assert(!/\bglobal\s+using\b/.test(code), file + ": global imports would leak across modules");
   }
 
-  if (project === "WorkflowBoard.Sqlite" && basename(file) === "SqliteProductRegistry.cs") return;
   for (const literal of strings) {
     const sql = literal.replace(/["\\\[\]\x60]/g, "").replace(/\s+/g, " ").toLowerCase();
+    if (/\b(?:insert(?: or \w+)? into|replace into|delete from|update(?: or \w+)?) (?:main\.)?sprint_calendars\b/.test(sql)) {
+      assert(project === "WorkflowBoard.Sqlite" && basename(file) === "SqliteSprintCalendar.cs",
+        file + ": sprint_calendars writes belong to SprintCalendar");
+    }
+    if (project === "WorkflowBoard.Sqlite" && basename(file) === "SqliteProductRegistry.cs") continue;
     const writes = /\b(?:insert(?: or \w+)? into|replace into|delete from|update(?: or \w+)?) (?:main\.)?products\b/g;
     for (const write of sql.matchAll(writes)) {
       const backlog = project === "WorkflowBoard.Sqlite" && basename(file) === "SqliteProductBacklog.cs" &&

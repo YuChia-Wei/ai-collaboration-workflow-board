@@ -1,36 +1,70 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using ArchPrecept.Contracts.Domain;
 
 namespace ProductBacklog.Domains;
 
-public sealed record Backlog
+public sealed record Backlog : IAggregateRoot<Guid>
 {
-    public int Revision { get; init; }
-    public IImmutableList<Item> Items { get; init; } = ImmutableList<Item>.Empty;
-    public SprintSettings SprintSettings { get; init; } = new(2, 1);
-    public IImmutableList<Sprint> Sprints { get; init; } = ImmutableList<Sprint>.Empty;
-    public IImmutableDictionary<string, ItemFlow> Flows { get; init; } = ItemFlow.Defaults().ToImmutableDictionary();
+    private Backlog(Guid productId, int revision, IImmutableList<Item> items, IImmutableDictionary<string, ItemFlow> flows)
+    {
+        if (productId == Guid.Empty || revision < 0)
+            throw new ArgumentException("待辦需要有效的產品識別碼與修訂。");
+        Id = productId;
+        Revision = revision;
+        Items = items;
+        Flows = flows;
+    }
 
-    public Backlog Apply(int expectedRevision, BacklogChange change, DateTimeOffset at, string actor)
+    public Guid Id { get; }
+    public int Revision { get; private init; }
+    int IAggregateRoot<Guid>.Version => Revision;
+    public IImmutableList<Item> Items { get; private init; }
+    public IImmutableDictionary<string, ItemFlow> Flows { get; private init; }
+
+    public static Backlog Restore(Guid productId, int revision, IImmutableList<Item> items,
+        IImmutableDictionary<string, ItemFlow>? flows) =>
+        new(productId, revision, items, flows ?? ItemFlow.Defaults().ToImmutableDictionary());
+
+    public Backlog Apply(int expectedRevision, BacklogChange change, DateTimeOffset at, string actor,
+        ScheduledSprint? selection = null)
     {
         if (Revision != expectedRevision)
             throw new BacklogConflict("待辦已更新，請重新讀取。");
         var revision = checked(Revision + 1);
         var changed = change switch
         {
-            CreateBacklogItem create => CreateItem(create, revision, at, actor),
-            EditBacklogItem edit => EditItem(edit, revision, at),
+            CreateBacklogItem create => CreateItem(create, revision, at, actor, selection),
+            CreateStoryWithParents story => CreateStory(story, revision, at, actor, selection),
+            EditBacklogItem edit => EditItem(edit, revision, at, selection),
             MoveBacklogItem move => MoveItem(move, revision, at),
             TransitionBacklogItem transition => TransitionItem(transition, revision, at, actor),
             ConfigureFlow configure => Configure(configure),
-            ConfigureSprints cadence => this with { SprintSettings = SprintSettings.Create(cadence.DurationWeeks, cadence.StartWeekday) },
-            CreateSprint sprint => this with { Sprints = Sprints.Add(SprintSettings.Schedule(sprint, Sprints)).OrderBy(s => s.StartDate).ToImmutableList() },
             _ => throw new ArgumentException("不支援的待辦操作。")
         };
         return changed with { Revision = revision };
     }
 
-    private Backlog CreateItem(CreateBacklogItem c, int revision, DateTimeOffset at, string actor)
+    private SprintId? Resolve(Guid? requested, ScheduledSprint? selection)
+    {
+        if (requested is null) return null;
+        if (selection is null || selection.ProductId != Id || selection.SprintId.Value != requested)
+            throw new KeyNotFoundException("找不到此產品的 Sprint。");
+        return selection.SprintId;
+    }
+
+    private Backlog CreateStory(CreateStoryWithParents c, int revision, DateTimeOffset at, string actor, ScheduledSprint? selection)
+    {
+        // Name each missing parent explicitly. A failure leaves the original immutable tree intact.
+        var root = c.EpicTitle is null ? this :
+            CreateItem(new CreateBacklogItem(c.EpicId, "Epic", c.EpicTitle), revision, at, actor, null);
+        var withFeature = root.CreateItem(new CreateBacklogItem(c.FeatureId, "Feature", c.FeatureTitle, ParentId: c.EpicId),
+            revision, at, actor, null);
+        return withFeature.CreateItem(new CreateBacklogItem(c.ItemId, "User Story", c.Title, c.Description,
+            ParentId: c.FeatureId, SprintId: c.SprintId), revision, at, actor, selection);
+    }
+
+    private Backlog CreateItem(CreateBacklogItem c, int revision, DateTimeOffset at, string actor, ScheduledSprint? selection)
     {
         if (c.ItemId == Guid.Empty || !Flows.TryGetValue(c.Kind, out var flow))
             throw new ArgumentException("工作項目需要識別碼及有效的類型。");
@@ -45,22 +79,23 @@ public sealed record Backlog
         };
         if (parentKind is null ? c.ParentId is not null : !Items.Any(i => i.Id == c.ParentId && i.Kind == parentKind))
             throw new ArgumentException("請選擇同一產品中符合類型的父項目。");
-        ValidateFields(c.Kind, c.Title, c.Description, c.ExpectedBehavior, c.ActualBehavior, c.RelatedStoryId, c.SprintId);
+        ValidateFields(c.Kind, c.Title, c.Description, c.ExpectedBehavior, c.ActualBehavior, c.RelatedStoryId);
+        var sprintId = Resolve(c.SprintId, selection);
         var initial = flow.States.Single(s => s.Id == flow.Initial);
         var history = new StateChange(revision, at, actor, null, initial, "", null, null);
         var item = new Item(c.ItemId, c.Kind, c.Title.Trim(), c.Description, c.ParentId, c.RelatedStoryId,
-            c.ExpectedBehavior, c.ActualBehavior, c.SprintId, initial.Id, initial.Category, Version(revision), at,
+            c.ExpectedBehavior, c.ActualBehavior, sprintId, initial.Id, initial.Category, Version(revision), at,
             ImmutableList.Create(history));
         return this with { Items = Items.Add(item) };
     }
 
-    private Backlog EditItem(EditBacklogItem c, int revision, DateTimeOffset at)
+    private Backlog EditItem(EditBacklogItem c, int revision, DateTimeOffset at, ScheduledSprint? selection)
     {
         var item = Find(c.ItemId);
         if (c.Status is not null && c.Status != item.Status)
             throw new BacklogConflict("工作階段須以轉換操作變更。");
-        var sprintId = c.SetSprint ? c.SprintId : item.SprintId;
-        ValidateFields(item.Kind, c.Title, c.Description, c.ExpectedBehavior, c.ActualBehavior, c.RelatedStoryId, sprintId);
+        var sprintId = c.SetSprint ? Resolve(c.SprintId, selection) : item.SprintId;
+        ValidateFields(item.Kind, c.Title, c.Description, c.ExpectedBehavior, c.ActualBehavior, c.RelatedStoryId);
         var next = item with
         {
             Title = c.Title.Trim(), Description = c.Description, RelatedStoryId = c.RelatedStoryId,
@@ -71,13 +106,11 @@ public sealed record Backlog
     }
 
     private void ValidateFields(string kind, string title, string description, string expected, string actual,
-        Guid? storyId, Guid? sprintId)
+        Guid? storyId)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Length > 300 || description is not { Length: <= 4000 } ||
             expected is not { Length: <= 4000 } || actual is not { Length: <= 4000 })
             throw new ArgumentException("請提供標題（最多 300 字），其餘文字各限 4000 字。");
-        if (sprintId.HasValue && !Sprints.Any(s => s.Id == sprintId))
-            throw new KeyNotFoundException("找不到此產品的 Sprint。");
         if (kind == "Bug")
         {
             if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(actual))

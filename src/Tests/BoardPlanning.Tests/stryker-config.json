@@ -3,7 +3,8 @@
     "target-framework": "net10.0",
     "project": "ProductPlanning.Domains.csproj",
     "mutate": [
-      "**/ProductBacklog/Sprint.cs"
+      "**/ProductBacklog/Sprint.cs",
+      "**/ProductBacklog/SprintCalendar.cs"
     ],
     "reporters": [
       "progress",

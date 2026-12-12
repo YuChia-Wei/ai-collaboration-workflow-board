@@ -16,6 +16,7 @@ using WorkflowBoard.Sqlite;
 using WorkflowBoard.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new SprintIdJsonConverter()));
 var containerNetwork = builder.Configuration.GetValue<bool>("Board:ContainerNetwork");
 builder.Configuration["AllowedHosts"] = containerNetwork ? "board" : "localhost;127.0.0.1;[::1]";
 var gatewayKey = Encoding.ASCII.GetBytes(GatewayCredential.Read(builder.Configuration["Board:GatewayKey"]));

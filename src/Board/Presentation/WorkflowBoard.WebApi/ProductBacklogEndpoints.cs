@@ -33,13 +33,15 @@ internal static class ProductBacklogEndpoints
         try
         {
             var input = Parse<Request>(body);
-            var change = input.Type switch
+            PlanningChange change = input.Type switch
             {
-                "create" => (BacklogChange)Parse<CreateBacklogItem>(input.Data),
+                "create" => Parse<CreateBacklogItem>(input.Data),
+                "createStoryWithParents" => Parse<CreateStoryWithParents>(input.Data),
                 "edit" => ParseEdit(input.Data),
                 "move" => Parse<MoveBacklogItem>(input.Data),
                 "configureSprints" => Parse<ConfigureSprints>(input.Data),
-                "createSprint" => Parse<CreateSprint>(input.Data),
+                "createSprint" => ParseSprint(input.Data),
+                "rescheduleSprint" => Parse<RescheduleSprint>(input.Data),
                 "configureFlow" => Parse<ConfigureFlow>(input.Data),
                 "transition" => Parse<TransitionBacklogItem>(input.Data),
                 _ => throw new ArgumentException("不支援的待辦操作。")
@@ -56,6 +58,14 @@ internal static class ProductBacklogEndpoints
 
     private static T Parse<T>(JsonElement value) where T : class =>
         value.Deserialize<T>(PayloadOptions) ?? throw new JsonException();
+
+    private static CreateSprint ParseSprint(JsonElement data)
+    {
+        var command = Parse<CreateSprint>(data);
+        if (command.Following is null && data.TryGetProperty("following", out _))
+            throw new JsonException();
+        return command;
+    }
 
     private static EditBacklogItem ParseEdit(JsonElement data)
     {
