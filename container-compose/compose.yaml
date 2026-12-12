@@ -1,0 +1,40 @@
+name: workflow-board
+
+x-board-environment: &board-environment
+  ASPNETCORE_URLS: http://+:8080
+  Board__ContainerNetwork: "true"
+  Board__GatewayKey: ${BOARD_GATEWAY_KEY:?Set BOARD_GATEWAY_KEY to a 64-character hex key}
+
+services:
+  gateway:
+    build:
+      context: ../src
+      dockerfile: Gateway/WorkflowBoard.Gateway/Dockerfile
+    environment:
+      <<: *board-environment
+      Board__FrontendAddress: http://web:8080
+      Board__BackendAddress: http://board:8080
+    ports:
+      - "127.0.0.1:5180:8080"
+    depends_on:
+      - board
+      - web
+
+  web:
+    build:
+      context: ../src/Frontend/Web
+      dockerfile: Dockerfile
+
+  board:
+    build:
+      context: ../src
+      dockerfile: Board/Presentation/WorkflowBoard.WebApi/Dockerfile
+    environment:
+      <<: *board-environment
+      Board__Database: /app/App_Data/workflow-board.sqlite
+      Board__Access: ${BOARD_ACCESS:-Planner}
+    volumes:
+      - board-data:/app/App_Data
+
+volumes:
+  board-data:
