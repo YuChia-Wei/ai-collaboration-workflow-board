@@ -46,6 +46,7 @@ builder.Services.AddSingleton<IDelivery, SqliteDelivery>();
 builder.Services.AddSingleton<ICollaborationStore, SqliteCollaboration>();
 builder.Services.AddSingleton<IWorkRecords, SqliteWorkRecords>();
 builder.Services.AddSingleton<SourceReplica.Applications.ISourceReplica, SqliteSourceReplica>();
+builder.Services.AddSingleton<SourceReplica.Applications.ReplicaService>();
 var app = builder.Build();
 
 app.Use(async (context, next) =>

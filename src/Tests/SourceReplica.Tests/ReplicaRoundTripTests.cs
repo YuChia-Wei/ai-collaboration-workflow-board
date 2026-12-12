@@ -16,7 +16,7 @@ public sealed class ReplicaRoundTripTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Environment.GetEnvironmentVariable("BOARD_BROWSER_SCRATCH") ?? Path.GetTempPath(), "replica-tests-" + Guid.NewGuid().ToString("N"));
     private readonly BoardDatabase _db;
-    private readonly SqliteSourceReplica _replica;
+    private readonly ReplicaService _replica;
     private readonly Guid _product = Guid.NewGuid();
     private readonly Guid _neighbor = Guid.NewGuid();
     private static readonly string Contract = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "contract/schema.json"));
@@ -29,7 +29,7 @@ public sealed class ReplicaRoundTripTests : IDisposable
         SqliteSourceReplica.Initialize(_db);
         var registry = new ProductRegistryService(new SqliteProductRegistry(_db));
         foreach (var id in new[] { _product, _neighbor }) registry.Change(new(id, Guid.NewGuid(), 0, "產品", RegistrationAction.Create));
-        _replica = new(_db);
+        _replica = new(new SqliteSourceReplica(_db));
     }
 
     public void Dispose()
@@ -61,12 +61,27 @@ public sealed class ReplicaRoundTripTests : IDisposable
         Assert.True(result.IsValid, value.ToJsonString() + Environment.NewLine + JsonSerializer.Serialize(result));
     }
 
+    [Fact]
+    public void Wrong_route_and_read_only_access_cannot_start_a_replica()
+    {
+        var command = JsonSerializer.SerializeToElement(Request("replica.begin"));
+        var query = JsonSerializer.SerializeToElement(Request("replica.list"));
+        var access = new ReplicaAccess("local-owner", new JsonObject { ["binding_id"] = "fixed" }, true, true);
+        Assert.Equal("invalid_schema", Assert.Throws<ReplicaFault>(() => _replica.Query(command, access)).Code);
+        Assert.Equal("invalid_schema", Assert.Throws<ReplicaFault>(() => _replica.Command(query, access)).Code);
+        Assert.Equal("plan_required", Assert.Throws<ReplicaFault>(() =>
+            _replica.Command(command, access with { CanPlan = false })).Code);
+        Assert.Empty(_replica.Query(query, access)["items"]!.AsArray());
+        Assert.True((bool)_replica.Command(command, access)["accepted"]!);
+    }
+
     private JsonNode Execute(JsonObject command, string owner = "local-owner", bool canPlan = true)
     {
         var write = command.ContainsKey("command");
         Matches(write ? "command" : "query", command);
         var access = new ReplicaAccess(owner, new JsonObject {["subject_id"]="local",["kind"]="human",["binding_id"]="fixed"}, true,canPlan);
-        var instance = _replica.Execute(JsonSerializer.SerializeToElement(command), write, access);
+        var input = JsonSerializer.SerializeToElement(command);
+        var instance = write ? _replica.Command(input, access) : _replica.Query(input, access);
         Matches(write ? "receipt" : "result_" + ((string)command["query"]!).Replace('.', '_'), instance);
         return JsonNode.Parse(instance.ToJsonString())!;
     }
@@ -182,7 +197,7 @@ public sealed class ReplicaRoundTripTests : IDisposable
         var access = new ReplicaAccess("local-owner",
             new JsonObject { ["subject_id"] = "local", ["kind"] = "human", ["binding_id"] = "fixed" }, true, true);
         ReplicaFault ReadFault() => Assert.Throws<ReplicaFault>(() =>
-            _replica.Execute(JsonSerializer.SerializeToElement(query), false, access));
+            _replica.Query(JsonSerializer.SerializeToElement(query), access));
         Assert.Equal(404, ReadFault().Status);
         query["payload"]!["path"] = path + "x";
         Assert.Equal("invalid_path", ReadFault().Code);

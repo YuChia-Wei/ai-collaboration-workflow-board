@@ -4,12 +4,13 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using SourceReplica.Domains;
+using static SourceReplica.Applications.ReplicaProtocol;
 
 namespace WorkflowBoard.Sqlite;
 
 public sealed partial class SqliteSourceReplica
 {
-    private JsonNode ExecuteCommand(CommandEnvelope envelope, string requestDigest, string actor)
+    JsonNode SourceReplica.Applications.ISourceReplica.ExecuteCommand(CommandEnvelope envelope, string requestDigest, string actor)
     {
         return envelope.Command switch
         {

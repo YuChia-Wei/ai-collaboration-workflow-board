@@ -1,6 +1,7 @@
 using System.Text.Json;
-using SourceReplica.Domains;
+using System.Text.Json.Nodes;
 using SourceReplica.Applications;
+using SourceReplica.Domains;
 
 namespace WorkflowBoard.WebApi;
 
@@ -9,23 +10,23 @@ internal static class SourceReplicaEndpoints
     internal static void MapSourceReplica(this WebApplication app, bool canPlan)
     {
         var group = app.MapGroup("/api/local/source-replica");
-        group.MapPost("/commands", (HttpContext ctx, ISourceReplica store) => Dispatch(ctx, store, true, canPlan));
-        group.MapPost("/queries", (HttpContext ctx, ISourceReplica store) => Dispatch(ctx, store, false, canPlan));
+        group.MapPost("/commands", (HttpContext ctx, ReplicaService service) => Dispatch(ctx, service.Command, canPlan));
+        group.MapPost("/queries", (HttpContext ctx, ReplicaService service) => Dispatch(ctx, service.Query, canPlan));
     }
 
-    private static async Task<IResult> Dispatch(HttpContext ctx, ISourceReplica store, bool write, bool canPlan)
+    private static async Task<IResult> Dispatch(HttpContext ctx, Func<JsonElement, ReplicaAccess, JsonNode> operation, bool canPlan)
     {
         if (!ctx.Request.HasJsonContentType()) return Error("invalid_content_type", 400);
         if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is {IsReadOnly:false} limits)
-            limits.MaxRequestBodySize = 300000;
+            limits.MaxRequestBodySize = ReplicaProtocol.MaxRequestBytes;
         try
         {
             using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, new JsonDocumentOptions
                 {MaxDepth=64, AllowDuplicateProperties=false}, ctx.RequestAborted);
             var access = CollaborationIdentity.Resolve(ctx, ctx.RequestServices.GetRequiredService<IConfiguration>());
-            var result = store.Execute(doc.RootElement, write, new ReplicaAccess(access.Owner, access.Actor,
+            var result = operation(doc.RootElement, new ReplicaAccess(access.Owner, access.Actor,
                 access.Capabilities.Contains("read"), canPlan && access.Capabilities.Contains("plan")));
-            return Results.Json(result, statusCode:write && (bool?)result["accepted"] == false ? 409 : 200);
+            return Results.Json(result, statusCode: (bool?)result["accepted"] == false ? 409 : 200);
         }
         catch (JsonException) { return Error("invalid_json", 400); }
         catch (BadHttpRequestException fault) when (fault.StatusCode == 413) { return Error("limit_exceeded", 413); }

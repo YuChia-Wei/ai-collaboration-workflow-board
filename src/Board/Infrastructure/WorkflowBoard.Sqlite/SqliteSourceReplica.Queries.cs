@@ -7,12 +7,13 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using SourceReplica.Domains;
+using static SourceReplica.Applications.ReplicaProtocol;
 
 namespace WorkflowBoard.Sqlite;
 
 public sealed partial class SqliteSourceReplica
 {
-    private JsonNode ExecuteQuery(QueryEnvelope envelope, string actor, bool canPlan)
+    JsonNode SourceReplica.Applications.ISourceReplica.ExecuteQuery(QueryEnvelope envelope, string actor, bool canPlan)
     {
         return envelope.Query switch
         {
@@ -740,7 +741,7 @@ public sealed partial class SqliteSourceReplica
                 throw new ReplicaFault("invalid_cursor", 400);
             }
 
-            wrapper = ConvertStrictObject(doc.RootElement, 0);
+            wrapper = ReadObject(doc.RootElement);
         }
         catch (ReplicaFault)
         {

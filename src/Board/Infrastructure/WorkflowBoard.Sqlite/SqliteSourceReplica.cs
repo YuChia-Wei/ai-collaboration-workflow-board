@@ -1,22 +1,17 @@
 #nullable enable
 using System;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using SourceReplica.Domains;
+using static SourceReplica.Applications.ReplicaProtocol;
 
 namespace WorkflowBoard.Sqlite;
 
 public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplica.Applications.ISourceReplica
 {
-    private const string ContractVersion = "workflow-board/source-replica/1";
-    private const string SchemaVersion = "1.0";
     private const string ExpectedStoreId = "local";
-    private const string ExpectedNamespace = "personal";
 
-    private const int MaxRequestBytes = 300_000;
     private const int MaxManifestBytes = 240_000;
     private const int MaxChunkBytes = 49_152;
     private const int MaxChunkBatchCount = 32;
@@ -28,9 +23,6 @@ public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplic
     private const int MaxListResponseBytes = 260_000;
     private const int MinBatchReadResponseBytes = 70_000;
     private const int MaxBatchReadResponseBytes = 300_000;
-    private const long MaxSafeInteger = 9_007_199_254_740_991L;
-    private const int MaxIdLength = 160;
-    private const int MaxJsonDepth = 64;
     private const int MaxCursorLength = 4_096;
 
     private const string StateStaging = "staging";
@@ -144,43 +136,6 @@ public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplic
         tx.Commit();
     }
 
-    public JsonNode Execute(JsonElement envelope, bool writing, SourceReplica.Applications.ReplicaAccess access)
-    {
-        if (!access.CanRead || string.IsNullOrWhiteSpace(access.Owner) || access.Actor["binding_id"] is null)
-        {
-            throw new ReplicaFault("unauthorized", 401);
-        }
-
-        if (envelope.ValueKind != JsonValueKind.Object)
-        {
-            throw new ReplicaFault("invalid_envelope", 400);
-        }
-
-        var envelopeNode = ConvertStrictObject(envelope, 0);
-        var canonicalEnvelope = ReplicaHash.Canonical(envelopeNode);
-        if (Encoding.UTF8.GetByteCount(canonicalEnvelope) > MaxRequestBytes)
-        {
-            throw new ReplicaFault("request_too_large", 413);
-        }
-
-        if (writing)
-        {
-            var commandEnvelope = ParseCommandEnvelope(envelopeNode);
-            if (!access.CanPlan) throw new ReplicaFault("plan_required", 403);
-            var requestDigest = ReplicaHash.Digest(new JsonObject {
-                ["purpose"] = ContractVersion,
-                ["authority"] = new JsonObject { ["owner_id"] = access.Owner, ["actor"] = access.Actor.DeepClone() },
-                ["command"] = envelopeNode.DeepClone()
-            });
-            return ExecuteCommand(commandEnvelope, requestDigest, access.Owner);
-        }
-        else
-        {
-            var queryEnvelope = ParseQueryEnvelope(envelopeNode);
-            return ExecuteQuery(queryEnvelope, access.Owner, access.CanPlan);
-        }
-    }
-
     private static void EnsureCursorSecret(SqliteConnection conn, SqliteTransaction tx)
     {
         var secretBytes = RandomNumberGenerator.GetBytes(32);
@@ -270,20 +225,6 @@ public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplic
 
         return (int)(fileSize - (long)chunkIndex * MaxChunkBytes);
     }
-
-    private sealed record ProjectRef(string StoreId, string Namespace, string ProjectId);
-
-    private sealed record CommandEnvelope(
-        ProjectRef ProjectRef,
-        string Command,
-        JsonObject Payload,
-        string OperationId,
-        long ExpectedRevision);
-
-    private sealed record QueryEnvelope(
-        ProjectRef ProjectRef,
-        string Query,
-        JsonObject Payload);
 
     private sealed record VersionKey(
         string Owner,
