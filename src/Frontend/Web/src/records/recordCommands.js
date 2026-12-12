@@ -39,8 +39,23 @@ export async function computeSha256Hex(text) {
   }
 }
 
+// Keep numeric evidence as entered when Number would round it or change its spelling.
+export function parseRecordInput(text) {
+  return JSON.parse(text, (_, value, context) => {
+    if (typeof value !== 'number') return value;
+    if (context?.source && JSON.rawJSON && context.source !== JSON.stringify(value)) {
+      return JSON.rawJSON(context.source);
+    }
+    if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
+      if (context?.source && JSON.rawJSON) return JSON.rawJSON(context.source);
+      throw new Error('此瀏覽器無法精確儲存這個數值。');
+    }
+    return value;
+  });
+}
+
 export function stableJsonStringify(val) {
-  if (val === null || typeof val !== 'object') {
+  if (val === null || typeof val !== 'object' || JSON.isRawJSON?.(val)) {
     return JSON.stringify(val);
   }
   if (Array.isArray(val)) {
@@ -72,7 +87,7 @@ export function readPendingCommand(productId, mode, namespace) {
   try {
     const raw = window.sessionStorage.getItem(pendingStorageKey(productId, mode, namespace));
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const parsed = parseRecordInput(raw);
     if (!parsed || typeof parsed !== 'object' || !parsed.envelope) return null;
     return parsed;
   } catch {
@@ -117,15 +132,14 @@ export function getCommandTemplate(mode, commandType, wf) {
       create_workflow: {
         title: '本機工作紀錄範例',
         goal: '驗證本機工作流命令與可攜匯出',
-        workflow_kind: 'delivery',
-        owner_skill: 'slice-implementer',
         authorized_scope: 'local-workspace',
+        source: { repo: 'local', branch: 'main', commit: 'r1' },
+        policy_version: '1',
+        template_version: '1',
         next_step: '建立第一個工作步驟',
         next_owner: 'slice-implementer',
       },
       update_workflow: {
-        title: wf?.title || '更新後標題',
-        goal: wf?.goal || '更新後目標',
         next_step: wf?.next_step || '檢視最新工作項目',
         next_owner: wf?.next_owner || 'slice-implementer',
       },
@@ -133,12 +147,14 @@ export function getCommandTemplate(mode, commandType, wf) {
         id: 'step-1',
         title: '實作並執行驗證',
         owner_skill: 'slice-implementer',
-        dependencies: [],
+        order: getWorkflowTasks(wf).length + 1,
       },
       update_step: {
         id: taskId,
-        status: 'completed',
-        result_summary: '已完成步驟並保留證據',
+        status: 'active',
+      },
+      approve: {
+        document_id: Object.keys(wf?.documents || {})[0] || 'plan.md',
       },
       document: {
         id: 'plan.md',
@@ -396,6 +412,7 @@ export async function fetchJsonSafe(url, options) {
     conflict: false,
     status: res.status,
     data: parsed,
+    rawText: text,
     errorText: '',
   };
 }

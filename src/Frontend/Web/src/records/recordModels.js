@@ -34,6 +34,7 @@ export const LOCAL_COMMANDS = [
   'update_workflow',
   'add_step',
   'update_step',
+  'approve',
   'document',
   'evidence',
   'log',
@@ -41,6 +42,13 @@ export const LOCAL_COMMANDS = [
 ];
 
 export const EVIDENCE_OUTCOMES = ['passed', 'failed', 'interrupted', 'blocked', 'not_run'];
+
+export const LOCAL_TRANSITIONS = {
+  planned: ['active'],
+  active: ['blocked', 'completed'],
+  blocked: ['active'],
+  completed: [],
+};
 
 export const FINDING_STATUSES = ['addressed', 'no_findings'];
 

@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { startBoard } from "../../Tooling/Local/run.mjs";
+import { verifyRecordForms } from "./record-forms.mjs";
 
 const scratch = await mkdtemp(join(process.env.BOARD_TEST_SCRATCH || tmpdir(), "board-records-"));
 const assembly = resolve(dirname(fileURLToPath(import.meta.url)),
@@ -17,9 +18,12 @@ const assembly = resolve(dirname(fileURLToPath(import.meta.url)),
 const product = randomUUID(), target = randomUUID();
 const writer = randomBytes(32).toString("hex"), nextWriter = randomBytes(32).toString("hex");
 const reader = randomBytes(32).toString("hex"), reviewer = randomBytes(32).toString("hex");
+const formProduct = randomUUID(), formTarget = randomUUID();
+const formWriter = randomBytes(32).toString("hex"), formRestorer = randomBytes(32).toString("hex");
 
 for (const [i, [id, token, roles]] of [[product,writer,["write","read","export"]],
-  [target,nextWriter,["write","read","export"]],[product,reader,["read"]],[product,reviewer,["approve"]]].entries()) {
+  [target,nextWriter,["write","read","export"]],[product,reader,["read"]],[product,reviewer,["approve"]],
+  [formProduct,formWriter,["write","read","export"]],[formTarget,formRestorer,["write","read","export"]]].entries()) {
   const name = "Board__WorkRecordBindings__"+i+"__";
   process.env[name + "ProductId"] = id;
   process.env[name + "TokenSha256"] = createHash("sha256").update(token).digest("hex");
@@ -28,7 +32,7 @@ for (const [i, [id, token, roles]] of [[product,writer,["write","read","export"]
   for (const [index,role] of roles.entries()) process.env[name + "Roles__"+index] = role;
 }
 
-let board, browser, bridge;
+let board, browser, bridge, source;
 async function cli(args, stdin = "", token = writer, origin=board.url, expectedExit=0) {
   const child = spawn("dotnet", [assembly, ...args,"--base",origin,"--product",product],{
     env:{...process.env, WORKFLOW_TOKEN:token}, windowsHide:true,stdio:"pipe"
@@ -45,8 +49,8 @@ async function cli(args, stdin = "", token = writer, origin=board.url, expectedE
   try { return await finished; } finally { clearTimeout(timer); }
 }
 
-async function request(id,token,route,body) {
-  const url=new URL(board.url+"/api/local/products/"+id+"/records/local"+route);
+async function request(id,token,route,body,host=board) {
+  const url=new URL(host.url+"/api/local/products/"+id+"/records/local"+route);
   url.searchParams.set("namespace","demo");
   const response=await fetch(url,
     {method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
@@ -56,7 +60,7 @@ async function request(id,token,route,body) {
 
 try {
   board = await startBoard({port:0,database:join(scratch,"board.sqlite")});
-  for (const id of [product,target]){
+  for (const id of [product,target,formProduct,formTarget]){
     const response=await fetch(board.url+"/api/local/products/"+id, {method:"PUT",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"驗收產品",operationId:randomUUID(),expectedRevision:0})});
     assert.equal(response.status,200);
@@ -165,15 +169,35 @@ try {
   await page.getByRole("button",{name:/盤點文件/}).first().click();
   await page.getByRole("alert").filter({hasText:"無法核對所選修訂的原文。"}).waitFor();
   assert.equal(await page.getByRole("button",{name:"下載此版本"}).isEnabled(),false);
+  await verifyRecordForms(page,board.url,formProduct,formWriter,formTarget,formRestorer);
   assert.deepEqual(faults,[]);
   await browser.close();
   browser=null;
-  await board.stop();
+  // FT-X05. The target has separate credentials and physical storage, with the original
+  // still online during restore. Only the new store may be available at continuation.
+  source=board;
   board=null;
-  await unlink(join(scratch,"board.sqlite"));
-  // Validate exit with a different physical database while the entire source host is stopped.
   const replacementToken=randomBytes(32).toString("hex");
   process.env.Board__WorkRecordBindings__0__TokenSha256=createHash("sha256").update(replacementToken).digest("hex");
+  board=await startBoard({port:0,database:join(scratch,"cutover.sqlite")});
+  const created=await fetch(board.url+"/api/local/products/"+product,{method:"PUT",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({name:"異機接手",operationId:randomUUID(),expectedRevision:0})});
+  assert.equal(created.status,200);
+  const restore={package:packageBody,namespace:"demo"};
+  assert.equal((await request(product,replacementToken,"/restore",restore)).status,200);
+  assert.equal((await request(product,replacementToken,"/restore",restore)).status,409);
+  assert.deepEqual((await request(product,writer,"/export",undefined,source)).body.payload,packageBody.payload);
+  assert.deepEqual((await request(product,replacementToken,"/export")).body.payload,packageBody.payload);
+  await source.stop();
+  source=null;
+  await unlink(join(scratch,"board.sqlite"));
+  assert.equal((await request(product,writer,"/workflows")).status,401);
+  assert.equal((await request(product,replacementToken,"/commands",next)).body.revision,56);
+  const continued=(await request(product,replacementToken,"/events")).body;
+  assert.deepEqual(continued.slice(0,-1),packageBody.payload.events);
+  assert.deepEqual(continued.at(-1).command,next);
+  await board.stop();
+  board=null;
   board=await startBoard({port:0,database:join(scratch,"second.sqlite")});
   const registered=await fetch(board.url+"/api/local/products/"+product,{method:"PUT",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({name:"獨立接手",operationId:randomUUID(),expectedRevision:0})});
@@ -293,6 +317,7 @@ try {
 } finally {
   if(bridge){ bridge.closeAllConnections(); await new Promise(resolve=>bridge.close(resolve)); }
   await browser?.close();
+  await source?.stop();
   await board?.stop();
   await rm(scratch,{force:true,recursive:true});
 }

@@ -1,19 +1,182 @@
+import { PortableTransfer } from './PortableTransfer.jsx';
+import { PortableCreate, PortableSteps, PortableUpdate } from './PortableForms.jsx';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import './records.css';
 import { S } from "./recordStyles.js";
 import { PAGE_LIMIT, HUMAN_CONTRACT_VERSION, MAX_COMMAND_BYTES_HUMAN, MAX_COMMAND_BYTES_LOCAL, MAX_DOC_CONTENT_BYTES, MAX_LOG_BYTES, MAX_OPERATION_ID_LEN, LARGE_PREVIEW_CHAR_LIMIT, DEFAULT_STRUCT_MAX_DEPTH, DEFAULT_STRUCT_MAX_NODES, HUMAN_COMMANDS, LOCAL_COMMANDS, EVIDENCE_OUTCOMES, FINDING_STATUSES, DOC_ACTIONS, DOC_RELATIONS, TABS, mapStatusLabel, isHistoricalDone, getWorkflowId, getWorkflowTasks, getUnparsedTasks, summarizeWorkflowStats, isSourceSnapshot, normalizeDocumentIndex } from "./recordModels.js";
-import { utf8ByteLength, generateOperationId, computeSha256Hex, stableJsonStringify, validReceipt, readPendingCommand, writePendingCommand, clearPendingCommand, getCommandTemplate, buildEnvelope, validateEnvelopeClient, fetchJsonSafe, triggerFileDownload, parseLinesToNonEmptyArray } from "./recordCommands.js";
+import { utf8ByteLength, generateOperationId, computeSha256Hex, stableJsonStringify, validReceipt, readPendingCommand, writePendingCommand, clearPendingCommand, getCommandTemplate, buildEnvelope, validateEnvelopeClient, fetchJsonSafe, triggerFileDownload, parseLinesToNonEmptyArray, parseRecordInput } from "./recordCommands.js";
 import { sanitizeSafeExternalUrl, extractTrustedRepoCommit, SafeMarkdownView, parseJsonWithDiagnostics, parseYamlWithDiagnostics, StructuredValueTree } from "./documentViews.jsx";
 
 export function WorkRecords({ product, canPlan }) {
+  return <RecordScope key={product?.id} product={product} canPlan={canPlan}/>;
+}
+
+function RecordScope({ product, canPlan }) {
   const productId = product && product.id ? String(product.id) : '';
   const productName = (product && (product.name || product.title)) || productId || '未命名產品';
 
   const [mode, setMode] = useState('human');
   const [localNamespace, setLocalNamespace] = useState('demo');
-  const [localToken, setLocalToken] = useState('');
+  const [{ token: localToken, fingerprint }, setCredential] = useState({ token: '', fingerprint: null });
   const [showToken, setShowToken] = useState(false);
 
+  const activeNamespace = mode === 'local' ? (localNamespace.trim() || 'demo') : '';
+
+  // Never put the credential in a React key or persist it alongside a pending command.
+  async function setLocalToken(token) {
+    setCredential({ token, fingerprint: null });
+    if (!token.trim()) return;
+    const { hash } = await computeSha256Hex(JSON.stringify(['records-pending', productId, token.trim()]));
+    setCredential(current => current.token === token ? { token, fingerprint: hash } : current);
+  }
+
+  const pendingScope = mode === 'local' ? JSON.stringify([activeNamespace, fingerprint]) : '';
+  if (!productId) {
+    return (
+      <section style={S.root} aria-label="工作紀錄">
+        <div role="alert" style={S.alertErr}>
+          缺少產品資訊（product.id），無法載入工作紀錄。
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="work-records" style={S.root} aria-label={`工作紀錄 - ${productName}`}>
+      <header style={S.header}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '18px' }}>
+            工作紀錄（{productName}）
+          </h2>
+          {!canPlan && <div style={S.muted}>唯讀</div>}
+        </div>
+
+        <div style={S.row} role="group" aria-label="紀錄模式切換">
+          <button
+            type="button"
+            style={mode === 'human' ? S.btnPrimary : S.btn}
+            aria-pressed={mode === 'human'}
+            onClick={() => setMode('human')}
+          >
+            人工紀錄
+          </button>
+          <button
+            type="button"
+            style={mode === 'local' ? S.btnPrimary : S.btn}
+            aria-pressed={mode === 'local'}
+            onClick={() => setMode('local')}
+          >
+            本機可攜紀錄
+          </button>
+        </div>
+      </header>
+
+      {mode === 'local' && <div style={{ ...S.subCard, marginBottom: '12px' }}>
+          <div style={S.row}>
+            <label style={S.label} htmlFor="wr-local-ns">
+              Namespace（預設 demo）
+              <input
+                id="wr-local-ns"
+                style={S.input}
+                value={localNamespace}
+                onChange={(e) => {
+                  setLocalNamespace(e.target.value);
+                }}
+                placeholder="demo"
+              />
+            </label>
+            <label style={{ ...S.label, flex: '1 1 260px' }} htmlFor="wr-local-token">
+              Bearer Token（僅存於頁面記憶體，絕不寫入瀏覽器儲存或匯出檔）
+              <div style={S.row}>
+                <input
+                  id="wr-local-token"
+                  type={showToken ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={{ ...S.input, flex: 1 }}
+                  value={localToken}
+                  onChange={(e) => setLocalToken(e.target.value)}
+                  placeholder="輸入本機授權 token"
+                />
+                <button
+                  type="button"
+                  style={S.btn}
+                  onClick={() => setShowToken((v) => !v)}
+                >
+                  {showToken ? '隱藏' : '顯示'}
+                </button>
+                <button
+                  type="button"
+                  style={S.btn}
+                  onClick={() => setLocalToken('')}
+                >
+                  清除
+                </button>
+              </div>
+            </label>
+          </div>
+      </div>}
+
+      {mode === 'local' && !fingerprint
+        ? <p style={S.muted}>請輸入本機授權 token 以讀取紀錄。</p>
+        : <RecordSession key={JSON.stringify([mode, pendingScope])}
+            productId={productId} canPlan={canPlan} mode={mode} activeNamespace={activeNamespace}
+            localToken={localToken} pendingScope={pendingScope}/>}
+    </section>
+  );
+}
+
+const emptyTaskForm = {
+  id: '',
+  title: '',
+  owner_skill: '',
+  dependencies: [],
+};
+
+const emptyTransitionForm = {
+  task_id: '',
+  status: '',
+  result_summary: '',
+  finding_status: '',
+  deferred_reason: '',
+  resume_condition: '',
+  evidence_ids: [],
+  next_task_id: '',
+  workflow_status: '',
+  workflow_result: '',
+  workflow_finding_status: '',
+  next_step: '',
+  next_owner: '',
+};
+
+const emptyDocForm = {
+  action: 'create',
+  id: '',
+  name: '',
+  content: '',
+  required: false,
+  final: false,
+  relation: '',
+};
+
+const emptyHandoffForm = {
+  next_step: '',
+  next_owner: '',
+  blockersText: '',
+  failuresText: '',
+  limitationsText: '',
+};
+
+const emptyEvidenceForm = {
+  id: '',
+  command: '',
+  result: '',
+  outcome: 'passed',
+  environmentText: '{}',
+  source_commit: '',
+};
+
+function RecordSession({ productId, canPlan, mode, activeNamespace, localToken, pendingScope }) {
   const [queryText, setQueryText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [externalLinkFilter, setExternalLinkFilter] = useState('');
@@ -48,7 +211,12 @@ export function WorkRecords({ product, canPlan }) {
     revMismatch: false,
   });
 
-  const [pendingCmd, setPendingCmd] = useState(null);
+  const sessionActive = useRef(false);
+  useEffect(() => {
+    sessionActive.current = true;
+    return () => { sessionActive.current = false; };
+  }, []);
+  const [pendingCmd, setPendingCmd] = useState(() => readPendingCommand(productId, mode, pendingScope));
   const [cmdSubmitting, setCmdSubmitting] = useState(false);
   const [cmdBanner, setCmdBanner] = useState(null);
   const [lastReceipt, setLastReceipt] = useState(null);
@@ -65,7 +233,7 @@ export function WorkRecords({ product, canPlan }) {
   const [editorClient, setEditorClient] = useState('board-web');
   const [editorSession, setEditorSession] = useState('');
   const [editorPayloadText, setEditorPayloadText] = useState(() =>
-    JSON.stringify(getCommandTemplate('human', 'create_workflow', null), null, 2)
+    JSON.stringify(getCommandTemplate(mode, 'create_workflow', null), null, 2)
   );
 
   const [createForm, setCreateForm] = useState({
@@ -87,58 +255,12 @@ export function WorkRecords({ product, canPlan }) {
     next_step: '',
     next_owner: '',
   });
-  const [taskForm, setTaskForm] = useState({
-    id: '',
-    title: '',
-    owner_skill: '',
-    dependencies: [],
-  });
-  const [transitionForm, setTransitionForm] = useState({
-    task_id: '',
-    status: '',
-    result_summary: '',
-    finding_status: '',
-    deferred_reason: '',
-    resume_condition: '',
-    evidence_ids: [],
-    next_task_id: '',
-    workflow_status: '',
-    workflow_result: '',
-    workflow_finding_status: '',
-    next_step: '',
-    next_owner: '',
-  });
-  const [docForm, setDocForm] = useState({
-    action: 'create',
-    id: '',
-    name: '',
-    content: '',
-    required: false,
-    final: false,
-    relation: '',
-  });
+  const [taskForm, setTaskForm] = useState(emptyTaskForm);
+  const [transitionForm, setTransitionForm] = useState(emptyTransitionForm);
+  const [docForm, setDocForm] = useState(emptyDocForm);
   const [logFormText, setLogFormText] = useState('');
-  const [handoffForm, setHandoffForm] = useState({
-    next_step: '',
-    next_owner: '',
-    blockersText: '',
-    failuresText: '',
-    limitationsText: '',
-  });
-  const [evidenceForm, setEvidenceForm] = useState({
-    id: '',
-    command: '',
-    result: '',
-    outcome: 'passed',
-    environmentText: '{}',
-    source_commit: '',
-  });
-
-  const [portabilityStatus, setPortabilityStatus] = useState({ loading: false, error: '', info: '' });
-  const [importText, setImportText] = useState('');
-  const [preflightResult, setPreflightResult] = useState(null);
-  const [restoreNamespace, setRestoreNamespace] = useState('demo');
-  const [restoreConfirmed, setRestoreConfirmed] = useState(false);
+  const [handoffForm, setHandoffForm] = useState(emptyHandoffForm);
+  const [evidenceForm, setEvidenceForm] = useState(emptyEvidenceForm);
 
   const listSerialRef = useRef(0);
   const detailSerialRef = useRef(0);
@@ -146,8 +268,6 @@ export function WorkRecords({ product, canPlan }) {
   const listAbortRef = useRef(null);
   const detailAbortRef = useRef(null);
   const docAbortRef = useRef(null);
-
-  const activeNamespace = mode === 'local' ? (localNamespace.trim() || 'demo') : '';
 
   const apiBase = useMemo(() => {
     if (!productId) return '';
@@ -189,33 +309,6 @@ export function WorkRecords({ product, canPlan }) {
     [mode, localToken]
   );
 
-  useEffect(() => {
-    setPendingCmd(readPendingCommand(productId, mode, activeNamespace));
-    setCasConflict(null);
-    setCmdBanner(null);
-    setLastReceipt(null);
-    setSelectedWorkflowId('');
-    setContextData(null);
-    setSelectedDocId('');
-    setSelectedDocRev(0);
-    setDocContentState({
-      loading: false,
-      error: '',
-      data: null,
-      hashStatus: 'idle',
-      computedHash: null,
-      expectedHash: null,
-      revMismatch: false,
-    });
-    setOffset(0);
-    const defaultType = mode === 'local' ? LOCAL_COMMANDS[0] : HUMAN_COMMANDS[0];
-    setEditorType(defaultType);
-    setEditorPayloadText(JSON.stringify(getCommandTemplate(mode, defaultType, null), null, 2));
-    setRestoreNamespace(mode === 'local' ? localNamespace.trim() || 'demo' : '');
-    setPreflightResult(null);
-    setRestoreConfirmed(false);
-  }, [productId, mode, activeNamespace]);
-
   const fetchWorkflows = useCallback(async () => {
     if (!apiBase) return;
     if (listAbortRef.current) listAbortRef.current.abort();
@@ -245,6 +338,8 @@ export function WorkRecords({ product, canPlan }) {
     setListLoading(false);
 
     if (!result.ok) {
+      setWorkflows([]);
+      setTotalWorkflows(0);
       setListError(result.errorText);
       return;
     }
@@ -274,6 +369,7 @@ export function WorkRecords({ product, canPlan }) {
       detailAbortRef.current = controller;
       const serial = ++detailSerialRef.current;
 
+      setContextData(null);
       setDetailLoading(true);
       setDetailError('');
 
@@ -293,9 +389,14 @@ export function WorkRecords({ product, canPlan }) {
         return;
       }
 
-      setContextData(result.data || null);
-      const wf = result.data?.workflow || result.data;
-      if (wf && typeof wf === 'object') {
+      const wf = result.data?.workflow;
+      if (getWorkflowId(wf) !== wfId || wf.namespace !== (mode === 'local' ? activeNamespace : 'personal') ||
+          !Number.isSafeInteger(wf.revision) || wf.revision < 1) {
+        setDetailError('回應的工作識別、資料範圍或修訂不符，請重新讀取。');
+        return;
+      }
+      setContextData(result.data);
+      if (mode === 'human') {
         setUpdateForm({
           title: wf.title || '',
           goal: wf.goal || '',
@@ -305,14 +406,10 @@ export function WorkRecords({ product, canPlan }) {
           next_step: wf.next_step || '',
           next_owner: wf.next_owner || '',
         });
-        setHandoffForm((prev) => ({
-          ...prev,
-          next_step: wf.next_step || prev.next_step,
-          next_owner: wf.next_owner || prev.next_owner,
-        }));
       }
+      setHandoffForm(prev => ({ ...prev, next_step: wf.next_step, next_owner: wf.next_owner }));
     },
-    [apiBase, buildUrl, buildHeaders, mode]
+    [apiBase, buildUrl, buildHeaders, mode, activeNamespace]
   );
 
   useEffect(() => {
@@ -323,6 +420,19 @@ export function WorkRecords({ product, canPlan }) {
       setDetailError('');
       return;
     }
+    setTaskForm(emptyTaskForm);
+    setTransitionForm(emptyTransitionForm);
+    setDocForm(emptyDocForm);
+    setHandoffForm(emptyHandoffForm);
+    setEvidenceForm(emptyEvidenceForm);
+    setLogFormText('');
+    setActiveTab('overview');
+    setEditorWorkflowId('');
+    setEditorExpectedRev('0');
+    setEditorOperationId(generateOperationId('cmd'));
+    setEditorType('create_workflow');
+    setEditorPayloadText(JSON.stringify(getCommandTemplate(mode, 'create_workflow', null), null, 2));
+    setActiveToolPanel(panel => panel === 'command' ? 'none' : panel);
     setSelectedDocId('');
     setSelectedDocRev(0);
     setDocContentState({
@@ -340,19 +450,17 @@ export function WorkRecords({ product, canPlan }) {
       docAbortRef.current?.abort();
       docSerialRef.current++;
     };
-  }, [selectedWorkflowId, fetchWorkflowContext]);
+  }, [selectedWorkflowId, fetchWorkflowContext, mode]);
 
   const workflow = useMemo(() => {
-    if (!contextData) return null;
-    return contextData.workflow && typeof contextData.workflow === 'object'
-      ? contextData.workflow
-      : contextData;
-  }, [contextData]);
+    if (detailLoading || detailError || getWorkflowId(contextData?.workflow) !== selectedWorkflowId) return null;
+    return contextData?.workflow ?? null;
+  }, [contextData, selectedWorkflowId, detailLoading, detailError]);
 
   const wfRevision = Number(workflow?.revision ?? 0);
   const wfStats = useMemo(() => summarizeWorkflowStats(workflow), [workflow]);
   const readOnlySnapshot = useMemo(() => isSourceSnapshot(workflow, contextData), [workflow, contextData]);
-  const canMutate = Boolean(canPlan) && !readOnlySnapshot;
+  const canMutate = Boolean(workflow && canPlan && !readOnlySnapshot);
   const documents = useMemo(() => normalizeDocumentIndex(contextData, workflow), [contextData, workflow]);
   const tasks = useMemo(() => getWorkflowTasks(workflow), [workflow]);
   const unparsedTasks = useMemo(() => getUnparsedTasks(workflow), [workflow]);
@@ -540,7 +648,7 @@ export function WorkRecords({ product, canPlan }) {
         lastStatus: null,
         lastError: '',
       };
-      writePendingCommand(productId, mode, activeNamespace, pendingRecord);
+      writePendingCommand(productId, mode, pendingScope, pendingRecord);
       setPendingCmd(pendingRecord);
 
       if (isRetry) {
@@ -551,6 +659,7 @@ export function WorkRecords({ product, canPlan }) {
           credentials: mode === 'human' ? 'same-origin' : 'omit',
         });
 
+        if (!sessionActive.current) return false;
         if (checkRes.ok && !(await validReceipt(checkRes.data, envelope))) {
           setCmdSubmitting(false);
           setCmdBanner({ type: 'warn', text: '原操作的回條未通過核對，請確認連線後重試。' });
@@ -558,7 +667,7 @@ export function WorkRecords({ product, canPlan }) {
         }
         if (checkRes.ok) {
           const receipt = checkRes.data || {};
-          clearPendingCommand(productId, mode, activeNamespace);
+          clearPendingCommand(productId, mode, pendingScope);
           setPendingCmd(null);
           setLastReceipt(receipt);
           setCmdSubmitting(false);
@@ -568,8 +677,8 @@ export function WorkRecords({ product, canPlan }) {
           });
           fetchWorkflows();
           if (envelope.workflow_id) {
-            setSelectedWorkflowId(envelope.workflow_id);
-            fetchWorkflowContext(envelope.workflow_id);
+            if (selectedWorkflowId === envelope.workflow_id) fetchWorkflowContext(envelope.workflow_id);
+            else setSelectedWorkflowId(envelope.workflow_id);
           }
           return true;
         }
@@ -583,14 +692,14 @@ export function WorkRecords({ product, canPlan }) {
               lastStatus: checkRes.status,
               lastError: `核對回執失敗：${checkRes.errorText}`,
             };
-            writePendingCommand(productId, mode, activeNamespace, updated);
+            writePendingCommand(productId, mode, pendingScope, updated);
             setPendingCmd(updated);
             setCmdBanner({
               type: 'warn',
               text: `核對原回執時發生未確認錯誤（${checkRes.errorText}），保留原 operation_id 而不重送 POST。`,
             });
           } else {
-            clearPendingCommand(productId, mode, activeNamespace);
+            clearPendingCommand(productId, mode, pendingScope);
             setPendingCmd(null);
             setCmdBanner({
               type: 'error',
@@ -609,14 +718,17 @@ export function WorkRecords({ product, canPlan }) {
         body: JSON.stringify(envelope),
       });
 
+      if (!sessionActive.current) return false;
+      const verified = postRes.ok && await validReceipt(postRes.data, envelope);
+      if (!sessionActive.current) return false;
       setCmdSubmitting(false);
 
-      if (postRes.ok && !(await validReceipt(postRes.data, envelope))) {
+      if (postRes.ok && !verified) {
         setCmdBanner({ type: 'warn', text: '回條與目前的操作不符，請重試核對原命令。' });
         return false;
       }
       if (postRes.ok) {
-        clearPendingCommand(productId, mode, activeNamespace);
+        clearPendingCommand(productId, mode, pendingScope);
         setPendingCmd(null);
         setLastReceipt(postRes.data || null);
         setCmdBanner({
@@ -626,8 +738,8 @@ export function WorkRecords({ product, canPlan }) {
         setEditorOperationId(generateOperationId(envelope.type));
         fetchWorkflows();
         if (envelope.workflow_id) {
-          setSelectedWorkflowId(envelope.workflow_id);
-          fetchWorkflowContext(envelope.workflow_id);
+          if (selectedWorkflowId === envelope.workflow_id) fetchWorkflowContext(envelope.workflow_id);
+          else setSelectedWorkflowId(envelope.workflow_id);
         }
         return true;
       }
@@ -639,7 +751,7 @@ export function WorkRecords({ product, canPlan }) {
           lastStatus: postRes.status,
           lastError: postRes.errorText,
         };
-        writePendingCommand(productId, mode, activeNamespace, updated);
+        writePendingCommand(productId, mode, pendingScope, updated);
         setPendingCmd(updated);
         setCmdBanner({
           type: 'warn',
@@ -648,7 +760,7 @@ export function WorkRecords({ product, canPlan }) {
         return false;
       }
 
-      clearPendingCommand(productId, mode, activeNamespace);
+      clearPendingCommand(productId, mode, pendingScope);
       setPendingCmd(null);
 
       if (postRes.conflict) {
@@ -676,6 +788,8 @@ export function WorkRecords({ product, canPlan }) {
       apiBase,
       mode,
       pendingCmd,
+      pendingScope,
+      selectedWorkflowId,
       productId,
       activeNamespace,
       buildUrl,
@@ -713,7 +827,7 @@ export function WorkRecords({ product, canPlan }) {
     e.preventDefault();
     let parsedPayload;
     try {
-      parsedPayload = JSON.parse(editorPayloadText);
+      parsedPayload = parseRecordInput(editorPayloadText);
     } catch (err) {
       setCmdBanner({ type: 'error', text: `Payload JSON 語法錯誤：${err.message}` });
       return;
@@ -736,6 +850,15 @@ export function WorkRecords({ product, canPlan }) {
     });
     await submitCommandEnvelope(env, { isRetry: false });
   };
+
+  async function submitPortable(type, payload, workflowId = selectedWorkflowId, revision = wfRevision) {
+    if (type !== 'create_workflow' && (!canMutate || workflowId !== workflow.id)) return;
+    const accepted = await submitCommandEnvelope(buildEnvelope({
+      mode, namespace: activeNamespace, workflowId, operationId: generateOperationId(type),
+      expectedRevision: revision, type, payload, client: editorClient, session: editorSession,
+    }));
+    if (accepted && type === 'create_workflow') setActiveToolPanel('none');
+  }
 
   const handleCreateWorkflowSubmit = async (e) => {
     e.preventDefault();
@@ -803,44 +926,22 @@ export function WorkRecords({ product, canPlan }) {
       mode,
       namespace: activeNamespace,
       workflowId: selectedWorkflowId,
-      operationId: generateOperationId(mode === 'local' ? 'addstep' : 'addtask'),
+      operationId: generateOperationId('addtask'),
       expectedRevision: wfRevision,
-      type: mode === 'local' ? 'add_step' : 'add_task',
+      type: 'add_task',
       payload,
       client: editorClient,
       session: editorSession,
     });
     const ok = await submitCommandEnvelope(env);
     if (ok) {
-      setTaskForm({ id: '', title: '', owner_skill: '', dependencies: [] });
+      setTaskForm(emptyTaskForm);
     }
   };
 
   const handleTransitionSubmit = async (e) => {
     e.preventDefault();
     if (!selectedWorkflowId) return;
-    if (mode === 'local') {
-      const payload = {
-        id: transitionForm.task_id,
-        status: transitionForm.status || undefined,
-        result_summary: transitionForm.result_summary.trim() || undefined,
-      };
-      Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
-      const env = buildEnvelope({
-        mode,
-        namespace: activeNamespace,
-        workflowId: selectedWorkflowId,
-        operationId: generateOperationId('updstep'),
-        expectedRevision: wfRevision,
-        type: 'update_step',
-        payload,
-        client: editorClient,
-        session: editorSession,
-      });
-      await submitCommandEnvelope(env);
-      return;
-    }
-
     const payload = {};
     if (transitionForm.task_id) payload.task_id = transitionForm.task_id;
     if (transitionForm.status) payload.status = transitionForm.status;
@@ -967,7 +1068,7 @@ export function WorkRecords({ product, canPlan }) {
     if (!selectedWorkflowId) return;
     let envObj;
     try {
-      envObj = JSON.parse(evidenceForm.environmentText || '{}');
+      envObj = parseRecordInput(evidenceForm.environmentText || '{}');
       if (!envObj || typeof envObj !== 'object' || Array.isArray(envObj)) {
         throw new Error('environment 必須為 JSON 物件');
       }
@@ -998,109 +1099,8 @@ export function WorkRecords({ product, canPlan }) {
     });
     const ok = await submitCommandEnvelope(env);
     if (ok) {
-      setEvidenceForm({
-        id: '',
-        command: '',
-        result: '',
-        outcome: 'passed',
-        environmentText: '{}',
-        source_commit: '',
-      });
+      setEvidenceForm(emptyEvidenceForm);
     }
-  };
-
-  const handleExportDownload = async () => {
-    if (!apiBase) return;
-    setPortabilityStatus({ loading: true, error: '', info: '' });
-    const res = await fetchJsonSafe(buildUrl('/export'), {
-      method: 'GET',
-      headers: buildHeaders(false),
-      credentials: mode === 'human' ? 'same-origin' : 'omit',
-    });
-    if (!res.ok) {
-      setPortabilityStatus({ loading: false, error: `匯出失敗：${res.errorText}`, info: '' });
-      return;
-    }
-    const content = JSON.stringify(res.data, null, 2);
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const nsPart = activeNamespace || 'default';
-    triggerFileDownload(`workflow-portable-${mode}-${nsPart}-${stamp}.json`, content, 'application/json;charset=utf-8');
-    setPortabilityStatus({
-      loading: false,
-      error: '',
-      info: `已完成匯出下載（不包含任何授權 token，大小 ${utf8ByteLength(content)} bytes）。`,
-    });
-  };
-
-  const handleImportFileChange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImportText(String(reader.result || ''));
-      setPreflightResult(null);
-      setRestoreConfirmed(false);
-    };
-    reader.readAsText(file);
-  };
-
-  const handlePreflight = async () => {
-    if (!apiBase) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(importText);
-    } catch (err) {
-      setPortabilityStatus({ loading: false, error: `匯入套件 JSON 格式錯誤：${err.message}`, info: '' });
-      return;
-    }
-    setPortabilityStatus({ loading: true, error: '', info: '' });
-    setPreflightResult(null);
-    setRestoreConfirmed(false);
-
-    const res = await fetchJsonSafe(buildUrl('/preflight'), {
-      method: 'POST',
-      headers: buildHeaders(true),
-      credentials: mode === 'human' ? 'same-origin' : 'omit',
-      body: JSON.stringify(parsed),
-    });
-
-    if (!res.ok) {
-      setPortabilityStatus({ loading: false, error: `Preflight 檢查失敗：${res.errorText}`, info: '' });
-      setPreflightResult({ ok: false, data: res.data, error: res.errorText });
-      return;
-    }
-    setPreflightResult({ ok: true, data: res.data, packageObj: parsed });
-    setPortabilityStatus({
-      loading: false,
-      error: '',
-      info: 'Preflight 檢查完成（未寫入目標）。請核對內容並勾選確認後再執行還原。',
-    });
-  };
-
-  const handleRestore = async () => {
-    if (!canPlan || !preflightResult?.ok || !restoreConfirmed || !apiBase) return;
-    setPortabilityStatus({ loading: true, error: '', info: '' });
-    const body = {
-      package: preflightResult.packageObj,
-      namespace: mode === 'local' ? (restoreNamespace.trim() || 'demo') : (restoreNamespace.trim() || undefined),
-    };
-    const res = await fetchJsonSafe(buildUrl('/restore'), {
-      method: 'POST',
-      headers: buildHeaders(true),
-      credentials: mode === 'human' ? 'same-origin' : 'omit',
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      setPortabilityStatus({ loading: false, error: `還原失敗：${res.errorText}`, info: '' });
-      return;
-    }
-    setPortabilityStatus({
-      loading: false,
-      error: '',
-      info: '還原完成！已刷新工作紀錄列表。',
-    });
-    setRestoreConfirmed(false);
-    fetchWorkflows();
   };
 
   const docGroups = useMemo(() => {
@@ -1130,7 +1130,7 @@ export function WorkRecords({ product, canPlan }) {
 
   const editorByteCount = useMemo(() => {
     try {
-      const parsed = JSON.parse(editorPayloadText || '{}');
+      const parsed = parseRecordInput(editorPayloadText || '{}');
       const env = buildEnvelope({
         mode,
         namespace: activeNamespace,
@@ -1181,48 +1181,14 @@ export function WorkRecords({ product, canPlan }) {
     [documents, docForm.id]
   );
 
-  if (!productId) {
-    return (
-      <section style={S.root} aria-label="工作紀錄">
-        <div role="alert" style={S.alertErr}>
-          缺少產品資訊（product.id），無法載入工作紀錄。
-        </div>
-      </section>
-    );
-  }
-
   const commandList = mode === 'local' ? LOCAL_COMMANDS : HUMAN_COMMANDS;
   const maxCmdBytes = mode === 'local' ? MAX_COMMAND_BYTES_LOCAL : MAX_COMMAND_BYTES_HUMAN;
   const pageIndex = Math.floor(offset / PAGE_LIMIT) + 1;
   const totalPages = Math.max(1, Math.ceil(totalWorkflows / PAGE_LIMIT));
 
   return (
-    <section className="work-records" style={S.root} aria-label={`工作紀錄 - ${productName}`}>
-      <header style={S.header}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '18px' }}>
-            工作紀錄（{productName}）
-          </h2>
-          {!canPlan && <div style={S.muted}>唯讀</div>}
-        </div>
-
-        <div style={S.row} role="group" aria-label="紀錄模式切換">
-          <button
-            type="button"
-            style={mode === 'human' ? S.btnPrimary : S.btn}
-            aria-pressed={mode === 'human'}
-            onClick={() => setMode('human')}
-          >
-            人工紀錄
-          </button>
-          <button
-            type="button"
-            style={mode === 'local' ? S.btnPrimary : S.btn}
-            aria-pressed={mode === 'local'}
-            onClick={() => setMode('local')}
-          >
-            本機可攜紀錄
-          </button>
+    <>
+      <div style={{ ...S.row, marginBottom: 12 }}>
           <button
             type="button"
             style={activeToolPanel === 'create' ? S.btnPrimary : S.btn}
@@ -1244,58 +1210,7 @@ export function WorkRecords({ product, canPlan }) {
               匯出與還原
             </button>
           )}
-        </div>
-      </header>
-
-      {mode === 'local' && <div style={{ ...S.subCard, marginBottom: '12px' }}>
-          <div style={S.row}>
-            <label style={S.label} htmlFor="wr-local-ns">
-              Namespace（預設 demo）
-              <input
-                id="wr-local-ns"
-                style={S.input}
-                value={localNamespace}
-                onChange={(e) => {
-                  setLocalNamespace(e.target.value);
-                  setOffset(0);
-                }}
-                placeholder="demo"
-              />
-            </label>
-            <label style={{ ...S.label, flex: '1 1 260px' }} htmlFor="wr-local-token">
-              Bearer Token（僅存於頁面記憶體，絕不寫入瀏覽器儲存或匯出檔）
-              <div style={S.row}>
-                <input
-                  id="wr-local-token"
-                  type={showToken ? 'text' : 'password'}
-                  autoComplete="off"
-                  spellCheck={false}
-                  style={{ ...S.input, flex: 1 }}
-                  value={localToken}
-                  onChange={(e) => setLocalToken(e.target.value)}
-                  placeholder="輸入本機授權 token"
-                />
-                <button
-                  type="button"
-                  style={S.btn}
-                  onClick={() => setShowToken((v) => !v)}
-                >
-                  {showToken ? '隱藏' : '顯示'}
-                </button>
-                <button
-                  type="button"
-                  style={S.btn}
-                  onClick={() => setLocalToken('')}
-                >
-                  清除
-                </button>
-              </div>
-            </label>
-            <button type="button" style={S.btn} onClick={fetchWorkflows}>
-              套用並重新整理
-            </button>
-          </div>
-      </div>}
+      </div>
 
       {pendingCmd && pendingCmd.uncertain ? (
         <div role="alert" style={{ ...S.alertWarn, marginBottom: '12px' }}>
@@ -1347,8 +1262,8 @@ export function WorkRecords({ product, canPlan }) {
               onClick={() => {
                 fetchWorkflows();
                 if (casConflict.workflowId) {
-                  setSelectedWorkflowId(casConflict.workflowId);
-                  fetchWorkflowContext(casConflict.workflowId);
+                  if (selectedWorkflowId === casConflict.workflowId) fetchWorkflowContext(casConflict.workflowId);
+                  else setSelectedWorkflowId(casConflict.workflowId);
                 }
                 setCasConflict(null);
               }}
@@ -1410,7 +1325,9 @@ export function WorkRecords({ product, canPlan }) {
               關閉
             </button>
           </div>
-          <form onSubmit={handleCreateWorkflowSubmit} style={S.col}>
+          {mode === 'local'
+            ? <PortableCreate submit={submitPortable} edit={loadIntoCommandEditor} disabled={cmdSubmitting || !canPlan}/>
+            : <form onSubmit={handleCreateWorkflowSubmit} style={S.col}>
             <div style={S.row}>
               <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-cw-id">
                 Workflow ID *
@@ -1528,7 +1445,7 @@ export function WorkRecords({ product, canPlan }) {
                 帶入進階編輯器（填寫 source / work_items / extensions）
               </button>
             </div>
-          </form>
+          </form>}
         </div>
       ) : null}
 
@@ -1741,136 +1658,9 @@ export function WorkRecords({ product, canPlan }) {
         </div>
       ) : null}
 
-      {mode === 'local' && activeToolPanel === 'portability' ? (
-        <div style={{ ...S.card, marginBottom: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <h3 style={{ margin: 0, fontSize: '15px' }}>可攜套件匯出與還原（Export / Preflight / Restore）</h3>
-            <button type="button" style={S.btn} onClick={() => setActiveToolPanel('none')}>
-              關閉
-            </button>
-          </div>
-
-          {portabilityStatus.error ? (
-            <div role="alert" style={{ ...S.alertErr, marginBottom: '8px' }}>
-              {portabilityStatus.error}
-            </div>
-          ) : null}
-          {portabilityStatus.info ? (
-            <div role="status" aria-live="polite" style={{ ...S.alertOk, marginBottom: '8px' }}>
-              {portabilityStatus.info}
-            </div>
-          ) : null}
-
-          <div style={{ ...S.subCard, marginBottom: '10px' }}>
-            <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px' }}>
-              1. 匯出目前範圍的可攜套件（GET /export）
-            </div>
-            <div style={S.row}>
-              <button
-                type="button"
-                style={S.btnPrimary}
-                disabled={portabilityStatus.loading}
-                onClick={handleExportDownload}
-              >
-                {portabilityStatus.loading ? '處理中…' : '下載 workflow-portable JSON'}
-              </button>
-              <span style={S.muted}>
-                匯出為一致性快照，不含任何授權 token；歷史作者與角色僅供稽核描述。
-              </span>
-            </div>
-          </div>
-
-          <div style={S.subCard}>
-            <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px' }}>
-              2. 匯入套件：先執行 Preflight（不寫入），核對後再確認還原
-            </div>
-            <div style={S.col}>
-              <div style={S.row}>
-                <label style={S.label} htmlFor="wr-import-file">
-                  選擇套件 JSON 檔案
-                  <input
-                    id="wr-import-file"
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={handleImportFileChange}
-                  />
-                </label>
-                <label style={S.label} htmlFor="wr-restore-ns">
-                  還原目標 Namespace{mode === 'local' ? '（必填）' : '（選填）'}
-                  <input
-                    id="wr-restore-ns"
-                    style={S.input}
-                    value={restoreNamespace}
-                    onChange={(e) => setRestoreNamespace(e.target.value)}
-                    placeholder={mode === 'local' ? 'demo' : '留空使用預設'}
-                  />
-                </label>
-              </div>
-              <label style={S.label} htmlFor="wr-import-json">
-                套件 JSON 內容
-                <textarea
-                  id="wr-import-json"
-                  rows={5}
-                  style={S.textarea}
-                  value={importText}
-                  onChange={(e) => {
-                    setImportText(e.target.value);
-                    setPreflightResult(null);
-                    setRestoreConfirmed(false);
-                  }}
-                  placeholder="貼上或上傳 workflow-portable JSON"
-                />
-              </label>
-
-              <div style={S.row}>
-                <button
-                  type="button"
-                  style={S.btn}
-                  disabled={portabilityStatus.loading || !importText.trim()}
-                  onClick={handlePreflight}
-                >
-                  執行 Preflight 檢查（POST /preflight）
-                </button>
-              </div>
-
-              {preflightResult ? (
-                <div style={preflightResult.ok ? S.alertInfo : S.alertErr}>
-                  <div style={{ fontWeight: 700, marginBottom: '4px' }}>
-                    Preflight 結果：{preflightResult.ok ? '通過檢查' : '檢查未通過'}
-                  </div>
-                  <pre style={S.pre}>{JSON.stringify(preflightResult.data || preflightResult.error, null, 2)}</pre>
-                </div>
-              ) : null}
-
-              {preflightResult?.ok ? (
-                <div style={S.col}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-                    <input
-                      type="checkbox"
-                      checked={restoreConfirmed}
-                      onChange={(e) => setRestoreConfirmed(e.target.checked)}
-                    />
-                    我已核對 Preflight 報告，確認目標 namespace 為「{restoreNamespace || '預設'}」，且了解還原需使用既有授權而非套件內歷史角色。
-                  </label>
-                  <div>
-                    <button
-                      type="button"
-                      style={{
-                        ...S.btnDanger,
-                        ...(!restoreConfirmed || !canPlan || portabilityStatus.loading ? S.btnDisabled : {}),
-                      }}
-                      disabled={!restoreConfirmed || !canPlan || portabilityStatus.loading}
-                      onClick={handleRestore}
-                    >
-                      確認執行還原（POST /restore）
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {mode === 'local' && activeToolPanel === 'portability' && <PortableTransfer
+        activeNamespace={activeNamespace} canPlan={canPlan} buildUrl={buildUrl} buildHeaders={buildHeaders}
+        refresh={fetchWorkflows} close={() => setActiveToolPanel('none')}/>}
 
       <div className="record-layout">
         <aside style={S.card} aria-label="工作流列表">
@@ -1912,6 +1702,7 @@ export function WorkRecords({ product, canPlan }) {
                 <option value="planned">已規劃 (planned)</option>
                 <option value="in_progress">進行中 (in_progress)</option>
                 <option value="active">進行中 (active)</option>
+                <option value="blocked">受阻 (blocked)</option>
                 <option value="deferred">已延期 (deferred)</option>
                 <option value="completed">已完成 (completed)</option>
                 <option value="closed">已結案 (closed)</option>
@@ -1964,7 +1755,8 @@ export function WorkRecords({ product, canPlan }) {
                     type="button"
                     aria-current={selected ? 'true' : undefined}
                     style={{ ...S.listItem, ...(selected ? S.listItemActive : {}) }}
-                    onClick={() => setSelectedWorkflowId(id)}
+                    disabled={cmdSubmitting}
+                    onClick={() => selected ? fetchWorkflowContext(id) : setSelectedWorkflowId(id)}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
                       <strong style={{ fontSize: '13px', wordBreak: 'break-all' }}>{wf.title || id}</strong>
@@ -2164,7 +1956,9 @@ export function WorkRecords({ product, canPlan }) {
                         </div>
                       ) : null}
 
-                      {canMutate ? (
+                      {canMutate && mode === 'local' && <PortableUpdate
+                        key={wfRevision} workflow={workflow} submit={submitPortable} edit={loadIntoCommandEditor} disabled={cmdSubmitting}/>}
+                      {canMutate && mode === 'human' ? (
                         <form onSubmit={handleUpdateWorkflowSubmit} style={{ ...S.subCard, ...S.col }}>
                           <strong style={{ fontSize: '13px' }}>
                             更新工作流中繼資料（update_workflow，不可直接覆寫 status）
@@ -2309,9 +2103,9 @@ export function WorkRecords({ product, canPlan }) {
                                     ? '不適用'
                                     : `${t.model || '未宣告'} / ${t.effort || '未宣告'}（來源自報，不代表可信 Agent）`}
                                 </div>
-                                {t.result_summary ? (
+                                {(mode === 'local' ? t.result : t.result_summary) ? (
                                   <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                                    <strong>結果摘要：</strong>{t.result_summary}
+                                    <strong>結果摘要：</strong>{mode === 'local' ? t.result : t.result_summary}
                                     {t.finding_status ? `（finding_status：${t.finding_status}）` : ''}
                                   </div>
                                 ) : null}
@@ -2344,11 +2138,13 @@ export function WorkRecords({ product, canPlan }) {
                         </div>
                       ) : null}
 
-                      {canMutate && wfStats.rawStatus !== 'completed' ? (
+                      {canMutate && mode === 'local' && wfStats.rawStatus !== 'completed' && <PortableSteps
+                        key={wfRevision} tasks={tasks} evidences={evidences} submit={submitPortable} disabled={cmdSubmitting}/>}
+                      {canMutate && mode === 'human' && wfStats.rawStatus !== 'completed' ? (
                         <>
                           <form onSubmit={handleAddTaskSubmit} style={{ ...S.subCard, ...S.col }}>
                             <strong style={{ fontSize: '13px' }}>
-                              新增任務（{mode === 'local' ? 'add_step' : 'add_task'}）
+                              新增任務（add_task）
                             </strong>
                             <div style={S.row}>
                               <label style={{ ...S.label, flex: '1 1 130px' }} htmlFor="wr-tk-id">
@@ -2420,9 +2216,7 @@ export function WorkRecords({ product, canPlan }) {
 
                           <form onSubmit={handleTransitionSubmit} style={{ ...S.subCard, ...S.col }}>
                             <strong style={{ fontSize: '13px' }}>
-                              {mode === 'local'
-                                ? '更新步驟狀態（update_step）'
-                                : '狀態轉換與接續（transition，可在同一命令完成舊任務並啟動下一個任務）'}
+                              狀態轉換與接續（transition，可在同一命令完成舊任務並啟動下一個任務）
                             </strong>
                             <div style={S.row}>
                               <label style={{ ...S.label, flex: '1 1 160px' }} htmlFor="wr-tr-task">
@@ -3315,7 +3109,7 @@ export function WorkRecords({ product, canPlan }) {
                                 value={evidenceForm.outcome}
                                 onChange={(e) => setEvidenceForm({ ...evidenceForm, outcome: e.target.value })}
                               >
-                                {EVIDENCE_OUTCOMES.map((o) => (
+                                {EVIDENCE_OUTCOMES.filter(o => mode === 'human' || o !== 'not_run').map((o) => (
                                   <option key={o} value={o}>
                                     {o}
                                   </option>
@@ -3323,9 +3117,10 @@ export function WorkRecords({ product, canPlan }) {
                               </select>
                             </label>
                             <label style={{ ...S.label, flex: '1 1 180px' }} htmlFor="wr-ev-commit">
-                              source_commit（選填）
+                              source_commit（{mode === 'local' ? '必填' : '選填'}）
                               <input
                                 id="wr-ev-commit"
+                                required={mode === 'local'}
                                 style={S.input}
                                 value={evidenceForm.source_commit}
                                 onChange={(e) => setEvidenceForm({ ...evidenceForm, source_commit: e.target.value })}
@@ -3354,7 +3149,7 @@ export function WorkRecords({ product, canPlan }) {
                             />
                           </label>
                           <label style={S.label} htmlFor="wr-ev-env">
-                            環境中繼資料（environment JSON 物件，可為 {'{}'}）
+                            環境中繼資料（environment JSON 物件{mode === 'local' ? '，必須有內容' : '，可為 {}'}）
                             <textarea
                               id="wr-ev-env"
                               rows={2}
@@ -3378,6 +3173,6 @@ export function WorkRecords({ product, canPlan }) {
           )}
         </main>
       </div>
-    </section>
+    </>
   );
 }
