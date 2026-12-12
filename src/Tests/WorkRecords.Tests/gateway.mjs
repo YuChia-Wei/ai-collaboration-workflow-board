@@ -20,15 +20,18 @@ const writer = randomBytes(32).toString("hex"), nextWriter = randomBytes(32).toS
 const reader = randomBytes(32).toString("hex"), reviewer = randomBytes(32).toString("hex");
 const formProduct = randomUUID(), formTarget = randomUUID();
 const formWriter = randomBytes(32).toString("hex"), formRestorer = randomBytes(32).toString("hex");
+const [humanA, humanB, humanOtherProduct, humanReader] = Array.from({length:4}, () => randomBytes(32).toString("hex"));
 
-for (const [i, [id, token, roles]] of [[product,writer,["write","read","export"]],
+for (const [i, [id, token, roles, principal, namespace]] of [[product,writer,["write","read","export"]],
   [target,nextWriter,["write","read","export"]],[product,reader,["read"]],[product,reviewer,["approve"]],
-  [formProduct,formWriter,["write","read","export"]],[formTarget,formRestorer,["write","read","export"]]].entries()) {
+  [formProduct,formWriter,["write","read","export"]],[formTarget,formRestorer,["write","read","export"]],
+  [product,humanA,["read","write"],"owner-a","personal"],[product,humanB,["read","write"],"owner-b","personal"],
+  [target,humanOtherProduct,["read","write"],"owner-a","personal"],[product,humanReader,["read"],"owner-a","personal"]].entries()) {
   const name = "Board__WorkRecordBindings__"+i+"__";
   process.env[name + "ProductId"] = id;
   process.env[name + "TokenSha256"] = createHash("sha256").update(token).digest("hex");
-  process.env[name + "Principal"] = "test-writer-"+i;
-  process.env[name + "Namespace"] = "demo";
+  process.env[name + "Principal"] = principal ?? "test-writer-"+i;
+  process.env[name + "Namespace"] = namespace ?? "demo";
   for (const [index,role] of roles.entries()) process.env[name + "Roles__"+index] = role;
 }
 
@@ -58,6 +61,49 @@ async function request(id,token,route,body,host=board) {
   return {status:response.status,body:await response.json()};
 }
 
+// FT-H06. Both the authenticated owner and the product distinguish identical record IDs.
+async function verifyHumanIsolation() {
+  const root = id => "/api/local/products/"+id+"/records/human";
+  async function human(id,token,route,status,command) {
+    const response = await fetch(board.url+root(id)+route,{
+      method:command ? "POST" : "GET", body:command && JSON.stringify(command),
+      headers:{"Content-Type":"application/json",...(token && {Authorization:"Bearer "+token})}
+    });
+    assert.equal(response.status,status,route);
+    return response.json();
+  }
+  const contexts = [[product,humanA,"甲產品盤點"],[product,humanB,"乙負責人盤點"],[target,humanOtherProduct,"其他產品盤點"]];
+  const shared = {service_contract_version:"framework-board/1",workflow_id:"contract-test"};
+  for (const [id,token,title] of contexts) {
+    await human(id,token,"/commands",200,{...shared,type:"create_workflow",operation_id:"O1",expected_revision:0,
+      payload:{title,goal:"核對庫存",authorized_scope:"倉庫",workflow_kind:"audit",owner_skill:"ops",next_step:"排定工作",next_owner:"ops"}});
+    await human(id,token,"/commands",200,{...shared,type:"add_task",operation_id:"O2",expected_revision:1,
+      payload:{id:"T1",title:"複核 "+title,owner_skill:"ops"}});
+  }
+  const document = {...shared,type:"document",operation_id:"O3",expected_revision:2,
+    payload:{id:"report.md",action:"create",content:"甲產品的盤點原件"}};
+  const path = "/documents/report.md/1?workflow_id=contract-test";
+  const receipt = await human(product,humanA,"/commands",200,document);
+  assert.equal(receipt.revision,3);
+  assert.deepEqual(await human(product,humanA,"/operations/O3",200),receipt);
+  assert.equal((await human(product,humanReader,path,200)).content,document.payload.content);
+  assert.deepEqual(await human(product,humanReader,"/commands",403,document),{error:"forbidden"});
+  for (const [id,token,title] of contexts) {
+    const {workflow} = await human(id,token,"/workflows/contract-test/context",200);
+    assert.equal(workflow.title,title);
+    assert.equal(workflow.steps.T1.title,"複核 "+title);
+    assert.equal(workflow.revision,token === humanA ? 3 : 2);
+    if (token !== humanA) {
+      assert.deepEqual(await human(id,token,path,404),{error:"document_not_found"});
+      assert.deepEqual(await human(id,token,"/operations/O3",404),{error:"not_found"});
+    }
+  }
+  assert.deepEqual(await human(target,humanA,path,403),{error:"forbidden"});
+  assert.deepEqual(await human(product,"invalid","/workflows",401),{error:"unauthenticated"});
+  assert.deepEqual((await human(product,null,"/workflows",200)).workflows,[]);
+  assert.equal((await fetch(board.backend+root(product)+"/workflows")).status,403);
+}
+
 try {
   board = await startBoard({port:0,database:join(scratch,"board.sqlite")});
   for (const id of [product,target,formProduct,formTarget]){
@@ -65,6 +111,7 @@ try {
       headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"驗收產品",operationId:randomUUID(),expectedRevision:0})});
     assert.equal(response.status,200);
   }
+  await verifyHumanIsolation();
   const command = {namespace:"demo",workflow_id:"session-switch",operation_id:"reserve",expected_revision:0,type:"create_workflow",
     payload:{title:"接手巡檢",goal:"核對盤點結果",source:{repo:"local",branch:"main",commit:"r1"},authorized_scope:"機房",
       policy_version:"1",template_version:"1",next_step:"檢查清單",next_owner:"ops",required_documents:["plan"],external_links:["urn:lot:416"]}};

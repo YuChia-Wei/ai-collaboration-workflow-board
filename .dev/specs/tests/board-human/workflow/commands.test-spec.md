@@ -48,11 +48,17 @@
 
 ### FT-H06
 
-**Given**：owner A/B 同 WF 與 T1ID；A 有 doc 1。
+**Given**：產品 P 的 A、B 和產品 Q 的 A 各自用同一組 `contract-test`、`T1`、`O1`、`O2` 建立工作和任務。各組的標題不同，修訂皆為 2。只有 P 的 A 用 `O3` 新增文件 `report.md` 第 1 版。另為 P 的 A 設定一組唯讀憑證。
 
-**When**：ownerB 讀 A 的 doc／operation；無認證讀 list。
+**When**：經 YARP 以各組身分讀取工作內容、文件、回執。以唯讀憑證重送 `O3`、以 P 的憑證讀 Q，再分別用無效憑證、本機使用者身分及繞過閘道的請求查詢清單。
 
-**Then**：不洩資料，document/receipt 404；無認證 401；各 owner 修訂獨立；舊 demo create endpoint 403。
+**Then**：
+
+- 各組只見自己的工作及任務標題。P 的 A 讀回原件及原回執，修訂為 3。其餘兩組修訂仍為 2，讀原件及回執分別只得到 404 `document_not_found` 和 404 `not_found`。
+- P 的 A 用唯讀憑證能讀原件，重送寫入命令得到 403 `forbidden`。P 的憑證跨產品存取 Q 也得到 403。
+- 無效 Bearer 得到 401 `unauthenticated`。經 YARP 未附 Bearer 時採用本機使用者，清單不含上述三組紀錄。直接存取後端且缺少閘道憑證得到 403。
+
+**本機驗收**　[verifyHumanIsolation](../../../../../src/Tests/WorkRecords.Tests/gateway.mjs) 使用 `/api/local/products/{id}/records/human` 及產品、使用者與角色綁定。[WorkRecordScenarios](../../../../../src/Tests/WorkRecords.Tests/WorkRecordScenarios.cs) 的 `FT_H06_H09_OwnerScopedOriginalBytesRemainOutsideTheAggregateMetadata` 核對儲存層隔離。外部登入、憑證核發及多租戶身分驗證不在本機驗收範圍。
 
 ### FT-H07
 

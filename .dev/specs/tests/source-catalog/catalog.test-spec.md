@@ -2,7 +2,7 @@
 
 ## 測試資料
 
-Snapshot 為固定 Git catalog；不能因來源 unknown 或歷史 done/deferred 而捏造 human lifecycle。來源 import fixture 只存在 tests；線上 import endpoint 已停用。
+固定 Git 資料集由測試環境提供。來源 unknown 或歷史 done/deferred 不得推導為人工工作的生命週期。[固定來源目錄](../../source-catalog/queries/catalog.spec.md) 只供查詢。[產品來源副本](../../source-catalog/replica.spec.md) 另有暫存及發布操作，兩者均不取得原始來源的寫入權。
 
 ## GWT 情境與具體斷言
 
@@ -32,8 +32,18 @@ Snapshot 為固定 Git catalog；不能因來源 unknown 或歷史 done/deferred
 
 ### FT-S04
 
-**Given**：source snapshot 只讀；已停用 import endpoint；testfixture 暫存 dataset=40 個 a。
+**Given**：固定資料集版本為 40 個 `a`，來源工作 `W1` 有文件 `D1` 第 1 版及已知 SHA-256。產品 P 的原生協作也有同名工作及關聯 PBI，人工紀錄中沒有 `W1`。產品 P、Q 均尚未發布來源副本。
 
-**When**：線上 source-import 有/無 previously-validkey；或 source ID log。
+**When**：經 YARP 嘗試匯入固定目錄，並以來源工作 ID 寫入人工日誌。分別以不符的雜湊查原件、損壞測試資料集的原件及目錄。另在 P 以唯讀及可規劃身分暫存副本，重送相同請求，依序測試錯誤內容、缺件發布、補齊後發布及重送發布。
 
-**Then**：403、不能改 source；fixture stage 同 hash 可 idempotent、wrong hash 拒絕、partial activate 全 rollback、verified activate 保留 unrelated native 與 exact docs。
+**Then**：
+
+- 本機可規劃使用者及唯讀憑證嘗試匯入均得到 403。人工日誌得到 404 `workflow_not_found` 且無回執。固定工作內容及文件原始位元組不變。
+- 以錯誤雜湊讀文件得到 404 `document_not_found`。原件雜湊不符時讀取失敗，目錄雜湊不符時狀態與工作詳情查詢均失敗，皆為 503 `digest_mismatch`。
+- 唯讀憑證暫存副本得到 403。可規劃使用者重送相同暫存請求得到原回執，head 仍為 0。錯誤內容得到 400 `chunk_hash_mismatch`，缺件發布得到 409 `missing_chunks`。補齊後尚未發布的版本仍不可見。
+- 完整發布只推進一次 head 至 1，重送得到原回執。P 能讀回指定版本及精確位元組，Q 的清單仍為空。既有 PBI、協作及固定資料集維持原狀。
+- 已有發布版本時，失敗批次不保留部分寫入，缺件或競爭落敗不得覆蓋既有版本。同一 head 上並行發布最多一個成功。
+
+**本機驗收**　[core.mjs](../../../../src/Tests/Board.Browser/core.mjs) 的 `verifyReadOnlyCatalog` 使用 `/api/local/source-catalog` 與產品人工紀錄入口，`verifyReplicaPublication` 使用 `/api/local/source-replica/commands` 和 `/queries`。[ReplicaRoundTripTests](../../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Failed_batch_is_atomic_and_byte_budget_reports_the_exact_remaining_chunk` 與 `Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data` 驗證既有版本及競爭情境。
+
+**未驗證範圍**　外部提供端如何產生固定資料集、切換啟用版本及失敗時回滾，由提供端另行驗證。產品副本的交易測試無法證明外部提供端具備相同保證。

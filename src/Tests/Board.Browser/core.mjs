@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { chromium } from "playwright-core";
 import { startBoard } from "../../Tooling/Local/run.mjs";
 import examples from "../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
+import replicaExamples from "../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 
 const run = promisify(execFile);
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -57,6 +58,65 @@ async function http(path, method="GET", body) {
   const data=await response.json();
   assert.ok(response.ok,JSON.stringify(data));
   return data;
+}
+async function expectRejection(path,status,code,body,token) {
+  const response = await fetch(board.url+path,{method:body ? "POST" : "GET",body:body && JSON.stringify(body),
+    headers:{"Content-Type":"application/json",...(token && {Authorization:"Bearer "+token})}});
+  assert.equal(response.status,status,path);
+  if (code) assert.equal((await response.json()).error,code);
+}
+// FT-S04. The fixed snapshot and a native workflow share an ID but have independent authority.
+async function verifyReadOnlyCatalog(base) {
+  const catalog = "/api/local/source-catalog";
+  const document = catalog+"/document?"+new URLSearchParams({dataset,source,workflow:"W1",doc:"D1",revision:1})+"&hash=";
+  const workflow = catalog+"/workflow?"+new URLSearchParams({dataset,source,workflow:"W1"});
+  const before = await http(workflow);
+  for (const token of [undefined,profileToken])
+    await expectRejection(catalog+"/import",403,null,{dataset,workflows:{}},token);
+  await expectRejection(base+"/records/human/commands",404,"workflow_not_found",{
+    service_contract_version:"framework-board/1",workflow_id:"W1",operation_id:"source-log",
+    expected_revision:1,type:"log",payload:{text:"不可變更來源"}});
+  await expectRejection(base+"/records/human/operations/source-log",404,"not_found");
+  assert.deepEqual(await http(workflow),before);
+  await expectRejection(document+hash("wrong"),404,"document_not_found");
+  assert.deepEqual(Buffer.from((await http(document+digest)).content_base64,"base64"),Buffer.from(text));
+  const catalogFile = join(file,"catalog.json"), blob = join(file,"blobs",digest);
+  try {
+    await writeFile(blob,text+"!");
+    await expectRejection(document+digest,503,"digest_mismatch");
+    await writeFile(catalogFile,JSON.stringify({...metadata,workflow_count:0}));
+    await expectRejection(catalog+"/status",503,"digest_mismatch");
+    await expectRejection(workflow,503,"digest_mismatch");
+  } finally {
+    await writeFile(blob,text);
+    await writeFile(catalogFile,JSON.stringify(metadata));
+  }
+}
+// Only product replicas have a staging and publication protocol.
+async function verifyReplicaPublication(otherProduct) {
+  const request = (name,id=product) => ({...replicaExamples.find(x=>x.id===name).value,
+    project_ref:{store_id:"local",namespace:"personal",project_id:id}});
+  const commands = "/api/local/source-replica/commands", queries = "/api/local/source-replica/queries";
+  const list = async id => (await http(queries,"POST",request("replica.list",id))).items;
+  const begin = request("replica.begin"), put = request("replica.chunk.put"), activate = request("replica.activate");
+  await expectRejection(commands,403,null,begin,profileToken);
+  const staged = await http(commands,"POST",begin);
+  assert.equal(staged.revision,0);
+  assert.deepEqual(await http(commands,"POST",begin),staged);
+  const corrupted = structuredClone(put);
+  corrupted.payload.chunks[0].content_base64 = Buffer.from("changed").toString("base64");
+  await expectRejection(commands,400,"chunk_hash_mismatch",corrupted);
+  await expectRejection(commands,409,"missing_chunks",activate);
+  assert.deepEqual(await list(product),[]);
+  await http(commands,"POST",put);
+  assert.deepEqual(await list(product),[]);
+  const published = await http(commands,"POST",activate);
+  assert.equal(published.revision,1);
+  assert.deepEqual(await http(commands,"POST",activate),published);
+  assert.deepEqual((await list(product)).map(row=>row.source_revision),[begin.payload.source_revision]);
+  assert.deepEqual(await list(otherProduct),[]);
+  const chunk = await http(queries,"POST",request("replica.file.chunk"));
+  assert.deepEqual(Buffer.from(chunk.content_base64,"base64"),Buffer.from("sample\n"));
 }
 async function cli(...args) {
   const {stdout}=await run(process.execPath,["Clients/WorkflowBoard.Cli/main.mjs",...args,"--json","--project",product,"--endpoint",board.url],
@@ -142,6 +202,11 @@ try {
   const status=await http("/api/local/source-catalog/status");
   assert.equal(status.available,true,JSON.stringify(status));
   assert.equal(status.workflow_count,31);
+  const before = await http(base+"/planning");
+  await verifyReadOnlyCatalog(base);
+  await verifyReplicaPublication(unavailableProduct);
+  assert.deepEqual(await http(base+"/planning"),before);
+  assert.deepEqual(await http("/api/local/source-catalog/status"),status);
   browser=await chromium.launch(process.env.BOARD_BROWSER_PATH?{executablePath:process.env.BOARD_BROWSER_PATH}:{channel:process.platform==="win32"?"msedge":"chrome"});
   const page=await browser.newPage();page.setDefaultTimeout(10000);
   const faults=[];page.on("pageerror",err=>faults.push(err.message));
