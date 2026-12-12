@@ -32,6 +32,8 @@ Query／transport integration 使用 owner=owner、store=local、namespace=perso
 
 **Then**：每列 reject；required null 與省略不等價；create revision0 與其他>0 分開；任意 schema minor 不因 major 相同接受。
 
+另依[協作契約](../../../../src/BC-Contracts/Collaboration/schema.json)逐欄驗證草稿與讀回資料的形狀。只新增草稿任務時，`plan.revise` 的 `payload.plan`、任務定義與摘要的 `plan_basis` 可明列 null。未回報進度的 `task_record.progress` 也可明列 null。各欄分別省略都須拒絕。已有進度時，分別省略 `summary`、`evidence_ids`、`actor` 或 `at` 均須拒絕。承接及完成成果的 `plan_basis` 設為 null 也須拒絕。
+
 ### FT-P04
 
 **Given**：原文 LF/CRLF、composed/decomposed 字串、null-present/absent 固定向量。

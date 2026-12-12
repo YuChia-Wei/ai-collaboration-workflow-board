@@ -1,6 +1,8 @@
-# Local Workflow record aggregate
+# 本機可攜工作紀錄聚合
 
 ## Identity and structure
+
+下文的 Workflow 指所選產品與 namespace 的一份可攜紀錄，step 是其中的步驟。紀錄與步驟有各自的狀態，共用整份紀錄的修訂。畫面上的「紀錄狀態」與「步驟狀態」分開操作，見[本機可攜紀錄的操作與驗收](../../adapters/clients-and-storage.spec.md#本機可攜紀錄的操作與驗收)。
 
 Workflow 要非空 id/namespace/title/goal/authorized_scope/policy_version/template_version/next_step/next_owner；source 要 object，repo/commit/branch 皆 nonblank。這裡 repo 是 provenance，不額外宣告 HTTPS 規則。status planned/active/blocked/completed；revision非負 int；required_documents 為 unique nonblank string list；external_links list、limitations nonblank string list；steps/documents/evidence 為 maps。各 identity 必須與 map key 一致。
 

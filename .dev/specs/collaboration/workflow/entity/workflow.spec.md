@@ -48,12 +48,14 @@ Task 身分是外層 workflow 加 task ID。TaskDefinition 的 required 欄位�
 
 | 目前狀態 | 允許變化 | 必要條件 |
 | --- | --- | --- |
-| pending | claim→in_progress、cancel→cancelled、plan replace 保留 pending | claim 要 CD-04 的 ready 及 active workflow |
+| pending | claim→in_progress、cancel→cancelled、plan replace 保留 pending | claim 要 ready、active workflow 及符合 CD-04 的承接身分與版次 |
 | in_progress | progress 保留、release→pending、block→blocked、complete→completed、cancel→cancelled | 有效 AssignmentRef；actor/能力符合命令；釋出／阻擋／取消保存 handoff |
 | blocked | unblock→pending、cancel→cancelled、plan replace 保留 blocked | unblock 要 resolution 且無 assignment；不自動 claim |
 | completed/cancelled | 無 task 狀態變更 | terminal_task 拒絕 |
 
-task status=in_progress 當且僅當有效 assignment 非 null。cancelled dependency 不等於 completed。所有 task 的 dependencies 必須同 workflow 存在、不可自指、整張 DAG 無循環；單 task 最多32 dependencies。ready 不依賴 workflow active；claimable=ready 且 workflow active。這使 draft 可判斷 ready 以啟動，又使 paused 明確不可認領。
+任務處於 `in_progress` 當且僅當有有效承接。已取消的前置任務不算完成。每項任務最多指定 32 個前置任務，必須存在於同一工作流，不可指向自己，所有相依關係不得形成循環。
+
+任務為 pending 且無承接，已有計畫依據，所有前置任務均已完成，每個外部輸入均為 available 且有觀察時間，並且沒有阻擋該任務的待決事項（CD-06）時，才算就緒（`ready`）。草稿可用就緒任務判斷能否啟動。只有工作流為 active 且任務就緒時才可認領（`claimable`）。暫停期間不能新認領任務。
 
 ### CD-04 Assignment 與並行
 

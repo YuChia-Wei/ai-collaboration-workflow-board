@@ -1,4 +1,4 @@
-# 人工 Board Workflow 操作 正式測試規格
+# 人工工作紀錄操作 正式測試規格
 
 ## 測試資料
 
@@ -91,3 +91,17 @@
 **When**：archive toString 或 transition 保留 taskID。
 
 **Then**：document_not_found/task_not_found 且 sharedprototype 不變；toString 明確 create 後可讀；source.repo javascript:拒絕 invalid_source。
+
+### FT-H11
+
+**Given**　以有編輯權的身分開啟隔離產品的[人工紀錄](../../../board-human/workflow/behaviors/commands.spec.md)，尚無紀錄。從空清單提示點「新增工作紀錄」，填入紀錄編號 `manual`、標題「人工巡檢」和其餘必填欄位。
+
+**When**　點「工作流（另開分頁）」，回原分頁送出紀錄。在服務已接受後中斷回覆。重載原分頁，點「重試核對原命令」。
+
+**Then**
+
+- 入口說明以步驟記錄過程，沒有「建立工作流」按鈕。新分頁開啟同產品工作流，原表單仍有「人工巡檢」。
+- 核對後提示已儲存且沒有重複送出。整段流程只有一次人工命令 POST。「最近一次操作明細」預設收合，展開才看見操作編號。
+- 進入該紀錄「步驟」分頁，可見尚無步驟的提示及步驟編號欄位。
+
+**測試入口**　[gateway.mjs](../../../../../src/Tests/WorkRecords.Tests/gateway.mjs) 涵蓋以上流程。其他回條核對結果見 [FT-U03](../../board-web/browser.test-spec.md#ft-u03)。篩選後無結果及唯讀空清單仍需分別驗證。

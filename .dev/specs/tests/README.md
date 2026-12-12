@@ -4,8 +4,8 @@
 
 - [產品與待辦](../local-board.spec.md) · [架構依賴](architecture/dependencies.test-spec.md)
 - [協作命令](collaboration/workflow/commands.test-spec.md) · [不變量](collaboration/workflow/invariants.test-spec.md) · [查詢](collaboration/queries.test-spec.md) · [編碼與協定](collaboration/protocol.test-spec.md)
-- [人工紀錄](board-human/workflow/commands.test-spec.md) · [瀏覽器](board-web/browser.test-spec.md) · [來源資料](source-catalog/catalog.test-spec.md)
-- [本機工作](local-records/workflow.test-spec.md) · [可攜套件](local-records/portability.test-spec.md)
+- [Web 與對話框](board-web/browser.test-spec.md) · [需求與 Sprint](board-web/browser.test-spec.md#ft-u07) · [任務卡](board-web/browser.test-spec.md#ft-u09) · [交付與未關單提醒](board-web/browser.test-spec.md#ft-u11)
+- [人工紀錄](board-human/workflow/commands.test-spec.md) · [本機可攜紀錄](local-records/workflow.test-spec.md) · [可攜套件](local-records/portability.test-spec.md) · [來源資料](source-catalog/catalog.test-spec.md)
 
 [各領域實作與測試對照](internal-mvp.md) · [執行本機驗收](../../../src/README.md)
 

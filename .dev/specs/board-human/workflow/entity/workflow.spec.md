@@ -1,4 +1,4 @@
-# 人工 Board Workflow aggregate
+# 人工工作紀錄聚合
 
 ## Identity and structure
 
@@ -7,7 +7,7 @@
 | `board` | 本人線上人工紀錄；`framework-board/1` | trusted owner 的 Workflow 持有 tasks、documents、文字 evidence、logs、handoffs；可用 commands 寫入 | `pending/in_progress/completed/deferred` |
 | `source_snapshot` | 固定 repository commit 的來源原文及共通欄位投影 | 唯讀固定 dataset；不是某 owner 的執行紀錄 | 保留原值，包括 `done`、未記錄；不自動映射到新 lifecycle |
 
-查詢需指定紀錄種類與工作識別。來源快照唯讀；使用者可獨立建立自己的人工工作。
+查詢需指定紀錄種類與紀錄編號。來源快照唯讀。使用者可獨立建立自己的人工紀錄。下文的 Workflow 指整份紀錄，Task 指其中的步驟，兩者共用紀錄修訂。步驟的負責技能與下一步負責人只描述分工，在此登記不會產生[工作流](../../../domain-map.md#使用者看到的名稱)的任務認領。
 
 | 欄位/集合 | 意義、限制、初始值 |
 | --- | --- |

@@ -44,14 +44,19 @@ Command envelope：`namespace/workflow_id/operation_id/expected_revision/type/pa
 LP-01/07/08/09、BA-07/08：roles、routes、response errors、跨session lifetime budget、no-Git fallback、MCP初始化/工具/namespace、read/write atomicity。
 
 
-## 使用者操作與驗收
+## 本機可攜紀錄的操作與驗收
+
+從「管理與資料 → 工作紀錄」切換至「本機可攜紀錄」。畫面以「紀錄編號」對應 `workflow_id`、以「步驟」對應 `steps`。若要建立或認領協作任務，「工作流（另開分頁）」會開啟同產品的工作流。兩者[獨立保存](../../domain-map.md#使用者看到的名稱)。
 
 | 讀者的操作 | 成功與失敗時可觀察的結果 |
 | --- | --- |
-| 開啟 loopback record editor，輸入 token、namespace 與 workflow ID | 可列出 workflow，載入完整 context 與目前 revision，顯示目標、狀態、交接以及缺少的 required 文件。Token 僅存於頁面記憶體。未授權 namespace 拒絕查詢。 |
-| 在頁面撰寫命令 | 支援 create_workflow、update_workflow、add_step、update_step、document、evidence、log 與 handoff。可編輯 JSON、核對預期 revision、手動更換 operation ID 或查詢目前操作回執。成功後重新取得 context，失敗顯示服務錯誤。服務另有由獨立 approve 角色使用的 approval 命令，這個頁面沒有該選項。 |
+| 選擇 namespace（預設 `demo`）並輸入 token | 具讀取權時列出紀錄，選取後顯示目前修訂、目標、狀態、交接及缺少的必要文件。切換 namespace 或更換、清除 token 時移除前一範圍的清單、詳情與表單。未授權的查詢顯示拒絕。Token 僅存於頁面記憶體。 |
+| 新增工作紀錄、編輯紀錄與步驟 | 建立時一併填寫來源儲存庫、分支、提交、政策與範本版本。在概覽變更紀錄狀態與下一步。在「步驟」新增有順序的步驟，完成時須填結果並選取證據。完成步驟不會自動結束紀錄。見[可攜紀錄命令](../workflow/behaviors/commands.spec.md)與 [FT-L17、FT-L18](../../tests/local-records/workflow.test-spec.md#ft-l17)。 |
+| 核對操作或使用進階命令編輯器 | 成功後更新紀錄，回條收在「最近一次操作明細」。可查詢原操作回執，或編輯 JSON、核對預期修訂與操作編號。進階命令包含 `approve`，仍須獨立批准權及符合審閱人資格。 |
 | 同一人於網頁或 CLI 匯出 | 使用 export 角色，將所選 namespace 的完整 `workflow-portable` package 存成本機 JSON。可用 preflight 確認內容，另給新的 bindings 與尚未存在的 target 執行 restore。篡改附件、語意歷史、角色或已接受回執應拒絕；目標原有資料保留。[完整匯出與還原](../portability/export-restore.spec.md) |
 | CLI 結束，由新的 MCP session 接手 | 新 session 經 `workflow_context` 可讀前次已保存的文件、證據、event 與交接，也能用 `operation_result` 查詢回執。CLI 在回覆中斷後依同一份 outbox 經 HTTP 查詢回執，核對成功只會有一次寫入。另一 namespace 或宣稱的 client/session 標籤不能取得額外權限。 |
 | 停用舊 store 後續作 | 以乾淨 target 成功 restore，新的 write binding 可在原 revision 後續作，停用的身分不能寫入。歷史作者及其角色仍然可查。再次要求還原至同一目標時拒絕覆寫。 |
 
 CLI 提供 context、list、operation、export、submit；stdio MCP 提供 workflow_context、workflow_command 及 operation_result。
+
+瀏覽器的待確認命令依產品、模式、namespace 與憑證指紋隔離。重載後要回到原範圍並重新提供憑證，才能依[瀏覽器 EB-11](../../board-web/adapters/browser.spec.md)重試核對原命令。上述 LP-08 的三次嘗試上限只適用於 CLI outbox。

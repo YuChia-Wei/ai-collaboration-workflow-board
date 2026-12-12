@@ -66,11 +66,20 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q05
 
-**Given**：snapshot 20 T1/D1；current21 已改 T2/D2。
+**Given**　工作流快照 20 中，任務 T1 的定義為 D1。快照 21 已將同一任務更新為 D2。
 
-**When**：task.read at_revision20 definition_revision1。
+**When**　以 `task.read` 查 T1，指定 `at_revision=20` 和 `definition_revision=1`。
 
-**Then**：T1 完整 D1、當時 status/assignment/result；不混 current21；不存在 definition／expired snapshot 明確 failure；taskread 不改 lifecycle。
+**Then**　若仍保留快照 20，讀回 T1 完整 D1 及當時的 status、assignment、progress、result，不混用快照 21。定義不存在或快照已過期時明確失敗。查詢不改工作流狀態。
+
+依 [CQ-03](../../collaboration/queries/workflow-context.spec.md) 與 [CQ-05](../../collaboration/queries/read-task.spec.md) 分別準備以下快照。每次先讀摘要，再以同一工作流快照和摘要內的定義版次點讀 T1。
+
+| 快照 | 判定依據 |
+| --- | --- |
+| 尚無計畫，T1/D1 在首頁或後續頁，無缺漏引用 | 摘要與定義的 `plan_basis` 均為 null，`ready`、`claimable` 均為 false，`missing` 為空，`progress` 與 `result` 均為 null |
+| 首次補上 P1，仍為草稿，T1 無其他阻擋 | 讀到 D2，兩處均指向 P1，`ready` 為 true，`claimable` 仍為 false |
+| A 先回報「等待公告」，再回報「已找到公告」並附 E1，隨後釋出，由 B 重新認領 | 承接人為 B，`progress` 僅含第二次摘要、`evidence_ids: ["E1"]`、原回報人 A 與第二次回報時間，`result` 仍為 null |
+| B 未再回報進度就提交成果 | `progress` 仍為 A 的第二次回報，`result` 另有 B 提交的成果與逐條判定 |
 
 ### FT-Q06
 

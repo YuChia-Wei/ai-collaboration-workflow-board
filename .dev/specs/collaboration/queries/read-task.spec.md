@@ -10,7 +10,7 @@
 
 ## 結果與規則
 
-task_record=`workflow_ref,snapshot_revision,summary,definition,progress,result`。讀取精確的快照及定義版次。summary 包括 status/revision/dependencies/plan_basis/assignment/ready/claimable/blocking_decision_ids。
+task_record=`workflow_ref,snapshot_revision,summary,definition,progress,result`。讀取精確的快照及定義版次。`snapshot_revision` 是工作流快照版次，`summary.definition_revision` 是任務定義版次。摘要另含 `id,title,status,dependencies,plan_basis,assignment,ready,claimable,blocking_decision_ids`。
 
 摘要與定義的 `plan_basis` 相符。任務先於計畫建立時，兩處都回傳 null，`ready` 與 `claimable` 均為 false。首次補計畫後，以新工作快照及新定義版本讀取該任務的計畫依據。已取消的任務仍可保留未指定計畫的原定義。
 

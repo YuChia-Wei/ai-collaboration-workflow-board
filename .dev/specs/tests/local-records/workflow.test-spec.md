@@ -133,3 +133,21 @@
 **When**：command evidence。
 
 **Then**：SQLite IntegrityError；workflow/events/operations/blobs 全 rollback；atomicblob hash 無 row。
+
+### FT-L17
+
+**Given**　在隔離產品切換到[本機可攜紀錄](../../local-records/adapters/clients-and-storage.spec.md)，以具讀寫權的憑證選用 `demo`。頁面說明以命名空間保存步驟、文件與附件。
+
+**When**　透過表單建立「可攜盤點」，來源為 `inventory/main` 的 `r77`，政策與範本版本分別為 3、5。將紀錄改為進行中，下一步改為「核對設備」。在「步驟」新增順序 7 的 `check` 並啟動，提交證據 `proof`，選取此證據並填「盤點完畢」完成步驟。
+
+**Then**　建立時提示「已建立工作紀錄」。六次儲存各推進一版，從服務讀回的來源與版本符合輸入。`check` 為 `completed`，保留順序、結果及證據識別。整份紀錄仍為 `active`，下一步仍是「核對設備」。
+
+### FT-L18
+
+**Given**　`demo` 有一筆可見的「可攜盤點」，同一憑證沒有 `forbidden` 讀取權。
+
+**When**　改用 `forbidden`，再切回 `demo` 選取該紀錄並清除憑證。
+
+**Then**　未授權的範圍顯示拒絕且看不到原標題。清除憑證後標題與編輯欄位均消失。
+
+**測試入口**　[record-forms.mjs](../../../../src/Tests/WorkRecords.Tests/record-forms.mjs) 的 `verifyRecordForms` 涵蓋 FT-L17、FT-L18。可攜模式的遺失回覆情境另需以兩組憑證、兩個 namespace 驗證，其他範圍不得顯示或重送原命令，回原範圍才可依 [FT-U03](../board-web/browser.test-spec.md#ft-u03) 核對。

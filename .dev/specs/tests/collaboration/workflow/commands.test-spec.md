@@ -118,11 +118,20 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-C02
 
-**Given**：WF draft P1；T1 pending；P2 expected_doc_revision=1；replace T1 expected_definition_revision=1，其他未終態明列 unaffected。
+**Given**　工作流草稿已有計畫 P1 和待開始的 T1。準備 P2，預期文件及 T1 定義均為第 1 版。此次替換 T1，其他未結束任務均明列為不受影響。
 
-**When**：提交 `plan.revise` 命令，採 Given 中的 payload／版本；拒絕變體分開執行。。
+**When**　提交 `plan.revise`，再以相同起始資料分別驗證各拒絕情境。
 
-**Then**：P2/doc 2、T1/D2 與所有變更一次接受；漏列／重複列、終態 replace、active assignment、錯 document revision rejected；execution_impact=none 不得有 task/decision/requirement 差異。
+**Then**　P2 與 T1 的 D2 同次生效。漏列或重複列出任務、替換已結束或承接中的任務、文件版次錯誤均須拒絕。`execution_impact=none` 時不可變更任務、決策或交付要求。
+
+[UC-02](../../../collaboration/workflow/behaviors/revise-plan.spec.md) 的分次建立情境。每列獨立準備資料，除指定變體外，`execution_impact` 為 `declared`，既有交付與處置照舊。拒絕時核對原版次及全部任務、文件與承接未變。
+
+| 起始狀態 | 操作 | 判定依據 |
+| --- | --- | --- |
+| 空白草稿 | 以 `plan: null` 新增 T1 與 R-T1，T1 的 `plan_basis` 為 null | 產生 pending 的 D1，無計畫文件。T1 未就緒，啟動回 `no_ready_task` |
+| 草稿已有上述 T1，另有已取消的無計畫任務 T0 | 首次寫入 P1，`task_changes` 為空，`unaffected_task_ids` 只列 T1 | T1 新增 D2，只有計畫依據改為 P1。D1 和 T0 均保留原定義。T1 就緒，啟動後用 D1 認領回 `definition_conflict`，用 D2 可取得綁定 D2／P1 的承接。另驗首次寫入改用 `none` 回 `undeclared_execution_change` |
+| 已有 P1，T1 由 A 承接，列為 unaffected | 以 `plan: null` 新增 T2，依據為 P1，新交付僅引用 T2 | T2 取得 P1 精確引用。文件筆數、版本和 T1 的定義與承接均不變 |
+| 同上 | 分別將 T2 的 `plan_basis` 設為 null、清空任務變更、新交付另引用 T1 或 P1 | 依序回 `invalid_plan_basis`、`invalid_task_changes`、`invalid_requirements`（兩種錯引各驗一次），不留下 T2 或新交付 |
 
 ### FT-C03
 

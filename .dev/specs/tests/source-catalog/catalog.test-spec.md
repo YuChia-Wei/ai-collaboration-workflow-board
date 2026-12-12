@@ -47,3 +47,23 @@
 **本機驗收**　[core.mjs](../../../../src/Tests/Board.Browser/core.mjs) 的 `verifyReadOnlyCatalog` 使用 `/api/local/source-catalog` 與產品人工紀錄入口，`verifyReplicaPublication` 使用 `/api/local/source-replica/commands` 和 `/queries`。[ReplicaRoundTripTests](../../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Failed_batch_is_atomic_and_byte_budget_reports_the_exact_remaining_chunk` 與 `Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data` 驗證既有版本及競爭情境。
 
 **未驗證範圍**　外部提供端如何產生固定資料集、切換啟用版本及失敗時回滾，由提供端另行驗證。產品副本的交易測試無法證明外部提供端具備相同保證。
+
+### FT-S05
+
+**Given**　隔離產品尚未發布[來源副本](../../source-catalog/replica.spec.md)。
+
+**When**　在 320 × 780 的瀏覽器開啟「來源副本」。
+
+**Then**　看得到尚無已發布副本的提示。整頁內容寬度等於 320 CSS 像素，無須橫向捲動。
+
+**另待驗證**　有已發布版本時，展開產品權限及匯入限制，將副本工作區從寬版縮至 780 CSS 像素以下。清單與詳情須由並排改為上下排列，篩選控制可換行，長識別不撐寬整頁，所選版本不變。
+
+### FT-S06
+
+**Given**　可規劃使用者準備一份本機來源，含已完成的任務、格式錯誤的任務檔、報告、空檔及二進位檔。
+
+**When**　在 1280 × 800 從「本地 Manifest 與檔案匯入」選擇目錄並開始暫存與啟用。服務已接受啟用後中斷回覆。
+
+**Then**　網頁自動回到該固定版本的看板。本例的暫存、區塊寫入、啟用各只送一次，版本修訂為 1。看板保留原始 `done` 與結果，並提示投影不完整。完整 Manifest 驗證通過，空檔與二進位檔下載後逐位元組符合來源。
+
+**測試入口**　[SourceReplica.Tests/browser.mjs](../../../../src/Tests/SourceReplica.Tests/browser.mjs) 涵蓋 FT-S05 空清單及 FT-S06。手動輸入操作編號查詢與載有資料的窄版仍需另驗。
