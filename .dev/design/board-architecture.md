@@ -1,6 +1,6 @@
 # Workflow Board MVP 架構
 
-Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [互動流程](board-journeys.md) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
 
 ## 先決定業務責任，再配置程序集
 

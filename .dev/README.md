@@ -5,6 +5,7 @@
 [產品規格索引](specs/README.md) 收錄產品規劃、工作協作、交付、來源閱讀及可攜資料的行為契約。實際測試路徑見 [MVP 驗收對照](specs/tests/internal-mvp.md)。
 
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
+- [七個互動流程（HTML）](design/board-journeys.html) · [時序與分支圖原稿](design/board-journeys.md)
 - [產品設計](design/product-evolution/README.md)
 - [驗收情境](specs/tests/README.md)
 - [第一個有界任務](guides/first-task.md)

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workflow Board · 從產品規劃到交付與接手</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#183745;--muted:#486273;--line:#ccdbda;--sea:#17615f;--mint:#e2f2ec;--paper:#f2f5f4;--amber:#8b451a;--sand:#fff0dd}
+body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.72 "Source Sans 3","Microsoft JhengHei",system-ui,sans-serif;overflow-wrap:anywhere}
+a{color:var(--sea);text-underline-offset:.24em;text-decoration-thickness:.06em}
+a:hover{text-decoration-thickness:.15em}
+a:focus-visible{outline:3px solid #c47121;outline-offset:3px}
+p,h1,h2,h3,ul,ol,dl,dd,figure{margin:0}
+code{font: .92em/1.55 Consolas,monospace;background:#e7efef;padding:.12em .24em;border-radius:.2rem}
+.wrap{width:min(80rem,93%);margin-inline:auto}
+header{background:#183745;color:white;border-top:5px solid #57b99f}
+header .wrap{padding-block:2.25rem 2.5rem}
+header p{max-width:44rem;color:#e1edec;font-size:1.06rem}
+header a{color:#f5fbfa}
+header .kicker{color:#9de0ca;font-size:.8rem;letter-spacing:.15em;line-height:1.5;font-weight:700}
+h1{font-size:clamp(1.9rem,4vw,3rem);line-height:1.33;margin:.45rem 0 .75rem;letter-spacing:.01em}
+.toolbar{margin-top:1.2rem;display:flex;gap:.35rem 1.4rem;flex-wrap:wrap;font-size:.92rem}
+.page{display:grid;grid-template-columns:13.6rem minmax(0,1fr);gap:2rem;align-items:start;margin-block:2rem 4rem}
+nav{position:sticky;top:1rem;padding:.5rem 0;max-height:96vh;overflow:auto}
+nav p{font-size:.83rem;font-weight:bold;letter-spacing:.12em;color:var(--muted);margin:0 .5rem .7rem}
+nav a{display:flex;align-items:baseline;text-decoration:none;color:var(--ink);padding:.54rem .5rem;gap:.75rem;border-top:1px solid var(--line);line-height:1.5}
+nav a:last-child{border-bottom:1px solid var(--line)}
+nav a:hover,nav a:focus-visible{background:#deede8;color:#0b5750}
+nav span,.number{font:700 .85rem/1.5 Consolas,monospace;color:var(--sea)}
+main>p{padding:0 .3rem 1.3rem;color:var(--muted)}
+section{background:white;border:1px solid var(--line);border-radius:1rem;padding:clamp(1.15rem,3vw,2.2rem);scroll-margin-top:1rem}
+section+section{margin-top:1.5rem}
+section:target{border-color:var(--sea)}
+.meta{display:flex;align-items:center;gap:.75rem;color:var(--sea);font-weight:700;font-size:.85rem;line-height:1.5}
+.number{background:var(--ink);color:white;border-radius:.35rem;display:grid;place-items:center;min-width:2.1rem;height:2.1rem}
+h2{font-size:clamp(1.35rem,2.1vw,1.75rem);line-height:1.4;margin:.75rem 0 .55rem;text-wrap:balance}
+.lead{color:var(--muted);max-width:51rem}
+figure{border:1px solid #dbe6e6;margin:1.4rem 0;background:#f4f8f8;border-radius:.75rem;padding:1.35rem}
+.path{list-style:none;padding:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1.65rem}
+.path li,.split>div,.columns>div{position:relative;display:flex;flex-direction:column;gap:.35rem;border-radius:.5rem;font-size:.94rem;line-height:1.55}
+.path li{background:#fff;border:1px solid #bfd2d2;padding:.85rem .6rem;text-align:center;justify-content:center}
+.path b,.columns b{color:var(--sea);font-size:.98rem;line-height:1.4}
+.path li+li:before{content:"→";position:absolute;right:100%;width:1.65rem;top:50%;transform:translateY(-50%);color:var(--sea);font-size:1.25rem;font-weight:700}
+.guard{position:relative;color:white;background:var(--ink);width:fit-content;max-width:90%;margin:1.5rem auto 0;padding:.58rem 1.12rem;font-size:.97rem;font-weight:bold;border-radius:.42rem;text-align:center;line-height:1.55}
+.split:before{content:"";position:absolute;left:50%;border-left:1px solid #829d9c}
+.split,.columns{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.split{margin-top:1.95rem}
+.split:before{height:.95rem;bottom:calc(100% + 1rem)}
+.split:after{content:"";position:absolute;bottom:100%;left:calc(25% - .25rem);right:calc(25% - .25rem);height:1rem;border:1px solid #829d9c;border-bottom:0;border-radius:.5rem .5rem 0 0}
+.split>div,.columns>div{padding:.95rem 1.05rem;background:var(--mint);color:#174c46}
+.split>div+div{background:var(--sand);color:#743b17}
+.split b,.columns strong{font-size:1.02rem}
+.columns{grid-template-columns:repeat(3,minmax(0,1fr))}
+.columns>div{background:white;color:var(--ink);border-top:3px solid var(--sea)}
+.side,.recovery{padding:.65rem .9rem;border-left:3px solid #54869a;background:#e4eff2;line-height:1.6;font-size:.93rem}
+.side{margin-bottom:1rem}
+.recovery{margin:1.2rem 0 .8rem}
+.lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.lane{display:grid;grid-template-rows:subgrid;grid-row:span 4;gap:0;text-align:center;line-height:1.55}
+.lane h3{font-size:1rem;color:white;background:var(--sea);padding:.65rem;border-radius:.5rem .5rem 0 0}
+.lane:nth-child(2) h3{background:#365b76}
+.lane p{position:relative;padding:.85rem .65rem;background:white;border:1px solid var(--line);border-top:none;display:flex;align-items:center;justify-content:center;gap:.65rem}
+.lane p:before{content:attr(data-step);font:.78rem Consolas,monospace;color:var(--muted)}
+.lane p+p:after{content:"↓";position:absolute;top:0;left:50%;transform:translate(-50%,-50%);background:white;color:var(--sea);font-weight:bold}
+dl>div,.ref{display:grid;grid-template-columns:8.4rem minmax(0,1fr);gap:1.1rem;align-items:baseline}
+dl>div{padding:.7rem 0;border-top:1px solid #e0e8e7}
+dt{font-weight:bold;color:var(--ink)}
+footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
+.ref{font-size:.92rem;color:var(--muted);padding:.2rem 0}
+.ref div{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem}
+.back{display:inline-block;font-size:.86rem;margin-top:1rem}
+#verify p{margin:.75rem 0}
+@media(max-width:70rem){
+ .page{grid-template-columns:minmax(0,1fr);gap:1.2rem;margin-block:1rem 2rem}
+ nav{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-height:none;overflow:visible;column-gap:.75rem}
+ nav p{grid-column:1/-1}
+ nav a{font-size:.94rem;gap:.4rem}
+ nav a:last-child{border-bottom:0}
+}
+@media(max-width:50rem){
+ nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .path,.columns{grid-template-columns:minmax(0,1fr)}
+ .path{gap:1.35rem}
+ .path li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;text-align:left;padding:.7rem .9rem;gap:.65rem}
+ .path li+li:before{content:"↓";top:0;right:50%;transform:translate(50%,-100%);height:1.35rem;line-height:1.35rem;font-size:1.1rem;text-align:center}
+ .guard{max-width:100%}
+ dl>div,.ref{grid-template-columns:1fr;gap:.15rem}
+}
+@media(max-width:36rem){
+ .wrap{width:94%}
+ header .wrap{padding:1.4rem .35rem}
+ nav{column-gap:.25rem}
+ nav a{font-size:.87rem;padding:.5rem .15rem}
+ section{padding:1rem .85rem}
+ figure{padding:.85rem .65rem}
+ .path li{display:flex;text-align:center;gap:.1rem;padding:.55rem .4rem}
+ .split{display:flex;flex-direction:column;gap:.6rem;margin:1rem 0 0 .55rem;border-left:1px solid #829d9c;padding-left:.8rem}
+ .split:before,.split:after{display:none}
+ .split>div{padding:.75rem}
+ .split>div:before{content:"";position:absolute;border-top:1px solid #829d9c;width:.8rem;top:50%;right:100%}
+ .lanes{gap:.4rem}
+ .lane p{flex-direction:column;gap:0;font-size:.9rem;padding:.65rem .2rem}
+}
+@media print{
+ @page{margin:13mm}
+ body{font-size:10.5pt;background:white}
+ .wrap{width:100%}
+ header{background:white;border-top:0}
+ header,header p,header .kicker,header a{color:var(--ink)}
+ header .wrap,section{padding:0}
+ .toolbar,nav,.back{display:none}
+ .page{display:block;margin:1rem 0}
+ section{border:none}
+ section+section{break-before:page}
+ figure,dl>div,footer{break-inside:avoid}
+ figure{print-color-adjust:exact;padding:1rem}
+ .path{grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:1.65rem}
+ .path li{display:flex;text-align:center;font-size:.86rem;padding:.45rem}
+ .path li+li:before{content:"→";right:100%;top:50%;transform:translateY(-50%)}
+ .guard,.lane h3,.number{background:white;color:var(--ink);border:1px solid var(--ink)}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<p class="kicker">WORKFLOW BOARD　/　產品互動設計</p>
+<h1>從產品規劃到交付與接手</h1>
+<p>用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
+<div class="toolbar"><a href="board-architecture.html">系統架構圖</a><a href="board-journeys.md">Mermaid 原稿</a><a href="#verify">如何重跑驗收</a></div>
+</div></header>
+<div class="wrap page">
+<nav id="index" aria-label="互動流程"><p>依情境查閱</p>
+<a href="#registry"><span>01</span>產品登錄</a>
+<a href="#backlog"><span>02</span>待辦與 Sprint</a>
+<a href="#links"><span>03</span>建立與關聯工作</a>
+<a href="#review"><span>04</span>一致的審閱快照</a>
+<a href="#delivery"><span>05</span>交付與環境讀回</a>
+<a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
+<a href="#sources"><span>07</span>來源觀察與不可變副本</a>
+<a href="#verify"><span>↳</span>驗收入口</a></nav>
+<main>
+<p>產品、待辦、工作、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。</p>
+<section id="registry" aria-labelledby="name-0">
+<p class="meta"><span class="number">01</span>ProductPlanning · ProductRegistry</p>
+<h2 id="name-0">改名後，兩個入口如何認得同一個產品？</h2>
+<p class="lead">以下沿用規格的虛構產品「稻禾預約」。先從協作入口建立產品，接著在產品目錄改名。兩端持有同一個產品識別，各自保留各自的操作回條。</p>
+<figure aria-label="產品登錄流程">
+<ol class="path" style="--n:5"><li><b>規劃者</b><span>從目錄開啟產品</span></li><li><b>React</b><span>讀到第 1 版後改名</span></li><li><b>YARP</b><span>轉送改名請求</span></li><li><b>應用服務</b><span>檢查操作和目標</span></li><li><b>SQLite</b><span>比對產品修訂</span></li></ol>
+<p class="guard">目前的產品修訂還是第 1 版嗎？</p>
+<div class="split"><div><b>仍是第 1 版</b><span>寫入新名稱，兩端可讀到第 2 版。</span></div><div><b>另一個改名先提交</b><span>拒絕過時的寫入，重讀後再決定名稱。</span></div></div>
+</figure>
+<dl>
+<div><dt>競爭條件</dt><dd>YARP 將 API 請求轉送給 Board API，應用服務透過 SQLite 儲存。若協作端用第 1 版送出 project.rename，登錄端已先改名，則協作端收到拒絕。兩個連線競爭同一版時，至多一個改名生效。</dd></div>
+<div><dt>為何保留回條</dt><dd>稍後即使產品已再次改名，重送原操作仍可查回當次結果。要回答「現在叫什麼」，須重新查詢產品。</dd></div>
+<div><dt>目錄讀取失敗</dt><dd>首頁保留失敗產品與錯誤，標明統計只涵蓋成功讀取的產品。無關聯卡的工作也要計入工作總數。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/local-board.spec.md">產品登錄</a><a href="../specs/collaboration/queries/project-registry-and-scope.spec.md">專案範圍</a><a href="../specs/portfolio/product-board.spec.md">產品總覽</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">共用產品修訂</a><a href="../../src/Tests/BoardPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs">並行改名與重開資料庫</a><a href="../../src/Tests/ProductRegistry/registry.mjs">目錄操作</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="backlog" aria-labelledby="name-1">
+<p class="meta"><span class="number">02</span>ProductPlanning · ProductBacklog</p>
+<h2 id="name-1">規劃週末停診，哪張卡要排入本期？</h2>
+<p class="lead">團隊要列出週末邊界，並追蹤「週日顯示為可預約」的錯誤。用父子關係表達工作分解，用 Bug 關聯指出受影響的成果，用 Sprint 表達這次要做哪一張卡。</p>
+<figure aria-label="待辦與 Sprint流程">
+<p class="side">根層 Bug「週日可預約」可指向這張 User Story，仍留在根層。預期是週日停診，實際卻能選取週日。</p><ol class="path" style="--n:4"><li><b>Epic</b><span>線上預約</span></li><li><b>Feature</b><span>挑選時段</span></li><li><b>User Story</b><span>看到可約時段</span></li><li><b>Task</b><span>列出週末邊界</span></li></ol>
+<p class="guard">只編輯 Task 的 Sprint，選的是本產品已建立的期間嗎？</p>
+<div class="split"><div><b>期間有效</b><span>Task 排入本期，父項 Story 仍未排期。</span></div><div><b>期間找不到或跨產品</b><span>拒絕這次變更，原排期不動。</span></div></div>
+</figure>
+<dl>
+<div><dt>日曆邊界</dt><dd>預設星期一起算兩週，含首尾共 14 天。每期可依產品節奏採 1 至 4 週，結束日為開始日加上 7 × 週數 − 1 天。改節奏只影響之後建立的期間。</dd></div>
+<div><dt>編輯與排序</dt><dd>省略 Sprint 保留排期，明確移出才清空。調整同層順序不會排期。直接在 Epic 下建立 Task，或使用舊待辦修訂移動卡片，都應被拒絕。</dd></div>
+<div><dt>工作狀態</dt><dd>卡片可以先獨立存在。待辦 Task 與工作流程內的任務各有歷程，關閉父卡也不會連帶關閉子卡、相關 Bug 或工作流程。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/backlog/native-backlog.spec.md">階層與節奏</a><a href="../specs/portfolio/backlog/lifecycle-and-delivery.spec.md">階段轉換</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogHierarchyTests.cs">合法父子型別</a><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs">跨年與閏年</a><a href="../../src/Tests/ProductBacklog/browser.mjs">往返父子卡</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="links" aria-labelledby="name-2">
+<p class="meta"><span class="number">03</span>WorkflowCollaboration × ProductPlanning × Sources</p>
+<h2 id="name-2">同時選兩張卡，回應遺失後怎麼辦？</h2>
+<p class="lead">規劃者要讓同一個工作流程支援原生 Story 與一張外部觀察卡。送出時保留每張卡的完整來源身分與版本，避免兩個儲存庫的同號卡互相取代。</p>
+<figure aria-label="建立與關聯工作流程">
+<ol class="path" style="--n:3"><li><b>選取</b><span>原生卡與外部卡</span></li><li><b>建立工作</b><span>預期修訂 0</span></li><li><b>交易內核對</b><span>逐張比對來源版本</span></li></ol>
+<p class="guard">所有卡都能連到這份工作嗎？</p>
+<div class="split"><div><b>全部符合</b><span>事件、快照、關聯歷史、工作修訂和回條一起提交。</span></div><div><b>任一卡片已換版</b><span>回覆 pbi_version_conflict，沒有新增工作或部分關聯。</span></div></div>
+<p class="recovery"><strong>已提交卻沒收到回條</strong>　以下追蹤第一種結果的恢復過程。</p><ol class="path" style="--n:4"><li><b>提交後斷線</b><span>結果仍未知</span></li><li><b>保留當頁</b><span>暫停切換與其他寫入</span></li><li><b>原樣重送</b><span>核對原回條</span></li><li><b>確認接受</b><span>只多一份工作</span></li></ol></figure>
+<dl>
+<div><dt>新增、補連、解除</dt><dd>可先建立沒有卡的工作。補連及解除須使用目前工作修訂，選取不可為空。來源卡已被移除時，仍可用當初保存的版本解除，原始選取及關聯歷史繼續可查。</dd></div>
+<div><dt>已知拒絕</dt><dd>缺卡、重複連結或選取已過時會整批拒絕。原樣重送仍得到當次拒絕。要採用更新過的卡，先重新讀取，再用新的操作識別提交。外部卡以 Board 當下讀到的觀察為準。</dd></div>
+<div><dt>結果不明</dt><dd>回覆遺失、目標不一致或內容無法驗證時，禁止關閉詳情、換卡或另開寫入。保留原網址、識別、版本和請求原文，授權有效才重送。此頁的待確認請求只存在記憶體，重新載入可能遺失。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">多卡與解除規則</a><a href="../../src/BC-Contracts/Planning/README.md">規劃契約</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/browser.mjs">協作瀏覽器入口</a><a href="../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs">截斷回覆與重送比對</a><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">交易與回條</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="review" aria-labelledby="name-3">
+<p class="meta"><span class="number">04</span>WorkflowCollaboration</p>
+<h2 id="name-3">讀取途中有人解除關聯，還能審閱嗎？</h2>
+<p class="lead">審閱者打開工作詳情時，規劃資料仍帶著舊卡，另一人剛好解除關聯。前端須先確認兩份回覆屬於同一份工作、同一次修訂，才可以把任務、證據和操作放進同一個畫面。</p>
+<figure aria-label="一致的審閱快照流程">
+<ol class="path" style="--n:4"><li><b>規劃 · 第 1 版</b><span>仍有關聯卡</span></li><li><b>另一位操作者</b><span>解除關聯</span></li><li><b>上下文 · 第 2 版</b><span>已無該卡</span></li><li><b>React</b><span>兩份都重讀一次</span></li></ol>
+<p class="guard">完整 WorkflowRef 和工作修訂都相同嗎？</p>
+<div class="split"><div><b>一致</b><span>只保留該版的關聯與證據，按權限開放操作。</span></div><div><b>仍有差異</b><span>停止自動重試，隱藏寫入與審閱。使用者手動重讀取得一致版本才恢復。</span></div></div>
+</figure>
+<dl>
+<div><dt>文件依據</dt><dd>讀指定版文件，核對 UTF-8 原文的 SHA-256 才顯示或下載。快照、版本或摘要不符時顯示失敗。找不到、沒有權限與無資料各自呈現。</dd></div>
+<div><dt>草稿邊界</dt><dd>確認前檢查決策或任務成果的目標、版次、依據及意見。意見必須有非空白內容，最多 4,000 字。改意見後須重新確認。下載保留 status=unsent，不產生正式命令、回條或審核歷史。</dd></div>
+<div><dt>驗收觀察</dt><dd>一次競爭後應看見第 2 版，舊卡已無法解除。連續兩次競爭必須停下，測試再手動讀到一致的第 4 版。完成任務不代表人類已接受成果。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/collaboration/adapters/workflow-review.spec.md">工作詳情與草稿</a><a href="../specs/collaboration/queries/workflow-context.spec.md">上下文與分頁</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/browser.mjs">工作詳情入口</a><a href="../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs">兩次競爭後停止</a><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">跨修訂游標失效</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="delivery" aria-labelledby="name-4">
+<p class="meta"><span class="number">05</span>Delivery × ProductPlanning</p>
+<h2 id="name-4">Story 已完成，客戶的環境是哪一版？</h2>
+<p class="lead">同一張 Story 有三個獨立問題。團隊完成了什麼？指定對象確實收到什麼？某個環境最後讀到什麼？其中任一筆資料都不足以回答另外兩題。</p>
+<figure aria-label="交付與環境讀回流程">
+<div class="columns"><div><b>待辦</b><strong>完成 Story</strong><span>只推進待辦修訂。</span></div><div><b>交付</b><strong>確認客戶 A 收到成果</strong><span>凍結受領人、產物、範圍、政策與證據。</span></div><div><b>環境</b><strong>客戶 A 的 UAT 嘗試成功</strong><span>待讀回。失敗時留下證據，重試另記一筆。</span></div></div>
+<p class="guard">對這次成功嘗試，範圍包含該卡，且同一環境另有同產物的讀回嗎？</p>
+<div class="split"><div><b>證據相符</b><span>這項成果在客戶 A 的 UAT 可標示已部署。</span></div><div><b>新嘗試後還沒讀回</b><span>保留上次確認的版本與時間，標出目前未知。QA 的讀回不能替代 UAT。</span></div></div>
+</figure>
+<dl>
+<div><dt>交付範圍</dt><dd>草案至少包含一項成果。逐項說明納入內容或延期原因。對某受領人顯示整張卡已交付，需要直接列入全項，不能從部分成果或子項推算。</dd></div>
+<div><dt>獨立修訂</dt><dd>環境、嘗試、讀回與交付共用交付修訂。測試另驗證草案提交後遺失回應，重載並恢復只出現一筆。此情境與從卡片建立工作時保留當頁請求分開驗證。</dd></div>
+<div><dt>判讀時間</dt><dd>較晚送達的舊讀回按觀察時間解讀。重試與回復各自保留識別和前次嘗試。Board 保存證據，實際執行部署和向外部環境取證仍在範圍外。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/backlog/lifecycle-and-delivery.spec.md">交付與讀回條件</a><a href="../../src/BC-Contracts/Planning/README.md">規劃契約</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Delivery.Tests/DeliveryEvidenceTests.cs">產物、範圍與時間</a><a href="../../src/Tests/Delivery.Tests/browser.mjs">重載後恢復草案</a><a href="../../src/Tests/Board.Browser/core.mjs">三種狀態分開呈現</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="cutover" aria-labelledby="name-5">
+<p class="meta"><span class="number">06</span>WorkRecords · FT-X05</p>
+<h2 id="name-5">來源停用後，新主機能獨立續寫嗎？</h2>
+<p class="lead">本圖重現 FT-X05 的雙主機驗收。A、B 是兩個獨立的本機服務與資料庫，移轉範圍是一個工作紀錄的 namespace。先在兩端比對內容，再隔離來源，才能觀察 B 是否仍依賴 A。</p>
+<figure aria-label="工作紀錄雙主機切換流程">
+<div class="lanes"><div class="lane"><h3>A · 來源</h3><p data-step="01">匯出原套件</p><p data-step="02">保留在線</p><p data-step="03">提供比對基準</p></div><div class="lane"><h3>B · 目標</h3><p data-step="01">新綁定、空目標</p><p data-step="02">預檢與交易還原</p><p data-step="03">再匯出核對</p></div></div>
+<p class="guard">預檢及交易內核對都通過，兩端 payload 相同嗎？</p>
+<div class="split"><div><b>相符，關閉測試來源 A</b><span>B 拒絕舊憑證並回傳 401。使用新憑證可獨立續寫到第 56 版，舊事件不變。</span></div><div><b>驗證失敗或寫入中斷</b><span>預檢拒絕或交易中止都不能發布部分資料。若匯出比對有差異，保留來源查明原因。</span></div></div>
+</figure>
+<dl>
+<div><dt>內容等價</dt><dd>核對工作、快照、事件、回條、角色與附件位元組。瀏覽器表單另以整數 9007199254740993 驗證匯出和還原不丟失精度。歷史角色與新主機當前綁定分開。</dd></div>
+<div><dt>競爭與失敗</dt><dd>FT-X06 驗證兩個請求爭用同一個空目標，結果為 200 與 409。FT-X07 驗證交易中斷。篡改測試另確認拒絕後仍能使用原套件還原。</dd></div>
+<div><dt>測試邊界</dt><dd>移除來源資料庫只用於一次性測試，目的是排除暗中讀回原庫。這個情境沒有驗證全產品備份、雙向同步或匯出後新增事件的自動追補。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/local-records/portability/export-restore.spec.md">匯出與還原</a><a href="../specs/tests/local-records/portability.test-spec.md#ft-x05">FT-X05 至 FT-X07</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkRecords.Tests/gateway.mjs">雙主機與交易中斷</a><a href="../../src/Tests/WorkRecords.Tests/record-forms.mjs">原文與大整數</a><a href="../../src/Tests/WorkRecords.Tests/WorkRecordScenarios.cs">篡改與續寫</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="sources" aria-labelledby="name-6">
+<p class="meta"><span class="number">07</span>Sources · SourceCatalog × SourceReplica</p>
+<h2 id="name-6">看到外部卡，是否已保存當時的原文？</h2>
+<p class="lead">目錄記錄 Board 看過什麼，副本保存某一來源版本的原始位元組。前者可以讓使用者選卡或找到下一步，後者需要另行接收、驗證與發布。更新觀察不會自動建立副本。</p>
+<figure aria-label="來源觀察與不可變副本流程">
+<p class="side">觀察路徑　產品觀察 → 目錄顯示範圍與版本 → 選卡時保存來源身分和版本。下圖另外追蹤副本發布。</p><ol class="path" style="--n:3"><li><b>replica.begin</b><span>核對清單與摘要</span></li><li><b>replica.chunk.put</b><span>驗證並暫存分塊</span></li><li><b>replica.activate</b><span>依序重組檔案</span></li></ol>
+<p class="guard">所有檔案的大小與雜湊都符合，且 head 仍是預期修訂嗎？</p>
+<div class="split"><div><b>一次發布</b><span>推進 head 並保存回條，仍可指定舊 source_revision 讀回原文。</span></div><div><b>缺件、錯誤或競爭落敗</b><span>這次提交不改變已發布的內容。讀者看不到尚未發布的分塊。</span></div></div>
+</figure>
+<dl>
+<div><dt>目錄的判讀</dt><dd>外部卡以儲存庫和 Issue 的識別組合區分。只有完整觀察且清單為空才確認零筆。固定來源的下一步優先選交接，再依序選進行中任務、文件、其他任務。未解析的任務保留原始資料。</dd></div>
+<div><dt>分開兩種版本</dt><dd>來源版本指定不可變內容。head 修訂控制同一產品、來源與工作目前指向哪一版。同一修訂的兩次競爭發布最多一個成功。唯讀身分無法開始發布。</dd></div>
+<div><dt>回覆遺失</dt><dd>先用 replica.operation.get 查原回條，必要時按原操作識別和預期修訂重送。重用同一識別又改內容會衝突。讀者應取回全部分塊，再驗證檔案大小、雜湊與清單。</dd></div>
+</dl>
+<footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">觀察與選卡</a><a href="../specs/source-catalog/queries/catalog.spec.md">目錄查詢</a><a href="../specs/source-catalog/replica.spec.md">副本發布</a></div></div>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/SourceCatalog.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/SourceReplica.Tests/client.mjs">發布與回條</a><a href="../../src/Tests/SourceReplica.Tests/browser.mjs">瀏覽器讀回</a></div></div></footer>
+<a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="verify">
+<h2>如何重跑</h2>
+<p>從 <code>src</code> 目錄依序執行 <code>npm run build</code> 與 <code>npm test</code>。前者建置前後端，後者包含 .NET、架構檢查與瀏覽器等驗收。每節連結指向規格或測試原始碼，輔助函式由對應的主腳本帶入。</p>
+<p>這些情境以本機服務為範圍，未驗證 GitHub 即時同步、OAuth2 登入、可信的人類簽核或實際外部部署。</p>
+<div class="toolbar"><a href="../../src/README.md">本機指南</a><a href="../specs/tests/internal-mvp.md">情境與個別執行方式</a><a href="#index">↑ 情境目錄</a></div>
+</section>
+</main>
+</div>
+</body>
+</html>

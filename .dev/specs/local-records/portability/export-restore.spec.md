@@ -22,7 +22,9 @@ Actor提供package；target不寫入；成功回valid/counts/payload_sha256/iden
 
 目標以部署、已登錄產品和 namespace 識別。一個新的 SQLite 資料庫可以作為獨立部署的目標；同一個部署也可選另一個已登錄產品。提交資料並對外可見前，須在同一筆交易讀回並核對全部狀態、事件、附件和回條。
 
-Restore 不 replay commands、不帶舊 token、不發 external effects；新 current bindings 與 historical roles 分開。Export → preflight → 停用舊 store → restore 新 store → 拒舊 token → 接受新 event 是 local exit 驗證目標。
+還原不重送命令、不移轉舊憑證，也不觸發外部操作。歷史角色只說明當時由誰執行，目標端依新綁定決定目前權限。
+
+[FT-X05](../../tests/local-records/portability.test-spec.md#ft-x05) 驗證單一 namespace 可獨立接手。匯出與預檢後，在來源仍可讀時還原至另一個實體庫的新目標，逐項比對還原內容與匯出快照。比對成功後才停用測試來源，使原庫無法存取。目標端須拒絕舊憑證，並能以新綁定從原修訂續寫一筆事件，保留既有歷史。這項驗證不涵蓋匯出截止點之後的即時同步。
 
 ## Verification expectations
 
