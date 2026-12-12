@@ -63,6 +63,19 @@ try {
   await button(page.locator(".tree li li li li"), "週末邊界").waitFor();
   await addCard(page, "Bug", "錯誤開放週日");
 
+  await openCard(page, "挑選時段");
+  const featureId = new URL(page.url()).searchParams.get("item");
+  const hierarchy = details(page).getByRole("navigation", {name:"待辦階層"});
+  await button(hierarchy, "上層 · 線上預約").click();
+  await heading(details(page), "線上預約").waitFor();
+  await button(hierarchy, "下層 · 挑選時段").click();
+  await heading(details(page), "挑選時段").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("item"), featureId);
+  await button(hierarchy, "下層 · 查詢可用時段").click();
+  await heading(details(page), "查詢可用時段").waitFor();
+  await page.reload();
+  await heading(details(page), "查詢可用時段").waitFor();
+
   await openCard(page, "錯誤開放週日");
   await details(page).getByText("調整同層順序", { exact: true }).click();
   await details(page).getByLabel("移到哪一項之前").selectOption({ label: "線上預約" });

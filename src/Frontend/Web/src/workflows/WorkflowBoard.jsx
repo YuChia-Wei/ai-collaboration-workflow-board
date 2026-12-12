@@ -5,7 +5,6 @@ import {
   getProductName,
   fetchProductPlanning,
   createPlanningOperationRequest,
-  sendPreparedOperation,
   generateOperationId,
   readUrlState,
   writeUrlState,
@@ -22,6 +21,7 @@ import {
 import { ProductOverview } from './ProductOverview';
 import { PbiWorkflows } from './PbiWorkflows';
 import { WorkflowDetail } from './WorkflowDetail';
+import { useWorkflowOperations } from './WorkflowOperations';
 
 const LIFECYCLE_GROUPS = [
   { key: 'draft', label: '草稿 / 規劃中', matches: ['draft', 'planned', 'ready'] },
@@ -44,8 +44,7 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
     return url.workflowId || '';
   });
 
-  // In-memory pending operation for exact retry and operation pause
-  const [pendingOp, setPendingOp] = useState(null);
+  const {pendingOp, submit} = useWorkflowOperations();
   const [lastReceiptInfo, setLastReceiptInfo] = useState(null);
   const [opError, setOpError] = useState('');
 
@@ -99,11 +98,10 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
   };
 
   const runOperation = async (preparedOp, successMessage) => {
-    setPendingOp({ ...preparedOp, status: 'in_flight', message: '送出請求中，等待確認回條...' });
     setOpError('');
-    const result = await sendPreparedOperation(preparedOp);
+    const result = await submit(preparedOp, 'workflow');
+    if (!result) return false;
     if (result.outcome === 'accepted') {
-      setPendingOp(null);
       setLastReceiptInfo({
         text: successMessage,
         operationId: preparedOp.operationId,
@@ -122,16 +120,9 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
       return true;
     }
     if (result.outcome === 'rejected') {
-      setPendingOp(null);
       setOpError(`${result.message} [${result.errorCode}]。請重新整理查閱最新狀態後再送出新意圖。`);
       return false;
     }
-    setPendingOp({
-      ...preparedOp,
-      status: 'ambiguous',
-      errorCode: result.errorCode,
-      message: result.message
-    });
     return false;
   };
 
@@ -242,25 +233,6 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
         </div>
       </nav>
 
-      {pendingOp && (
-        <div style={styles.warnBanner} data-testid="board-pending-operation">
-          <div style={{ fontWeight: 600 }}>等待操作確認回條，本頁已暫停其他寫入操作</div>
-          <div style={{ fontSize: '13px', marginTop: '4px' }}>
-            Operation ID：<span style={styles.mono}>{pendingOp.operationId}</span> · {pendingOp.label}
-          </div>
-          <div style={{ fontSize: '13px', marginTop: '4px' }}>{pendingOp.message}</div>
-          {pendingOp.status === 'ambiguous' && (
-            <button
-              type="button"
-              style={{ ...styles.primaryButton, marginTop: '8px' }}
-              onClick={() => runOperation(pendingOp, '重送相同請求已確認成功。')}
-            >
-              重送相同請求
-            </button>
-          )}
-        </div>
-      )}
-
       {opError && (
         <div style={styles.errorBanner} data-testid="board-op-error">
           {opError}
@@ -294,6 +266,7 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
         </div>
       ) : selectedWorkflow ? (
         <WorkflowDetail
+          key={selectedWorkflowId}
           productId={productId}
           planningWorkflow={selectedWorkflow}
           backlogItems={planning.backlog.items}
@@ -302,7 +275,7 @@ export function WorkflowBoard({ product, canPlan = false, onSwitchBoard }) {
           pendingOp={pendingOp}
           onRunOperation={runOperation}
           onBackToBoard={() => selectWorkflow('')}
-          onRefreshPlanning={() => loadPlanning()}
+          onRefreshPlanning={loadPlanning}
         />
       ) : (
         <div>

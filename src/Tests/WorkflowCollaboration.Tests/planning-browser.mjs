@@ -107,10 +107,84 @@ export async function verifyPlanningLinks(page, board, project, send) {
   await native.click();
   await related.getByRole("button",{name:"從此項目建立工作"}).click();
   await related.getByPlaceholder("工作標題（選填）").fill("快速建立的院內工作");
+  const submitted = [];
+  await page.route(routePattern, async route => {
+    submitted.push([route.request().url(), route.request().postData()]);
+    if (submitted.length === 1) {
+      assert.equal((await route.fetch()).status(), 200);
+      return route.abort("failed");
+    }
+    return route.continue();
+  });
   await related.getByRole("button",{name:"送出建立並關聯"}).click();
+  const retry = page.getByTestId("pbi-pending-op").getByRole("button",{name:"重送相同請求"});
+  await retry.waitFor();
+  assert.ok(await page.getByRole("button",{name:"關閉詳情", exact:true}).isDisabled());
+  assert.ok(await page.getByRole("button",{name:"Sprint",exact:true}).isDisabled());
+  assert.ok(await page.getByRole("button",{name:"新增待辦",exact:true}).isDisabled());
+  await page.getByRole("navigation",{name:"產品功能"}).getByRole("link",{name:"Workflow Board"}).click();
+  assert.equal(new URL(page.url()).searchParams.get("item"),cardId);
+  await retry.click();
   await related.getByRole("heading",{name:"關聯工作流程（目前連結：2）"}).waitFor();
-  const second = (await readPlanning()).workflows.find(w=>w.title==="快速建立的院內工作");
+  await page.unroute(routePattern);
+  assert.equal(submitted.length,2);
+  assert.deepEqual(submitted[0],submitted[1]);
+  const quick = (await readPlanning()).workflows.filter(w=>w.title==="快速建立的院內工作");
+  assert.equal(quick.length,1);
+  const [second] = quick;
   assert.equal(second.pbis.length,1);
   assert.equal(second.pbis[0].item_id,cardId);
   await related.getByText(new RegExp("產品 "+project+".*工作 "+second.workflow_id+".*修訂 1")).waitFor();
+
+  // Another writer unlinks the card after Planning was read and before the context read.
+  const race = "**/collaboration/queries";
+  let unlinked = false;
+  await page.route(race, async route => {
+    const {query, payload} = route.request().postDataJSON();
+    if (!unlinked && query === "workflow.context" && payload.workflow_ref.workflow_id === second.workflow_id) {
+      unlinked = true;
+      const receipt = await send(base+"/workflows/"+second.workflow_id+"/operations/"+randomUUID(), {
+        type:"workflow.unlink", expectedRevision:1,
+        pbis:[{source:"native",item_id:cardId,source_version:second.pbis[0].source_version}]
+      }, "PUT");
+      assert.equal(receipt.accepted, true);
+    }
+    return route.continue();
+  });
+  await page.goto(board.url+"/?board=workflows&workflow="+second.workflow_id+"#"+project);
+  await details.getByText("目前沒有關聯工作項目。").waitFor();
+  assert.ok(unlinked);
+  await details.getByText(new RegExp(" · r2 · "+second.workflow_id+"$")).waitFor();
+  assert.equal(await details.getByRole("button",{name:"解除關聯"}).count(),0);
+  await page.unroute(race);
+
+  // Two consecutive races must stop automatic refresh and keep all mutations unavailable.
+  let changes = 0;
+  await page.route(race, async route => {
+    const {query,payload} = route.request().postDataJSON();
+    if (query === "workflow.context" && payload.workflow_ref.workflow_id === second.workflow_id) {
+      const expectedRevision = 2 + changes++;
+      assert.ok(changes <= 2, "Repeated context conflicts must not loop");
+      const receipt = await send(base+"/workflows/"+second.workflow_id+"/operations/"+randomUUID(), {
+        type:changes === 1 ? "workflow.link" : "workflow.unlink", expectedRevision,
+        pbis:[{source:"native",item_id:cardId,source_version:second.pbis[0].source_version}]
+      }, "PUT");
+      assert.equal(receipt.accepted,true);
+    }
+    await route.continue();
+  });
+  const latest = page.waitForResponse(async response =>
+    response.url().endsWith("/collaboration/queries") && (await response.json()).revision === 4);
+  await page.reload();
+  await latest;
+  await details.getByRole("alert").filter({hasText:"工作版本已變更"}).waitFor();
+  assert.equal(changes,2);
+  for (const name of ["解除關聯", "連結所選項目", "協作操作", "審閱草稿"]) {
+    assert.equal(await details.getByRole("button",{name,exact:true}).count(),0);
+  }
+  await page.unroute(race);
+  await details.getByRole("button",{name:"重新讀取工作",exact:true}).click();
+  await details.getByText(new RegExp(" · r4 · "+second.workflow_id+"$")).waitFor();
+  await details.getByText("目前沒有關聯工作項目。").waitFor();
+  await details.getByRole("button",{name:"協作操作",exact:true}).waitFor();
 }

@@ -9,20 +9,20 @@ import {
   extractNativeVersion,
   toPbiSelectionPayload,
   createPlanningOperationRequest,
-  sendPreparedOperation,
   generateOperationId,
   statusLabel,
   formatDateTime,
   writeUrlState,
   workflowRefKey
 } from './api';
+import { useWorkflowOperations } from './WorkflowOperations';
 
 export function PbiWorkflows({ product, item, canPlan = false, onOpenWorkflow }) {
   const productId = getProductId(product);
   const [planning, setPlanning] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [pendingOp, setPendingOp] = useState(null);
+  const {pendingOp, submit} = useWorkflowOperations();
   const [opFeedback, setOpFeedback] = useState(null);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickGoal, setQuickGoal] = useState('');
@@ -97,11 +97,10 @@ export function PbiWorkflows({ product, item, canPlan = false, onOpenWorkflow })
   }, [planning, item]);
 
   const runOp = async (preparedOp, successMessage) => {
-    setPendingOp({ ...preparedOp, status: 'in_flight', message: '送出操作中...' });
     setOpFeedback(null);
-    const result = await sendPreparedOperation(preparedOp);
+    const result = await submit(preparedOp, 'pbi');
+    if (!result) return false;
     if (result.outcome === 'accepted') {
-      setPendingOp(null);
       setOpFeedback({ kind: 'success', text: successMessage, receipt: result.receipt });
       setShowQuickCreate(false);
       setQuickTitle('');
@@ -110,7 +109,6 @@ export function PbiWorkflows({ product, item, canPlan = false, onOpenWorkflow })
       return true;
     }
     if (result.outcome === 'rejected') {
-      setPendingOp(null);
       setOpFeedback({
         kind: 'error',
         text: `${result.message} [${result.errorCode}] 請重新讀取後再送出新操作。`,
@@ -118,12 +116,6 @@ export function PbiWorkflows({ product, item, canPlan = false, onOpenWorkflow })
       });
       return false;
     }
-    setPendingOp({
-      ...preparedOp,
-      status: 'ambiguous',
-      message: result.message,
-      errorCode: result.errorCode
-    });
     return false;
   };
 
@@ -227,24 +219,6 @@ export function PbiWorkflows({ product, item, canPlan = false, onOpenWorkflow })
           )}
         </div>
       </div>
-
-      {pendingOp && (
-        <div style={styles.warnBanner} data-testid="pbi-pending-op">
-          <div style={{ fontWeight: 600 }}>操作處理中／未確認回條，暫停其他寫入操作</div>
-          <div style={{ fontSize: '13px', marginTop: '4px' }}>
-            Operation ID：<span style={styles.mono}>{pendingOp.operationId}</span> — {pendingOp.message}
-          </div>
-          {pendingOp.status === 'ambiguous' && (
-            <button
-              type="button"
-              style={{ ...styles.primaryButton, marginTop: '8px' }}
-              onClick={() => runOp(pendingOp, '重送操作已確認成功。')}
-            >
-              重送相同請求
-            </button>
-          )}
-        </div>
-      )}
 
       {opFeedback && (
         <div style={opFeedback.kind === 'error' ? styles.errorBanner : styles.successBanner}>

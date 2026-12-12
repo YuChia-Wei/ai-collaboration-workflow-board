@@ -123,18 +123,34 @@ function WorkLinks({workflow,productId,available,canPlan,locked,submit}) {
 export function WorkflowDetail({productId,planningWorkflow,backlogItems=[],catalogItems=[],canPlan,pendingOp,onRunOperation,onBackToBoard,onRefreshPlanning}) {
   const workflowId = planningWorkflow.workflow_ref.workflow_id;
   const ref = useMemo(()=>buildWorkflowRef(workflowId,productId),[workflowId,productId]);
-  const [snapshot,setSnapshot] = useState(null);
+  const [context,setContext] = useState(null);
+  const snapshot = context?.revision === planningWorkflow.revision ? context : null;
+  const refreshing = useRef(false);
   const [fault,setFault] = useState('');
   const [attempt,setAttempt] = useState(0);
   const [tab,setTab] = useState('工作內容');
   const [dirty,setDirty] = useState(false);
   useEffect(()=>{
     const c = new AbortController();
-    setFault('');setSnapshot(null);
-    loadWorkflowContext(ref,c.signal).then(value=>{if (!c.signal.aborted) setSnapshot(value);})
-      .catch(e=>{if (!c.signal.aborted) setFault(e.message);});
+    setFault('');setContext(null);
+    loadWorkflowContext(ref,c.signal).then(value=>{
+      if (c.signal.aborted) return;
+      if (value.revision !== planningWorkflow.revision) {
+        // Retry the pair once. A busy workflow must not cause an endless refresh loop.
+        if (refreshing.current) {
+          setFault('工作版本已變更，請重新讀取工作後再操作。');
+          return;
+        }
+        refreshing.current = true;
+        return onRefreshPlanning(c.signal).then(() => {
+          if (!c.signal.aborted) setFault('工作版本已變更，請重新讀取工作後再操作。');
+        });
+      }
+      refreshing.current = false;
+      setContext(value);
+    }).catch(e=>{if (!c.signal.aborted) setFault(e.message);});
     return ()=>c.abort();
-  },[ref,planningWorkflow.revision,attempt]);
+  },[ref,planningWorkflow.revision,attempt,onRefreshPlanning]);
   function leave() {
     if (dirty && !window.confirm('捨棄未送出的審閱草稿？取消會保留草稿。')) return false;
     setDirty(false);return true;
@@ -143,7 +159,12 @@ export function WorkflowDetail({productId,planningWorkflow,backlogItems=[],catal
   const groups = ['pending','in_progress','blocked','completed',...new Set((snapshot?.tasks || []).map(t=>t.status).filter(s=>!['pending','in_progress','blocked','completed'].includes(s)))];
   return <section aria-label="工作詳情"><button disabled={Boolean(pendingOp)} onClick={onBackToBoard}>返回 Workflow Board</button>
     <h2>{planningWorkflow.title}</h2><p>{statusLabel(planningWorkflow.status)} · r{planningWorkflow.revision} · {workflowId}</p>
-    <button onClick={()=>{if (leave()) {setAttempt(n=>n+1);onRefreshPlanning?.();}}} disabled={Boolean(pendingOp)}>重新讀取工作</button>
+    <button onClick={async ()=>{if (leave()) {
+      refreshing.current = false;
+      setContext(null);
+      await onRefreshPlanning();
+      setAttempt(n=>n+1);
+    }}} disabled={Boolean(pendingOp)}>重新讀取工作</button>
     {fault && <p role="alert">{fault}</p>}
     {snapshot && <div key={snapshot.revision}><nav className="tabs">{['工作內容','協作操作','審閱草稿'].filter(t=>canPlan||t!=='協作操作').map(t=>
       <button aria-pressed={tab===t} key={t} onClick={()=>{if (t!==tab && leave()) setTab(t);}}>{t}</button>)}</nav>

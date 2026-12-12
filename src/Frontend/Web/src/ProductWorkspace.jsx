@@ -1,6 +1,7 @@
 import React from "react";
 import { ProductBacklog } from "./ProductBacklog.jsx";
 import { WorkflowBoard } from "./workflows/WorkflowBoard.jsx";
+import { WorkflowOperations } from "./workflows/WorkflowOperations.jsx";
 import { ProductDelivery } from "./delivery/ProductDelivery.jsx";
 import { WorkRecords } from "./records/WorkRecords.jsx";
 import { ProductCatalog } from "./catalog/ProductCatalog.jsx";
@@ -21,11 +22,11 @@ export function ProductWorkspace({product, canPlan}) {
   const selected = new URLSearchParams(location.search).get("board") || "scrum";
   const current = sections.find(([id]) => id === selected) || sections[0];
   const View = current[2];
-  return <>
+  return <WorkflowOperations>
     <nav className="workspace-nav" aria-label="產品功能">
       {sections.map(([id, label]) => <a key={id} aria-current={id === current[0] ? "page" : undefined}
         href={"?board=" + id + "#" + encodeURIComponent(product.id)}>{label}</a>)}
     </nav>
     <View key={product.id + "/" + current[0]} product={product} canPlan={canPlan}/>
-  </>;
+  </WorkflowOperations>;
 }

@@ -48,6 +48,8 @@ function ItemDetails({ product, item, board, open, run, canPlan, close, target }
     (i) => i.parentId === item.parentId && i.id !== item.id,
   );
   const related = board.items.find((i) => i.id === item.relatedStoryId);
+  const parent = board.items.find((i) => i.id === item.parentId);
+  const children = board.items.filter((i) => i.parentId === item.id);
   const sprint = board.sprints.find((s) => s.id === item.sprintId);
   return (
     <section className="item-detail" aria-label="待辦詳情">
@@ -60,6 +62,14 @@ function ItemDetails({ product, item, board, open, run, canPlan, close, target }
         </button>
       </div>
       <h2>{item.title}</h2>
+      {(parent || children.length > 0) && (
+        <nav className="row" aria-label="待辦階層">
+          {parent && <button className="item-link" onClick={() => open(parent)}>上層 · {parent.title}</button>}
+          {children.map(child => (
+            <button key={child.id} className="item-link" onClick={() => open(child)}>下層 · {child.title}</button>
+          ))}
+        </nav>
+      )}
       <DeliveryLink itemId={item.id}/>
       <PbiWorkflows product={product} item={item} canPlan={canPlan}/>
       <p>{item.description || "尚無說明"}</p>
