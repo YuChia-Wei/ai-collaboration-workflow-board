@@ -1,3 +1,28 @@
 # Workflow Board
 
-舊版 Sites 與 Python 實作可於 Git commit `8f3549b` 查閱。此修訂保留[可攜契約](src/Contracts)、[產品設計與規格](.dev/README.md)及 [AICF 安裝紀錄](FRAMEWORK-INSTALLATION.md)。
+從 YARP 開啟 Board，可以建立產品與 Sprint、把待辦連到工作流程、認領任務、審閱文件與保存交接。在「交付與環境」可分別追查交付給誰、嘗試部署的產物，以及環境實際讀到的版本。人工工作紀錄、可攜套件及固定版本的來源副本都能在本機使用。
+
+## 本機啟動
+
+需要 .NET 10 SDK、ASP.NET Core 10 runtime 及 Node.js 22.13 以上。從儲存庫根目錄執行：
+
+```powershell
+cd src
+npm ci
+npm --prefix Frontend/Web ci
+npm run build
+npm test
+npm start
+```
+
+開啟 <http://127.0.0.1:5180>。按 Ctrl+C 關閉本機服務。[啟動與資料庫設定](src/README.md) · [容器配置](container-compose/README.md)
+
+## 開發入口
+
+| 需要 | 文件或專案 |
+| --- | --- |
+| 瞭解領域、服務與依賴 | [離線架構圖](.dev/design/board-architecture.html) · [Markdown 架構圖](.dev/design/board-architecture.md) |
+| 開啟 .NET 專案 | [Board.slnx](src/Board.slnx) |
+| 操作產品看板 | [操作導覽](Docs/board.md) · [Board HTTP 契約](src/BC-Contracts/Board/README.md) |
+| 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) |
+| 開發與設定 | [前後端、資料與客戶端](src/README.md) · [Framework 選配](FRAMEWORK-INSTALLATION.md) |

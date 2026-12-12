@@ -1,7 +1,10 @@
 # Workflow Board collaboration
 
-This is the Workflow Board product repository. Keep product code under `src/`.
-Use the portable contracts under `src/Contracts/` and the development index for product references.
+This is the Workflow Board product repository. Keep all product code, standalone package manifests, lockfiles, build and test configuration,
+and .NET solutions under `src/`. GitHub Actions workflows live in `.github/workflows/`.
+Use the root README and the [.NET run guide](src/README.md)
+for this branch. Product specifications and portable contracts may cover behavior
+beyond the current .NET implementation.
 GitHub Issues and Projects remain the work authority. Preserve unrelated changes;
 installation, implementation, push, PR, merge, closure and deployment retain the
 user's actual authorization.
@@ -39,7 +42,8 @@ the pinned installer rather than editing those files.
 
 `engineering-common@0.4.4` and `dotnet@0.3.9` are installed as optional guidance
 with an empty bindings list. Select relevant resources explicitly and preserve
-Board's existing decisions. `ai-context-auditor`,
+Board's existing decisions. The ASP.NET Core and React application has its
+own [run guide](src/README.md). `ai-context-auditor`,
 `ai-context-governance`, local backlog, `user-story-author`, `workflow-records`,
 Claude entries and sub-agent profiles are not selected.
 
@@ -56,3 +60,11 @@ Choose the requested artifact and destination before writing; no spec, ADR,
 Lesson, PR store or framework configuration is implicitly initialized.
 
 See `FRAMEWORK-INSTALLATION.md` for exact selection, validation and maintenance.
+
+## Repository-specific starting point
+
+Open `src/Board.slnx` for the .NET projects. Gateway is the
+YARP entry point. Board/Presentation hosts the API. ProductRegistry and ProductBacklog own their domain and application projects.
+Board/Infrastructure contains their SQLite adapters. See the [product specification index](.dev/specs/README.md). Frontend/Web builds and serves React independently. Follow the root README for dependency installation, build and
+the browser smoke test. Use the actual results of local runs and hosted CI when
+reporting validation. Keep deployment subject to the user's authorization.

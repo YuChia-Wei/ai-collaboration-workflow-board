@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow Board MVP 架構</title>
+<style>
+:root {color-scheme:light;--ink:#1b3341;--muted:#486273;--line:#b5cbd2;--blue:#215a73;--teal:#17615f}
+* {box-sizing:border-box} body {margin:0;background:#f2f5f4;color:var(--ink);font:1rem/1.65 "Source Sans 3","Microsoft JhengHei",system-ui,sans-serif}
+a {color:#17627d;text-underline-offset:.2em} a:focus-visible {outline:3px solid #b55717;outline-offset:.15rem}
+header {background:#183745;color:white} .inside,main {max-width:76rem;margin:auto;padding:1.8rem clamp(.9rem,4vw,3.5rem)}
+header p {max-width:52rem;color:#d4e8ed} h1 {margin:0;font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.04em} h2,h3,p,figure,dl,dd {margin:0}
+h2 {font-size:clamp(1.45rem,2.5vw,2.1rem);line-height:1.35;margin-bottom:.8rem} h3 {font-size:1.05rem}
+nav {display:flex;gap:.5rem 1.2rem;flex-wrap:wrap;margin-bottom:1rem} section {background:white;border:1px solid #cfdddf;border-radius:.8rem;padding:clamp(1rem,2.4vw,1.8rem);margin-bottom:1.1rem}
+.route {display:grid;grid-template-columns:minmax(8rem,1fr) auto minmax(7rem,.8fr) auto minmax(11rem,1.4fr) auto minmax(9rem,1fr);gap:.55rem;align-items:center;margin:1rem 0}
+.stack {display:grid;gap:.45rem} .node {padding:.7rem .85rem;border:1px solid var(--line);border-radius:.45rem;background:#eff5f7;line-height:1.4}
+.node strong,.node small {display:block}.node small {margin-top:.2rem;color:var(--muted)} .gateway {background:#e9f4ef;border-color:#84aea6}
+.arrow {color:var(--teal);font-size:1.35rem} .split {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
+article {padding:.85rem;border-top:3px solid var(--teal);background:#f4f9f7;min-width:0} article h3 + code {display:block;margin:.1rem 0 .4rem}
+article.files {border-color:#8b6039;background:#fcf7f2} article.read {border-color:var(--blue);background:#f0f5fb} code {font: .87em/1.5 "IBM Plex Mono",Consolas,monospace;overflow-wrap:anywhere}
+.note {color:var(--muted);margin:.65rem 0 0}.source {font-size:.85rem;font-weight:600;color:var(--teal);margin-top:.5rem}
+.steps {padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+.steps li {border-left:3px solid var(--blue);padding:.65rem;background:#f1f6fa}.steps strong {display:block}
+dl {display:grid;grid-template-columns:minmax(8rem,14rem) 1fr;gap:.6rem 1.2rem} dt {font-weight:bold} dd {overflow-wrap:anywhere}
+footer {display:flex;gap:.5rem 1.1rem;flex-wrap:wrap} @media(max-width:52rem) {.route{grid-template-columns:1fr;gap:.2rem}.arrow{text-align:center;transform:rotate(90deg);line-height:1.2}.stack{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))}.steps{grid-template-columns:1fr 1fr} }
+@media(max-width:35rem) {dl,.steps{grid-template-columns:1fr}dd{margin-bottom:.7rem}}
+@media print {body,header{background:white;color:black} header p{color:black}section{border:0;padding:0}article,.node,li,dt,dd{break-inside:avoid}nav{display:none}main,.inside{padding:0}.route,.steps{display:flex;flex-wrap:wrap}.route>*{flex:1}.route>.arrow{display:none}}
+</style>
+</head>
+<body>
+<header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>產品規劃、工作協作與交付共用一個 YARP 入口。工作紀錄、來源副本與固定目錄各有自己的寫入與驗證邊界。</p></div></header>
+<main>
+<nav aria-label="頁面導覽"><a href="#request">從哪裡進入</a><a href="#domains">領域與資料</a><a href="#trace">從卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-architecture.md">Markdown 版</a></nav>
+<section id="request"><h2>從哪裡進入</h2>
+<figure><div class="route">
+<div class="stack"><div class="node"><strong>瀏覽器</strong><small>執行 React</small></div><div class="node"><strong>CLI</strong><small>HTTP 命令與讀取</small></div><div class="node"><strong>MCP client</strong><small>經 stdio adapter 轉 HTTP</small></div></div>
+<div class="arrow" aria-hidden="true">→</div><div class="node gateway"><strong>YARP</strong><small>單一 origin<br>核對來源並轉送</small></div><div class="arrow" aria-hidden="true">→</div>
+<div class="stack"><div class="node"><strong>前端靜態檔主機</strong><small>網頁、JS、CSS → 瀏覽器</small></div><div class="node gateway"><strong>Board Web API</strong><small>/api/ · 授權、分派、組裝</small></div></div>
+<div class="arrow" aria-hidden="true">→</div><div class="stack"><div class="node"><strong>SQLite</strong><small>按領域寫入及讀回</small></div><div class="node"><strong>固定來源檔案</strong><small>manifest 與選定資料集</small></div></div></div>
+<figcaption class="note">資料存取由 Web API 執行。YARP 將網頁資源送往前端主機，將 API 請求附上服務間憑證後轉給 API。</figcaption></figure></section>
+<section id="domains"><h2>領域與資料歸屬</h2><div class="split">
+<article class="write"><h3>產品登錄</h3><code>ProductRegistry</code><p>保存產品 ID、名稱與登錄修訂。即使尚無工作，也能建立及選取產品。</p><p class="source">SQLite</p></article>
+<article class="write"><h3>產品待辦</h3><code>ProductBacklog</code><p>保存 Epic、Feature、Story、Task、Bug 的次序、Sprint、詳細工作階段與轉換歷史。各產品共用一個待辦修訂。</p><p class="source">SQLite</p></article>
+<article class="write"><h3>工作協作</h3><code>WorkflowCollaboration</code><p>workflow 保存任務承接、相依、決策、文件版本、證據、交接及 PBI 選取快照。工作與規劃卡各有自己的狀態。</p><p class="source">SQLite</p></article>
+<article class="write"><h3>交付與環境</h3><code>Delivery</code><p>保存交付政策、草案、受領對象、範圍、確切產物、部署嘗試與環境讀回。交付修訂與待辦修訂各自推進。</p><p class="source">SQLite</p></article>
+<article class="write"><h3>產品來源觀察</h3><code>SourceCatalog</code><p>依產品替換外部 PBI 的觀察版本、涵蓋情形及觀察時間。選取觀察可建立工作關聯。</p><p class="source">SQLite</p></article>
+<article class="files"><h3>固定來源目錄</h3><code>SourceCatalog.Files</code><p>依主機選定的資料目錄，核對 active.json 指向的固定資料集與 manifest 雜湊，提供搜尋、工作詳情與指定文件原文。</p><p class="source">唯讀檔案</p></article>
+<article class="write"><h3>產品來源副本</h3><code>SourceReplica</code><p>在指定產品暫存分塊、驗證清單與內容並發布固定修訂。來源工作、任務及附件均依該修訂讀回。</p><p class="source">SQLite</p></article>
+<article class="write"><h3>人工與本機可攜紀錄</h3><code>WorkRecords</code><p>人工工作保存任務、歷次文件原文與交接。本機紀錄另有獨立審閱者、附件、可攜匯出、語意預檢與還原。</p><p class="source">SQLite</p></article>
+<article class="read"><h3>跨產品總覽</h3><code>ProductOverview</code><p>從產品目錄與各產品的工作讀取活動、阻礙、待決及讀取缺口。各產品的規劃查詢會組合登錄、待辦、來源、協作與交付。</p><p class="source">讀取投影</p></article>
+</div></section>
+<section id="trace"><h2>從卡片追查到交付</h2><ol class="steps"><li><strong>Story 排入 Sprint</strong>待辦修訂從 8 推進到 9。</li><li><strong>選取卡片建立工作</strong>協作端確認所選版本，保存標題、來源及連結歷史。</li><li><strong>登記一次交付</strong>交付端保存確切產物、受領人，以及這次包含或延期的成果。</li><li><strong>核對環境</strong>將環境中的部署嘗試與該環境實際觀察到的版本核對。</li></ol>
+<p>之後對 Story 改名，仍可讀到 workflow 建立當時選取的標題。跨產品總覽依可讀產品彙整活動、受阻任務和待決事項；單一產品讀取失敗時顯示涵蓋缺口。</p></section>
+<section id="access"><h2>權限與可攜資料</h2><dl>
+<dt>協作與產品規劃</dt><dd>API 解析本機身分或主機配置的 bearer 綁定，依 read、plan、execute、manage、decide、change_scope 判定。部署的唯讀設定阻止寫入。</dd>
+<dt>工作紀錄</dt><dd>人工紀錄依產品與 owner 隔離。本機可攜紀錄依產品、namespace 與 read／write／approve／export 綁定。核准者須獨立於該工作的文件作者。</dd>
+<dt>固定來源目錄</dt><dd>主機設定 <code>Board:SourceCatalog</code> 指向資料目錄。檔案 adapter 核對 active.json 指定的資料集與雜湊，提供定版工作及文件。</dd>
+<dt>副本發布</dt><dd>先登記 manifest，送入原文區塊並檢驗完整性，啟用後才能讀取該來源修訂。</dd>
+<dt>可攜還原</dt><dd>匯出、預檢後，在新的資料空間用新 binding 還原同名 namespace。交易內讀回證實工作、原文、附件與回條相符後才提交。</dd>
+</dl><p class="note">OAuth 2.0 與 GitHub 即時讀寫留待 MVP 驗收後整合。</p></section>
+<footer><a href="../../src/Board.slnx">.NET 方案</a><a href="../specs/domain-map.md">領域地圖</a><a href="../specs/README.md">產品規格</a><a href="../../src/README.md">建置與驗收</a></footer>
+</main></body></html>
