@@ -38,6 +38,10 @@
     <Project Path="Tests/SourceReplica.Tests/SourceReplica.Tests.csproj" />
     <Project Path="Tests/WorkRecords.Tests/WorkRecords.Tests.csproj" />
   </Folder>
+  <Folder Name="/WorkflowCollaboration/DomainCore/">
+    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/WorkflowCollaboration.Domains.csproj" />
+  </Folder>
   <Folder Name="/WorkRecords/DomainCore/">
     <Project Path="WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <Project Path="WorkRecords/DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />

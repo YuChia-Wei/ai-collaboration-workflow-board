@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" Version="7.4.0" />
+    <EmbeddedResource Include="../../../BC-Contracts/Collaboration/schema.json" LogicalName="CollaborationSchema.json" />
+  </ItemGroup>
+</Project>
