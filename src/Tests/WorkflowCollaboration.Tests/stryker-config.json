@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "target-framework": "net10.0",
+    "project": "WorkflowCollaboration.Domains.csproj",
+    "mutate": [
+      "**/CollaborationWorkflow.Rules.cs"
+    ],
+    "reporters": [
+      "progress",
+      "html",
+      "json"
+    ],
+    "concurrency": 2,
+    "break-on-initial-test-failure": true
+  }
+}

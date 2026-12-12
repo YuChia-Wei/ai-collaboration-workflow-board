@@ -42,6 +42,46 @@ public sealed class WorkflowScenarios
     }
 
     [Fact]
+    public void PlanningManagementAndExecutionRequireSeparateGrants()
+    {
+        HashSet<string> plan = ["read", "plan"];
+        HashSet<string> manage = ["read", "manage"];
+        HashSet<string> execute = ["read", "execute"];
+
+        Assert.Equal("forbidden", Assert.Throws<CollaborationFault>(() => Send("C01", rights: manage)).Code);
+        Assert.Null(_state);
+        Send("C01", rights: plan);
+        Send("C07", rights: plan);
+        Assert.Equal("forbidden", Assert.Throws<CollaborationFault>(() => Send("C02", rights: plan)).Code);
+        Assert.Equal("draft", (string?)_state!["status"]);
+        Send("C02", rights: manage);
+
+        Assert.Equal("forbidden", Assert.Throws<CollaborationFault>(() => Send("C09", rights: manage)).Code);
+        Assert.Null(Assignment);
+        Send("C09", rights: execute);
+        Assert.NotNull(Assignment);
+    }
+
+    [Theory]
+    [InlineData("C11", "pending")]
+    [InlineData("C12", "blocked")]
+    public void ManagerMayEndAnothersAssignmentButAReadOnlyHolderCannot(string command, string expectedStatus)
+    {
+        Send("C01"); Send("C07"); Send("C02"); Send("C09");
+        var original = Assignment!;
+        var manager = new JsonObject { ["subject_id"] = "B", ["kind"] = "human", ["binding_id"] = "grant-B" };
+        void SupplyAssignment(JsonObject payload) => payload["assignment"] = original.DeepClone();
+
+        var denied = Assert.Throws<CollaborationFault>(() => Send(command, SupplyAssignment, rights: ["read"]));
+        Assert.Equal("forbidden", denied.Code);
+        Assert.True(JsonNode.DeepEquals(original, Assignment));
+
+        Send(command, SupplyAssignment, manager, ["read", "manage"]);
+        Assert.Null(Assignment);
+        Assert.Equal(expectedStatus, (string?)Task!["status"]);
+    }
+
+    [Fact]
     public void HandingOffAndBlockingInvalidateThePreviousAssignmentGeneration()
     {
         Send("C01"); Send("C07"); Send("C02"); Send("C09");
@@ -75,7 +115,10 @@ public sealed class WorkflowScenarios
         Assert.Equal("decision_actor_mismatch",Assert.Throws<CollaborationFault>(() => Send("C17")).Code);
         Assert.Equal("pending",(string?)_state!["decisions"]!["Q1"]!["status"]);
         var human = new JsonObject { ["subject_id"] = "H", ["kind"] = "human", ["binding_id"] = "interactive-H" };
-        Send("C17",actor:human);
+        Assert.Equal("forbidden", Assert.Throws<CollaborationFault>(() =>
+            Send("C17", actor: human, rights: ["read", "plan"])).Code);
+        Assert.Equal("pending", (string?)_state["decisions"]!["Q1"]!["status"]);
+        Send("C17", actor: human, rights: ["read", "decide"]);
         Assert.Equal("decided",(string?)_state["decisions"]!["Q1"]!["status"]);
         Send("C09");
         Assert.Equal("in_progress",(string?)Task!["status"]);
@@ -115,11 +158,12 @@ public sealed class WorkflowScenarios
         Assert.Equal(before,_state.ToJsonString());
     }
 
-    private void Send(string example, Action<JsonObject>? configure = null, JsonObject? actor = null)
+    private void Send(string example, Action<JsonObject>? configure = null, JsonObject? actor = null,
+        HashSet<string>? rights = null)
     {
         var command = CollaborationWireTests.Example(example);
         command["expected_revision"] = _state?["revision"]?.DeepClone() ?? JsonValue.Create(0L);
         configure?.Invoke(command["payload"]!.AsObject());
-        _state = CollaborationWorkflow.Apply(_state,command,actor ?? _actor,_rights,"2026-12-12T00:00:00.000Z").State;
+        _state = CollaborationWorkflow.Apply(_state,command,actor ?? _actor,rights ?? _rights,"2026-12-12T00:00:00.000Z").State;
     }
 }
