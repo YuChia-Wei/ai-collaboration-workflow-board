@@ -66,14 +66,17 @@ flowchart LR
   User["瀏覽器 · React"] --> Gateway["YARP Gateway"]
   Cli["CLI"] --> Gateway
   Agent["MCP client"] --> Stdio["stdio MCP adapter"] --> Gateway
+  Agent -->|"Streamable HTTP · /mcp"| Gateway
   Gateway -->|"網頁及靜態資源"| Web["React 靜態檔主機"]
-  Gateway -->|"/api · 服務間憑證"| Api["Board Web API"]
+  Gateway -->|"/api 與 /mcp · 服務間憑證"| Api["Board Web API"]
   Api --> Rules["依產品和操作分派"]
   Rules --> Sqlite[("SQLite")]
   Api --> Catalog["固定來源目錄"] --> Files[("唯讀資料集及 manifest")]
 ```
 
 YARP 驗證來源並附加服務間憑證。API 解析本機使用者或服務設定中的 bearer 綁定，核對操作能力與資料範圍。產品的唯讀模式阻止寫入。工作協作的 read、plan、execute、manage、decide、change_scope 分別控制操作。本機可攜紀錄另依產品與 namespace 核對 read、write、approve、export。OAuth 2.0 是後續 Gateway 整合。[Gateway](../../src/Gateway/WorkflowBoard.Gateway/Program.cs) · [API 組裝](../../src/Board/Presentation/WorkflowBoard.WebApi/Program.cs) · [本機紀錄綁定](../../src/WorkRecords/README.md)
+
+[Board MCP](../../src/BC-Contracts/Board/mcp.md) 由 Web API 在 `/mcp` 處理，每次請求各自解析身分。探索、查詢和命令都可使用 POST，因此 API 在列出和執行工具時都核對能力。群組參數只縮小工具範圍。Node stdio 和 CLI 透過 `/mcp?group=product` 使用原生工具，透過 `/api/` 使用協作與來源契約。工作紀錄另走專用的 .NET stdio client。匿名 Planner 仍可操作，只適用可信任的本機環境。
 
 ## 領域、讀取投影與儲存
 

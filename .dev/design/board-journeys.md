@@ -157,6 +157,8 @@ sequenceDiagram
 - **已知拒絕**　缺卡、重複連結或選取已過時會整批拒絕。原樣重送仍得到當次拒絕。要採用更新過的卡，先重新讀取，再用新的操作識別提交。外部卡以 Board 當下讀到的觀察為準。
 - **結果不明**　回覆遺失、目標不一致或內容無法驗證時，禁止關閉詳情、換卡或另開寫入。保留原網址、識別、版本和請求原文，授權有效才重送。此頁的待確認請求只存在記憶體，重新載入可能遺失。
 
+**Agent 查回條**　從 `/mcp` 呼叫 `board_workflow_create_with_pbis` 或 `board_workflow_link` 後若回覆中斷，用 `board_operation_get` 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。[MCP 驗收](../../src/Tests/Board.Browser/mcp-http.mjs)
+
 **規格**　[多卡與解除規則](../specs/portfolio/product-board.spec.md) · [規劃契約](../../src/BC-Contracts/Planning/README.md)
 
 **驗證**　[協作瀏覽器入口](../../src/Tests/WorkflowCollaboration.Tests/browser.mjs) · [截斷回覆與重送比對](../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs) · [交易與回條](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs)
@@ -187,6 +189,20 @@ flowchart TD
 從「進行中」拖回「待開始」需填交接，拖到「受阻」需填原因與交接，拖到「已完成」需逐項填寫成果。從「受阻」拖回「待開始」需說明如何解除阻礙。表單送出且儲存成功後卡片才會移動，取消或遭拒時保留在原欄。
 
 也可點卡片開啟任務詳情，依狀態認領、回報進度或處理任務。工作流詳情與任務詳情都有「返回工作流」，可直接回到同一產品的工作流清單。若只想回到原工作流的任務看板，按右上角 ×、按 Esc 或點暗色背景即可。在「交接紀錄」留下交接或檢查點，在「決策與依據」處理決策和文件。
+
+**兩個 Agent 如何交接同一張任務卡**　給 A、B 不同的[本機 bearer 綁定](../../src/BC-Contracts/Board/mcp.md)，都具備 read、execute。兩者經 YARP 的 `/mcp` 使用同一工作流。若都匿名，服務只會看到同一個本機操作者。
+
+```mermaid
+flowchart TD
+    Claim["A 認領任務"] --> Check{"誰拿這筆指派回報？"}
+    Check -->|"B"| Reject["拒絕代報 · 仍由 A 承接"]
+    Check -->|"A"| Report["保存 A 的進度"]
+    Report --> Release["A 釋出任務"]
+    Release --> Read["B 讀取進度 · 作者仍為 A"]
+    Read --> Take["B 依最新修訂重新認領"]
+```
+
+[驗證交接、重送與唯讀重啟](../../src/Tests/Board.Browser/mcp-http.mjs)
 
 審閱者打開工作流詳情時，規劃資料仍帶著舊卡，另一人剛好解除關聯。前端須先確認兩份回覆屬於同一個工作流、同一次修訂，才可以把任務、證據和操作放進同一個畫面。
 

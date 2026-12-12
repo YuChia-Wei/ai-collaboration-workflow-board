@@ -51,19 +51,19 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <div class="stack">
 <div class="node"><strong>瀏覽器</strong><small>執行 React</small></div>
 <div class="node"><strong>CLI</strong><small>HTTP 命令與讀取</small></div>
-<div class="node"><strong>MCP client</strong><small>經 stdio adapter 轉 HTTP</small></div>
+<div class="node"><strong>MCP client</strong><small>直連 /mcp（Streamable HTTP）<br>或經 stdio adapter 轉 HTTP</small></div>
 </div>
 <div class="arrow" aria-hidden="true">→</div>
 <div class="node gateway"><strong>YARP</strong><small>核對來源<br>依路徑轉送</small></div>
 <div class="arrow" aria-hidden="true">→</div>
 <div class="stack">
 <div class="node"><strong>前端靜態檔主機</strong><small>回傳網頁、JS 與 CSS 給瀏覽器</small></div>
-<div class="node gateway"><strong>Board Web API</strong><small>處理 /api/ 請求、核對操作能力及資料範圍</small></div>
+<div class="node gateway"><strong>Board Web API</strong><small>處理 /api/ 與 /mcp。逐次核對身分、操作能力及資料範圍</small></div>
 </div>
 <div class="arrow" aria-hidden="true">→</div>
 <div class="stack"><div class="node"><strong>API 存取 SQLite</strong><small>各能力依權責讀寫</small></div><div class="node"><strong>API 讀取固定檔案</strong><small>唯讀 manifest 與資料集</small></div></div>
 </div>
-<figcaption class="note">YARP 只在轉送 API 請求時附上服務間憑證。前端主機只供應靜態檔，資料存取由 Web API 執行。</figcaption>
+<figcaption class="note">YARP 轉送 /api/ 與 /mcp 時附上服務間憑證。前端主機只供應靜態檔。Board Web API 在探索與執行工具時都檢查能力。匿名 Planner 仍可操作，只適用可信任的本機環境。<br>Node stdio 與 CLI 透過 /mcp?group=product 使用原生工具，透過 /api/ 使用協作和來源契約。群組只縮小工具範圍。工作紀錄另有 .NET stdio client。<a href="../../src/BC-Contracts/Board/mcp.md">Agent 操作指南</a></figcaption>
 </figure></section>
 
 <section id="domains"><h2>五個業務範圍</h2>

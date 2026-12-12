@@ -204,6 +204,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>已知拒絕</dt><dd>缺卡、重複連結或選取已過時會整批拒絕。原樣重送仍得到當次拒絕。要採用更新過的卡，先重新讀取，再用新的操作識別提交。外部卡以 Board 當下讀到的觀察為準。</dd></div>
 <div><dt>結果不明</dt><dd>回覆遺失、目標不一致或內容無法驗證時，禁止關閉詳情、換卡或另開寫入。保留原網址、識別、版本和請求原文，授權有效才重送。此頁的待確認請求只存在記憶體，重新載入可能遺失。</dd></div>
 </dl>
+<p><strong>Agent 查回條</strong>　從 <code>/mcp</code> 呼叫 <code>board_workflow_create_with_pbis</code> 或 <code>board_workflow_link</code> 後若回覆中斷，用 <code>board_operation_get</code> 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。<a href="../../src/Tests/Board.Browser/mcp-http.mjs">MCP 驗收</a></p>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">多卡與解除規則</a><a href="../../src/BC-Contracts/Planning/README.md">規劃契約</a></div></div>
 <div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/browser.mjs">協作瀏覽器入口</a><a href="../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs">截斷回覆與重送比對</a><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">交易與回條</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
@@ -221,6 +222,13 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <p>開始工作流後，將可承接的卡片從「待開始」拖到「進行中」即可認領。</p>
 <p>從「進行中」拖回「待開始」需填交接，拖到「受阻」需填原因與交接，拖到「已完成」需逐項填寫成果。從「受阻」拖回「待開始」需說明如何解除阻礙。表單送出且儲存成功後卡片才會移動，取消或遭拒時保留在原欄。</p>
 <p>也可點卡片開啟任務詳情，依狀態認領、回報進度或處理任務。工作流詳情與任務詳情都有「返回工作流」，可直接回到同一產品的工作流清單。若只想回到原工作流的任務看板，按右上角 ×、按 Esc 或點暗色背景即可。在「交接紀錄」留下交接或檢查點，在「決策與依據」處理決策和文件。</p>
+<p><strong>兩個 Agent 如何交接同一張任務卡</strong>　給 A、B 不同的<a href="../../src/BC-Contracts/Board/mcp.md">本機 bearer 綁定</a>，都具備 read、execute。兩者經 YARP 的 <code>/mcp</code> 使用同一工作流。若都匿名，服務只會看到同一個本機操作者。</p>
+<figure aria-label="兩個 Agent 的任務交接">
+<p class="guard">A 認領任務後，誰拿這筆指派回報？</p>
+<div class="split"><div><b>B 代報</b><span>服務拒絕，仍由 A 承接。</span></div><div><b>A 回報</b><span>服務保存 A 的進度。</span></div></div>
+<ol class="path" style="--n:3"><li><b>A 釋出任務</b><span>保留原進度</span></li><li><b>B 讀取進度</b><span>作者仍為 A</span></li><li><b>B 重新認領</b><span>使用最新修訂</span></li></ol>
+</figure>
+<p><a href="../../src/Tests/Board.Browser/mcp-http.mjs">驗證交接、重送與唯讀重啟</a></p>
 <p class="lead">審閱者打開工作流詳情時，規劃資料仍帶著舊卡，另一人剛好解除關聯。前端須先確認兩份回覆屬於同一個工作流、同一次修訂，才可以把任務、證據和操作放進同一個畫面。</p>
 <figure aria-label="一致的審閱快照流程">
 <ol class="path" style="--n:4"><li><b>規劃 · 第 1 版</b><span>仍有關聯卡</span></li><li><b>另一位操作者</b><span>解除關聯</span></li><li><b>上下文 · 第 2 版</b><span>已無該卡</span></li><li><b>React</b><span>兩份都重讀一次</span></li></ol>

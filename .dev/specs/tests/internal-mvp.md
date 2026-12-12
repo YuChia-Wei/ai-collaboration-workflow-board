@@ -47,6 +47,8 @@
 | [FT-C09、FT-C14、FT-C18](collaboration/workflow/commands.test-spec.md#ft-c09) 與審閱 | 同一工作依序計畫、承接、交接、完成，核對文件雜湊及成果。瀏覽器另驗審閱草稿包含精確修訂、仍為 unsent，下載不推進工作修訂。 | [WorkflowScenarios](../../../src/Tests/WorkflowCollaboration.Tests/WorkflowScenarios.cs) 的 `PlanClaimAndCompletionRecordSpecificEvidenceWithoutAdvancingOtherFacts` 及 [協作瀏覽器](../../../src/Tests/WorkflowCollaboration.Tests/browser.mjs) |
 | [FT-P01、FT-P02](collaboration/protocol.test-spec.md#ft-p01) 的原始訊息 | .NET 對照固定契約向量。另啟 MCP stdio 子程序，在建立專案的原始請求中送出跳脫後重複鍵、`0e0`、`-0`，並將 [14 個非法向量](../../../src/BC-Contracts/Collaboration/vectors.json)逐一寫入 `expected_revision`。17 筆皆須回 JSON-RPC `-32700`，產品仍查無資料，後續工具探索成功。 | [CollaborationWireTests](../../../src/Tests/WorkflowCollaboration.Tests/CollaborationWireTests.cs) 的 `CanonicalEncodingAndDigestMatchIndependentWireVectors`、`MalformedMessagesCannotBeDigestedAsAcceptedInput`，以及 [Board.Browser/clients.mjs](../../../src/Tests/Board.Browser/clients.mjs) 的 `spawnSync` 原始輸入 |
 | [FT-P07](collaboration/protocol.test-spec.md#ft-p07) 與跨程序接手 | 核對撤銷、過期、同一綁定換憑證及不同身分重送。另從首頁開啟原生卡所連工作，CLI 重送、獨立 MCP 讀回同一工作與修訂。Windows 另驗測試用 Credential Manager profile。 | [協作身分](../../../src/Tests/WorkflowCollaboration.Tests/browser.mjs)、[CLI 收據驗證及 MCP 工具權限](../../../src/Tests/Board.Browser/clients.mjs)、[跨領域接手](../../../src/Tests/Board.Browser/core.mjs)、[YARP 入口及唯讀模式](../../../src/Tests/Board.Browser/smoke.mjs) |
+| [MCP 入口](../../../src/BC-Contracts/Board/mcp.md)與跨工具回條 | 從 YARP 完成初始化、探索、群組及呼叫。實際操作 26 個原生產品工具，核對待辦與行事曆各自的修訂、PBI 過期拒絕、交付與環境觀察。CLI 及 stdio 與 HTTP 重送共用回條，錯誤目標不得確認成功。 | [Board.Browser/mcp-http.mjs](../../../src/Tests/Board.Browser/mcp-http.mjs) 使用原始 HTTP、SDK、stdio 子程序與 CLI |
+| MCP 操作者與唯讀部署 | 直接連 API、不同來源及無效 bearer 會被拒絕。A 認領後 B 無法代報，A 釋出後 B 看得到 A 的進度且能接手。重啟為 ReadOnly 後，匿名與具執行能力的 bearer 均無法寫入。 | [同一測試的身分交接與重啟](../../../src/Tests/Board.Browser/mcp-http.mjs) |
 
 ## 工作紀錄與還原
 
@@ -83,5 +85,5 @@
 ## 證據範圍
 
 - [FT-C02](collaboration/workflow/commands.test-spec.md#ft-c02) 的已取消任務補計畫、[FT-Q05](collaboration/queries.test-spec.md#ft-q05) 的跨承接者進度歸屬及 [FT-P03](collaboration/protocol.test-spec.md#ft-p03) 的逐欄省略與明列 null，須分別核對。上表的首版計畫及最新進度案例只支持其列出的斷言。
-- FT-Q04 的 owner、store 隔離由單人本機服務拒絕其他範圍的讀取。這些測試不涵蓋多租戶登入。MCP stdio 使用實際子程序與本機 YARP，外部 agent 平台的連線另行驗證。
+- FT-Q04 的 owner、store 隔離由單人本機服務拒絕其他範圍的讀取。MCP 驗收包含實際 stdio 子程序與經本機 YARP 的 Streamable HTTP。外部 OAuth、多租戶登入及線上 Agent 平台連線另行驗證。
 - 可攜還原驗證單一 namespace 的工作紀錄。全產品資料的匯出還原、外部 GitHub Issues 與 Projects 寫入、OAuth2、實際部署與環境供應端均未由上述情境驗證。
