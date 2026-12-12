@@ -589,7 +589,7 @@ export default function SourceReplicaBrowser({
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(290px, 340px) 1fr', gap: '16px', alignItems: 'start' }}>
+    <div className="replica-browser">
       {/* Left Column: Published workflows & Explicit immutable revision selector */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={cardBoxStyle}>
@@ -1010,7 +1010,7 @@ export default function SourceReplicaBrowser({
                     </div>
 
                     {/* Filter & pagination controls */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '8px', marginBottom: '12px' }}>
+                    <div className="replica-filters">
                       <input
                         style={inputStyle}
                         value={cardSearch}

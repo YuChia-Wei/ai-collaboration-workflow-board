@@ -58,6 +58,10 @@ try {
   const faults = [];
   page.on("pageerror",err=>faults.push(err.message));
   await page.goto(board.url+"/?board=sources#"+product);
+  await page.setViewportSize({width:320,height:780});
+  await page.getByText("目前此專案尚無已發布的來源副本。").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+  await page.setViewportSize({width:1280,height:800});
   await page.getByRole("button",{name:"本地 Manifest 與檔案匯入"}).click();
   await page.getByPlaceholder("例如 logical-0001 或 commit SHA").fill(ids.source_revision);
   await page.locator("input[webkitdirectory]").setInputFiles(files);

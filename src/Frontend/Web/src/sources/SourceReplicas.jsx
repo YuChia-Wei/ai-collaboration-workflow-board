@@ -3,13 +3,13 @@ import { DEFAULT_LIMITS, mergeLimits } from './sourceReplicaProtocol.js';
 import { getOperationStatus, postQuery } from './sourceReplicaClient.js';
 import SourceReplicaBrowser from './SourceReplicaBrowser.jsx';
 import SourceReplicaUploader from './SourceReplicaUploader.jsx';
+import './replicas.css';
 
 const shellStyle = {
   display: 'flex',
   flexDirection: 'column',
   gap: '14px',
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif',
-  color: '#0f172a'
+  color: 'var(--ink)'
 };
 
 const panelStyle = {
@@ -22,8 +22,8 @@ const panelStyle = {
 const tabBtnStyle = (active) => ({
   padding: '8px 14px',
   borderRadius: '6px',
-  border: active ? '1px solid #0f766e' : '1px solid #cbd5e1',
-  background: active ? '#0f766e' : '#f8fafc',
+  border: active ? '1px solid var(--accent)' : '1px solid var(--line)',
+  background: active ? 'var(--accent)' : 'white',
   color: active ? '#ffffff' : '#0f172a',
   fontWeight: 600,
   fontSize: '13px',
@@ -121,18 +121,17 @@ export function SourceReplicas({ product, canPlan = false }) {
   }
 
   return (
-    <div style={shellStyle}>
+    <div className="replicas" style={shellStyle}>
+      <h1>來源副本</h1>
       {/* Header & capability bounds */}
       <div style={panelStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: '17px', fontWeight: 700 }}>
-              本地來源副本瀏覽與匯入 — {product.name || product.title || projectId}
-            </div>
-            <div style={{ fontSize: '12px', color: '#475569', marginTop: '4px' }}>
+            <details>
+              <summary>產品識別與權限</summary>
               store: <code>local</code> · namespace: <code>personal</code> · project_id: <code>{projectId}</code> · 權限：{' '}
               <strong>{canPlan ? '可讀寫 (read + plan)' : '唯讀 (read only)'}</strong>
-            </div>
+            </details>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button type="button" style={tabBtnStyle(activeView === 'browse')} onClick={() => setActiveView('browse')}>
@@ -153,7 +152,9 @@ export function SourceReplicas({ product, canPlan = false }) {
             無法取得伺服器能力宣告（已套用規格預設上限）：{capError}
           </div>
         )}
-        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+        <details>
+          <summary>匯入大小與檔案數限制</summary>
+          <div className="replica-limits">
           <span>單次請求上限: {limits.maxRequestBytes} B</span>
           <span>Manifest 上限: {limits.maxManifestBytes} B</span>
           <span>區塊大小: {limits.chunkSize} B</span>
@@ -161,7 +162,8 @@ export function SourceReplicas({ product, canPlan = false }) {
           <span>單檔上限: {limits.maxFileBytes} B</span>
           <span>版本總上限: {limits.maxVersionBytes} B</span>
           <span>檔案數上限: {limits.maxFiles}</span>
-        </div>
+          </div>
+        </details>
       </div>
 
       {activeView === 'browse' && (
