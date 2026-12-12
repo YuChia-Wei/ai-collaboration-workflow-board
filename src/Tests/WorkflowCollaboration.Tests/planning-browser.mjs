@@ -187,4 +187,43 @@ export async function verifyPlanningLinks(page, board, project, send) {
   await details.getByText(new RegExp(" · r4 · "+second.workflow_id+"$")).waitFor();
   await details.getByText("目前沒有關聯工作項目。").waitFor();
   await details.getByRole("button",{name:"協作操作",exact:true}).waitFor();
+
+  // A valid native selection must not be committed if the second, external selection expired.
+  await observe(2,"complete",observations);
+  const selected = await readPlanning();
+  const card = selected.backlog.items.find(item=>item.id===cardId);
+  const nativeRef = {source:"native",item_id:cardId,source_version:card.sourceVersion};
+  const externalRef = ({repository_id,issue_id,source_version})=>({repository_id,issue_id,source_version});
+  const stale = externalRef(selected.catalog.pbis.find(pbi=>pbi.repository_id==="repo-A"));
+  const refreshed = {...observations[0],source_version:"A-v2",title:"來源甲修正版"};
+  await observe(3,"complete",[refreshed,observations[1]]);
+  for (const [workflow_id,request] of [
+    [randomUUID(),{type:"workflow.create",expectedRevision:0,title:"混合建立",goal:"同時納入兩張卡"}],
+    [second.workflow_id,{type:"workflow.link",expectedRevision:4}]
+  ]) {
+    const before = (await readPlanning()).workflows;
+    const operations = base+"/workflows/"+workflow_id+"/operations/";
+    const rejected = await page.request.put(board.url+operations+randomUUID(),{data:{...request,pbis:[nativeRef,stale]}});
+    assert.equal(rejected.status(),409);
+    assert.equal((await rejected.json()).failure.error,"pbi_version_conflict");
+    assert.deepEqual((await readPlanning()).workflows,before);
+
+    const operation_id=randomUUID();
+    const receipt=await send(operations+operation_id,{...request,pbis:[nativeRef,externalRef(refreshed)]},"PUT");
+    assert.equal(receipt.accepted,true);
+    assert.equal(receipt.revision,request.expectedRevision+1);
+    const workflow_ref={store_id:"local",namespace:"personal",project_id:project,record_kind:"collaboration",workflow_id};
+    const lookup=await send("/api/local/collaboration/queries",{
+      service_contract_version:"workflow-board/collaboration/2",schema_version:"2.0",query:"operation.get",
+      payload:{workflow_ref,operation_id}
+    });
+    assert.deepEqual(lookup.receipt,receipt);
+    const linked=(await readPlanning()).workflows.find(w=>w.workflow_id===workflow_id);
+    assert.equal(linked.revision,receipt.revision);
+    assert.equal(linked.pbis.length,2);
+    const savedCard=linked.pbis.find(p=>p.source==="native");
+    assert.deepEqual([savedCard.item_id,savedCard.title,savedCard.source_version],[cardId,card.title,card.sourceVersion]);
+    assert.deepEqual(linked.pbis.find(p=>p.repository_id==="repo-A"),refreshed);
+    assert.deepEqual(linked.history.at(-1).pbis,linked.pbis);
+  }
 }

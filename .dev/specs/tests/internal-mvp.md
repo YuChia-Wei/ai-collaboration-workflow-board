@@ -51,6 +51,15 @@
 | [來源副本](../source-catalog/replica.spec.md)的任務辨識與分頁 | 普通 JSON 日誌和 YAML 報告的根陣列不新增卡片。明確宣告、任務檔仍能辨識。超大單卡配合診斷資訊時核對回應上限、原識別與下一頁。 | [SourceBoardTests](../../../src/Tests/SourceReplica.Tests/SourceBoardTests.cs) 的 `Root_arrays_require_a_task_file_but_explicit_declarations_work_elsewhere`、`Diagnostic_heavy_board_preserves_identity_and_makes_progress_when_a_single_card_exceeds_the_page` |
 | 發布、固定版本與回條復原 | 從給定原始位元組建立 manifest，核對發布後的任務分頁、獨立競爭、原回條與下載內容。 | [ReplicaRoundTripTests](../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Published_oversize_map_key_does_not_leave_a_permanent_empty_page`、`Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data`、[用戶端](../../../src/Tests/SourceReplica.Tests/client.mjs)、[瀏覽器](../../../src/Tests/SourceReplica.Tests/browser.mjs) |
 
+## 跨模組與寫入邊界
+
+| 操作 | 獨立判定與入口 |
+| --- | --- |
+| 完成 Story、讀取交付與環境 | [core.mjs](../../../src/Tests/Board.Browser/core.mjs) 的 `verifyDeliveryIndependence` 核對待辦狀態與交付、環境證據分開。 |
+| 查詢總覽時部分產品無法讀取 | [core.mjs](../../../src/Tests/Board.Browser/core.mjs) 以 `beforeOverview` 比較查詢前後的規劃快照，並核對產品的錯誤提示。 |
+| 同時建立或補連原生與觀察卡片 | [planning-browser.mjs](../../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs) 的 `verifyPlanningLinks` 驗證同批卡片必須一起成功或一起拒絕。 |
+| 來源副本的命令、查詢及唯讀權 | [ReplicaRoundTripTests](../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Wrong_route_and_read_only_access_cannot_start_a_replica` 核對錯誤方向與唯讀身分遭拒，並以相同命令確認合法寫入仍可執行。 |
+
 ## 證據範圍
 
 - FT-Q04 的 owner、store 隔離由單人本機服務拒絕其他範圍的讀取。這些測試不涵蓋多租戶登入。MCP stdio 使用實際子程序與本機 YARP，外部 agent 平台的連線另行驗證。

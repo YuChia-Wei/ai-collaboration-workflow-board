@@ -118,6 +118,38 @@ async function verifyReplicaPublication(otherProduct) {
   const chunk = await http(queries,"POST",request("replica.file.chunk"));
   assert.deepEqual(Buffer.from(chunk.content_base64,"base64"),Buffer.from("sample\n"));
 }
+async function verifyDeliveryIndependence(page,id) {
+  const base="/api/local/products/"+id;
+  const epic=randomUUID(), feature=randomUUID(), story=randomUUID();
+  const backlog = (expectedRevision,type,data) => http(base+"/backlog/operations/"+randomUUID(),"PUT",{expectedRevision,type,data});
+  const record = (expected_revision,command,payload) => http(base+"/delivery/operations/"+randomUUID(),"PUT",{expected_revision,command,payload});
+  await backlog(0,"create",{kind:"Epic",itemId:epic,title:"門診"});
+  await backlog(1,"create",{kind:"Feature",itemId:feature,title:"預約",parentId:epic});
+  await backlog(2,"create",{kind:"User Story",itemId:story,title:"選擇日期",parentId:feature});
+  await backlog(3,"transition",{itemId:story,toState:"active"});
+  await backlog(4,"transition",{itemId:story,toState:"testing"});
+  await record(0,"delivery.environment",{environment_id:"qa",name:"QA",purpose:"測試",retired:false});
+  await record(1,"delivery.policy",{primary_environment_id:"qa",recipient:"院方",evidence_kind:"驗收單"});
+  await record(2,"delivery.attempt",{attempt_id:"qa-1",environment_id:"qa",artifact:"v1",mode:"deploy",
+    previous_id:null,result:"succeeded",occurred_at:"2026-12-01T01:00:00.000Z",evidence:"部署紀錄 #1",
+    scope:[{item_id:story,outcome:"已可選取日期",included:true,coverage:"full"}]});
+  const before=await http(base+"/delivery");
+  assert.equal(before.revision,3);
+  assert.equal(before.attempts[0].evidence,"部署紀錄 #1");
+  await backlog(5,"transition",{itemId:story,toState:"done"});
+  assert.equal((await http(base+"/backlog")).items.find(item=>item.id===story).status,"closed");
+  assert.deepEqual(await http(base+"/delivery"),before);
+  await page.goto(board.url+"/?board=delivery&deliveryItem="+story+"#"+id);
+  const item=page.getByRole("region",{name:"待辦交付狀態"});
+  await item.getByText("部署結果待環境讀回",{exact:true}).waitFor();
+  await item.getByText("尚無已交付成果",{exact:true}).waitFor();
+  assert.equal(await item.getByText("已部署",{exact:true}).count(),0);
+  await record(3,"delivery.observe",{observation_id:"qa-2",environment_id:"qa",artifact:"v1",
+    occurred_at:"2026-12-01T02:00:00.000Z",evidence:"QA 環境讀回 v1"});
+  await page.reload();
+  await item.getByText("已部署",{exact:true}).waitFor();
+  await item.getByText("尚無已交付成果",{exact:true}).waitFor();
+}
 async function cli(...args) {
   const {stdout}=await run(process.execPath,["Clients/WorkflowBoard.Cli/main.mjs",...args,"--json","--project",product,"--endpoint",board.url],
     {cwd:new URL("../../",import.meta.url),windowsHide:true,timeout:15000});
@@ -210,6 +242,9 @@ try {
   browser=await chromium.launch(process.env.BOARD_BROWSER_PATH?{executablePath:process.env.BOARD_BROWSER_PATH}:{channel:process.platform==="win32"?"msedge":"chrome"});
   const page=await browser.newPage();page.setDefaultTimeout(10000);
   const faults=[];page.on("pageerror",err=>faults.push(err.message));
+  const beforeOverview=await http(base+"/planning");
+  assert.deepEqual([beforeOverview.product.revision,beforeOverview.backlog.revision,
+    beforeOverview.workflows[0].revision,beforeOverview.delivery.revision],[1,1,4,0]);
   const summary=await http(base+"/overview");
   assert.deepEqual(summary.catalog,{revision:0,coverage:"unknown",observed_at:null});
   assert.equal(summary.active_workflows[0].pbi_count,1);
@@ -219,8 +254,11 @@ try {
     route=>route.fulfill({status:503,contentType:"application/json",body:'{"error":"read_unavailable"}'}));
   await page.goto(board.url);
   await page.getByRole("alert").filter({hasText:"有 1 個產品讀取失敗"}).waitFor();
+  await page.getByRole("article").filter({has:page.getByRole("heading",{name:"部分讀取範例",exact:true})})
+    .getByRole("alert").filter({hasText:"此產品的工作暫時無法讀取"}).waitFor();
   await page.getByText("待決事項 · 採用哪個方案",{exact:true}).waitFor();
   await page.getByText("已讀取 1 個產品 · 共 1 個工作流程 · 1 個執行中",{exact:true}).waitFor();
+  assert.deepEqual(await http(base+"/planning"),beforeOverview);
   await page.getByRole("link",{name:"核對週日資料"}).click();
   await page.getByText("保留來源選取版本",{exact:false}).first().waitFor();
   await page.getByRole("link",{name:"固定來源目錄"}).click();
@@ -283,6 +321,7 @@ try {
   await original.getByText("9007199254740993456789",{exact:true}).waitFor();
   startLate(); await page.unrouteAll({behavior:"wait"});
   assert.equal(await original.getByRole("heading",{name:"接手時先查來源版本。"}).count(),0);
+  await verifyDeliveryIndependence(page,unavailableProduct);
   assert.deepEqual(faults,[]);
   console.log("PASS YARP, cross-product overview, native PBI link, CLI replay, MCP handoff, pinned catalog and exact document");
 } finally {
