@@ -1,5 +1,7 @@
 # Workflow Board
 
+> 舊版參考文件，對應 Git commit `8f3549b`。本分支的程式入口與操作方式見 [.NET 版本說明](../README.md)。
+
 從首頁的產品總覽選取產品，再進入 Scrum Board 查看 PBI，或進入 Workflow Board 查看執行、證據與交接。首頁也能直接打開一筆進行中的工作。[網頁入口與操作](../src/Presentation/Web/README.md) · [合成資料預覽](../README.md#試用產品總覽與兩種看板)
 
 ## 早期版本的匯入與人工紀錄

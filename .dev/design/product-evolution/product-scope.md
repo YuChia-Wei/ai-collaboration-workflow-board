@@ -1,6 +1,6 @@
 # 產品範圍與責任
 
-初稿 2026-10-22，GitHub 第一版範圍修訂於 2026-11-22。已確認產品方向；以下畫面、PBI 拆分與驗收例是開發設計。可從[離線樣稿](github-v1-demo.html)體驗基本用法。
+初稿 2026-10-22，GitHub 第一版範圍修訂於 2026-11-22。已確認產品方向；以下畫面、PBI 拆分與驗收例是開發設計。可從[離線樣稿](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/8f3549b93b0fdb5950f5a9a58c3f2f6c62c0b1ae/.dev/design/product-evolution/github-v1-demo.html)體驗基本用法。
 
 ## 沒有外部來源的使用方式（2026-11-25）
 

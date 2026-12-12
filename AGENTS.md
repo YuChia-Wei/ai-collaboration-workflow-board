@@ -1,9 +1,7 @@
 # Workflow Board collaboration
 
 This is the Workflow Board product repository. Keep product code under `src/`.
-Resolve product facts from current Issues, code and project-owned contracts:
-`ARCHITECTURE.md`, `PLATFORM-CONTRACT.md`, and the relevant `src/*/README.md`.
-Build/test commands are in `README.md`; deployment instructions are in `DEPLOYMENT.md`.
+Use the portable contracts under `src/Contracts/` and the development index for product references.
 GitHub Issues and Projects remain the work authority. Preserve unrelated changes;
 installation, implementation, push, PR, merge, closure and deployment retain the
 user's actual authorization.
@@ -58,44 +56,3 @@ Choose the requested artifact and destination before writing; no spec, ADR,
 Lesson, PR store or framework configuration is implicitly initialized.
 
 See `FRAMEWORK-INSTALLATION.md` for exact selection, validation and maintenance.
-
-## Repository-specific starting point
-
-Initialization used `ai-context-init@0.2.0` on 2026-10-13. Existing product
-background and rules are reused; initialized documents remain project-owned.
-
-| Task | Read first |
-| --- | --- |
-| Product purpose and current implementations | [README](README.md), [Board](Docs/board.md), [local prototype](src/Prototypes/WorkflowRecords/README.md) |
-| Domain, ports/adapters and available collaboration behavior | [Architecture](ARCHITECTURE.md), [collaboration contract](src/Contracts/CollaborationV1/README.md), the selected live GitHub Issue |
-| Build and local operation | [README commands](README.md#建置與測試), [local setup](LOCAL-SETUP.md) |
-| Deployment | [Deployment contract](DEPLOYMENT.md); use the user's selected authorization |
-| A first bounded task | [First-task guide](.dev/guides/first-task.md) |
-
-Choose only the context needed for the task. Distinguish accepted requirements,
-observed implementation and assumptions; surface conflicts and unknowns. Use
-verification proportionate to the selected change and reuse existing evidence
-where valid. An installation or documentation change does not by itself justify
-a new checker, test suite or workflow. Report checks as discovered, executed,
-failed or blocked; local checks do not prove hosted behavior.
-Keep review and work records proportionate to the task and actual project rules.
-Retain the user's model, permission and execution boundaries; initialization does
-not select delegation, a stronger model or an additional approval process.
-
-Board code uses JavaScript ESM, with a TypeScript database schema; the separate
-local prototype uses Python. Current sources specify Node.js >=22.13 and Python
-3.13; CI uses Node.js 24. Run Board commands from the repository root with
-`npm ...`, and local tests with `python -B -m src.Prototypes.WorkflowRecords.Tests...`.
-The original initialization only inspected command definitions and prerequisites.
-See the current task evidence for later source-layout validation; initialization
-does not prove current runtime or deployment status.
-For current collaboration/1 transport, persistence and client acceptance, read
-`Docs/collaboration-mvp.md`, `Docs/cli.md`, `Docs/mcp.md` and the
-relevant live Issues. Distinguish completed bounded client acceptance from
-pending trusted human review, multi-Agent isolation and complete recovery work.
-
-Source directories use PascalCase under `src/Core`, `src/Presentation`, and
-`src/Infrastructure`; the independent prototype is `src/Prototypes/WorkflowRecords`.
-Composition stays with each entry point, without a shared Hosts/CompositionRoots
-project. See `.dev/guides/source-layout-migration.md` for old-path mappings and
-tool-defined naming exceptions.

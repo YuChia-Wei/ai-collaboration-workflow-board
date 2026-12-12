@@ -1,5 +1,7 @@
 # 程式碼結構與依賴方向
 
+> 舊版參考文件，對應 Git commit `8f3549b`。本分支的程式入口與操作方式見 [.NET 版本說明](README.md)。
+
 以 workflow 的領域規則與既有契約為整理單位，採用 DDD 的領域分類、Clean Architecture 的依賴方向，以及 Hexagonal Architecture 的 ports/adapters。Board 新協作模型以 Workflow 為聚合根，task／document 是其邊界內的成員。Board 與 Python 原型分開演進，不為相似的名稱共用不同的資料模型。
 
 ```text
