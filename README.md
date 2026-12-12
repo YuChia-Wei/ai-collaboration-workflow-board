@@ -17,6 +17,8 @@ npm start
 
 開啟 <http://127.0.0.1:5180>。按 Ctrl+C 關閉本機服務。[啟動與資料庫設定](src/README.md) · [容器配置](container-compose/README.md)
 
+本機 AI Agent 可使用 MCP Streamable HTTP 連到 `http://127.0.0.1:5180/mcp`，先用 `board_project_list` 找產品。預設匿名可讀寫，請只在信任的單機環境使用。[工具清單、stdio、CLI 與 Agent 身分](src/BC-Contracts/Board/mcp.md)
+
 ## 開發入口
 
 | 需要 | 文件或專案 |

@@ -1,5 +1,7 @@
 # Board HTTP 契約
 
+AI Agent 可從相同的 YARP 入口使用 [MCP Streamable HTTP、stdio 與 CLI](mcp.md)。服務端共用各領域的權限、修訂與回條。
+
 Board 提供一組給獨立前端使用的 JSON API。瀏覽器在 YARP 的同一個 origin 呼叫 `/api/local/`。一個部署對應一個私人資料空間，操作對象用 GUID 識別。產品名稱、待辦標題可重複。產品登錄、產品待辦與 Sprint 行事曆各自驗證修訂。
 
 | 需要 | 入口 |
