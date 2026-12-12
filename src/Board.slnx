@@ -42,4 +42,7 @@
     <Project Path="WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <Project Path="WorkRecords/DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />
   </Folder>
+  <Folder Name="/WorkRecords/Presentation/">
+    <Project Path="WorkRecords/Presentation/WorkRecords.Client/WorkRecords.Client.csproj" />
+  </Folder>
 </Solution>
