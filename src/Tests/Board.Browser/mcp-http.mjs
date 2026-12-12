@@ -69,10 +69,12 @@ try{
   const project_ref={store_id:"local",namespace:"personal",project_id:randomUUID()};
   const workflow_ref={...project_ref,record_kind:"collaboration",workflow_id:"WF-1"};
   const create={...sample("P01"),project_ref};
+  const exercised=new Set();
   const success=async(name,args,token)=>{
     const reply=await call(name,args,token);
     assert.equal(reply.isError,false,JSON.stringify(reply));
     assert.deepEqual(reply.structuredContent,JSON.parse(reply.content[0].text));
+    exercised.add(name);
     return reply.structuredContent;
   };
   const bad=JSON.stringify({jsonrpc:"2.0",id:81,method:"tools/call",params:{name:"board_project_create",arguments:create}});
@@ -239,6 +241,26 @@ try{
   assert.deepEqual(await success("board_backlog_move",reorder),moved.data);
   assert.equal((await cli("board_backlog_move",reorder,reader,2)).error.code,"unknown_or_forbidden_tool");
   console.log("PASS CLI tool selection, scoped read, write and HTTP replay");
+
+  const story={itemId:randomUUID(),title:"Reserve a slot",featureId:randomUUID(),featureTitle:"Schedule",
+    epicId:randomUUID(),epicTitle:"Bookings",sprintId};
+  const hierarchy=change(5,story);
+  const added=await success("board_backlog_create_story_with_parents",hierarchy);
+  assert.deepEqual(await success("board_backlog_create_story_with_parents",hierarchy),added);
+  const flow=structuredClone(current.flows.Epic);
+  flow.states.find(s=>s.id==="active").label="In development";
+  await success("board_backlog_configure_flow",change(6,{kind:"Epic",flow}));
+  await success("board_backlog_transition",change(7,{itemId:story.epicId,toState:"active"}));
+  await success("board_sprint_configure",change(2,{durationWeeks:3,startWeekday:3}));
+  const result=await backlog();
+  assert.deepEqual([result.revision,result.calendarRevision,result.items.length],[8,3,5]);
+  assert.equal(result.items.find(i=>i.id===story.itemId).parentId,story.featureId);
+  assert.equal(result.items.find(i=>i.id===story.featureId).parentId,story.epicId);
+  assert.equal(result.items.find(i=>i.id===story.epicId).history.at(-1).to.label,"In development");
+  const native=(await cli(null,null)).data;
+  assert.equal(native.length,26);
+  assert.deepEqual(native.filter(t=>!exercised.has(t.name)).map(t=>t.name),[]);
+  console.log("PASS all 26 product tools, including atomic story creation, flow transitions and calendar defaults");
 
   const executeTools=await list(alice);
   assert.ok(executeTools.some(t=>t.name==="board_task_claim"));
