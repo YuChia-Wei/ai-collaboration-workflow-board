@@ -142,6 +142,37 @@ try{
     expected_revision:0,title:"Linked",goal:"Preserve selected version"});
   assert.equal((await planning()).workflows.find(w=>w.workflow_id==="WF-2").pbis[0].source_version,ref.source_version);
   console.log("PASS PBI selection, stale refusal, receipt lookup, link, unlink and creation");
+
+  const delivery=(expected_revision,payload)=>({...product,operation_id:randomUUID(),expected_revision,payload});
+  const environment=delivery(0,{environment_id:"qa",name:"QA",purpose:"Check",retired:false});
+  assert.equal((await call("board_delivery_environment",environment,reader)).isError,true);
+  assert.equal((await success("board_delivery_read",product,reader)).revision,0);
+  const registered=await success("board_delivery_environment",environment);
+  assert.deepEqual(await success("board_delivery_environment",environment),registered);
+  assert.deepEqual(await success("board_delivery_operation_get",{...product,operation_id:environment.operation_id},reader),registered);
+  const recipient="clinic",artifact="v1",handoff_id="h1",evidence_kind="acceptance";
+  const scope=[{item_id:itemId,outcome:"available",included:true,coverage:"full"}];
+  await success("board_delivery_policy",delivery(1,{primary_environment_id:"qa",recipient,evidence_kind}));
+  await success("board_delivery_applicability",delivery(2,{item_id:itemId,deployable:true}));
+  await success("board_delivery_draft",delivery(3,{handoff_id,artifact,recipient,scope}));
+  await success("board_delivery_record",delivery(4,{handoff_id,artifact,recipient,evidence_kind,
+    evidence:"receipt 1",occurred_at:"2026-12-01T01:00:00.000Z"}));
+  const attempt=delivery(5,{attempt_id:"a1",environment_id:"qa",artifact,mode:"deploy",previous_id:null,
+    result:"succeeded",evidence:"log 1",occurred_at:"2026-12-01T01:01:00.000Z",scope,handoff_id});
+  await success("board_delivery_attempt",attempt);
+  const milestones=()=>success("board_delivery_milestones",{...product,recipient,environment:"qa"},reader);
+  const pending=await milestones();
+  assert.deepEqual(pending.delivered,[itemId]);
+  assert.deepEqual(pending.deployed,[]);
+  assert.equal(pending.awaiting_observation,true);
+  await success("board_delivery_observe",delivery(6,{observation_id:"o1",environment_id:"qa",artifact,
+    evidence:"version page",occurred_at:"2026-12-01T01:02:00.000Z"}));
+  assert.deepEqual((await milestones()).deployed,[itemId]);
+  const detail=await success("board_delivery_item",{...product,item_id:itemId},reader);
+  assert.equal(detail.deployed,true);
+  assert.equal(detail.attempts[0].handoff_id,handoff_id);
+  assert.equal((await backlog()).revision,3);
+  console.log("PASS delivery evidence, handoff, deployment attempts and independent observation");
 }finally{
   await board?.stop();
   await rm(directory,{recursive:true,force:true});
