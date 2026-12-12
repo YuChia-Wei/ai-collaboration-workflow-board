@@ -9,5 +9,6 @@
 - [七個互動流程（HTML）](design/board-journeys.html) · [時序與分支圖原稿](design/board-journeys.md)
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)
+- [Stryker.NET 試行紀錄、存活變異與判讀](design/mutation-testing.md)
 - [驗收情境](specs/tests/README.md)
 - [第一個有界任務](guides/first-task.md)

@@ -53,3 +53,18 @@ MCP 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作目�
 `npm run build` 建置前端和整個方案。`npm run check:architecture` 檢查專案參考、寫入權及分析器結果。還原完成後，可用 `node Tooling/Architecture/probe.mjs <既有暫存目錄>` 編譯正反例檢查 APDDD1031。`npm test` 也會執行此檢查與 Git 訊息規則的反例。每次 C# 編譯載入 `ArchPrecept.Analyzers.Core`，版本與測試套件由 [Directory.Packages.props](Directory.Packages.props) 統一管理。[NuGet.Config](NuGet.Config) 將這個方案的還原來源限定為 nuget.org。各專案在 `obj/` 輸出 SARIF。編譯警告視為錯誤。領域角色與各編譯單元的可評估範圍可從 SARIF 的 `APDDD0002` 查看。[ArchPrecept](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.2.0)
 
 `dotnet test Board.slnx` 執行六個 .NET 測試專案。`npm test` 另執行實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的驗收。測試使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。[情境與執行入口對照](../.dev/specs/tests/internal-mvp.md)
+
+## 選用的變異測試
+
+在 `src/` 執行 `npm run test:mutation`。這個指令依序驗證 ProductBacklog 與 WorkflowCollaboration。若只改一個領域，選用下表的單項指令。一般 `npm test` 與 CI 保持原有範圍。
+
+| 指令 | 測試專案 | 實際變異的產品程式 |
+| --- | --- | --- |
+| `npm run test:mutation:backlog` | [BoardPlanning.Tests](Tests/BoardPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs) |
+| `npm run test:mutation:workflow` | [WorkflowCollaboration.Tests](Tests/WorkflowCollaboration.Tests/stryker-config.json) | [CollaborationWorkflow.Rules.cs](WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/CollaborationWorkflow.Rules.cs) |
+
+每個指令會還原[本機工具清單](dotnet-tools.json)，先建置測試專案，再由 Stryker.NET 跑原始測試及變異版本。必須有 .NET 10 執行環境。共用同一份工作目錄時，請等建置、一般測試或另一輪 Stryker 結束再開始。並行分析可能清掉彼此正在使用的參考組件。
+
+依終端機列出的路徑開啟 `mutation-report.html`，用同目錄的 `mutation-report.json` 查驗變異位置、狀態和偵測到該錯誤的測試。若要自行指定報告目錄，PowerShell 可在 `src/` 執行 `npm.cmd run test:mutation:backlog '--' '--output' <絕對目錄>`，協作則改用 `test:mutation:workflow`。請在不同輪次使用不同目錄。報告含原始碼及本機路徑，限本機檢視。
+
+本次試行以具體變異的判別力為準，沒有最低分數門檻。原始測試失敗時停止。工具結束後請確認目標檔確實有變異執行，分別核對存活、未覆蓋、逾時與編譯失敗。[試行紀錄與判讀](../.dev/design/mutation-testing.md)
