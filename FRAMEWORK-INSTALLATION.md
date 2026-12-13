@@ -4,16 +4,15 @@
 
 ## 目前安裝 v0.25.1（2026-12-13）
 
-Board 從 v0.25.0 升級至 [AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1)，來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。
-[專案選配](.ai/project/installation.json) 沿用 17 個技能、Codex adapter 0.2.0、original naming 和空的 bindings。
-其中 10 個技能更新版本，[`ai-context-auditor@0.1.1`](.agents/skills/ai-context-auditor/SKILL.md) 保持原版。
-知識包更新為 `dotnet@0.3.13` 和 `engineering-common@0.4.6`。專案未初始化子代理政策，維持原有選擇。
+[AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1) 的來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。
+[專案選配](.ai/project/installation.json) 包含 18 個技能、Codex adapter 0.2.0、original naming、
+`dotnet@0.3.13` 和 `engineering-common@0.4.6`。Bindings 為空，未初始化子代理政策。
 
-核對官方 ZIP、校驗檔、release manifest、412 個封存成員與 engine pin 的 29 個檔案後，
-以同版引擎新增 10 個、更新 47 個、保留 190 個受管檔案，沒有移除。選配檔只更新 catalog 的三個欄位。
-套用後 `inspect` 回報 `managed-bytes-consistent`，逐檔核對 247 個受管檔案與 17 個 Codex 入口。
-官方 reader 讀回 96 個資源、0 個 bindings。
-[Lock](.ai/framework.lock) SHA-256 為 `1b479634c61916c781737f74ec73eb17acd8273a7b435750aadf6882fba39780`。
+[v0.25.0](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.0) 起可選用的
+[`ui-ux-designer@0.1.0`](.agents/skills/ui-ux-designer/SKILL.md) 現用於 [Board 的 Web 設計與審查](.dev/standards/development.md#web-介面設計與審查)。
+這次以同一份 v0.25.1 正式包追加選配，新增 6 個受管檔案，保留原 247 個，沒有移除。
+`inspect` 回報 `managed-bytes-consistent`，253 個檔案逐一符合清單。官方 reader 讀回 96 個資源、0 個 bindings。
+[Lock](.ai/framework.lock) SHA-256 為 `49ea7cb80bb7034de2426096531f6ca563d90656e304afeb06a1ce4cbe55de96`。
 
 ## Python 與 PyYAML
 

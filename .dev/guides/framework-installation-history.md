@@ -5,6 +5,18 @@
 以下按版本保留當時的選配、操作、復原紀錄與驗收限制。各節中的「目前」指當次操作。
 舊版路徑與相依版本只適用於該次紀錄。專案內的相對連結開啟目前工作樹的檔案。
 
+## v0.25.1 首次升級（2026-12-13）
+
+從 v0.25.0 升級至 [AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1)，來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。
+當時沿用 17 個技能，更新其中 10 個，`ai-context-auditor@0.1.1` 保持原版。沿用 Codex adapter 0.2.0、original naming 和空的 bindings。
+知識包更新為 `dotnet@0.3.13` 和 `engineering-common@0.4.6`。未初始化子代理政策。
+
+核對官方 ZIP、校驗檔、release manifest、412 個封存成員與 engine pin 的 29 個檔案後，
+以同版引擎新增 10 個、更新 47 個、保留 190 個受管檔案，沒有移除。選配檔只更新 catalog 的三個欄位。
+套用後 `inspect` 回報 `managed-bytes-consistent`，逐檔核對 247 個受管檔案與 17 個 Codex 入口。
+官方 reader 讀回 96 個資源、0 個 bindings。
+追加 Web 設計技能前的 lock SHA-256 為 `1b479634c61916c781737f74ec73eb17acd8273a7b435750aadf6882fba39780`。
+
 ## v0.25.0 升級歷史（2026-12-12）
 
 Board 從 v0.24.2 升級至 [AICF v0.25.0](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.0)，來源 commit 為 `9c05034add792c1fe28f1a22e82080ab5073ce8c`。

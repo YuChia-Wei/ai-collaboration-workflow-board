@@ -84,20 +84,58 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(board.url);
-  await page.getByRole("button", { name: "建立私人產品" }).click();
-  await page.getByLabel("產品名稱", { exact: true }).fill("可獨立建立的產品");
-  const discard = page.waitForEvent("dialog").then(async dialog => {
-    assert.equal(dialog.type(),"confirm");
+  // FT-U06: the same backdrop gesture has different effects on a search,
+  // an edited form and a rename awaiting confirmation.
+  const prompts = [];
+  async function keepEditing(dialog) {
+    prompts.push(dialog.type());
     await dialog.dismiss();
-  });
-  await page.mouse.click(10,10);
-  await discard;
-  assert.equal(await page.getByLabel("產品名稱", { exact: true }).inputValue(),"可獨立建立的產品");
+  }
+  page.on("dialog", keepEditing);
+  const createProduct = page.getByRole("button", { name: "建立私人產品" });
+  await createProduct.focus();
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "搜尋", exact: true });
+  await search.waitFor();
+  assert(await search.getByLabel("搜尋關鍵字").evaluate(input => input === document.activeElement),
+    "Ctrl+K must focus the search field");
+  await page.mouse.click(10, 10);
+  await search.waitFor({ state: "hidden" });
+  assert(await createProduct.evaluate(button => button === document.activeElement),
+    "Closing search must return focus to the create-product button");
+  assert.deepEqual(prompts, []);
+
+  await createProduct.click();
+  const productName = page.getByLabel("產品名稱", { exact: true });
+  await productName.fill("可獨立建立的產品");
+  await productName.hover();
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 });
+  await page.mouse.up();
+  assert(await productName.evaluate(input => input.selectionStart < input.selectionEnd),
+    "The drag must select text before crossing the dialog edge");
+  assert.deepEqual(prompts, [], "Selecting text across the dialog edge must not request a discard");
+  assert.equal(await productName.inputValue(), "可獨立建立的產品");
+  await page.mouse.click(10, 10);
+  assert.deepEqual(prompts, ["confirm"]);
+  assert.equal(await productName.inputValue(), "可獨立建立的產品");
   await page.getByRole("button", { name: "建立產品" }).click();
   await page.getByRole("link", { name: /規劃需求/ }).click();
   await page.getByRole("heading", { name: "可獨立建立的產品", exact: true }).waitFor();
   const bookmark = page.url();
+  const productId = new URL(bookmark).hash.slice(1);
+  const resource = "/api/local/products/" + productId;
+  const recovery = [];
+  function recordRename(req) {
+    const path = new URL(req.url()).pathname;
+    if (path === resource + "/name" || path.startsWith(resource + "/operations/")) {
+      recovery.push(req.method() + " " + path);
+    }
+  }
+  page.on("request", recordRename);
+  let operationId;
   await page.route("**/api/local/products/*/name", async route => {
+    operationId = route.request().postDataJSON().operationId;
     const result = await route.fetch();
     assert.equal(result.status(), 200);
     // A reply for a different operation cannot settle this rename.
@@ -112,13 +150,22 @@ try {
   await page.getByRole("button", { name: "重新命名" }).click();
   const retryRename = page.getByRole("button", { name: "確認並重送相同請求" });
   await retryRename.waitFor();
-  await page.mouse.click(10,10);
+  assert(await page.getByLabel("新產品名稱").isDisabled());
+  assert.equal(await page.getByLabel("新產品名稱").inputValue(), "找回原操作後的名稱");
+  await page.mouse.click(10, 10);
+  assert(await retryRename.isVisible(), "A backdrop click must keep the pending rename open");
   await page.keyboard.press("Escape");
+  assert(await retryRename.isVisible(), "Escape must keep the pending rename open");
+  assert.deepEqual(prompts, ["confirm"], "A pending rename cannot be discarded");
+  page.off("dialog", keepEditing);
   await retryRename.click();
   await page.getByRole("heading", { name: "找回原操作後的名稱", exact: true }).waitFor();
+  page.off("request", recordRename);
+  assert.deepEqual(recovery, ["PUT " + resource + "/name", "GET " + resource + "/operations/" + operationId],
+    "Finding the original receipt must settle the rename without a second write");
   await page.goto(bookmark);
   await page.getByRole("heading", { name: "找回原操作後的名稱", exact: true }).waitFor();
-  assert.equal((await request("/" + new URL(bookmark).hash.slice(1))).body.revision, 2);
+  assert.equal((await request("/" + productId)).body.revision, 2);
   await page.getByRole("button", {name:/切換產品/}).click();
   await page.getByLabel("搜尋關鍵字").fill("登錄產品");
   await page.getByRole("dialog").getByText(id(3), {exact:true}).waitFor();

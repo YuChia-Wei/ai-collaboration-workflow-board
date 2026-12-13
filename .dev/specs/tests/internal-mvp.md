@@ -8,7 +8,7 @@
 
 ## 登錄、待辦與交付
 
-[FT-U05、FT-U06](board-web/browser.test-spec.md#ft-u05) 從[產品登錄瀏覽器案例](../../../src/Tests/ProductRegistry/registry.mjs)檢查同名產品的切換、點遮罩保留編輯、回條未確認時鎖定改名視窗、窄版導覽及從新產品直接建立無關聯草稿，再從最近開啟返回。[跨產品情境](../../../src/Tests/Board.Browser/core.mjs)核對部分讀取、待決篩選及搜尋直達連結。[待辦操作](../../../src/Tests/ProductBacklog/browser.mjs)涵蓋規劃入口、父子卡、排期及前進返回。協作與交付的真實提交、未確認回覆及復原仍分別驗證。
+[產品登錄瀏覽器案例](../../../src/Tests/ProductRegistry/registry.mjs)依 [FT-U05](board-web/browser.test-spec.md#ft-u05) 檢查同名產品切換、窄版導覽、從新產品直接建立無關聯草稿及從最近開啟返回。依 [FT-U06](board-web/browser.test-spec.md#ft-u06) 檢查搜尋關閉後的焦點、選字跨出視窗、點遮罩保留編輯及回條未確認時的改名鎖定。[跨產品情境](../../../src/Tests/Board.Browser/core.mjs)核對部分讀取、待決篩選及搜尋直達連結。[待辦操作](../../../src/Tests/ProductBacklog/browser.mjs)涵蓋規劃入口、父子卡、排期及前進返回。協作與交付的真實提交、未確認回覆及復原仍分別驗證。
 
 | 規格及情境 | 判定依據 | 測試入口 |
 | --- | --- | --- |

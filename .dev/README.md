@@ -9,7 +9,7 @@
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
 - [七個互動流程（HTML）](design/board-journeys.html) · [時序與分支圖原稿](design/board-journeys.md)
-- [Web 介面設計與原生版邊界](design/product-evolution/web-ui.md) · [離線互動原型](design/product-evolution/web-ui.html)
+- [Web 介面設計與審查](standards/development.md#web-介面設計與審查) · [產品設計與原生版邊界](design/product-evolution/web-ui.md) · [離線互動原型](design/product-evolution/web-ui.html)
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)
 - [Stryker.NET 試行紀錄、存活變異與判讀](design/mutation-testing.md)

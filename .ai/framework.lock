@@ -1,5 +1,5 @@
 {
-  "candidate_identity": "subset:3:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:875a051a3b95da39ddd51ce106c12abf555705dd89209d1956bb6289132ed681",
+  "candidate_identity": "subset:3:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:45604cd1ed59433157e2179e79330856c43dbd3d0e580b22011bb3bbe5e25d43",
   "catalog_document": {
     "adapters": [
       {
@@ -12187,6 +12187,91 @@
         }
       },
       {
+        "binding": null,
+        "destination": ".ai/core/skills/ui-ux-designer/SKILL.md",
+        "kind": "payload",
+        "mode": "100644",
+        "owner": "skill/ui-ux-designer",
+        "path": "payload/.ai/core/skills/ui-ux-designer/SKILL.md",
+        "sha256": "ee04489c55a9d279863cf13c61fe0e7bdc81ee546886e1532e56c08f3f098d06",
+        "size": 1254,
+        "source": {
+          "git_blob": "369cfd6bc1a00dc504afe2cafa441d51ab837634",
+          "mode": "100644",
+          "path": "src/skills/ui-ux-designer/SKILL.md",
+          "sha256": "ee04489c55a9d279863cf13c61fe0e7bdc81ee546886e1532e56c08f3f098d06",
+          "size": 1254
+        }
+      },
+      {
+        "binding": null,
+        "destination": ".ai/core/skills/ui-ux-designer/references/design.md",
+        "kind": "payload",
+        "mode": "100644",
+        "owner": "skill/ui-ux-designer",
+        "path": "payload/.ai/core/skills/ui-ux-designer/references/design.md",
+        "sha256": "c6e160368aab26eb2da5052de5fc778fb2a794a2b10e2149d011f567ed47a0f1",
+        "size": 2725,
+        "source": {
+          "git_blob": "2067c86233337b33b9673eebbd4e34ee0efe4ed4",
+          "mode": "100644",
+          "path": "src/skills/ui-ux-designer/references/design.md",
+          "sha256": "c6e160368aab26eb2da5052de5fc778fb2a794a2b10e2149d011f567ed47a0f1",
+          "size": 2725
+        }
+      },
+      {
+        "binding": null,
+        "destination": ".ai/core/skills/ui-ux-designer/references/review.md",
+        "kind": "payload",
+        "mode": "100644",
+        "owner": "skill/ui-ux-designer",
+        "path": "payload/.ai/core/skills/ui-ux-designer/references/review.md",
+        "sha256": "6672af4461dfa396b96a8ba8510ec8a2de161429b0730f3013e86da3449c43f6",
+        "size": 2155,
+        "source": {
+          "git_blob": "47e531ae08daf1294dabbfafbb2a03613b595d30",
+          "mode": "100644",
+          "path": "src/skills/ui-ux-designer/references/review.md",
+          "sha256": "6672af4461dfa396b96a8ba8510ec8a2de161429b0730f3013e86da3449c43f6",
+          "size": 2155
+        }
+      },
+      {
+        "binding": null,
+        "destination": ".ai/core/skills/ui-ux-designer/references/trade-offs.md",
+        "kind": "payload",
+        "mode": "100644",
+        "owner": "skill/ui-ux-designer",
+        "path": "payload/.ai/core/skills/ui-ux-designer/references/trade-offs.md",
+        "sha256": "f983d0be9e466f75e8e7a924b9cd2864c4446e24b7acf2f3b2027df82e1d16de",
+        "size": 2017,
+        "source": {
+          "git_blob": "28a2397109328e8c59f27cf6713f3cf0918708da",
+          "mode": "100644",
+          "path": "src/skills/ui-ux-designer/references/trade-offs.md",
+          "sha256": "f983d0be9e466f75e8e7a924b9cd2864c4446e24b7acf2f3b2027df82e1d16de",
+          "size": 2017
+        }
+      },
+      {
+        "binding": null,
+        "destination": ".ai/core/skills/ui-ux-designer/skill-package.yaml",
+        "kind": "payload",
+        "mode": "100644",
+        "owner": "skill/ui-ux-designer",
+        "path": "payload/.ai/core/skills/ui-ux-designer/skill-package.yaml",
+        "sha256": "8dc6c74b11afc85c7b6a68c1ba8ae65fd695a45f1b3bedb09dc2ec2cbb7dcc0a",
+        "size": 1368,
+        "source": {
+          "git_blob": "fce89c087bc096cb53938bfb3005cfe4e9f6477f",
+          "mode": "100644",
+          "path": "src/skills/ui-ux-designer/skill-package.yaml",
+          "sha256": "8dc6c74b11afc85c7b6a68c1ba8ae65fd695a45f1b3bedb09dc2ec2cbb7dcc0a",
+          "size": 1368
+        }
+      },
+      {
         "binding": {
           "adapter": "codex",
           "core_entrypoint": ".ai/core/skills/adr-author/SKILL.md",
@@ -12477,6 +12562,23 @@
       },
       {
         "binding": {
+          "adapter": "codex",
+          "core_entrypoint": ".ai/core/skills/ui-ux-designer/SKILL.md",
+          "entry_name": "ui-ux-designer",
+          "skill": "ui-ux-designer",
+          "template_sha256": "d2f9853008c47add13711fc4474134e0e7f2d9b656115d8bd50599654de82119"
+        },
+        "destination": ".agents/skills/ui-ux-designer/SKILL.md",
+        "kind": "runtime",
+        "mode": "100644",
+        "owner": "adapter/codex/skill/ui-ux-designer",
+        "path": "runtime/.agents/skills/ui-ux-designer/SKILL.md",
+        "sha256": "38ebc51940aba9f0c2a16c04826a5e518541ef539c19b167519435f5124348d8",
+        "size": 1342,
+        "source": null
+      },
+      {
+        "binding": {
           "knowledge": "dotnet",
           "member": "tooling/implementation-guidance.md",
           "skill": "local-change-implementer"
@@ -12525,7 +12627,7 @@
   "project_inputs": [
     {
       "path": ".ai/project/installation.json",
-      "sha256": "496320e75661e9236d2020055a298672ec3c84a244b50c33413e26bee9acf688"
+      "sha256": "0fc68a72561d8c7e8c2215ba3feaf35ede996a834a957dedda5822bc5a589eae"
     }
   ],
   "selection": {
@@ -13092,6 +13194,22 @@
         ],
         "required_dependencies": [],
         "version": "0.4.29"
+      },
+      {
+        "id": "ui-ux-designer",
+        "kind": "skill",
+        "members": [
+          "SKILL.md",
+          "references/design.md",
+          "references/review.md",
+          "references/trade-offs.md",
+          "skill-package.yaml"
+        ],
+        "metadata": "skill-package.yaml",
+        "metadata_version": 3,
+        "optional_dependencies": [],
+        "required_dependencies": [],
+        "version": "0.1.0"
       }
     ],
     "desired": {
@@ -13127,10 +13245,11 @@
         "software-development-orchestrator",
         "spec-author",
         "spec-compliance-validator",
-        "test-designer"
+        "test-designer",
+        "ui-ux-designer"
       ]
     },
-    "desired_sha256": "8cb0c4f811ca7b669ce909693937dd61cf307d01459a4ba3e860b0cf4764b815",
+    "desired_sha256": "b6601f01de0c42545811ecec4d72482b4a49f2bf0064995bd2b2747a4fbac606",
     "generator": {
       "id": "aicf-subset-derivation",
       "implementation": [

@@ -22,7 +22,8 @@
     "software-development-orchestrator",
     "spec-author",
     "spec-compliance-validator",
-    "test-designer"
+    "test-designer",
+    "ui-ux-designer"
   ],
   "knowledge": [
     "dotnet",

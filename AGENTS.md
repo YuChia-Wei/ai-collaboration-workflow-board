@@ -48,6 +48,7 @@ the pinned installer rather than editing those files.
 | --- | --- |
 | Establish or refresh the collaboration starting point | `ai-context-init` |
 | Audit or compare context read-only, including simplification proposals | [`ai-context-auditor`](.agents/skills/ai-context-auditor/SKILL.md) |
+| Design a Web interaction or review an existing journey | [`ui-ux-designer`](.agents/skills/ui-ux-designer/SKILL.md) · [Board Web guidance](.dev/standards/development.md#web-介面設計與審查) |
 | Requirements and specifications | `requirement-author`, `spec-author`, `problem-frame-author` |
 | Domain modeling and software architecture | `domain-model-designer`, `software-architect` |
 | Test design and formal test specifications | `test-designer` |

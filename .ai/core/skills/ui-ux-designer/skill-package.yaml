@@ -1,0 +1,44 @@
+metadata_version: 3
+id: ui-ux-designer
+version: 0.1.0
+delivery_status: implemented
+entrypoint: SKILL.md
+dependencies:
+  required: []
+  optional: []
+runtime:
+  - id: skill-instruction-reader
+    requirement: Read the selected method and supplied design evidence
+    for_operations: [design, review]
+    on_missing: unavailable
+configuration: null
+artifact_roles: []
+resources:
+  references:
+    - references/design.md
+    - references/review.md
+    - references/trade-offs.md
+  schemas: []
+  templates: []
+  tools: []
+operations:
+  - id: design
+    execution: instruction
+    inputs:
+      - User goal, starting context and known product constraints
+      - Available content, interaction conventions and technical limits
+    outputs:
+      - Proposed journey and representative layout with rationale
+      - Observable transitions, open decisions and an unaided user task
+    instructions: references/design.md
+    implementation_status: implemented
+  - id: review
+    execution: instruction
+    inputs:
+      - Intended user task and supplied screen, prototype or flow evidence
+      - Relevant product decisions and coverage limits
+    outputs:
+      - Prioritized findings with location, evidence, impact and alternatives
+      - Unverified behavior and an unaided task for reassessment
+    instructions: references/review.md
+    implementation_status: implemented

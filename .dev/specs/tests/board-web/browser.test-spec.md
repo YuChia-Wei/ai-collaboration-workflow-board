@@ -50,11 +50,11 @@
 
 ### FT-U06
 
-**Given**　依序開啟未編輯的搜尋視窗、已輸入名稱的建立產品表單、等待核對回覆的改名視窗。
+**Given**　從可建立私人產品的工作首頁開始。建立後可改名。第一次改名已由服務接受，但瀏覽器收到另一個操作的回覆。
 
-**When**　分別點遮罩。在表單選擇保留修改，在待確認視窗再按 Esc。
+**When**　焦點在「建立私人產品」時按 Ctrl+K 開啟搜尋，點遮罩關閉。接著在建立產品表單內輸入名稱並選字，拖到遮罩才放開，再點遮罩並選擇保留修改。建立產品後改名，待核對時點遮罩再按 Esc。選「確認並重送相同請求」，再從原網址開啟產品。
 
-**Then**　搜尋視窗關閉。表單先要求確認，選擇保留後名稱不變。待確認視窗仍提供重送，原產品僅改名一次。另從視窗內選字拖到遮罩放開，應保留視窗且不觸發捨棄確認。
+**Then**　搜尋時焦點進入搜尋欄，關閉後回到原入口。跨界拖放不關閉表單或觸發捨棄確認。單獨點遮罩才要求確認，選擇保留後名稱不變。待核對時鎖定並保留新名稱，遮罩與 Esc 都不能捨棄操作。查到原產品及操作的回條後不再寫入。重開同一產品，名稱已更新且修訂只增加一次。
 
 ### FT-U07
 
@@ -115,7 +115,7 @@
 | 情境 | 現有測試與邊界 |
 | --- | --- |
 | FT-U01 至 FT-U04 | [固定目錄](../../../../src/Tests/Board.Browser/core.mjs)涵蓋分頁、來源詳情與文件。[人工紀錄](../board-human/workflow/commands.test-spec.md#ft-h11)涵蓋中斷復原與另開工作流。部分讀取失敗與重選見[MVP 對照](../internal-mvp.md#工作紀錄與還原)。仍須分別核對危險內容、各種遲到回覆與[跨範圍復原](../local-records/workflow.test-spec.md#ft-l18)。 |
-| FT-U05、FT-U06 | [產品登錄](../../../../src/Tests/ProductRegistry/registry.mjs)涵蓋同名切換、窄版、最近開啟、遮罩取消捨棄與改名鎖定。[跨產品案例](../../../../src/Tests/Board.Browser/core.mjs)核對部分讀取、篩選、搜尋連結與 Esc。另驗未編輯時點擊遮罩、跨邊界拖放、搜尋分批顯示及多層視窗。 |
+| FT-U05、FT-U06 | [產品登錄](../../../../src/Tests/ProductRegistry/registry.mjs)涵蓋同名切換、窄版、最近開啟、搜尋焦點與遮罩關閉、跨界拖放、取消捨棄及改名鎖定。[跨產品案例](../../../../src/Tests/Board.Browser/core.mjs)核對部分讀取、篩選、搜尋連結與 Esc。另驗搜尋分批顯示、觸控取消、多層視窗及讀屏提示。 |
 | FT-U07、FT-U08 | [建立期間](../../../../src/Tests/ProductBacklog/browser.mjs)、[多期排程](../../../../src/Tests/ProductBacklog/calendar-browser.mjs)、[階層](../../../../src/Tests/ProductBacklog/hierarchy.mjs)及[狀態卡](../../../../src/Tests/ProductBacklog/status-board.mjs)分別核對。另驗同一輪操作中跨頁返回原選取、用觸控操作移動選項。 |
 | FT-U09、FT-U10 | [工作流](../../../../src/Tests/WorkflowCollaboration.Tests/browser.mjs)帶入[任務拖曳](../../../../src/Tests/WorkflowCollaboration.Tests/task-moves-browser.mjs)，涵蓋分次儲存、JSON 退回、五種轉換、取消、舊修訂及成果讀回。另驗承接者不同、有阻擋決策時的拖曳限制。 |
 | FT-U11、FT-U12 | [交付操作](../../../../src/Tests/Delivery.Tests/browser.mjs)涵蓋中斷查回、跨環境、不同對象、唯讀與關閉後重開。[提醒判定](../../../../src/Tests/Delivery.Tests/closure-reminders.test.mjs)另驗反向順序、排除條件與去重。反向順序的畫面操作和新增環境時中斷後返回原交付卡仍須另驗。 |

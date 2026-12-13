@@ -13,6 +13,14 @@
 - 測試設計應指出真實入口及先後順序。直接送出 HTTP 命令無法證明表單能建立相同資料。先停機再匯入也無法證明先還原再切換。保留失敗條件、拒絕後狀態及重送的獨立判定依據。見[驗收對照](../specs/tests/internal-mvp.md)。
 - 變更可攜性驗收時應分開處理原子發布的保證與檔案機制。共享儲存下 FT-X06、FT-X07 驗證 namespace 首次發布的競爭與交易中斷。FT-X05 仍需不同實體庫與真正的來源停機。全站資料搬遷另有範圍。
 
+## AICF 0.25.x 的 Web 設計與審查
+
+[0.25.0 加入的設計與審查技能](https://github.com/YuChia-Wei/ai-collaboration-framework/pull/695)需要明確選用。Board 首次升級保留既有選配，之後才以 [0.25.1 同版加裝](../../FRAMEWORK-INSTALLATION.md)取得入口。若找不到技能，先比對專案選配、lock 與執行環境的入口。此例沒有發現安裝器漏裝。
+
+依[在地審查方式](development.md#web-介面設計與審查)重看 [FT-U06](../specs/tests/board-web/browser.test-spec.md#ft-u06)，原測試已有取消捨棄與改名復原，仍缺搜尋關閉後的焦點及選字跨界的證據。[產品登錄案例](../../src/Tests/ProductRegistry/registry.mjs)從瀏覽器操作，服務接受改名後才替換第一次回覆。核對原操作時觀察到一次寫入和一次查回，重開後修訂只增加一次。
+
+在隔離副本分別讓搜尋關閉後失焦、遮罩只判斷放開位置、改名略過回條查詢直接重送。從 `src/` 執行 `node Tests/ProductRegistry/registry.mjs`，三次都在對應檢查失敗，還原後通過。只看最終修訂會漏掉已被服務去重的多餘寫入。此例沿用[既有測試設計與實作分工](https://github.com/YuChia-Wei/ai-collaboration-framework/pull/696)，未驗證真實觸控裝置、讀屏提示或使用者是否理解提示。
+
 ## ArchPrecept 0.2.0
 
 將兩個獨立儲存介面各自宣告為同一專案的 `Role name="repository"` 可重現 APDDD0001 Duplicate entry。Board 當時使用單一明確標記介面，並保留每個具體介面的 Expected。建議文件示範此模式，或支援同角色多個明確識別型別及重複映射檢查，以避免因分析工具需要而引入純標記。
