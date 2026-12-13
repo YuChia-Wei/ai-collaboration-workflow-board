@@ -320,7 +320,7 @@ routes:
   - ../testing/test-scenario-review.md
   finding_rules:
   - finding_tag: test-structure
-    applies_when: Test scenario structure or naming is under review.
+    applies_when: Test structure, naming, step obligations or runner choice is under review for a business scenario or technical check.
     references:
     - ../testing/test-standards.md
     rule_ids:

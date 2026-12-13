@@ -1,6 +1,27 @@
 # Framework 開發工具採用
 
-## 目前安裝 v0.25.0（2026-12-12）
+## 目前安裝 v0.25.1（2026-12-13）
+
+Board 從 v0.25.0 升級至 [AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1)，來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。
+[專案選配](.ai/project/installation.json) 沿用 17 個技能、Codex adapter 0.2.0、original naming 和空的 bindings。
+其中 10 個技能更新版本，[`ai-context-auditor@0.1.1`](.agents/skills/ai-context-auditor/SKILL.md) 保持原版。
+知識包更新為 `dotnet@0.3.13` 和 `engineering-common@0.4.6`。專案未初始化子代理政策，維持原有選擇。
+
+核對官方 ZIP、校驗檔、release manifest、412 個封存成員與 engine pin 的 29 個檔案後，
+以同版引擎新增 10 個、更新 47 個、保留 190 個受管檔案，沒有移除。選配檔只更新 catalog 的三個欄位。
+套用後 `inspect` 回報 `managed-bytes-consistent`，逐檔核對 247 個受管檔案與 17 個 Codex 入口。
+官方 reader 讀回 96 個資源、0 個 bindings。
+[Lock](.ai/framework.lock) SHA-256 為 `1b479634c61916c781737f74ec73eb17acd8273a7b435750aadf6882fba39780`。
+
+### 維護與復原
+
+升級時使用目標版本的發布包與配套引擎，在專案外準備候選選配與工作目錄。
+依序執行 `derive-subset`、`inspect`、`plan`，檢查衝突與移除項目，經授權後
+以同一份計畫執行 `apply`，再以 `inspect` 核對結果。不要手改受管檔案或 lock。
+若操作中斷，先停止相關寫入，保留 marker，使用該次操作的原始引擎、pin 和 journal 復原。
+下列歷史紀錄中的選配路徑和復原手冊只適用於各自版本。
+
+## v0.25.0 升級歷史（2026-12-12）
 
 Board 從 v0.24.2 升級至 [AICF v0.25.0](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.0)，來源 commit 為 `9c05034add792c1fe28f1a22e82080ab5073ce8c`。
 [專案選配](.ai/project/installation.json) 保留原有 16 個技能，新增
@@ -13,14 +34,6 @@ Board 從 v0.24.2 升級至 [AICF v0.25.0](https://github.com/YuChia-Wei/ai-coll
 套用後 `inspect` 回報 `managed-bytes-consistent`，另以
 [lock](.ai/framework.lock) 核對全部 237 個檔案與選配檔。
 本次 lock SHA-256 為 `3e96dd56b2a232ec3d4fa96e6bbe70f02a23213d9c4ea294383ea701f661d2b1`。
-
-### 維護與復原
-
-升級時使用目標版本的發布包與配套引擎，在專案外準備候選選配與工作目錄。
-依序執行 `derive-subset`、`inspect`、`plan`，檢查衝突與移除項目，經授權後
-以同一份計畫執行 `apply`，再以 `inspect` 核對結果。不要手改受管檔案或 lock。
-若操作中斷，先停止相關寫入，保留 marker，使用該次操作的原始引擎、pin 和 journal 復原。
-下列歷史紀錄中的選配路徑和復原手冊只適用於各自版本。
 
 ## v0.24.2 升級歷史（2026-12-11）
 

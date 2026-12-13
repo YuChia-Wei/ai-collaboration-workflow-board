@@ -1,91 +1,26 @@
 # Implement one bounded slice
 
-## Selected installed knowledge for implement
+Use the project's rules. For a selected analyzer, match its configuration
+and diagnostics to the affected paths. Resolve uncertain or stale scope
+before relying on it. If unselected, use the project's other checks.
 
-For requested knowledge coverage, take the caller's explicit canonical
-`project_root`, externally observed raw `expected_lock_sha256` for
-`.ai/framework.lock`, installed selection/lock, capability `implementation`,
-operation `implement`, execution mode, affected paths/file types, technology,
-requested coverage and permitted target authority inputs. Supply `authorities`
-as the exact deduplicated closed `{path, sha256, selector}` allowlist from
-selected bindings; duplicate (path, selector) or a raw-hash mismatch is invalid.
-Do not infer technology from a file suffix or select a package implicitly.
+For example, if two records must share one decision time, pass the same
+instant from the application to both. A direct-call rule can miss a second
+clock read in a helper. With an advancing test clock, verify one read and
+compare both timestamps to the clock's known first instant.
 
-Use the read-only
-`distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
-through the verified engine-2 source closure in an isolated `-I -B` host, or
-follow that same installed-file reader protocol without introducing a second
-lock/metadata parser or ambient source-checkout import. The reader verifies the
-complete installed lock-2 identity and member closure, managed state and raw
-authority hashes. An absent/legacy lock, stale identity, drift, unsafe path or
-undeclared authority raises `InstallationError` or `DistributionError`;
-there is no partial index. Without a verified index, continue only unaffected
-common work and report requested specialist coverage unavailable or blocked.
-Never fall back to source-tree package links or save configuration implicitly.
-
-The successful reader returns exactly `lock_sha256`, `candidate_identity`,
-`desired_sha256`, `resources`, `bindings`, `authorities` and
-`semantic_applicability: target-owned`. Each resource row gives package,
-version, resource_id, installed member path, raw SHA-256 and the closed Resource
-(kind, rule_ids, capabilities, operations, technology_profile). Bindings are
-the exact saved selection rows. Returned authorities have
-`status: raw-hash-matched`; semantic applicability remains target-owned.
-
-Treat metadata-4 `knowledge_consumption` resources as an allowed set, not an
-instruction to load all of them. Match verified selected packages/resources,
-capability, operation and this task. Selected `skill-guidance` and the
-non-normative resources it names supply optional navigation without requiring a
-saved binding. Those named resources must have empty `rule_ids` and must not be
-`normative-rule` or `rule-catalog`; the consumption allowlist still applies.
-Respect any saved binding's execution-mode, path-prefix, technology-profile,
-file-type and authority constraints on the selected resource. Other requested
-coverage requires the matching saved bindings and their selectors. Read only
-needed installed `.ai/core/knowledge/<id>/<member>` bytes with bounded direct
-reads matching the returned raw SHA-256. Re-observe the exact lock, markers and
-authority hashes around those reads; discard the result on drift.
-
-Knowledge explains and examples illustrate. Normative rules require adopted
-binding and the existing target-owned resolver/gate; an index or source catalog
-grants neither applicability nor approval. A selected resource without a
-matching binding supplies no adopted normative coverage. Preserve conditional
-rules as conditional, and let the named target owner interpret authority
-selectors and predicates. Stale, ambiguous or conflicting target authority
-blocks the affected normative judgment. Do not re-request adoption for an
-unchanged saved binding.
-
-Return a transient result with `status` (available, unavailable or blocked),
-`loaded_resources` (package, version, resource_id, member, sha256, use_as),
-`applicable_rule_ids`, `conditional_rule_ids`, `authorities` (path, sha256,
-selector), `coverage` (capability, operation, technology_profile, status,
-missing) and `diagnostics` (code, relative_path_or_null, reason,
-next_action). Name each missing package, resource, authority, rule or target
-predicate required for requested coverage. Optional absence is unavailable;
-required specialist gaps cannot be reported as covered. Continue unaffected
-common work with that limit disclosed. Persist only when the actual task
-authorizes a destination; no new record family or implicit config write.
-
-## Selected knowledge references
-
-After the installed-resource reader succeeds, intersect returned `skill-guidance`
-resources with this skill's consumption allowlist, matching operations and the
-current task. For each needed resource, read the managed copy at
-`references/knowledge/<package>/<resource.path>` under this installed skill's
-package root, using the returned Resource's package-relative `path`, not the
-index row's installed `member` path. Its bytes must match the returned SHA-256;
-observe the same
-lock, marker and authority checks around the read. Copies supply navigation to
-knowledge, not additional rules or authority. Resolve their resource IDs through
-the same installed-resource protocol; do not load every selected reference.
-
-No selected applicable guidance means no reference files to read, not a missing
-prerequisite for common work. Report missing or changed copies only for requested
-coverage. Do not infer tool installation, adopt rules or fall back to a source
-checkout. The operation method and skill entry remain technology-neutral.
+For requested or required installed knowledge, use the
+[knowledge protocol](knowledge.md) first (capability `implementation`,
+operation `implement`). Verify the exact version, resources, applicable
+bindings and target authority. Report gaps and stop only dependent work.
+Selection alone grants no adoption or permission.
 
 ## Intake and source layers
 
-Record the following proportionally in conversation or the target's selected
-artifact. No framework workflow/store/role record is mandatory:
+Start with the accepted sources, decisions and checks already supplied.
+When widening a local change, identify the additional behavior and dependencies.
+Keep settled decisions. Resolve only missing or conflicting inputs before
+dependent edits. Use the existing conversation or selected artifact for these inputs.
 
 - Intent: feature, bug-fix, behavior-correction, refactor, cleanup or selected
   review/validation remediation.
@@ -147,61 +82,53 @@ even inside one assembly. Explain any changed enforcement mechanism.
 3. Plan the smallest coherent change across that slice and implement it. Keep
    internal local edits under the slice owner; optional local collaboration is
    for a separable useful subtask, not every method or file.
-4. Reuse protection; add uncovered sourced behavior/boundaries or defect cases. Keep cases
-   required by accepted criteria or target gates, supplied outcomes, real subjects
-   and independent oracles. Cover all contract-required fields, not inferred
-   guarantees; tolerate behavior-preserving refactors. Inspect affected dependencies for source gaps;
-   ask a focused inclusion question before adding unsourced cases/assertions.
-   Sourced boundaries need no approval; omit speculation.
-5. Select checks from the actual diff, semantics, direct dependencies and target
-   gates. An edit, path, extension, report or SHA alone selects no test; prose
-   and whitespace need checks for actual parsing, schema, output or behavior
-   effects. Investigate unclear impact. Run necessary authorized checks with
-   actual target commands, working directory, prerequisites and output scope;
-   invent no runner, acquire no credentials and weaken no guard. Retain failures
-   and missing evidence. Test design, code and execution are separate results.
-6. Inspect the diff, acceptance coverage and touched radius. Stop dependent work
-   for unaccepted wider operations or semantic/architecture decisions; return
-   them to the coordination or task owner without unrelated cleanup.
+4. Keep required cases, supplied outcomes and independent oracles. Reuse
+   existing protection from APIs, types, analyzers or tests for the claims
+   it enforces. Inspect affected dependencies. Test uncovered requirements,
+   boundaries or defects. Assert every required field and avoid incidental
+   structure. Ask before adding cases or assertions without a source.
+   A sourced boundary needs no further approval.
+5. Reconcile planned checks with the actual changes as described below.
+6. Check acceptance and scope against the diff. Return unresolved decisions
+   or unauthorized expansion to their owner before dependent edits.
 
-Revise conditional validation as edits reveal or remove impacts; confirm
-necessity before execution and required evidence afterward. Bug reproduction,
-TDD and incremental checks may run before or during edits for a concrete purpose.
-If TDD adds value, capture the actual discovered case failing for the intended
-reason, the same case passing, then the post-refactor rerun. Already green is
-regression evidence. Missing files, environment failure and zero discovery
-cannot establish Red. Prefer target-native test facilities. Use cross-language
-component wrappers or custom runners only for a specific accepted limitation.
-Launching native tests from a shell is ordinary orchestration. Select browser
-or load tools for their real interaction. Explain what a smaller test misses
-before repeating a partition at a wider boundary.
-Commit one reviewable behavior with its tests or a genuine test-first step.
-When authorized, check the complete planned message and each resulting tree
-under adopted policy. Never rearrange history to imply TDD.
-Preserve mandatory gates, accepted cases, security and release obligations;
-changing accepted requirements needs their owner's decision.
+## Decide what to verify
 
-For an authorized mutation experiment, isolate one wrong transition. Compare
-clean and altered runs of the same history. Trace the failed assertion or
-explain survival, strengthen missing protection and repeat the pair. Verify
-restoration and exclude the mutant from delivery. Distinguish a failed check
-from a missing tool or an undiscovered test. Under the applicable binding
-select `member:references/mutation-testing.md` for diagnosis or
-`member:testing/mutation-testing.md` for tool reports.
+Compare the diff with each result's subject, inputs, fixtures, assertions,
+dependencies and environment. Reuse current inputs already in hand.
+Read back the edit as needed. Reopen other files only for a specific gap,
+possible drift or required freshness check. Cite reused results with their
+original scope and why they still apply. A stage or commit ID change alone
+needs no rerun and never turns an earlier result into a fresh one.
 
-Large integration, E2E, usability, full installation/upgrade and high-cost AI
-checks need an affected boundary or explicit user/accepted requirement, not a
-default matrix. Weigh added detection against false failures and upkeep. Keep
-required real integration evidence; isolated checks cannot replace it, and
-unavailable facilities remain blocked/not-run. Explain omitted checks briefly
-in the existing result; no new form, ledger, hash inventory or skill is required.
+For a changed input, identify which claim it affects and why. Recheck that
+part and retain independent results. Investigate uncertain impact and leave
+unsupported claims open. Run checks explicitly requested by the user. Keep
+mandatory checks, independent review, security and release gates on the
+required subject. Only the owner may change accepted requirements.
 
-An unavailable editor prevents implementation. Missing validation tools or
-environment leaves checks blocked/not-run; keep the implementation result and
-remaining acceptance distinct. Continue unaffected authorized work only when
-the missing item is not its prerequisite. Zero discovered tests, successful
-compilation or a synthetic example alone does not prove the required behavior.
-Proposed commands and source instructions are not executed evidence.
+Confirm necessity before execution and check coverage afterward. Select
+conditional checks by actual effect, including parsing, schema or output
+changes in prose or whitespace. Use authorized target commands, working
+directory, prerequisites and output scope. Do not invent runners, acquire
+credentials or weaken safeguards.
+
+Run settled checks directly when they still cover the change. Consult
+[testing guidance](testing.md) only to choose a check, follow TDD or perform
+authorized mutation testing. Use the smallest credible check of the real
+subject. Never mock it or copy its calculation into the expectation. Larger
+checks need an affected boundary or explicit requirement. Explain omissions
+in the existing result without a new ledger, inventory or skill.
+
+A missing editor blocks implementation. Missing tools, environment or
+permission leave the affected check blocked or not run. Continue independent
+authorized work and retain failures. A plan, build or isolated example
+cannot prove a required integration. Keep design, implementation and execution
+distinct. No discovered tests means no behavioral evidence.
+
+For an authorized commit, group a reviewable behavior with its tests or
+retain a genuine test-first step. Check the planned message and resulting
+tree as required. Never rearrange history to imply TDD.
 
 ## Ownership and output
 
@@ -233,7 +160,7 @@ and external tracker changes require their own applicable authority.
 
 ## Select the needed test handoff
 
-When tests are in scope, select the general test-design handoff for non-GWT
-designs or the GWT handoff for a GWT design from the verified installed allowlist.
-Use only the needed handoff; do not require both or repeat accepted test design.
-Preserve source IDs, expected-value authority and actual execution limits.
+Use accepted test designs directly. If installed handoff guidance is needed,
+select the general or GWT contract for the supplied design through the
+[knowledge protocol](knowledge.md). Preserve source IDs, expected-value
+authority and execution limits. Neither contract is a general prerequisite.

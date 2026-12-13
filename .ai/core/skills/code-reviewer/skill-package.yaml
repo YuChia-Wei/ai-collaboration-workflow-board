@@ -1,6 +1,6 @@
 metadata_version: 4
 id: code-reviewer
-version: 0.2.26
+version: 0.2.30
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -16,6 +16,7 @@ configuration: null
 artifact_roles: []
 resources:
   references:
+  - references/knowledge.md
   - references/review.md
   schemas: []
   templates: []
@@ -34,7 +35,7 @@ operations:
 knowledge_consumption:
 - id: common-review
   package: engineering-common
-  version: 0.4.5
+  version: 0.4.6
   operations:
   - review
   resources:
@@ -44,7 +45,7 @@ knowledge_consumption:
   on_missing: unavailable
 - id: dotnet-review
   package: dotnet
-  version: 0.3.11
+  version: 0.3.13
   operations:
   - review
   resources:

@@ -1,6 +1,6 @@
 content_package_version: 1
 id: dotnet
-version: 0.3.11
+version: 0.3.13
 entrypoint: README.md
 members:
 - path: README.md
@@ -1779,7 +1779,7 @@ dependencies:
   required:
   - kind: knowledge
     id: engineering-common
-    version: 0.4.5
+    version: 0.4.6
   optional: []
 references:
 - from: README.md
@@ -3459,6 +3459,14 @@ references:
   target:
     package: dotnet
     path: testing/gherkin-feature-storage.md
+    anchor: null
+  requirement: required
+  on_missing: unavailable
+- from: testing/test-spec-guide.md
+  resource_id: member:testing/test-standards.md
+  target:
+    package: dotnet
+    path: testing/test-standards.md
     anchor: null
   requirement: required
   on_missing: unavailable

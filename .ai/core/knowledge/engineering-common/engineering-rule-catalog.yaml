@@ -9,7 +9,7 @@ ordering:
   rules: ascending lexical rule_id; arrays retain declared source order
 catalog_digest:
   algorithm: sha256
-  value: d62769022fe55f4c6926ce6d60f5d6e78cac1b7c4a71f2cd15ca5fbc94a2d613
+  value: 87ae3a24c91bf4381fffc765f5b9358631172eda0ae6bd3db1a154ca5f31be23
   canonicalization: UTF-8 encoding of compact JSON with Unicode preserved, object keys sorted by Unicode code point, array
     order preserved, and exactly one terminal LF; the complete catalog_digest field is excluded from the input.
 selector_contract:
@@ -152,17 +152,17 @@ rules:
   normative_text: |
     ## Assessment Versus Workflow
 
-    | Mode | Use | Durable artifact |
-    | --- | --- | --- |
-    | Transient analysis | Read-only analysis that remains in the conversation. | none |
-    | Standalone assessment | A persisted audit, large code review, architecture assessment, or technical-debt inventory without authorized remediation. | `.dev/assessments/<assessment-id>/` |
-    | Workflow execution | Authorized multi-stage work, remediation, or source-of-truth change. | `.dev/workflows/<workflow-id>/` |
+    Keep a conversational assessment in the conversation. When a report must
+    be retained, use the destination selected by the target project or caller
+    under the project's rules. If that destination is unresolved, report the
+    gap and continue any independent analysis without writing the report.
 
-    Persistence alone does not turn an observation into a workflow. If the user asks
-    to assess and remediate in one request, store the assessment under
-    `.dev/assessments/` and store execution state under the owning workflow. The
-    workflow references the assessment; it does not copy the report.
-  normative_text_sha256: cb7c812fb432bc3ccf3058ed7cba810373da5ebee1834a7f878d6a08a1a81d86
+    Saving findings neither authorizes remediation nor requires a workflow.
+    When remediation is also authorized, keep the original observations
+    distinct from execution progress. Follow the target's recording policy
+    and reference the relevant findings from any required work record.
+    This rule requires no additional copy, directory or storage service.
+  normative_text_sha256: 0f22b13b441a86d83b32d5e8eb68adbd985d86004a3109429af218fc88be2d16
   relocation_provenance:
     source_identity:
       path: .ai/assets/shared/governance/engineering-rule-catalog.yaml

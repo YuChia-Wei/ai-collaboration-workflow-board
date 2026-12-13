@@ -36,11 +36,10 @@ This instruction package works independently; runtime tools and optional knowled
 are separate selections. A requested `.feature` supplies design text; runner
 selection and installation remain target-owned implementation work.
 
-For optional knowledge, follow the metadata allowlist and the selected operation's
-installed-resource protocol. Select only needed BDD topics or handoff guidance.
-Missing optional knowledge leaves named specialist coverage unavailable; common
-work grounded in caller sources can continue with that limitation disclosed.
-Knowledge selection does not adopt project rules or approve expected behavior.
+Continue common work without knowledge setup. For requested or target-required
+knowledge, follow the chosen operation's [verification steps](references/knowledge.md)
+before use. Selection alone grants no rule authority. Report missing coverage
+and stop only work that depends on it.
 
 For history-dependent claims, compare direct state setup with executing the
 preceding operations; use the smallest boundary that actually exercises the

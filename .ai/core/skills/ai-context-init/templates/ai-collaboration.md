@@ -62,18 +62,9 @@ or preserving reusable learning. Do not require a full workflow for every edit
 or turn every conversation into a formal record. Use actual available authoring
 routes; their absence does not authorize installation or a new mandatory format.
 
-## Delegation and cost
-
-Delegate only within the selected authorization, runtime and cost boundaries.
-Give each delegated task an explicit scope, permitted writes, expected result
-and stop condition. Keep one tracked writer at a time in a shared checkout;
-do not claim independent review from the author's own work.
-
-A role name or available model is not consent to higher cost. Retain the
-user-selected model and reasoning boundary. Explain a needed escalation and
-obtain explicit authorization for a visible separate task before using a
-higher-cost model, deeper reasoning setting or different provider. Static
-profiles do not prove the actual invocation or its cost.
+Use the adopted rules for selected operations. An available tool or role
+grants no authority to delegate, incur extra cost or change provider.
+Keep execution approvals and handoffs out of public issues, PRs and reviews.
 
 ## Reflection and maintenance
 

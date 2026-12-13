@@ -3,8 +3,8 @@
 Create or maintain `.feature` files when supplied by requirements, explicitly
 requested, or selected by the target's Gherkin runner profile. Their presence in
 installed knowledge does not enable a runner or create target tests. C# tests
-retain GWT under the [test standard](test-standards.md),
-including an explicitly selected BDDfy opt-out.
+for these scenarios retain GWT under the [test standard](test-standards.md),
+including after an explicit BDDfy opt-out.
 
 ## Knowledge and target artifacts
 

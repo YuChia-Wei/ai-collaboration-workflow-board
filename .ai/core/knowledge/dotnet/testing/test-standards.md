@@ -13,15 +13,9 @@ use the target's runner, contracts and observable evidence requirements.
 
 ## 📌 Overview
 
-Rule IDs: `TEST-GWT-001`, `TEST-BDDFY-001`, `TEST-MOCK-001`.
-
-All tests must express intent in Given-When-Then (GWT) style; Arrange-Act-Assert (3A) is not an acceptable substitute. xUnit + BDDfy is the default combination, with NSubstitute as the default mocking selection. A target team may explicitly opt out of BDDfy, but its C# tests must retain recognizable Given / When / Then structure and naming. A target may replace NSubstitute through the generic `testing.mocking` selection defined by [Target Technology Selection Policy](../../engineering-common/references/TECHNOLOGY-SELECTION-POLICY.md).
-
-- **xUnit**: Primary test framework
-- **BDDfy**: Default GWT orchestration tool; a target team may explicitly opt out of the package but not the GWT rule
-- **`.feature`**: Supported but optional; create and maintain these files only when requirements provide them directly, their design or production is explicitly requested, or the target profile adopts a Gherkin runner
-- **NSubstitute**: Default mocking framework
-- **Target override**: Another mocking library is permitted only through an explicit `testing.mocking` selection
+Choose the form from the behavior being verified (section 3.1). Resolve the
+BDDfy default (section 3.2) and mocking library (section 6) separately.
+Neither tool choice changes which scenarios require Given-When-Then (GWT).
 
 ---
 
@@ -53,8 +47,9 @@ Pattern (forbidden, ignore-comment): BaseTestClass|BaseUseCaseTest
 
 | Test Type | Framework | Description |
 |---------|------|------|
-| Unit test | xUnit + BDDfy (default) | Must use GWT; opting out of BDDfy does not permit 3A |
-| Integration test | xUnit + WebApplicationFactory | ASP.NET Core integration tests |
+| Unit test | xUnit | Apply section 3.1 even for a one-line calculation |
+| Use Case and integration tests | xUnit | Apply the runner decision in section 3.2 |
+| ASP.NET Core host tests | WebApplicationFactory | Exercise the actual HTTP boundary |
 | Mocking | NSubstitute by default | Use the explicit target `testing.mocking` selection when present |
 | Assertions | FluentAssertions | Recommended |
 
@@ -93,21 +88,80 @@ public class CreateProductUseCaseTests
 
 ---
 
-### 3. Use GWT; Default to BDDfy
+### 3.1. Given-When-Then semantics
 
-**Mandatory**: All tests must use Given-When-Then semantics and recognizable step names. Arrange-Act-Assert (3A) must not replace GWT. Use Case and integration tests default to BDDfy; plain xUnit may implement the same GWT structure only when the target team explicitly opts out of that package.
+Under `TEST-GWT-001`, start with the requirement, acceptance example or
+contract. What decision would a wrong result change, and for whom?
 
-`.feature` files and runners are not minimum dependencies. When requirements directly provide a `.feature` file, its design or production is explicitly requested, or the target profile has adopted a runner, create or maintain it according to the [Gherkin Feature Storage Guide](gherkin-feature-storage.md). Otherwise, express the scenario directly as a GWT-style C# test.
+- **Business behavior requires GWT.** For Specification by Example (SbE)
+  and BDD, choose a concrete case that explains why the rule matters.
+  Show the relevant party and circumstances, the action and the observable
+  result in domain language. Keep the reason in the example or its source.
+  This includes refusals, calculations and mixed business/technical cases,
+  regardless of test level, method length or a "contract test" label.
+- **A purely technical check may use Arrange-Act-Assert (3A)** when it
+  verifies only a mechanism or mathematical property and no supplied
+  scenario or target rule requires GWT. Inline setup, one operation and
+  direct assertions can suffice for a compact technical contract. Keep
+  independent expectations, source traceability and all required effects.
+  A helper check cannot replace the business example it supports.
+- Preserve existing scenario and step obligations. If intent is unclear,
+  inspect the linked examples and callers before choosing. Surface a
+  missing decision or reason instead of inventing one or assuming the
+  technical exception.
+
+#### Same numbers, different questions
+
+In this example the warehouse must ship the entire order in the fewest
+boxes, each holding at most six items. Seven items need two boxes. One
+would leave an item behind and three would waste a box. Use the target's
+actual rule, values and API. A single observed result cannot establish capacity.
+
+```csharp
+[Fact]
+public void Should_reserve_two_boxes_when_seven_items_exceed_one_box()
+{
+    var shipment = GivenShipment(items: 7, capacityPerBox: 6);
+    var boxes = WhenPlanningDispatch(shipment);
+    ThenBoxesRequired(boxes, expected: 2);
+}
+
+private static Shipment GivenShipment(int items, int capacityPerBox) =>
+    new Shipment(items, capacityPerBox);
+private static int WhenPlanningDispatch(Shipment shipment) => shipment.BoxCount();
+private static void ThenBoxesRequired(int actual, int expected) => Assert.Equal(expected, actual);
+```
+
+The generic helper must return the smallest integer greater than or equal
+to the quotient. A technical 3A test can check it directly.
+
+```csharp
+[Fact]
+public void Should_round_up_when_positive_division_has_a_remainder()
+{
+    const int dividend = 7, divisor = 6;
+    var quotient = IntegerMath.DivideRoundingUp(dividend, divisor);
+    Assert.Equal(2, quotient);
+}
+```
+
+The helper can pass while dispatch uses the wrong capacity. Conversely,
+`boxes >= 0` accepts both one and three even inside a named Then step.
+Check scenario readability and the ability to detect a wrong answer separately.
+
+#### Scenario expression
+
+Create or maintain a `.feature` file when supplied by requirements, explicitly
+requested or required by the target's Gherkin runner profile. Follow the
+[Gherkin Feature Storage Guide](gherkin-feature-storage.md) in those cases.
+Otherwise express the selected GWT scenario directly in C#.
 
 #### Step Methods And Scenario Readability
 
-For scenario-style unit, Use Case and integration tests, the test method must
-read as Given/When/Then step calls, directly or through the selected fluent
-runner. Give methods behavior-specific names such as `GivenMonthlyBudget`,
-`WhenQueryingBudget` and `ThenAmountShouldBe`; comments or generic `Setup`,
-`Execute` and `Check` methods alone do not satisfy this form. Preserve the
-compact exception-contract form explicitly permitted in section 5; it still
-needs an observable exception assertion and source traceability.
+For business and other GWT scenarios, the test method must read as
+behavior-specific Given/When/Then step calls, directly or through the
+selected fluent runner. Comments alone or generic `Setup`, `Execute` and
+`Check` calls cannot express those steps. A plain xUnit choice retains them.
 
 | Step | Responsibility | Must not substitute for |
 | --- | --- | --- |
@@ -138,11 +192,21 @@ uses the same behavior and assertion responsibilities. A generated report,
 method-name match, successful build or passing run alone cannot prove that the
 scenario was implemented faithfully.
 
-#### Default BDDfy Form
+---
 
-These test-method excerpts illustrate a query returning zero for a month with
-no budget. They show call structure; implement the fixture, real subject and
-step bodies in the target. Keep the distinguishing data and expected amount visible.
+### 3.2. BDDfy default and explicit opt-out
+
+`TEST-BDDFY-001` defaults to BDDfy for Use Case and integration scenarios
+in the adopted profile. Use plain xUnit for those scenarios only when the
+team explicitly opts out. Check the target's decision and test configuration.
+Choosing 3A does not opt out of a runner requirement. Either runner retains
+the applicable `TEST-GWT-001` steps. Inspect the actual assertions even
+when the test calls `.BDDfy()`.
+
+These alternative excerpts query a period without a budget. Supply the
+real steps and fixture for the target.
+
+#### Default BDDfy form
 
 ```csharp
 [Fact]
@@ -156,10 +220,7 @@ public void Should_return_zero_when_query_month_has_no_budget()
 }
 ```
 
-#### Explicit Plain-xUnit Opt-Out Form
-
-With an explicit BDDfy opt-out, the equivalent form preserves the same step
-responsibilities and GWT semantics.
+#### Plain xUnit after opt-out
 
 ```csharp
 [Fact]
@@ -172,92 +233,86 @@ public async Task Should_return_zero_when_query_month_has_no_budget()
 }
 ```
 
-Test the concrete Use Case directly for business-flow behavior and mock its
-outbound ports. Handler adapter tests remain separate and narrow: verify only
-Command-to-Input mapping, exactly one Use Case invocation, and delivery-specific
-failure mapping. A Handler test that mocks a Repository must not duplicate
-responsibility for business-flow testing.
-
 ---
 
 ### 4. Test Data ID Rules
 
-**Mandatory**: All aggregate-root IDs must use `Guid.NewGuid().ToString()` to avoid ID collisions between tests.
+Use the target's ID type and allocation rules. Isolate independent tests
+where their data can collide, including parallel runs and retries.
 
-```csharp
-// ✅ Correct: use Guid to generate a unique ID
-private void GivenAValidCommand()
-{
-    _command = new CreateProductCommand(
-        Guid.NewGuid().ToString(),  // ✅ Use Guid
-        "Test Product",
-        "user-123"  // userId may use a fixed string
-    );
-}
+| Fixture | Example |
+| --- | --- |
+| Fresh in-memory state per test | Reuse a valid fixed value such as `new ProductId(17)` or `42L`. |
+| Shared store | Isolate the tenant, schema or key space. For store-generated keys, use the returned ID. A fresh GUID string is one option for a compatible string key. |
+| Duplicate-key or retry scenario | Reuse the same key deliberately within that scenario and isolate it from other tests. |
 
-// ❌ Incorrect: uses a fixed ID
-private void GivenAValidCommand()
-{
-    _command = new CreateProductCommand(
-        "product-1",  // ❌ A fixed ID can cause duplicates
-        "Test Product",
-        "user-123"
-    );
-}
-```
-
-**Exception**: `userId` and `creatorId` may use fixed strings because they are not aggregate-root IDs.
+Apply the same reasoning to `userId` and `creatorId`. A fixture may reuse a
+read-only reference, but a test creating that user must account for the
+user's uniqueness boundary.
 
 ---
 
 ### 5. Contract Tests for DBC Validation
 
-**Mandatory**: Aggregate preconditions must have corresponding Contract Tests.
+Cover each Aggregate precondition. Reach the intended state through supported
+construction, transitions or restoration. Keep other inputs valid so the
+test distinguishes the specified refusal from another guard firing.
+Follow the [target's failure contract](../core/design-by-contract.md).
+
+In this illustrative catalog, deletion freezes the listing. A later rename
+must fail without changing the product or losing the pending deletion event.
+This is a business scenario even in a contract test. Here the full state is
+ID, name and lifecycle state, and pending events are immutable. Snapshot
+child state and mutable event values too when the target has them.
 
 ```csharp
-// ✅ Correct: Contract Test using plain xUnit with explicit GWT sections
-public class ProductContractTests
+[Fact]
+public void Should_reject_rename_when_product_is_deleted()
 {
-    [Fact]
-    public void Rename_Throws_WhenNameIsNull()
-    {
-        // Given
-        var product = CreateProductWithState(ProductState.Active);
-
-        // When / Then
-        Assert.Throws<ArgumentNullException>(() => product.Rename(null!));
-    }
-
-    [Fact]
-    public void Rename_Throws_WhenProductIsDeleted()
-    {
-        // Given
-        var product = CreateProductWithState(ProductState.Deleted);
-
-        // When / Then
-        var ex = Assert.Throws<InvalidOperationException>(
-            () => product.Rename("New Name"));
-        Assert.Contains("deleted", ex.Message.ToLower());
-    }
-
-    private static Product CreateProductWithState(ProductState state)
-    {
-        var product = new Product(ProductId.Create(), "Test");
-        // Set state through an internal method or reflection
-        return product;
-    }
+    var (product, pending) = GivenDeletedProduct(new ProductId(17), "Before");
+    var error = WhenRenaming(product, "After");
+    ThenRenameIsRefusedBecauseDeleted(error);
+    ThenDeletionIsPreserved(product, new ProductId(17), "Before", pending);
 }
 
-// ❌ Incorrect: uses try-catch
-[Fact]
-public void Rename_Throws_WhenNameIsNull()
+private static (Product, IDomainEvent[]) GivenDeletedProduct(ProductId id, string name)
 {
-    try
-    {
-        product.Rename(null!);
-        Assert.Fail("Expected exception");  // FORBIDDEN!
-    }
-    catch (ArgumentNullException) { }
+    var product = new Product(id, name);
+    product.Delete();
+    Assert.Equal((id, name, ProductState.Deleted), (product.Id, product.Name, product.State));
+    var pending = product.PendingEvents.ToArray();
+    Assert.Contains(pending, e => e is ProductDeleted deleted && id.Equals(deleted.ProductId));
+    return (product, pending);
+}
+
+private static Exception? WhenRenaming(Product product, string name) =>
+    Record.Exception(() => product.Rename(name));
+
+private static void ThenRenameIsRefusedBecauseDeleted(Exception? error) =>
+    Assert.IsType<ProductDeletedException>(error);
+
+private static void ThenDeletionIsPreserved(
+    Product product, ProductId id, string name, IDomainEvent[] pending)
+{
+    Assert.Equal((id, name, ProductState.Deleted), (product.Id, product.Name, product.State));
+    Assert.Equal(pending, product.PendingEvents.ToArray());
+}
+```
+
+For a result-based API, replace the two middle calls with
+`var result = WhenRenaming(product, "After");` and
+`ThenRenameIsRefusedBecauseDeleted(result);`. Replace their step bodies
+and signatures as follows. Keep the Given and state/event checks. Use
+the contract's error identity, independent of incidental message text.
+
+```csharp
+private static RenameResult WhenRenaming(Product product, string name) =>
+    product.TryRename(name);
+
+private static void ThenRenameIsRefusedBecauseDeleted(RenameResult result)
+{
+    Assert.False(result.IsSuccess);
+    Assert.Equal(RenameError.ProductDeleted, result.Error);
 }
 ```
 
@@ -340,6 +395,9 @@ This rule primarily prevents:
 
 ### Test Pyramid
 
+These proportions illustrate one test suite. Choose coverage by risk and
+observable behavior. The percentages are not quotas.
+
 ```
          /\
         /E2E\      <- Fewest (5%)
@@ -359,11 +417,16 @@ This rule primarily prevents:
 | Layer | Scope | Framework | Mock Strategy |
 |------|---------|---------|---------
 | Unit Test | Domain logic, Value Objects | xUnit | No mocks |
-| Use Case Test | Business flow | xUnit + BDDfy | Mock outbound ports |
+| Use Case Test | Business flow | xUnit with the section 3.2 runner choice | Mock outbound ports |
 | Handler Adapter Test | Input/failure mapping | xUnit | Mock one Use Case |
 | Controller Test | HTTP behavior | WebApplicationFactory | Mock Use Case |
 | Integration Test | Database, External API | xUnit | Real dependencies |
 | E2E Test | Complete user journey | Playwright | No mocks |
+
+Test the concrete Use Case directly for business-flow behavior. A Handler
+adapter test verifies Command-to-Input mapping, exactly one Use Case call
+and delivery-specific failure mapping. Keep repository interactions in the
+Use Case test.
 
 ---
 
@@ -385,21 +448,11 @@ Test1()              // Meaningless
 CreateProductTest()  // Does not describe the expected result
 ```
 
-### BDDfy Step Naming
+### GWT Step Naming
 
-```csharp
-// ✅ Good step names
-private void GivenAValidProductCreationInput() { }
-private void GivenAnExistingProduct() { }
-private async Task WhenTheUseCaseIsExecuted() { }
-private void ThenTheProductShouldBeCreated() { }
-private void ThenTheResultShouldBeSuccess() { }
-
-// ❌ Poor step names
-private void Setup() { }
-private void DoTest() { }
-private void Check() { }
-```
+Use the language of the decision. For example, `WhenRenaming` and
+`ThenRenameIsRefusedBecauseDeleted` (section 5) identify both the action
+and the reason a generic `WhenExecuted` and `ThenFailed` would hide.
 
 ---
 
@@ -407,13 +460,14 @@ private void Check() { }
 
 ### Test Data Builder Pattern
 
+Keep the lifecycle transition visible when it determines the outcome.
+This builder supplies a fresh, active product for each call to `Build`.
+
 ```csharp
 public class ProductBuilder
 {
-    private ProductId _id = ProductId.Create();
+    private ProductId _id = new ProductId(17);
     private string _name = "Default Product";
-    private string _creatorId = "user-123";
-    private ProductState _state = ProductState.Active;
 
     public static ProductBuilder AProduct() => new();
 
@@ -429,38 +483,32 @@ public class ProductBuilder
         return this;
     }
 
-    public ProductBuilder WithState(ProductState state)
-    {
-        _state = state;
-        return this;
-    }
-
-    public Product Build()
-    {
-        var product = new Product(_id, _name, _creatorId);
-        // Set state if needed
-        return product;
-    }
+    public Product Build() => new Product(_id, _name);
 }
+```
 
-// Usage
+```csharp
 var product = ProductBuilder.AProduct()
     .WithName("Custom Product")
-    .WithState(ProductState.Deleted)
     .Build();
+product.Delete();
 ```
 
 ---
 
 ## 🔍 Checklist
 
+Apply section 3.1 first. Business scenarios and selected GWT cases keep
+their named steps. A technical 3A check still needs the real operation,
+an independent expected outcome and applicable runner and isolation rules.
+
 ### Use Case Tests
-- [ ] Uses GWT and Gherkin-style naming; does not substitute 3A
+- [ ] Preserves behavior-specific steps and assertions for scenarios
 - [ ] Uses BDDfy by default; when the target team explicitly opts out, plain xUnit still retains Given / When / Then structure
 - [ ] Uses the resolved `testing.mocking` selection; defaults to NSubstitute
 - [ ] Does not mix mocking libraries without an explicit migration decision
 - [ ] Does not inherit BaseTestClass
-- [ ] Uses `Guid.NewGuid().ToString()` for aggregate-root IDs
+- [ ] Uses valid target IDs and isolates shared keys across cases, retries and parallel runs
 - [ ] Follows the `Should_xxx_when_xxx` naming pattern
 - [ ] Tests the concrete `*UseCase` directly and mocks outbound ports
 
@@ -470,10 +518,10 @@ var product = ProductBuilder.AProduct()
 - [ ] Does not replace the Use Case business-flow test with a Handler test
 
 ### Contract Tests
-- [ ] Uses GWT style; plain xUnit is allowed, but 3A is not
-- [ ] Uses `Assert.Throws<TException>()`
-- [ ] Has a `CreateProductWithState()` helper
-- [ ] Has a corresponding test for every precondition
+- [ ] Covers each precondition from a valid, verified starting state
+- [ ] Checks the specified exception or failure result from the single action
+- [ ] Checks that rejection preserves root and child state and the full pending-event sequence
+- [ ] Seeds pending events where possible to detect clearing and verifies the specific event and subject when the scenario depends on them
 
 ### Controller Tests
 - [ ] Uses WebApplicationFactory
@@ -482,6 +530,8 @@ var product = ProductBuilder.AProduct()
 - [ ] Verifies the response body
 
 ### Integration / Mapping Tests
+- [ ] Integration scenarios retain GWT and use the section 3.2 runner decision
+- [ ] Test data follows the target's ID allocation and isolation rules
 - [ ] Initializes global event mapping through a single bootstrap path
 - [ ] Initializes defensively within the test
 - [ ] Does not depend on mapper state left by a previous test

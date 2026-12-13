@@ -5,7 +5,7 @@ description: "Coordinate software development from high-level intent or an exist
 
 # software-development-orchestrator
 
-Codex entry for `software-development-orchestrator@0.5.6`: read [the installed skill](../../../.ai/core/skills/software-development-orchestrator/SKILL.md).
+Codex entry for `software-development-orchestrator@0.5.8`: read [the installed skill](../../../.ai/core/skills/software-development-orchestrator/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/software-development-orchestrator/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

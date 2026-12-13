@@ -15,18 +15,16 @@ Select stages from the user's outcome, accepted artifacts and unresolved
 decisions. Preserve explicitly selected skills and existing authorization. A
 small local change does not need a requirements-to-release pipeline.
 
-The project owns its engineering rules, workflow policy, records, commands and
-external operations. This skill coordinates their use; it does not prescribe a
-record schema, storage path, provider or installation. It works without a selected framework configuration, scripts or a workflow store.
-Optional [issue-operation settings](references/issue-control.md) select a route;
-missing or empty settings leave the route fully unspecified. Read and validate
-the project selection at each operation. Resolve specialist capabilities from
-those actually available; missing support stays visible.
+The project owns engineering rules, workflow policy, records, commands and
+external actions. The skill works without a configuration, script or store.
+At each operation
+[check the current settings](references/orchestrate.md#resolve-issue-operations).
+A handoff can continue without issue routing when no issue read or write is
+needed. Keep unavailable specialist support explicit.
 
-Since its restoration in `0.2.0`, this package supplies development stage
-orchestration. It does not implement the retired `0.1.0` workflow-record tool operations or migrate
-their records. `implemented` means these instructions exist, not that a stage,
-installation, review or product acceptance has occurred.
+This instruction package coordinates stages. It neither implements the
+retired `0.1.0` record tools nor migrates their data. Package status alone
+cannot prove execution, review or acceptance.
 
 Distinguish the unresolved question before selecting work: stakeholder behavior,
 domain language/invariant ownership, software mechanisms, precise contracts or

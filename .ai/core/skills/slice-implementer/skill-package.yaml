@@ -1,6 +1,6 @@
 metadata_version: 4
 id: slice-implementer
-version: 0.2.25
+version: 0.2.29
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -22,12 +22,14 @@ artifact_roles: []
 resources:
   references:
   - references/implement.md
+  - references/knowledge.md
   - references/modes/command.md
   - references/modes/query.md
   - references/modes/reactor.md
   - references/modes/generic.md
   - references/test-handoff.md
   - references/remediation.md
+  - references/testing.md
   schemas: []
   templates: []
   tools: []
@@ -48,7 +50,7 @@ operations:
 knowledge_consumption:
 - id: common-implementation
   package: engineering-common
-  version: 0.4.5
+  version: 0.4.6
   operations:
   - implement
   resources:
@@ -60,7 +62,7 @@ knowledge_consumption:
   on_missing: unavailable
 - id: dotnet-implementation
   package: dotnet
-  version: 0.3.11
+  version: 0.3.13
   operations:
   - implement
   resources:

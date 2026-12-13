@@ -5,7 +5,7 @@ description: "Establish a usable project collaboration starting point with exist
 
 # ai-context-init
 
-Codex entry for `ai-context-init@0.2.7`: read [the installed skill](../../../.ai/core/skills/ai-context-init/SKILL.md).
+Codex entry for `ai-context-init@0.2.8`: read [the installed skill](../../../.ai/core/skills/ai-context-init/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/ai-context-init/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 
@@ -17,6 +17,7 @@ Selected installed resources:
 - [references/project-structure.md](../../../.ai/core/skills/ai-context-init/references/project-structure.md)
 - [templates/ai-collaboration.md](../../../.ai/core/skills/ai-context-init/templates/ai-collaboration.md)
 - [templates/architecture.md](../../../.ai/core/skills/ai-context-init/templates/architecture.md)
+- [templates/collaboration-topics.md](../../../.ai/core/skills/ai-context-init/templates/collaboration-topics.md)
 - [templates/first-task.md](../../../.ai/core/skills/ai-context-init/templates/first-task.md)
 - [templates/project-config.template.yaml](../../../.ai/core/skills/ai-context-init/templates/project-config.template.yaml)
 - [templates/project-context.md](../../../.ai/core/skills/ai-context-init/templates/project-context.md)

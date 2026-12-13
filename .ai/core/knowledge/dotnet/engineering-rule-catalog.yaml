@@ -14,7 +14,7 @@ ordering:
   array_contents: retain declared source order
 catalog_digest:
   algorithm: sha256
-  value: 1540d872db4604e55061dcb832878abfad24c197b876384ce86452e6da54eec7
+  value: 487e1c93cd1b1757c5d80d6abad590635af27c514bedfb9d7a64567d106e2935
   canonicalization: UTF-8 encoding of compact JSON with Unicode preserved, object keys sorted by Unicode code
     point, array order preserved, and exactly one terminal LF; the complete catalog_digest field is excluded
     from the input.
@@ -925,7 +925,7 @@ rules:
   kind: normative-rule
   semantic_owner:
     path: testing/test-standards.md
-    anchor: '### 3. Use GWT; Default to BDDfy'
+    anchor: '### 3.2. BDDfy default and explicit opt-out'
   catalog_projection:
     path: engineering-rule-catalog.yaml
     selector:
@@ -963,61 +963,26 @@ rules:
   - integration/persistence/mapper-standards.md
   - references/review-routing.yaml
   - testing/profile-based-testing.md
+  - testing/test-scenario-review.md
+  - testing/test-spec-guide.md
   - testing/test-standards.md
   status: active
-  source_file_sha256: 9b3d3c53068802827c3e5b535289ca2b761242e1dcf1386c8bddf6ed15e87c41
-  normative_text_sha256: b969fc0b217b1d55fbd3933e49dd9e313501aeb98c88225015df1a0592ccb91d
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  normative_text_sha256: 9c6cebd4dda1d4e6f9e0b5b355789f2b5a6df8305c28a5544f10cab847172a19
   normative_text: |
-    ### 3. Use GWT; Default to BDDfy
+    ### 3.2. BDDfy default and explicit opt-out
 
-    **Mandatory**: All tests must use Given-When-Then semantics and recognizable step names. Arrange-Act-Assert (3A) must not replace GWT. Use Case and integration tests default to BDDfy; plain xUnit may implement the same GWT structure only when the target team explicitly opts out of that package.
+    `TEST-BDDFY-001` defaults to BDDfy for Use Case and integration scenarios
+    in the adopted profile. Use plain xUnit for those scenarios only when the
+    team explicitly opts out. Check the target's decision and test configuration.
+    Choosing 3A does not opt out of a runner requirement. Either runner retains
+    the applicable `TEST-GWT-001` steps. Inspect the actual assertions even
+    when the test calls `.BDDfy()`.
 
-    `.feature` files and runners are not minimum dependencies. When requirements directly provide a `.feature` file, its design or production is explicitly requested, or the target profile has adopted a runner, create or maintain it according to the [Gherkin Feature Storage Guide](gherkin-feature-storage.md). Otherwise, express the scenario directly as a GWT-style C# test.
+    These alternative excerpts query a period without a budget. Supply the
+    real steps and fixture for the target.
 
-    #### Step Methods And Scenario Readability
-
-    For scenario-style unit, Use Case and integration tests, the test method must
-    read as Given/When/Then step calls, directly or through the selected fluent
-    runner. Give methods behavior-specific names such as `GivenMonthlyBudget`,
-    `WhenQueryingBudget` and `ThenAmountShouldBe`; comments or generic `Setup`,
-    `Execute` and `Check` methods alone do not satisfy this form. Preserve the
-    compact exception-contract form explicitly permitted in section 5; it still
-    needs an observable exception assertion and source traceability.
-
-    | Step | Responsibility | Must not substitute for |
-    | --- | --- | --- |
-    | Given | Establish the scenario's data/state and controlled dependency responses. Put reusable construction mechanics in helpers. | The primary action or the scenario's outcome assertions. Fixture guards may fail fast but are not Then coverage. |
-    | When | Execute the real subject's primary behavior once per scenario/data row and capture its result, state or exception. An intentional multi-operation behavior must be explicit in the design. | A mock of the subject, a fabricated result, or a hidden repeat of the action during verification. |
-    | Then / And | Assert each specified observable value, relation, state, event or exception against the result of that When. | Re-executing the subject, calculating the expected answer using its algorithm, or merely checking that no exception occurred when a value is specified. |
-
-    Keep material inputs and expected values visible in the scenario method or its
-    explicitly bound theory row. A business-named builder may encapsulate irrelevant
-    defaults; it must not hide the values that distinguish scenarios. Use fresh
-    per-test state, instance fixtures with isolated scenario state, or explicit
-    arguments/results. Avoid static mutable scenario fields and test-order coupling.
-    A result field must distinguish "not executed" from a legitimate default result
-    (for example, nullable captured data with a Then assertion that it is present).
-
-    For asynchronous behavior, await the step to completion using the selected
-    runner's supported Task API. Do not use `async void`, fire-and-forget actions,
-    `.Wait()` or `.Result`. Capture expected exceptions during When (for example
-    with xUnit `Record.ExceptionAsync`) and assert the required type and relevant
-    details during Then; do not swallow exceptions to make the test green. A bounded
-    eventual assertion may wait for an observable asynchronous outcome, but must not
-    repeat the command/query that caused it.
-
-    Use the [GWT handoff contract](../../engineering-common/references/GWT-TEST-HANDOFF-CONTRACT.md)
-    to preserve scenario/data-row IDs, source/AC bindings and every Then-to-assertion
-    mapping. Parameterized cases are valid when each row remains identifiable and
-    uses the same behavior and assertion responsibilities. A generated report,
-    method-name match, successful build or passing run alone cannot prove that the
-    scenario was implemented faithfully.
-
-    #### Default BDDfy Form
-
-    These test-method excerpts illustrate a query returning zero for a month with
-    no budget. They show call structure; implement the fixture, real subject and
-    step bodies in the target. Keep the distinguishing data and expected amount visible.
+    #### Default BDDfy form
 
     ```csharp
     [Fact]
@@ -1031,10 +996,7 @@ rules:
     }
     ```
 
-    #### Explicit Plain-xUnit Opt-Out Form
-
-    With an explicit BDDfy opt-out, the equivalent form preserves the same step
-    responsibilities and GWT semantics.
+    #### Plain xUnit after opt-out
 
     ```csharp
     [Fact]
@@ -1046,12 +1008,6 @@ rules:
         ThenAmountShouldBe(actual, 0m);
     }
     ```
-
-    Test the concrete Use Case directly for business-flow behavior and mock its
-    outbound ports. Handler adapter tests remain separate and narrow: verify only
-    Command-to-Input mapping, exactly one Use Case invocation, and delivery-specific
-    failure mapping. A Handler test that mocks a Repository must not duplicate
-    responsibility for business-flow testing.
 
     ---
   relocation_provenance:
@@ -1069,7 +1025,7 @@ rules:
   kind: normative-rule
   semantic_owner:
     path: testing/test-standards.md
-    anchor: '### 3. Use GWT; Default to BDDfy'
+    anchor: '### 3.1. Given-When-Then semantics'
   catalog_projection:
     path: engineering-rule-catalog.yaml
     selector:
@@ -1080,7 +1036,7 @@ rules:
   strength: invariant
   scope: dotnet-backend
   applicability:
-    text: always
+    text: adopted .NET test profile for business decisions and other required GWT scenarios
     selectors:
       capability:
         state: unconstrained-by-source
@@ -1105,26 +1061,87 @@ rules:
   - integration/persistence/mapper-standards.md
   - references/review-routing.yaml
   - testing/profile-based-testing.md
+  - testing/test-scenario-review.md
+  - testing/test-spec-guide.md
   - testing/test-standards.md
   status: active
-  source_file_sha256: 9b3d3c53068802827c3e5b535289ca2b761242e1dcf1386c8bddf6ed15e87c41
-  normative_text_sha256: b969fc0b217b1d55fbd3933e49dd9e313501aeb98c88225015df1a0592ccb91d
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  normative_text_sha256: 1ac95addb77ad819ca0552ed462deec6c3882f0fb9ca89a44111e9c992fadd17
   normative_text: |
-    ### 3. Use GWT; Default to BDDfy
+    ### 3.1. Given-When-Then semantics
 
-    **Mandatory**: All tests must use Given-When-Then semantics and recognizable step names. Arrange-Act-Assert (3A) must not replace GWT. Use Case and integration tests default to BDDfy; plain xUnit may implement the same GWT structure only when the target team explicitly opts out of that package.
+    Under `TEST-GWT-001`, start with the requirement, acceptance example or
+    contract. What decision would a wrong result change, and for whom?
 
-    `.feature` files and runners are not minimum dependencies. When requirements directly provide a `.feature` file, its design or production is explicitly requested, or the target profile has adopted a runner, create or maintain it according to the [Gherkin Feature Storage Guide](gherkin-feature-storage.md). Otherwise, express the scenario directly as a GWT-style C# test.
+    - **Business behavior requires GWT.** For Specification by Example (SbE)
+      and BDD, choose a concrete case that explains why the rule matters.
+      Show the relevant party and circumstances, the action and the observable
+      result in domain language. Keep the reason in the example or its source.
+      This includes refusals, calculations and mixed business/technical cases,
+      regardless of test level, method length or a "contract test" label.
+    - **A purely technical check may use Arrange-Act-Assert (3A)** when it
+      verifies only a mechanism or mathematical property and no supplied
+      scenario or target rule requires GWT. Inline setup, one operation and
+      direct assertions can suffice for a compact technical contract. Keep
+      independent expectations, source traceability and all required effects.
+      A helper check cannot replace the business example it supports.
+    - Preserve existing scenario and step obligations. If intent is unclear,
+      inspect the linked examples and callers before choosing. Surface a
+      missing decision or reason instead of inventing one or assuming the
+      technical exception.
+
+    #### Same numbers, different questions
+
+    In this example the warehouse must ship the entire order in the fewest
+    boxes, each holding at most six items. Seven items need two boxes. One
+    would leave an item behind and three would waste a box. Use the target's
+    actual rule, values and API. A single observed result cannot establish capacity.
+
+    ```csharp
+    [Fact]
+    public void Should_reserve_two_boxes_when_seven_items_exceed_one_box()
+    {
+        var shipment = GivenShipment(items: 7, capacityPerBox: 6);
+        var boxes = WhenPlanningDispatch(shipment);
+        ThenBoxesRequired(boxes, expected: 2);
+    }
+
+    private static Shipment GivenShipment(int items, int capacityPerBox) =>
+        new Shipment(items, capacityPerBox);
+    private static int WhenPlanningDispatch(Shipment shipment) => shipment.BoxCount();
+    private static void ThenBoxesRequired(int actual, int expected) => Assert.Equal(expected, actual);
+    ```
+
+    The generic helper must return the smallest integer greater than or equal
+    to the quotient. A technical 3A test can check it directly.
+
+    ```csharp
+    [Fact]
+    public void Should_round_up_when_positive_division_has_a_remainder()
+    {
+        const int dividend = 7, divisor = 6;
+        var quotient = IntegerMath.DivideRoundingUp(dividend, divisor);
+        Assert.Equal(2, quotient);
+    }
+    ```
+
+    The helper can pass while dispatch uses the wrong capacity. Conversely,
+    `boxes >= 0` accepts both one and three even inside a named Then step.
+    Check scenario readability and the ability to detect a wrong answer separately.
+
+    #### Scenario expression
+
+    Create or maintain a `.feature` file when supplied by requirements, explicitly
+    requested or required by the target's Gherkin runner profile. Follow the
+    [Gherkin Feature Storage Guide](gherkin-feature-storage.md) in those cases.
+    Otherwise express the selected GWT scenario directly in C#.
 
     #### Step Methods And Scenario Readability
 
-    For scenario-style unit, Use Case and integration tests, the test method must
-    read as Given/When/Then step calls, directly or through the selected fluent
-    runner. Give methods behavior-specific names such as `GivenMonthlyBudget`,
-    `WhenQueryingBudget` and `ThenAmountShouldBe`; comments or generic `Setup`,
-    `Execute` and `Check` methods alone do not satisfy this form. Preserve the
-    compact exception-contract form explicitly permitted in section 5; it still
-    needs an observable exception assertion and source traceability.
+    For business and other GWT scenarios, the test method must read as
+    behavior-specific Given/When/Then step calls, directly or through the
+    selected fluent runner. Comments alone or generic `Setup`, `Execute` and
+    `Check` calls cannot express those steps. A plain xUnit choice retains them.
 
     | Step | Responsibility | Must not substitute for |
     | --- | --- | --- |
@@ -1154,46 +1171,6 @@ rules:
     uses the same behavior and assertion responsibilities. A generated report,
     method-name match, successful build or passing run alone cannot prove that the
     scenario was implemented faithfully.
-
-    #### Default BDDfy Form
-
-    These test-method excerpts illustrate a query returning zero for a month with
-    no budget. They show call structure; implement the fixture, real subject and
-    step bodies in the target. Keep the distinguishing data and expected amount visible.
-
-    ```csharp
-    [Fact]
-    public void Should_return_zero_when_query_month_has_no_budget()
-    {
-        this.Given(x => x.GivenMonthlyBudget("202102", 28m))
-            .When(x => x.WhenQueryingBudget(
-                new DateOnly(2021, 1, 1), new DateOnly(2021, 1, 2)))
-            .Then(x => x.ThenAmountShouldBe(0m))
-            .BDDfy();
-    }
-    ```
-
-    #### Explicit Plain-xUnit Opt-Out Form
-
-    With an explicit BDDfy opt-out, the equivalent form preserves the same step
-    responsibilities and GWT semantics.
-
-    ```csharp
-    [Fact]
-    public async Task Should_return_zero_when_query_month_has_no_budget()
-    {
-        GivenMonthlyBudget("202102", 28m);
-        var actual = await WhenQueryingBudget(
-            new DateOnly(2021, 1, 1), new DateOnly(2021, 1, 2));
-        ThenAmountShouldBe(actual, 0m);
-    }
-    ```
-
-    Test the concrete Use Case directly for business-flow behavior and mock its
-    outbound ports. Handler adapter tests remain separate and narrow: verify only
-    Command-to-Input mapping, exactly one Use Case invocation, and delivery-specific
-    failure mapping. A Handler test that mocks a Repository must not duplicate
-    responsibility for business-flow testing.
 
     ---
   relocation_provenance:
@@ -1252,7 +1229,7 @@ rules:
   - testing/profile-based-testing.md
   - testing/test-standards.md
   status: active
-  source_file_sha256: 9b3d3c53068802827c3e5b535289ca2b761242e1dcf1386c8bddf6ed15e87c41
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
   normative_text_sha256: 2c19a84c144f1a39b3cd719a6d9cfc2e9ce7a4ac52124d32e6e50a8bf22d6cd8
   normative_text: |
     ### 6. Mocking Library Selection
@@ -1301,7 +1278,7 @@ unpacketized_documents:
     path: README.md
   migration_provenance:
     legacy_path: .dev/standards/coding-standards.md
-  source_file_sha256: 73672b834a21c963f259bb1b703de8ed9cfba6541ce3bc4252fac65d64eef873
+  source_file_sha256: 55fd7324039c2894c38154fcdd41c920a94f751e78712c04e565aa4e471c8421
   packet_state: identity-allocation-required
   resolver_disposition: unpacketized-fail-closed
   reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
@@ -1771,7 +1748,7 @@ unpacketized_documents:
     path: references/policy-rationale.md
   migration_provenance:
     legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
-  source_file_sha256: fcf52dde41277b65b544ea06629a16c614f9f382a69f94ffb4233bdc06cd60d2
+  source_file_sha256: f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a
   packet_state: identity-allocation-required
   resolver_disposition: unpacketized-fail-closed
   reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
@@ -1887,7 +1864,7 @@ unpacketized_documents:
     path: testing/test-standards.md
   migration_provenance:
     legacy_path: .dev/standards/best-practices.md
-  source_file_sha256: ef48f4dca5af6d63afced986469c5f17e082d66c45c8ae70fbee936acc0dca27
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
   packet_state: identity-allocation-required
   resolver_disposition: unpacketized-fail-closed
   reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source

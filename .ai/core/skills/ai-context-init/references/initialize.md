@@ -68,15 +68,56 @@ specification authoring routes are candidates only when available and selected.
 Do not require another skill installation or create another workflow just to
 make that handoff.
 
-Use [AGENTS](../templates/public-root/AGENTS.md) as the baseline for a missing root.
-Retain its scope, progressive loading, authorization and truthful validation rules.
-Fill Repository-Specific Context with evidence-backed facts, command working
-directories and selected navigation. Resolve actual installed runtime entry names
-(original or prefixed) rather than assuming either. A missing skill installation
-does not block project context and must not produce a link to a nonexistent route.
+## Write the project entry
 
-Optional resources are [CLAUDE](../templates/public-root/CLAUDE.md),
-[README](../templates/public-root/README.md),
+For a missing root, adapt the [AGENTS seed](../templates/public-root/AGENTS.md).
+Keep its scope, progressive loading, authority, confidentiality, validation
+and reporting protections usable without following a link. Resolve team
+policy before work. Use the target's canonical language and preserve its
+entry mechanism. A new [Claude entry](../templates/public-root/CLAUDE.md)
+imports the actual canonical AGENTS path without duplicating its rules.
+
+Replace the prompt in Repository-Specific Context with verified identity,
+constraints, essential paths and commands. Point each task to the relevant
+owner using real relative links. For example, a small library with a README
+and one known check can use those facts in the root alone. Link the actual
+product source for behavior, contribution rules for changes, the project
+index for navigation and a starter guide for a first task only where present.
+Do not invent paths, additional policies, a setup step or a service to fill a gap.
+
+## Add routes only where applicable
+
+Use accepted decisions, actual settings and task needs. Skip unused topics.
+Neither an installed capability nor an existing directory establishes adoption.
+For each applicable task, give the trigger and a working link to the project
+rule in the fact zone. Reuse equivalent guidance and keep one owner for the
+detail. During refresh, update only authorized facts and navigation for
+existing decisions.
+
+| Project activity | Resolve only the applicable guidance |
+| --- | --- |
+| Delegated work | The adopted [delegation and cost](../templates/collaboration-topics.md#delegation-and-cost) rules and model policy. Link to the policy without copying model mappings. |
+| A role registry | The actual registry, provenance and [registered roles](../templates/collaboration-topics.md#registered-roles). Delegation alone does not imply a registry. |
+| Public tickets, PRs or reviews | The boundary for [public requirements and pull requests](../templates/collaboration-topics.md#public-requirements-and-pull-requests), including comments. |
+| Execution records or transfers | The chosen [work records and handoff](../templates/collaboration-topics.md#work-records-and-handoff) route and access limits. |
+| Adopted engineering checks | The actual [engineering policy](../templates/collaboration-topics.md#engineering-policy) decision, commands and opt-outs. |
+| Framework capabilities | Check the [actual selection](../templates/collaboration-topics.md#framework-selection), installation and adoption separately. Never infer knowledge from a preset name. |
+
+These links are authoring aids. In the target, link verified project guidance,
+never these templates or private records. For missing foundations, adapt the
+needed clauses in an authorized project document. If only the root may be
+written and no equivalent destination exists, keep the applicable rules and
+exceptions there. If authority, a decision or a required route is missing,
+retain the restriction and state the gap. Never activate a capability to
+resolve it. Preserve actual CLI routing links and consent rules for
+cross-boundary work.
+
+For installed skills resolve verified original or prefixed runtime names.
+Missing skills do not prevent independent initialization work.
+
+## Other authoring resources
+
+Optional resources are [README](../templates/public-root/README.md),
 [development overview](../templates/public-catalogs/dev/README.MD),
 [development index](../templates/public-catalogs/dev/INDEX.md),
 [project inventory](../templates/project-config.template.yaml),
@@ -90,16 +131,6 @@ Its optional technology selections and architecture capability selections record
 target decisions separately from owner-imposed technology constraints. Empty
 collections adopt no technology or profile; preserve the target's existing format
 and decision destination rather than requiring this seed or its example path.
-
-Keep the root entry concise but usable on its own for essential scope,
-authorization and truthful reporting. Add a small task-to-document reading map
-using actual relative paths: product/behavior work reads the relevant product
-source; changes follow the selected collaboration rules and check commands;
-the first-task guide is read when beginning a selected starter task. A Markdown
-link or a file under `.dev` does not prove runtime loading. Preserve the selected
-runtime entry mechanism; a new Claude entry imports the actual canonical AGENTS
-path. Do not duplicate whole policies in both entries or claim a client loaded
-them without observed execution.
 
 Adapt both first-task examples to real evidence and available capabilities.
 Select an already-defined bounded change rather than asking the agent to invent
@@ -161,11 +192,10 @@ assessment not performed. Treat it as a review prompt, not confirmed policy drif
 or permission to edit. An unchanged managed payload can coexist with an older
 project entry; do not limit this review to newly added files.
 
-For a selected refresh, verify the target's actual installation selection,
-configuration, model policy and any selected resource registries. Update their
-purpose and reading triggers in the existing root fact zone and project index.
-Resolve the actual layout, including supported legacy locations; link only
-existing resources. Their presence alone does not establish policy adoption.
+For a selected refresh, recheck only the affected
+[routes and their evidence](#add-routes-only-where-applicable).
+Update authorized purposes and reading triggers in the existing fact zone
+and project index. Do not add policy clauses during a factual refresh.
 
 Compare relevant starter clauses with current project meaning and adopted
 decisions. Report missing navigation separately from changed collaboration rules.
@@ -195,9 +225,11 @@ edit managed `.ai/core/` or runtime skill entries, forge an installation lock, o
 change installation selection as part of document initialization. Context authoring
 does not migrate or recover a legacy published package format.
 
-Read back actual changed files and review the diff. Check local links against real
-destinations, parse authored YAML/JSON where applicable, and ensure no unresolved
-seed prompts, copied source-project facts or unintended changes remain. Confirm
+Read back actual changed files and review the diff. Check that each task's links
+reach the intended files and headings. Confirm that no optional
+route was inferred from a name or copied from a package. Parse authored
+YAML/JSON where applicable. Remove unresolved seed prompts, copied source
+facts and any unintended changes to the proposed output. Confirm
 unchanged custom sections and files against their captured bytes/diff. For commands,
 record source, working directory, prerequisites and `discovered`, `executed-passed`,
 `executed-failed`, `blocked` or `not-configured`. Run only selected authorized checks;
@@ -205,7 +237,7 @@ do not run installation, deployment or a broad suite merely to fill a table.
 
 Return the actual files, meaningful changes, unresolved decisions and verification
 limits. Installing this skill is not initialization; initialized documentation is
-not proof that an agent follows it, that the product runs, or that CI passed.
+not proof that an agent loaded a linked rule, followed it, ran the product or passed CI.
 
 Stop once the requested starting point is usable: the entry leads to relevant
 facts and authority, permitted work and actual check status are understandable,

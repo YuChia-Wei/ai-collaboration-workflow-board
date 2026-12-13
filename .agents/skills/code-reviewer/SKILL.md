@@ -5,7 +5,7 @@ description: "Review selected code, a diff or concrete implementation guidance f
 
 # code-reviewer
 
-Codex entry for `code-reviewer@0.2.26`: read [the installed skill](../../../.ai/core/skills/code-reviewer/SKILL.md).
+Codex entry for `code-reviewer@0.2.30`: read [the installed skill](../../../.ai/core/skills/code-reviewer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/code-reviewer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 
@@ -13,6 +13,7 @@ This package declares `configuration: null`. It needs no framework configuration
 
 Selected installed resources:
 
+- [references/knowledge.md](../../../.ai/core/skills/code-reviewer/references/knowledge.md)
 - [references/review.md](../../../.ai/core/skills/code-reviewer/references/review.md)
 
 For the selected operation, read its declared instructions when `execution: instruction`; use its declared tool when `execution: tool`.

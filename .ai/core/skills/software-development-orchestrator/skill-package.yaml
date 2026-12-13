@@ -1,6 +1,6 @@
 metadata_version: 4
 id: software-development-orchestrator
-version: 0.5.6
+version: 0.5.8
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:

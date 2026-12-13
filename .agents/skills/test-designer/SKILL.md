@@ -5,7 +5,7 @@ description: "Design or review tests and formal test specifications from source 
 
 # test-designer
 
-Codex entry for `test-designer@0.4.26`: read [the installed skill](../../../.ai/core/skills/test-designer/SKILL.md).
+Codex entry for `test-designer@0.4.29`: read [the installed skill](../../../.ai/core/skills/test-designer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/test-designer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 
@@ -14,7 +14,11 @@ This package declares `configuration: null`. It needs no framework configuration
 Selected installed resources:
 
 - [references/design.md](../../../.ai/core/skills/test-designer/references/design.md)
+- [references/examples.md](../../../.ai/core/skills/test-designer/references/examples.md)
 - [references/formal-test-template.md](../../../.ai/core/skills/test-designer/references/formal-test-template.md)
+- [references/history.md](../../../.ai/core/skills/test-designer/references/history.md)
+- [references/knowledge-topics.md](../../../.ai/core/skills/test-designer/references/knowledge-topics.md)
+- [references/knowledge.md](../../../.ai/core/skills/test-designer/references/knowledge.md)
 - [references/review.md](../../../.ai/core/skills/test-designer/references/review.md)
 
 For the selected operation, read its declared instructions when `execution: instruction`; use its declared tool when `execution: tool`.

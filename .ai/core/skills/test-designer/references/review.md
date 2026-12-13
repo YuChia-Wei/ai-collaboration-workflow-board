@@ -1,81 +1,13 @@
 # Review a fixed test design
 
-## Selected installed knowledge for review
+Use the target's own sources and rules for read-only test review.
+Skip the optional reader unless the caller requests installed knowledge or
+the target requires it. In that case, follow [the knowledge protocol](knowledge.md)
+for capability `test-design` and operation `review` before reading
+selected resources. Consult the [topic map](knowledge-topics.md) only for
+the relevant question.
 
-For requested knowledge coverage, take the caller's explicit canonical
-`project_root`, externally observed raw `expected_lock_sha256` for
-`.ai/framework.lock`, installed selection/lock, capability `test-design`,
-operation `review`, execution mode, affected paths/file types, technology,
-requested coverage and permitted target authority inputs. Supply `authorities`
-as the exact deduplicated closed `{path, sha256, selector}` allowlist from
-selected bindings; duplicate (path, selector) or a raw-hash mismatch is invalid.
-Do not infer technology from a file suffix or select a package implicitly.
-
-Use the read-only
-`distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
-through the verified engine-2 source closure in an isolated `-I -B` host, or
-follow that same installed-file reader protocol without introducing a second
-lock/metadata parser or ambient source-checkout import. The reader verifies the
-complete installed lock-2 identity and member closure, managed state and raw
-authority hashes. An absent/legacy lock, stale identity, drift, unsafe path or
-undeclared authority raises `InstallationError` or `DistributionError`;
-there is no partial index. Without a verified index, continue only unaffected
-common work and report requested specialist coverage unavailable or blocked.
-Never fall back to source-tree package links or save configuration implicitly.
-
-The successful reader returns exactly `lock_sha256`, `candidate_identity`,
-`desired_sha256`, `resources`, `bindings`, `authorities` and
-`semantic_applicability: target-owned`. Each resource row gives package,
-version, resource_id, installed member path, raw SHA-256 and the closed Resource
-(kind, rule_ids, capabilities, operations, technology_profile). Bindings are
-the exact saved selection rows. Returned authorities have
-`status: raw-hash-matched`; semantic applicability remains target-owned.
-
-Treat metadata-4 `knowledge_consumption` resources as an allowed set, not an
-instruction to load all of them. Intersect it with the verified selected
-packages/resources, saved bindings, matching capability/operation/execution-mode,
-path-prefix, technology-profile and file-type selectors, and this task. Read
-only needed installed `.ai/core/knowledge/<id>/<member>` bytes with bounded
-direct reads matching the returned raw SHA-256. Re-observe the exact lock,
-markers and authority hashes around those reads; discard the result on drift.
-
-Knowledge explains and examples illustrate. Normative rules require adopted
-binding and the existing target-owned resolver/gate; an index or source catalog
-grants neither applicability nor approval. A selected resource without a
-matching binding supplies no adopted normative coverage. Preserve conditional
-rules as conditional, and let the named target owner interpret authority
-selectors and predicates. Stale, ambiguous or conflicting target authority
-blocks the affected normative judgment. Do not re-request adoption for an
-unchanged saved binding.
-
-Return a transient result with `status` (available, unavailable or blocked),
-`loaded_resources` (package, version, resource_id, member, sha256, use_as),
-`applicable_rule_ids`, `conditional_rule_ids`, `authorities` (path, sha256,
-selector), `coverage` (capability, operation, technology_profile, status,
-missing) and `diagnostics` (code, relative_path_or_null, reason,
-next_action). Name each missing package, resource, authority, rule or target
-predicate required for requested coverage. Optional absence is unavailable;
-required specialist gaps cannot be reported as covered. Continue unaffected
-common work with that limit disclosed. Persist only when the actual task
-authorizes a destination; no new record family or implicit config write.
-
-## Select relevant guidance and bind the subject
-
-Use the [shared optional-knowledge topic map](design.md#select-only-relevant-optional-knowledge)
-to locate boundary, mutation, Test Spec and Gherkin guidance within the
-verified task-selected allowlist. This navigation
-does not require running design or reading the whole design method. Select each
-resource independently under this review operation's installed-resource protocol
-and its own matching saved binding/selectors.
-
-Choose guidance for the actual review question: unresolved rules or example
-status, example precision and oracles, design-to-execution claims, requested
-Gherkin syntax, fault detection, architecture evidence boundaries, formal-artifact migration or
-target `.feature` enablement/storage. Examples remain illustration.
-Neither BDD knowledge nor GWT syntax is a prerequisite for general test review.
-General and GWT handoff contracts are optional task-selected guidance, not a
-requirement to load both. Missing optional knowledge leaves its named coverage
-unavailable; continue common review supported by caller sources and these criteria.
+## Bind the subject
 
 Bind the fixed artifact path/version and digest, or quote the bounded inline
 design. Record behavior sources, IDs, revisions/status, verification goal,
@@ -98,6 +30,16 @@ wrong result through the fixture to an independent assertion. Clearing empty
 history can leave every check green. Report this blind spot as a prediction
 unless supplied evidence shows the actual failure.
 
+Compare only the relevant example with the target contract. Its limits,
+case IDs and facilities are never review criteria.
+
+- Would [replay](examples.md#boundary-and-replay) or
+  [replacement after rejection](examples.md#state-after-rejection) escape a count check?
+- Does the [real form](examples.md#form-and-delayed-response) distinguish identity from revision?
+- Could an offline source mask a [recovery defect](examples.md#isolated-recovery)?
+  Check [racing writers](examples.md#concurrent-first-publication) and
+  [interruption](examples.md#interrupted-first-publication) as separate claims.
+
 | Criterion | Inspect for |
 | --- | --- |
 | Source authority | Agreed, proposed, observed and unknown behavior stay distinct; no invented approval or requirement |
@@ -110,6 +52,12 @@ unless supplied evidence shows the actual failure.
 | Format fidelity | Expressions preserve accepted behavior and outcomes |
 | Handoff | IDs, oracle, setup, boundaries and unresolved decisions survive implementation; no invented results |
 | Cost and conventions | Protection justifies false failures/upkeep; refactors preserve contracts; target authority, not examples or runner defaults, supplies rules |
+
+For a business rule, could the calculation pass while the decision is
+wrong? Check whether the example preserves the stakeholder's situation,
+outcome and reason. For a purely technical property, accept a focused
+Arrange/Act/Assert (3A) design if the target permits it and no scenario
+or step format is required. Leave step implementation to the implementer.
 
 For GWT or Gherkin, check each Then/And, independent scenario setup and meaningful
 primary event or justified sequence. Separate syntax defects from optional
@@ -126,9 +74,10 @@ exists, runs or covers the intended behavior. Missing specialist guidance or
 conflicting target authority limits the affected judgment, not unrelated review.
 Valid alternative expressions or levels may establish the same selected claim.
 
-For history-dependent claims, inspect whether setup injects the desired final
-state or actually executes the necessary operations on one identity. Check
-intermediate assertions, preserved earlier records, rejected side effects and
+For [history-dependent claims](history.md), distinguish a
+[final-state fixture](examples.md#fixture-or-history) from the necessary
+operations on one identity. Check intermediate assertions, preserved earlier
+records, prohibited side effects and
 source-derived quantities. A correct final-state fixture cannot establish earlier
 transitions. Check asynchronous acceptance/wait/completion separately when relevant.
 Retain gaps and old results with their actual revisions after a rule change.

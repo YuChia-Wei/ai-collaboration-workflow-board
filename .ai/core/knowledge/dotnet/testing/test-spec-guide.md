@@ -12,7 +12,13 @@ This optional guide describes a target-selected formal-test specification. Use t
 target's requested artifact, adopted GWT rules, template and configurable document
 root. Example `.dev/specs` paths are conventions, not required storage bindings.
 
-When the target adopts this GWT profile, preserve Given-When-Then in test designs and C# tests rather than silently substituting 3A. BDDfy is the default tool. If the target team decides not to introduce BDDfy, plain xUnit tests must still preserve an explicit Given, When, and Then structure. `.feature` files are optional; see [Gherkin feature storage](gherkin-feature-storage.md) for enablement conditions and official storage conventions.
+For the adopted profile, use [test standards](test-standards.md) section 3.1.
+Keep the business decision, reason and observable outcome in a concrete
+Given-When-Then example. Carry named steps into implementation. Purely
+technical checks may use 3A where no scenario or step requirement applies.
+Use Case and integration scenarios default to BDDfy unless the team explicitly
+opts out. See [Gherkin feature storage](gherkin-feature-storage.md) for when
+to use optional `.feature` files.
 
 ## 1. When to Create a Test Spec
 
@@ -98,10 +104,11 @@ interactions. Explain what the selected checks can establish.>
 | --- | --- | --- | --- | --- |
 | <preserved ID> | <sourced value, not production output> | <state / fixture needs> | <operation or justified sequence> | <outcome> |
 
-## Given-When-Then
+## Scenarios and technical checks
 
-<Retain the adopted GWT form, all supplied outcomes and source/case IDs. A
-rejection-only scope does not require inventing a happy path.>
+<Retain the adopted GWT form, all supplied outcomes and source/case IDs.
+Identify the property for a technical check. A rejection-only scope does
+not require inventing a happy path.>
 
 ## Planned observations
 
