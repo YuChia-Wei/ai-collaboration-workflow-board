@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <ArchPreceptVersion>0.2.0</ArchPreceptVersion>
+    <ArchPreceptVersion>0.3.0</ArchPreceptVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="ArchPrecept.Analyzers.Core" Version="[$(ArchPreceptVersion)]" />

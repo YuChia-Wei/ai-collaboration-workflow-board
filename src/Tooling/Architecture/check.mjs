@@ -46,11 +46,15 @@ for (const group of Object.keys(groups)) {
 
 const central = "Directory.Packages.props";
 assert.deepEqual(all.filter(file => basename(file) === central), [central], "Expected a single CPM version source");
-const packages = items(xml(central), "PackageVersion").map(item => item.Include.toLowerCase());
+const versions = xml(central);
+const archPreceptVersion = versions.match(/<ArchPreceptVersion>([^<]+)<\/ArchPreceptVersion>/)?.[1];
+assert(archPreceptVersion, "Expected a central ArchPrecept version");
+const packages = items(versions, "PackageVersion").map(item => item.Include.toLowerCase());
 assert.equal(packages.length, new Set(packages).size, "Duplicate central package version");
 const resolved = new Map();
 const withoutRoles = [];
 let roles = 0;
+let methods = 0, observed = 0, noTargets = 0;
 for (const path of projects) {
   const project = name(path);
   const folder = dirname(path);
@@ -66,6 +70,7 @@ for (const path of projects) {
   if (project.endsWith(".Domains")) assert.equal(layer, "domain", project);
   if (project.endsWith(".Applications")) assert.equal(layer, "application", project);
   const expected = items(config, "Expected");
+  const mappings = items(config, "Role");
   roles += expected.length;
   assert(restore.originalTargetFrameworks.length, project + ": missing target framework");
   for (const framework of restore.originalTargetFrameworks) {
@@ -83,12 +88,18 @@ for (const path of projects) {
       const key = Object.keys(assets.libraries).find(key => key.toLowerCase().startsWith(id.toLowerCase() + "/"));
       assert(key, project + ": missing restored package " + id);
       const version = key.split("/")[1];
+      if (id.startsWith("ArchPrecept.")) {
+        assert.equal(version, archPreceptVersion, project + ": restore " + id + " at the central version");
+      }
       assert.equal(version, resolved.get(id) ?? version, project + ": divergent package " + id);
       resolved.set(id, version);
     }
     const sarif = json(join(folder, "obj", "archprecept-" + configuration + "-" + framework + ".sarif"));
-    const status = analyzer(project, sarif.runs.flatMap(run => run.results), layer, expected);
-    if (status === "no-recognized-roles") withoutRoles.push(project);
+    const evidence = analyzer(project, sarif.runs.flatMap(run => run.results), layer, expected, mappings);
+    if (evidence.status === "no-recognized-roles") withoutRoles.push(project);
+    methods += evidence.methods;
+    observed += evidence.observed;
+    noTargets += evidence.noTargets;
   }
   if (!project.endsWith(".Tests")) {
     for (const source of all.filter(file => file.startsWith(folder + "/") && file.endsWith(".cs"))) {
@@ -97,5 +108,7 @@ for (const path of projects) {
   }
 }
 console.log("PASS Board architecture:", projects.length, "projects,", resolved.size, "central packages,",
-  roles, "expected ArchPrecept roles. APDDD0002 reports scope only.");
+  roles, "expected ArchPrecept roles.");
+console.log("ArchPrecept", archPreceptVersion, "APDDD1031:", methods, "method checks across",
+  observed, "types,", noTargets, "types without targets.");
 console.log("Loaded without recognized source roles:", withoutRoles.join(", ") || "none");

@@ -61,7 +61,11 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 
 ## 驗證
 
-`npm run build` 建置前端和整個方案。`npm run check:architecture` 檢查專案參考、寫入權及分析器結果。還原完成後，可用 `node Tooling/Architecture/probe.mjs <既有暫存目錄>` 編譯正反例檢查 APDDD1031。`npm test` 也會執行此檢查與 Git 訊息規則的反例。每次 C# 編譯載入 `ArchPrecept.Analyzers.Core`，版本與測試套件由 [Directory.Packages.props](Directory.Packages.props) 統一管理。[NuGet.Config](NuGet.Config) 將這個方案的還原來源限定為 nuget.org。各專案在 `obj/` 輸出 SARIF。編譯警告視為錯誤。領域角色與各編譯單元的可評估範圍可從 SARIF 的 `APDDD0002` 查看。[ArchPrecept](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.2.0)
+`npm run build` 建置前端和整個方案。[Directory.Packages.props](Directory.Packages.props) 將 `ArchPrecept.Analyzers.Core` 與 `ArchPrecept.Contracts.Domain` 固定在 [0.3.0](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.3.0)。[NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。每個 C# 專案在編譯時載入分析器，將警告視為錯誤，在 `obj/` 輸出 SARIF。
+
+建置後執行 `npm run check:architecture`，核對專案參考、寫入權、還原版本和[預期角色](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)。對聚合與實體，依 `APDDD0002` 分列 `APDDD1031` 實際檢查的方法數及無適用方法的型別數。其他規則僅有適用資訊時，執行情形仍未知。`npm test` 包含這項架構檢查及架構、Git 訊息規則的反例。
+
+[CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行。它在隔離專案編譯同一個聚合，核對傳入 `DateTimeOffset` 成功、傳入 `TimeProvider` 被 `APDDD1031` 擋下，且兩次都有方法層級的檢查紀錄。
 
 `dotnet test Board.slnx` 執行六個 .NET 測試專案。`npm test` 另執行實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的驗收。測試使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。[情境與執行入口對照](../.dev/specs/tests/internal-mvp.md)
 

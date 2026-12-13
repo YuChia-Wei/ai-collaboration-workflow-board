@@ -8,9 +8,11 @@
 | --- | --- |
 | 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、Sources 各有一組 Domains 與 Applications。10 個核心、6 個主機與支援、6 個測試專案合計 22 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
 | 建置各業務範圍 | 每個 Domains 可獨立編譯，不參考其他 Board 專案。每個 Applications 的專案參考僅指向同組 Domains。SQLite adapter 實作應用介面，Web API 組裝用例及 adapter。反向參考主機或儲存層須使檢查失敗。 |
-| 同組責任 | ProductRegistry 和 ProductBacklog、SourceCatalog 和 SourceReplica 各自保有名稱空間及子目錄。檢查同組存取和跨組參考，單看專案數量無法發現越權寫入。 |
-| 載入 ArchPrecept | 依專案設定檢查 SARIF 的角色、適用規則與診斷。已宣告的聚合須能被辨識，例如 ProductRegistry 的 Product、ProductBacklog 的 Backlog 和 SprintCalendar，以及 SourceCatalog 的 CatalogSnapshot。缺少預期角色或報告時標記證據缺口。 |
-| 驗證規則生效 | 在隔離的測試專案使用相同分析器及儲存庫設定。對同一聚合，傳入 DateTimeOffset 應成功建置，改傳 TimeProvider 應由 APDDD1031 阻擋。兩次都須查到規則適用。這項對照只證明該規則及受測角色。 |
+| 同組責任 | ProductRegistry 和 ProductBacklog、SourceCatalog 和 SourceReplica 各自保有名稱空間及子目錄。共用組件根目錄不得放置儲存介面標記。同組存取和跨組參考都須檢查。 |
+| 載入 ArchPrecept | 比對還原與集中管理的版本，依專案、分層及 `Expected` 檢查當次編譯的 SARIF。Product、Backlog、SprintCalendar、CatalogSnapshot 等預期聚合須被辨識。缺報告、設定錯誤、未評估或漏掉預期角色時檢查失敗。分列載入但未辨識角色的專案。 |
+| 對應儲存介面 | [ProductPlanning](../../../../src/ProductPlanning/DomainCore/ProductPlanning.Applications/archprecept.project.xml) 直接指定 IProductRegistry 和 IProductBacklog，[Sources](../../../../src/Sources/DomainCore/Sources.Applications/archprecept.project.xml) 直接指定 IProductCatalog 和 ISourceReplica。每個介面各有一筆完整型別與組件的 `repository` 映射及一筆 `Expected`，兩個專案各辨識兩個儲存介面。 |
+| 核對 APDDD1031 | 對每個預期聚合和實體，以同一型別、角色及規則比對未抑制的 `APDDD0002`。`applicable` 須有方法層級的 `evaluated`，`not-applicable` 另計為無適用方法。只有適用宣告、停用、遺漏或證據矛盾均須失敗。其他規則未提供執行證據時保留未知。 |
+| 驗證規則生效 | 在隔離的測試專案使用相同分析器及儲存庫設定。對同一聚合，傳入 DateTimeOffset 應成功建置，改傳 TimeProvider 應只由 APDDD1031 阻擋。兩次都須查到該方法已檢查。這項對照只證明該規則及受測角色。 |
 
 ## 執行入口及資料歸屬
 

@@ -5,6 +5,7 @@ import { copyFileSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmS
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { clockParameterChecks } from "./rules.mjs";
 
 const src = fileURLToPath(new URL("../../", import.meta.url));
 assert(process.argv[2], "Usage: node Tooling/Architecture/probe.mjs <existing scratch directory>");
@@ -33,11 +34,8 @@ public sealed class Offer : IAggregateRoot<string>
   assert.equal(reports.length, 1, output);
   const report = JSON.parse(readFileSync(join(scratch, "obj", reports[0]), "utf8"));
   const results = report.runs.flatMap(run => run.results);
-  assert(results.some(entry => {
-    const scope = entry.properties?.customProperties;
-    return entry.ruleId === "APDDD0002" && scope?.type === "Probe.Domains.Offer" &&
-      scope.diagnosticId === "APDDD1031" && scope.status === "applicable";
-  }), "ArchPrecept did not recognize the test aggregate for APDDD1031.\n" + output);
+  assert.equal(clockParameterChecks(results, "Probe.Domains.Offer", "aggregate"), 1,
+    "APDDD1031 must evaluate the single Observe method.\n" + output);
   return { output, status: result.status, errors: results.filter(entry => entry.level === "error") };
 }
 

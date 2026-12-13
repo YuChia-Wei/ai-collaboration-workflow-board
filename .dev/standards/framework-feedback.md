@@ -15,6 +15,12 @@
 
 ## ArchPrecept 0.2.0
 
-將兩個獨立儲存介面各自宣告為同一專案的 `Role name="repository"` 可重現 APDDD0001 Duplicate entry。Board 使用單一明確標記介面，並保留每個具體介面的 Expected。建議文件示範此模式，或支援同角色多個明確識別型別及重複映射檢查，以避免因分析工具需要而引入純標記。
+將兩個獨立儲存介面各自宣告為同一專案的 `Role name="repository"` 可重現 APDDD0001 Duplicate entry。Board 當時使用單一明確標記介面，並保留每個具體介面的 Expected。建議文件示範此模式，或支援同角色多個明確識別型別及重複映射檢查，以避免因分析工具需要而引入純標記。
 
 APDDD0002 可用於檢查載入狀態及辨識數量。建議分列已載入、已辨識、規則已評估、規則無適用對象四種訊息，顯示各條規則所涵蓋的型別及跳過原因。Board 的[架構檢查](../../src/Tooling/Architecture/check.mjs) 另檢查實際參考與明文寫入，無法涵蓋動態 SQL 或所有生成碼。[獨立樣本](../../src/Tooling/Architecture/probe.mjs) 用 DateTimeOffset 成功、TimeProvider 觸發 APDDD1031 的對照確認單一規則有效。沒有角色的入口、工具或測試需分別判讀。
+
+## ArchPrecept 0.3.0 回驗
+
+先只更新版本，保留原映射建置，再依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)移除兩個標記並直接映射四個介面。ProductPlanning 與 Sources 兩個 Applications 專案的 `repository` 辨識數各從 3 回到 2，四個預期契約都保留，未再出現 APDDD0001。方案以外若有程式引用已移除的公開標記，需改用所屬模組的介面。
+
+用同一版報告工具比對兩版編譯的 SARIF。0.2.0 的 APDDD1031 只見 9 個適用型別，執行情形未知。0.3.0 在 7 個型別上記錄 87 次方法檢查，Item 和 Sprint 沒有適用方法。這是本次建置的觀察值。Board [檢查程式](../../src/Tooling/Architecture/rules.mjs)依每個預期型別的證據判定，不固定方法總數，也不將其他規則的 `unknown` 計為通過。

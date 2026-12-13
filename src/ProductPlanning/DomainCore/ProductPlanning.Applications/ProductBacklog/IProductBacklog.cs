@@ -19,7 +19,7 @@ public sealed record BacklogReceipt(Guid ProductId, Guid OperationId, bool Accep
 public sealed record BacklogView(int Revision, IImmutableList<Item> Items, IImmutableDictionary<string, ItemFlow> Flows,
     int CalendarRevision, SprintSettings SprintSettings, IImmutableList<Sprint> Sprints);
 
-public interface IProductBacklog : ProductPlanning.Applications.IPlanningRepository
+public interface IProductBacklog
 {
     BacklogView Get(Guid productId);
     BacklogReceipt? FindReceipt(Guid productId, Guid operationId);

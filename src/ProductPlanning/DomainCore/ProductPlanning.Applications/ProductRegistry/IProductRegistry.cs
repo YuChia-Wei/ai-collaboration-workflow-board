@@ -13,7 +13,7 @@ public sealed record ProductSummary(Guid Id, string Name, int Revision)
 public sealed record ProductPage(IReadOnlyList<ProductSummary> Items, Guid? NextCursor);
 public sealed record RegistrationReceipt(Guid ProductId, Guid OperationId, bool Accepted, int Revision, ProductSummary? Product, string? Error);
 
-public interface IProductRegistry : ProductPlanning.Applications.IPlanningRepository
+public interface IProductRegistry
 {
     ProductPage List(int limit, Guid? cursor);
     Product? Get(Guid id);

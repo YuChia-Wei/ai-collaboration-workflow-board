@@ -5,7 +5,7 @@ namespace SourceReplica.Applications;
 
 public sealed record ReplicaAccess(string Owner, JsonObject Actor, bool CanRead, bool CanPlan);
 
-public interface ISourceReplica : Sources.Applications.ISourceRepository
+public interface ISourceReplica
 {
     JsonNode ExecuteCommand(CommandEnvelope command, string digest, string owner);
     JsonNode ExecuteQuery(QueryEnvelope query, string owner, bool canPlan);
