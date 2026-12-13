@@ -2,6 +2,8 @@
 
 [開發與設計紀錄規範](standards/development.md) · [Git 提交規範](standards/git.md) · [AICF 與 ArchPrecept 回饋](standards/framework-feedback.md)
 
+[AICF 選配、Python 環境與維護](../FRAMEWORK-INSTALLATION.md) · [歷次安裝與升級紀錄](guides/framework-installation-history.md)
+
 [產品規格索引](specs/README.md) 收錄產品規劃、工作協作、交付、來源閱讀及可攜資料的行為契約。實際測試路徑見 [MVP 驗收對照](specs/tests/internal-mvp.md)。
 
 - [設計討論、候選方案與技術選型](design/decisions/README.md)

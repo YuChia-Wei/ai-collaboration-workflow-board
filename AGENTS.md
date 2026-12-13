@@ -61,8 +61,12 @@ with an empty bindings list. Select relevant resources explicitly and preserve
 Board's existing decisions. `ai-context-governance`, local backlog, `user-story-author`, `workflow-records`,
 Claude entries and sub-agent profiles are not selected.
 
-See [Framework installation](FRAMEWORK-INSTALLATION.md) for exact versions,
-validation and maintenance.
+For an operation that requires Python, use `uv python find --no-python-downloads`
+first. If it needs PyYAML, check `uv pip show --python <path> PyYAML` and
+verify the import with that same interpreter. A missing `python3` alias or a
+package missing from one environment is inconclusive. See the
+[Framework guide](FRAMEWORK-INSTALLATION.md#python-與-pyyaml) for environment
+selection, validation and maintenance.
 
 ## Portable specifications
 
