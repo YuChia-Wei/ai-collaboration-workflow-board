@@ -8,11 +8,13 @@
 | --- | --- | --- |
 | 原生規劃 | ProductBacklog 擁有五種 PBI、父子關係、Bug 受影響的 Story、同層排序、各卡版本及可選的 Sprint 識別。卡片、流程設定與轉換共用待辦修訂。SprintCalendar 管理同產品的週期與具名期間，使用獨立的行事曆修訂。 | [原生待辦與 Sprint](backlog/native-backlog.spec.md) · [生命週期](backlog/lifecycle-and-delivery.spec.md) |
 | 交付與環境 | 產品的交付政策、環境、可部署性、具體成果範圍、草案與交付證據、部署嘗試與獨立環境讀回，使用 delivery 修訂。工作階段、已交給特定受領人的成果及某環境實際觀察到的版本，分別呈現。 | [交付、重試、回復及讀回](backlog/lifecycle-and-delivery.spec.md#交付部署嘗試與環境讀回) · [交付命令與欄位](../../../src/BC-Contracts/Planning/README.md#交付與環境) |
-| 已觀察的外部 PBI | Catalog 接受提供者送達的一份帶版本的產品觀察。外部系統持有原始 Issue 與 Project 欄位。 | 下節及 [規劃查詢與寫入](../../../src/BC-Contracts/Planning/README.md) |
+| 已觀察的外部 PBI | ExternalSources 的 SourceObservation 接受提供者送達的一份帶版本的產品觀察。外部系統持有原始 Issue 與 Project 欄位。 | 下節及 [規劃查詢與寫入](../../../src/BC-Contracts/Planning/README.md) |
 | 執行與關聯 | Workflow 保存目標、原始工作範圍、每次選取、現有關聯及協作修訂。原生協作命令沿同一 WorkflowRef 與版本繼續。 | 下節及[工作流聚合](../collaboration/workflow/entity/workflow.spec.md) |
 | 跨產品總覽 | ProductOverview 依目錄與已記錄的工作狀態產生可讀清單。更新產品、待辦或流程，均須回到持有該項事實的能力。 | 下述首頁與雙看板操作 |
 
 ## 外部觀察與工作關聯
+
+SourceObservation 的目錄修訂保護一次整批替換。選卡比對的是卡片的來源身分與來源版本，建立或補連則由 WorkflowCollaboration 決定。即使觀察清單有更新，仍須逐張核對選取。這些操作不會在 [SourceArchive](../source-catalog/replica.spec.md) 建立工作副本。目錄涵蓋程度描述取得範圍，不能用來推斷原文已保存或已獲人類接受。
 
 1. **取得外部觀察**。在同一產品內，外部 PBI 以 repository ID 和 Issue ID 識別。畫面顯示來源的號碼、標題、開關狀態、可空的 Project 狀態、來源版本與觀察時間。兩個 repository 都有 #12 時要能各自選取。產品可用 catalog 修訂替換整份觀察。未曾載入時修訂 0、涵蓋狀態 unknown、時間為空；complete 且清單為空才表示已確認零筆。partial 表示只讀到部分項目，stale 表示沿用過期觀察。重複身分、無效的涵蓋狀態或時間拒絕寫入，舊修訂的替換回衝突。原生待辦、既有連結與歷史快照各自保留。此能力只涵蓋已提供給 Board 的來源觀察，GitHub 即時讀寫屬於後續整合。
 2. **從任一側開始工作**。可先建立無 PBI 的 workflow，也可一次選取一至多個當前原生或外部 PBI，或再補連。選取含產品內的穩定身分及來源版本。建立時保存目標及每次選取的標題、版本等來源快照。建立時的原始外部引用保持可讀，任意字串引用不能當作已建立的卡片關聯。多張卡可支援同一工作，一張卡也可有多個 workflow。

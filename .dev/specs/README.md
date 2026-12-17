@@ -11,7 +11,8 @@
 | 工作流（工作協作） | [聚合](collaboration/workflow/entity/workflow.spec.md) · [命令接受與各命令](collaboration/workflow/behaviors/command-acceptance.spec.md) · [專案範圍](collaboration/queries/project-registry-and-scope.spec.md) · [查詢與快照](collaboration/queries/workflow-context.spec.md) |
 | 接手與審閱 | [HTTP、CLI 與 MCP](collaboration/adapters/clients-and-access.spec.md) · [工作審閱](collaboration/adapters/workflow-review.spec.md) |
 | 人工工作紀錄 | [聚合](board-human/workflow/entity/workflow.spec.md) · [操作](board-human/workflow/behaviors/commands.spec.md) · [閱讀文件](board-web/adapters/document-reading.spec.md) |
-| 來源目錄與副本 | [來源目錄](source-catalog/queries/catalog.spec.md) · [固定副本、驗證及讀回](source-catalog/replica.spec.md) |
+| ExternalSources · 來源觀察 | [外部需求觀察、選取及歷史](portfolio/product-board.spec.md#外部觀察與工作關聯) |
+| ExternalSources · 來源存檔 | [唯讀固定目錄](source-catalog/queries/catalog.spec.md) · [固定副本、驗證及讀回](source-catalog/replica.spec.md) |
 | 本機可攜工作紀錄 | [表單與權限](local-records/adapters/clients-and-storage.spec.md) · [操作](local-records/workflow/behaviors/commands.spec.md) · [查詢](local-records/workflow/behaviors/queries.spec.md) · [匯出、預檢及匯入](local-records/portability/export-restore.spec.md) |
 | 驗收設計 | [情境與驗證範圍](tests/README.md) |
 

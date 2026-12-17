@@ -1,5 +1,7 @@
 # 專案的來源副本與任務看板
 
+ExternalSources 的 SourceArchive 管理專案副本。發布新版本只改變指定範圍的副本與回條，不切換唯讀固定目錄，也不替換 [SourceObservation 的產品觀察](../portfolio/product-board.spec.md#外部觀察與工作關聯)。讀者可同時得到完整的原始檔案與部分可辨識的任務。
+
 外部工具持有工作紀錄的寫入權，Board 可保存某一個來源版本，供同一產品的使用者檢索、閱讀任務及核對原始文件。來源可以是 SQLite 邏輯快照，也可以是指定的 Git commit。每次複製的範圍由清單明定。來源的狀態、作者欄位、檔案模式、工作對應及原始位元組都是歷史資料。登記副本不會建立協作流程、改變 task 狀態或移交寫入權。
 
 操作欄位、回覆、雜湊及容量依[來源副本契約](../../../src/BC-Contracts/SourceReplica/README.md)。來源清單查詢另見[來源目錄](queries/catalog.spec.md)。
