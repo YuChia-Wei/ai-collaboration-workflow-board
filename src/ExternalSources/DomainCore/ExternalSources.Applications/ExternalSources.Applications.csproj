@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../ExternalSources.Domains/ExternalSources.Domains.csproj" />
+  </ItemGroup>
+</Project>

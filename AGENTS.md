@@ -84,5 +84,7 @@ Lesson, PR store or framework configuration is implicitly initialized.
 ## Repository-specific starting point
 
 Open `src/Board.slnx` for the .NET projects. Gateway is the
-YARP entry point. Board/Presentation hosts the API. ProductPlanning groups ProductRegistry and ProductBacklog. Sources groups SourceCatalog and SourceReplica. Delivery, WorkflowCollaboration and WorkRecords each own a domain and application pair. Preserve responsibility and independent revisions inside each pair.
+YARP entry point. Board/Presentation hosts the API. ProductPlanning groups ProductRegistry and ProductBacklog.
+ExternalSources is a supporting subdomain with two bounded contexts. SourceObservation owns replaceable product observations. SourceArchive owns fixed catalog reads and immutable work replicas. Keep their revisions, receipts and write authority independent. See [the decision](.dev/design/decisions/external-sources.md).
+Delivery, WorkflowCollaboration and WorkRecords each own a domain and application pair. Preserve responsibility and independent revisions inside each pair.
 Board/Infrastructure contains the SQLite adapters. See the [product specification index](.dev/specs/README.md). Frontend/Web builds and serves React independently.

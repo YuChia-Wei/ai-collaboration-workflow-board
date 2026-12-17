@@ -28,10 +28,10 @@
 !WorkRecords/**/
 !WorkRecords/**/*.cs
 !WorkRecords/**/*.csproj
-!Sources/
-!Sources/**/
-!Sources/**/*.cs
-!Sources/**/*.csproj
+!ExternalSources/
+!ExternalSources/**/
+!ExternalSources/**/*.cs
+!ExternalSources/**/*.csproj
 !BC-Contracts/
 !BC-Contracts/**/
 !BC-Contracts/**/*.json

@@ -13,13 +13,46 @@ test("sharing an assembly does not authorize sibling imports or qualified refere
     "namespace ProductRegistry.Applications;\n" + source);
   inspect('class Create { string Name => "ProductBacklog.Domains"; } // ProductBacklog.Domains');
   assert.throws(() => inspect("using Other = global::ProductBacklog.Domains;"), /references ProductBacklog/);
-  assert.throws(() => sourceBoundary("Sources.Domains", "SourceReplica/Projection.cs",
-    "namespace SourceReplica.Domains;\nrecord Projection(SourceCatalog.Domains.CatalogSnapshot Snapshot);"),
-    /references SourceCatalog/);
+});
+
+test("ExternalSources keeps observation and archive separate in both core layers", () => {
+  dependencies("ExternalSources.Applications", ["ExternalSources.Domains"]);
+  assert.throws(() => dependencies("Sources.Applications", ["Sources.Domains"]), /unknown business group/);
+  for (const layer of ["Domains", "Applications"]) {
+    const project = "ExternalSources." + layer;
+    const inspect = (owner, code) => sourceBoundary(project, owner + "/Reader.cs", "namespace " + owner + "." + layer + ";\n" + code);
+    inspect("SourceObservation", "class Reader {}");
+    inspect("SourceArchive", "class Reader {}");
+    assert.throws(() => inspect("SourceArchive", "record Reader(SourceObservation.Domains.CatalogSnapshot Snapshot);"),
+      /references SourceObservation/);
+    assert.throws(() => inspect("SourceObservation", "using Archive = global::SourceArchive.Domains;"),
+      /references SourceArchive/);
+  }
+  assert.throws(() => dependencies("SourceArchive.Files", ["ExternalSources.Applications"]), /must not reference/);
+  assert.throws(() => sourceBoundary("SourceArchive.Files", "Reader.cs", "using SourceObservation.Domains;"),
+    /references SourceObservation/);
+});
+
+test("only the owning adapter may change observations, archive versions and their receipts", () => {
+  const inspect = (file, sql) => sourceBoundary("WorkflowBoard.Sqlite", file, 'cmd.CommandText = "' + sql + '";');
+  const catalog = "SqliteProductCatalog.cs";
+  const archive = "SqliteSourceReplica.Commands.cs";
+  for (const sql of ["INSERT INTO product_catalog VALUES (1, 2)", "DELETE FROM main.catalog_operations",
+    "UPDATE main . [product_catalog] SET snapshot = NULL"]) {
+    inspect(catalog, sql);
+    assert.throws(() => inspect(archive, sql), /writes belong to SourceObservation/);
+  }
+  for (const sql of ["UPDATE source_replica_versions SET active = 1", "INSERT OR IGNORE INTO source_replica_operations VALUES (1)",
+    "DELETE FROM\\nsource_replica_heads", "DELETE\\tFROM main . [source_replica_heads]"]) {
+    inspect(archive, sql);
+    assert.throws(() => inspect(catalog, sql), /writes belong to SourceArchive/);
+  }
+  inspect("SqliteCollaboration.cs", "SELECT snapshot FROM product_catalog");
+  assert.throws(() => inspect("SqliteCollaboration.cs", "DELETE FROM source_replica_heads"), /writes belong to SourceArchive/);
 });
 
 test("shared application assemblies no longer allow repository markers at the root", () => {
-  for (const group of ["ProductPlanning", "Sources"]) {
+  for (const group of ["ProductPlanning", "ExternalSources"]) {
     assert.throws(() => sourceBoundary(group + ".Applications", "ISharedRepository.cs",
       "namespace " + group + ".Applications; public interface ISharedRepository { }"), /module/);
   }
@@ -43,16 +76,16 @@ test("calendar and backlog writers cannot change one another's storage", () => {
 });
 
 const scope = fields => ({ruleId: "APDDD0002", properties: {customProperties: fields}});
-const assembly = {scopeKind: "assembly", assembly: "Sources.Domains", layer: "domain", status: "configured"};
-const aggregate = {type: "SourceCatalog.Domains.CatalogSnapshot", role: "aggregate"};
+const assembly = {scopeKind: "assembly", assembly: "ExternalSources.Domains", layer: "domain", status: "configured"};
+const aggregate = {type: "SourceObservation.Domains.CatalogSnapshot", role: "aggregate"};
 const clock = {...aggregate, diagnosticId: "APDDD1031"};
 const applicable = scope({...clock, scopeKind: "type", status: "applicable"});
 const method = {...clock, scopeKind: "member", status: "evaluated"};
 const inspect = (...rows) => analyzer(assembly.assembly, [scope(assembly), ...rows], assembly.layer, [aggregate]);
 
 test("shared applications map each module's repository directly and verify both contracts", () => {
-  const project = "Sources.Applications";
-  const types = ["SourceCatalog.Applications.IProductCatalog", "SourceReplica.Applications.ISourceReplica"];
+  const project = "ExternalSources.Applications";
+  const types = ["SourceObservation.Applications.IProductCatalog", "SourceArchive.Applications.ISourceReplica"];
   const expected = types.map(type => ({type, role: "repository"}));
   const mappings = types.map(metadataName => ({name: "repository", metadataName, assembly: project}));
   const results = [
@@ -61,7 +94,7 @@ test("shared applications map each module's repository directly and verify both 
   ];
   const check = (items, roles) => analyzer(project, results, "application", items, roles);
   check(expected, mappings);
-  assert.throws(() => check(expected.slice(1), mappings.slice(1)), /SourceCatalog/);
+  assert.throws(() => check(expected.slice(1), mappings.slice(1)), /SourceObservation/);
   assert.throws(() => check(expected, mappings.slice(1)), /IProductCatalog/);
   assert.throws(() => check(expected, [mappings[0], {...mappings[1], assembly: "Other"}]), /ISourceReplica/);
   assert.throws(() => check(expected, [...mappings, mappings[0]]), /IProductCatalog/);

@@ -67,11 +67,13 @@
 
 | 規格及情境 | 判定依據 | 測試入口 |
 | --- | --- | --- |
-| [FT-S01 至 FT-S03](source-catalog/catalog.test-spec.md#ft-s01) | 固定資料集含 201 個工作、1,752 個文件及 20 個狀態未記錄的工作。核對分頁摘要、ISSUE-354 去重、原始時間、歷史狀態及文件位元組。 | [FixedCatalogTests](../../../src/Tests/SourceCatalog.Tests/FixedCatalogTests.cs) 的 `List_Query_Facets_Pagination_Excludes_Documents_And_Matches_Unrecorded` 與 `Detail_And_Document_Preserve_Exact_Bytes_Metadata_Deduplication_And_Hash_Isolation` |
-| [來源目錄](../source-catalog/queries/catalog.spec.md)的下一步 | 交接、進行中任務、文件、其他任務按優先序選取，列表與詳情一致。未解析任務保留來源資料，不列入可用任務。 | [FixedCatalogTests](../../../src/Tests/SourceCatalog.Tests/FixedCatalogTests.cs) 的 `Source_actions_follow_handoff_active_task_document_and_task_precedence_in_list_and_detail` |
-| [來源副本](../source-catalog/replica.spec.md)的任務辨識與分頁 | 普通 JSON 日誌和 YAML 報告的根陣列不新增卡片。明確宣告、任務檔仍能辨識。超大單卡配合診斷資訊時核對回應上限、原識別與下一頁。 | [SourceBoardTests](../../../src/Tests/SourceReplica.Tests/SourceBoardTests.cs) 的 `Root_arrays_require_a_task_file_but_explicit_declarations_work_elsewhere`、`Diagnostic_heavy_board_preserves_identity_and_makes_progress_when_a_single_card_exceeds_the_page` |
-| [FT-S05、FT-S06](source-catalog/catalog.test-spec.md#ft-s05) 來源副本 | 320 × 780 空清單不出現整頁橫向捲動。另於 1280 × 800 匯入副本，中斷啟用回覆後查回原版本，驗證部分投影與下載位元組。 | [來源副本瀏覽器](../../../src/Tests/SourceReplica.Tests/browser.mjs) |
-| 發布、固定版本與回條復原 | 從給定原始位元組建立 manifest，核對發布後的任務分頁、獨立競爭、原回條與下載內容。 | [ReplicaRoundTripTests](../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Published_oversize_map_key_does_not_leave_a_permanent_empty_page`、`Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data`、[用戶端](../../../src/Tests/SourceReplica.Tests/client.mjs) |
+| [SourceObservation](../portfolio/product-board.spec.md#外部觀察與工作關聯) | 同號卡依不同儲存庫分開。重開資料庫仍可分辨未知與完整零筆，拒絕舊修訂不改變已接受的觀察。 | [ObservationTests](../../../src/Tests/SourceObservation.Tests/ObservationTests.cs) |
+| [FT-S07](source-catalog/catalog.test-spec.md#ft-s07) 跨上下文隔離 | 交錯寫入相同產品，分別讀回目錄和副本的修訂、回條及原文。 | [ReplicaRoundTripTests](../../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) 的 `Observation_and_archive_keep_independent_revisions_and_receipts_for_the_same_product` |
+| [FT-S01 至 FT-S03](source-catalog/catalog.test-spec.md#ft-s01) | 固定資料集含 201 個工作、1,752 個文件及 20 個狀態未記錄的工作。核對分頁摘要、ISSUE-354 去重、原始時間、歷史狀態及文件位元組。 | [FixedCatalogTests](../../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs) 的 `List_Query_Facets_Pagination_Excludes_Documents_And_Matches_Unrecorded` 與 `Detail_And_Document_Preserve_Exact_Bytes_Metadata_Deduplication_And_Hash_Isolation` |
+| [來源目錄](../source-catalog/queries/catalog.spec.md)的下一步 | 交接、進行中任務、文件、其他任務按優先序選取，列表與詳情一致。未解析任務保留來源資料，不列入可用任務。 | [FixedCatalogTests](../../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs) 的 `Source_actions_follow_handoff_active_task_document_and_task_precedence_in_list_and_detail` |
+| [來源副本](../source-catalog/replica.spec.md)的任務辨識與分頁 | 普通 JSON 日誌和 YAML 報告的根陣列不新增卡片。明確宣告、任務檔仍能辨識。超大單卡配合診斷資訊時核對回應上限、原識別與下一頁。 | [SourceBoardTests](../../../src/Tests/SourceArchive.Tests/SourceBoardTests.cs) 的 `Root_arrays_require_a_task_file_but_explicit_declarations_work_elsewhere`、`Diagnostic_heavy_board_preserves_identity_and_makes_progress_when_a_single_card_exceeds_the_page` |
+| [FT-S05、FT-S06](source-catalog/catalog.test-spec.md#ft-s05) 來源副本 | 320 × 780 空清單不出現整頁橫向捲動。另於 1280 × 800 匯入副本，中斷啟用回覆後查回原版本，驗證部分投影與下載位元組。 | [來源副本瀏覽器](../../../src/Tests/SourceArchive.Tests/browser.mjs) |
+| 發布、固定版本與回條復原 | 從給定原始位元組建立 manifest，核對發布後的任務分頁、獨立競爭、原回條與下載內容。 | [ReplicaRoundTripTests](../../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) 的 `Published_oversize_map_key_does_not_leave_a_permanent_empty_page`、`Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data`、[用戶端](../../../src/Tests/SourceArchive.Tests/client.mjs) |
 
 ## 跨模組與寫入邊界
 
@@ -80,7 +82,7 @@
 | 完成 Story、讀取交付與環境 | [core.mjs](../../../src/Tests/Board.Browser/core.mjs) 的 `verifyDeliveryIndependence` 核對待辦狀態與交付、環境證據分開。 |
 | 查詢總覽時部分產品無法讀取 | [core.mjs](../../../src/Tests/Board.Browser/core.mjs) 以 `beforeOverview` 比較查詢前後的規劃快照，並核對產品的錯誤提示。 |
 | 同時建立或補連原生與觀察卡片 | [planning-browser.mjs](../../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs) 的 `verifyPlanningLinks` 驗證同批卡片必須一起成功或一起拒絕。 |
-| 來源副本的命令、查詢及唯讀權 | [ReplicaRoundTripTests](../../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) 的 `Wrong_route_and_read_only_access_cannot_start_a_replica` 核對錯誤方向與唯讀身分遭拒，並以相同命令確認合法寫入仍可執行。 |
+| 來源副本的命令、查詢及唯讀權 | [ReplicaRoundTripTests](../../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) 的 `Wrong_route_and_read_only_access_cannot_start_a_replica` 核對錯誤方向與唯讀身分遭拒，並以相同命令確認合法寫入仍可執行。 |
 
 ## 證據範圍
 

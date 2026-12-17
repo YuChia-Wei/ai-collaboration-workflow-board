@@ -30,7 +30,8 @@ npm start
 | [WorkflowCollaboration](WorkflowCollaboration) | 協作計畫、執行任務、版本文件、審閱、交接與 PBI 關聯 |
 | [Delivery](Delivery) | 政策、交付對象與產物、嘗試與環境觀察 |
 | [WorkRecords](WorkRecords/README.md) | 人工紀錄、本機可攜工作、匯出與完整性檢查 |
-| [SourceCatalog](Sources/DomainCore/Sources.Domains/SourceCatalog) · [SourceReplica](Sources/DomainCore/Sources.Domains/SourceReplica) | 帶版本的 PBI 觀察、固定來源目錄、原始位元組與任務卡投影 |
+| [ExternalSources](../.dev/design/decisions/external-sources.md) · [SourceObservation](ExternalSources/DomainCore/ExternalSources.Domains/SourceObservation) | 依產品替換外部需求觀察，供[來源觀察](Frontend/Web/src/external-sources/observation)與工作關聯核對版本 |
+| ExternalSources · [SourceArchive](ExternalSources/DomainCore/ExternalSources.Domains/SourceArchive) | [固定來源目錄與來源副本](Frontend/Web/src/external-sources/archive)依固定版本閱讀工作、原始文件與任務卡 |
 | [Clients](Clients) | CLI、Windows 憑證 profile 及協作、來源副本、待辦、Sprint、PBI 關聯與交付的 stdio MCP |
 | [Board/Infrastructure](Board/Infrastructure) | SQLite 持久化、修訂、操作回條與交易 |
 | [Board/Presentation](Board/Presentation) | Board Web API 的 HTTP 入口與組裝 |

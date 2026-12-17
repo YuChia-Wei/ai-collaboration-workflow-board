@@ -1,6 +1,6 @@
 using System.Text.Json;
-using SourceCatalog.Applications;
-using SourceCatalog.Domains;
+using SourceObservation.Applications;
+using SourceObservation.Domains;
 using WorkflowBoard.Sqlite;
 
 namespace WorkflowBoard.WebApi;

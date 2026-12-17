@@ -116,7 +116,7 @@ flowchart TD
 
 ## 03　同時選兩張卡，回應遺失後怎麼辦？
 
-**WorkflowCollaboration × ProductPlanning × Sources**
+**WorkflowCollaboration × ProductPlanning × ExternalSources（SourceObservation）**
 
 規劃者要讓同一個工作流支援原生 Story 與一張外部觀察卡。送出時保留每張卡的完整來源身分與版本，避免兩個儲存庫的同號卡互相取代。
 
@@ -306,20 +306,22 @@ sequenceDiagram
 
 ## 07　看到外部卡，是否已保存當時的原文？
 
-**Sources · SourceCatalog × SourceReplica**
+**ExternalSources · SourceObservation × SourceArchive**
 
-目錄記錄 Board 看過什麼，副本保存某一來源版本的原始位元組。前者可以讓使用者選卡或找到下一步，後者需要另行接收、驗證與發布。更新觀察不會自動建立副本。
+來源觀察只說明這批外部需求取得多少、何時取得。來源存檔另依固定資料集查閱工作，或由維護者獨立發布指定版本的副本。更新觀察不會自動保存原文。
 
 ```mermaid
 flowchart TD
-    O["有版本的產品觀察"] --> C["目錄顯示來源、涵蓋範圍及項目"]
-    C --> P["選卡時保存身分及來源版本"]
+    O["SourceObservation · 有版本的產品觀察"] --> C["目錄顯示來源、涵蓋範圍及項目"]
+    C --> P["工作流連結成功才保存選取快照"]
+    F["SourceArchive · 唯讀固定目錄"] --> D["按資料集版本閱讀工作與文件"]
     M["replica.begin · 核對清單與雜湊"] --> K["replica.chunk.put · 暫存已驗證的原始分塊"]
     K --> A["replica.activate · 依清單重組檔案"]
     A --> Q{"大小、雜湊及預期 head 修訂都符合？"}
     Q -->|是| H["一次發布，推進 head 並保存回條"]
     Q -->|否| R["拒絕，現有已發布內容不變"]
     H --> V["可指定舊來源版本讀回當時內容"]
+    V --> T["原文已核對，另顯示任務辨識是否完整"]
 ```
 
 - **目錄的判讀**　外部卡以儲存庫和 Issue 的識別組合區分。只有完整觀察且清單為空才確認零筆。固定來源的下一步優先選交接，再依序選進行中任務、文件、其他任務。未解析的任務保留原始資料。
@@ -328,7 +330,7 @@ flowchart TD
 
 **規格**　[觀察與選卡](../specs/portfolio/product-board.spec.md) · [目錄查詢](../specs/source-catalog/queries/catalog.spec.md) · [副本發布](../specs/source-catalog/replica.spec.md)
 
-**驗證**　[下一步優先序](../../src/Tests/SourceCatalog.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/SourceReplica.Tests/client.mjs) · [瀏覽器讀回](../../src/Tests/SourceReplica.Tests/browser.mjs)
+**驗證**　[下一步優先序](../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/SourceArchive.Tests/client.mjs) · [瀏覽器讀回](../../src/Tests/SourceArchive.Tests/browser.mjs)
 
 ## 如何重跑
 

@@ -6,7 +6,7 @@ COPY ProductPlanning/ ProductPlanning/
 COPY Delivery/ Delivery/
 COPY WorkRecords/ WorkRecords/
 COPY WorkflowCollaboration/ WorkflowCollaboration/
-COPY Sources/ Sources/
+COPY ExternalSources/ ExternalSources/
 COPY BC-Contracts/ BC-Contracts/
 COPY Board/ Board/
 RUN dotnet publish Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj -c Release -o /out

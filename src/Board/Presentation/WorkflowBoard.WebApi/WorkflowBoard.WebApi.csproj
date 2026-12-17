@@ -3,8 +3,8 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <EmbeddedResource Include="../../../BC-Contracts/Collaboration/schema.json" LogicalName="Collaboration.json" />
     <EmbeddedResource Include="../../../BC-Contracts/SourceReplica/schema.json" LogicalName="SourceReplica.json" />
-    <ProjectReference Include="../../../Sources/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
-    <ProjectReference Include="../../../Sources/DomainCore/Sources.Applications/Sources.Applications.csproj" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
+    <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
     <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
     <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />

@@ -8,7 +8,7 @@ Board 採模組化單體。瀏覽器透過 YARP 取得獨立主機上的 React �
 | WorkflowCollaboration | 承接任務、決策、證據、交接與關聯卡片的選取快照。 |
 | Delivery | 記錄交付對象、成果、確切產物、部署嘗試與獨立環境讀回。 |
 | WorkRecords | 人工紀錄及可攜工作紀錄各自依權限與命令規格操作。 |
-| Sources | SourceCatalog 提供來源觀察與固定目錄，SourceReplica 保存可核對原文的固定版本。 |
+| [ExternalSources](.dev/design/decisions/external-sources.md) | 外部來源管理是獨立的支援子領域。SourceObservation 負責可替換的外部需求觀察，SourceArchive 負責唯讀固定目錄及不可變的工作副本。 |
 
 每組有 Domains 與 Applications 兩個程序集。[方案](src/Board.slnx) 包含這 10 個核心專案、6 個主機與支援專案及 6 個測試專案，共 22 個。跨產品總覽 ProductOverview 只組合讀取結果。
 

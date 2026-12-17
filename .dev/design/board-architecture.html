@@ -43,7 +43,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <body>
 <header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>使用者從 YARP 開啟 Board。單一 Web API 組裝五個業務範圍，每項事實由自己的擁有者管理，跨範圍操作透過共享交易維持一致。</p></div></header>
 <main>
-<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
+<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
 
 <section id="request"><h2>請求路徑</h2>
 <figure>
@@ -72,7 +72,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article><h3>工作協作</h3><code>WorkflowCollaboration</code><p>管理任務承接、計畫、決策、文件版本、證據、交接與 PBI 選取快照。規劃任務與可認領的協作任務各有生命週期。</p><p class="source">每一份 workflow 有自己的修訂</p></article>
 <article><h3>交付與環境</h3><code>Delivery</code><p>保存政策、受領人、成果範圍與確切產物。分開記錄部署嘗試和環境中實際讀到的版本。</p><p class="source">交付有獨立的修訂與證據</p></article>
 <article><h3>人工與本機可攜紀錄</h3><code>WorkRecords</code><p>人工紀錄保留步驟、原文及交接。可攜紀錄另有審閱者、附件、匯出、預檢與還原。</p><p class="source">命令與權限依紀錄種類區分</p></article>
-<article class="files"><h3>來源資料</h3><code>Sources</code><p><strong>SourceCatalog</strong> 記錄外部 PBI 觀察，另有唯讀固定目錄。<strong>SourceReplica</strong> 核對原始位元組並發布不可變版本。</p><p class="source">外部來源保有原始工作的寫入權</p></article>
+<article class="files"><h3>外部來源管理 · 支援子領域</h3><code>ExternalSources</code><p><strong>SourceObservation</strong> 依產品替換外部需求觀察。<strong>SourceArchive</strong> 提供唯讀固定目錄，另核對原文並發布不可變的工作副本。</p><p class="source">外部來源保有原始工作的寫入權</p></article>
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
@@ -85,14 +85,14 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <div><code>WorkflowCollaboration.Applications</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Domains</code></div>
 <div><code>Delivery.Applications</code><span aria-hidden="true">→</span><code>Delivery.Domains</code></div>
 <div><code>WorkRecords.Applications</code><span aria-hidden="true">→</span><code>WorkRecords.Domains</code></div>
-<div><code>Sources.Applications</code><span aria-hidden="true">→</span><code>Sources.Domains</code></div>
+<div><code>ExternalSources.Applications</code><span aria-hidden="true">→</span><code>ExternalSources.Domains</code></div>
 </div>
 <figcaption class="note">每列箭頭表示編譯時的專案參考。Applications 只參考同組 Domains。各組放在 <code>src/業務範圍/DomainCore/</code>，組內依各責任保留子目錄與名稱空間。</figcaption>
 </figure>
 <dl class="dependencies">
-<dt>入口與儲存</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考 <code>WorkflowBoard.Sqlite</code> 與唯讀 <code>SourceCatalog.Files</code>。</dd>
+<dt>入口與儲存</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考 <code>WorkflowBoard.Sqlite</code> 與唯讀 <code>SourceArchive.Files</code>。</dd>
 <dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
-<dt>測試專案</dt><dd><code>BoardPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceCatalog.Tests</code>、<code>SourceReplica.Tests</code></dd>
+<dt>測試專案</dt><dd><code>BoardPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
 </dl>
 <h3>為何交付獨立、規劃及來源各自收束</h3>
 <div class="split alternatives">
@@ -102,12 +102,25 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </div>
 </section>
 
+<section id="external-sources"><h2>ExternalSources 的兩個限界上下文</h2>
+<p>外部來源管理是獨立的支援子領域。以下是執行時的讀寫路徑，兩邊各自解讀原始資料，不會互相發布或推進修訂。</p>
+<div class="split">
+<article><h3>SourceObservation · 來源觀察</h3>
+<p>替換一批需求 → <code>IProductCatalog</code> → <code>SqliteProductCatalog</code> 核對 <code>CatalogSnapshot</code> 修訂 → 一起保存 <code>product_catalog</code> 與 <code>catalog_operations</code>。</p>
+<p>WorkflowCollaboration 在建立或補連的交易內透過同一儲存者讀取所選版本。只有協作端決定是否建立關聯。</p></article>
+<article class="files"><h3>SourceArchive · 來源存檔</h3>
+<p><code>FixedSourceCatalog</code> → 唯讀選定的固定資料集與原文。</p>
+<p><code>ReplicaService</code> → <code>ISourceReplica</code> → <code>SqliteSourceReplica</code> → <code>source_replica_*</code>。檔案完整且版本符合才發布，版本指標與回條同時生效，失敗保留舊版。</p></article>
+</div>
+<p class="note">兩個上下文共用一對核心程序集，依名稱空間、儲存介面、寫入權與交錯情境檢查隔離。若須強制隔離或獨立發布，再評估增加兩個專案。升降版一併重建相依組件，既有服務契約和資料格式不變。<a href="decisions/external-sources.md">分野與取捨</a></p>
+</section>
+
 <section id="transaction"><h2>共享交易中的寫入權</h2>
 <p><strong>產品登錄只有一個寫入者。</strong>產品頁與協作入口都使用 ProductRegistry 的決策與寫入方法。改名不會變更產品識別、待辦及行事曆修訂。</p>
 <p><strong>同一份排程查詢，兩個聚合根。</strong>建立 Sprint 與選擇性更新預設一起提交，只推進行事曆修訂。為卡片換期只寫入待辦。兩者各自與回條一起提交，操作識別在產品內共用。拆分既有資料時，兩份修訂從原待辦修訂起算，沿用既有排程、指派、卡片版本及回條。</p>
 <ol class="steps">
 <li><strong>開始交易</strong>先查原操作的回條，避免重送時建立重複工作。</li>
-<li><strong>向擁有者讀取</strong>ProductBacklog 讀取原生卡，SourceCatalog 讀取外部觀察。</li>
+<li><strong>向擁有者讀取</strong>ProductBacklog 讀取原生卡，SourceObservation 讀取外部觀察。</li>
 <li><strong>核對全部選取</strong>協作端核對產品、身分與版本。任一張過期便拒絕整筆操作。</li>
 <li><strong>一起提交</strong>工作修訂、關聯快照、事件及成功回條在同一筆 SQLite 交易生效。</li>
 </ol>

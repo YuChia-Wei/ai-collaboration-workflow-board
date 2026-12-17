@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../../Sources/DomainCore/Sources.Applications/Sources.Applications.csproj" />
+    <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
     <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
     <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />

@@ -10,7 +10,7 @@ import { StatusBoard } from "./backlog/StatusBoard.jsx";
 import "./backlog/backlog.css";
 import { PbiWorkflows } from "./workflows/WorkflowBoard.jsx";
 import { DeliveryLink, DeliveryMilestones } from "./delivery/ProductDelivery.jsx";
-import { ProductCatalog } from "./catalog/ProductCatalog.jsx";
+import { ProductCatalog } from "./external-sources/observation/ProductCatalog.jsx";
 
 const tabs = {
   tree: "待辦階層",

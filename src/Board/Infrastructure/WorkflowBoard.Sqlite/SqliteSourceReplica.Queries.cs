@@ -6,14 +6,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
-using SourceReplica.Domains;
-using static SourceReplica.Applications.ReplicaProtocol;
+using SourceArchive.Domains;
+using static SourceArchive.Applications.ReplicaProtocol;
 
 namespace WorkflowBoard.Sqlite;
 
 public sealed partial class SqliteSourceReplica
 {
-    JsonNode SourceReplica.Applications.ISourceReplica.ExecuteQuery(QueryEnvelope envelope, string actor, bool canPlan)
+    JsonNode SourceArchive.Applications.ISourceReplica.ExecuteQuery(QueryEnvelope envelope, string actor, bool canPlan)
     {
         return envelope.Query switch
         {

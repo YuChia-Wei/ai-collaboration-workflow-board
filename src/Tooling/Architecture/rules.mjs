@@ -3,7 +3,7 @@ import { basename } from "node:path";
 
 export const groups = {
   ProductPlanning: ["ProductRegistry", "ProductBacklog"],
-  Sources: ["SourceCatalog", "SourceReplica"],
+  ExternalSources: ["SourceObservation", "SourceArchive"],
   Delivery: ["Delivery"],
   WorkflowCollaboration: ["WorkflowCollaboration"],
   WorkRecords: ["WorkRecords"],
@@ -14,9 +14,9 @@ const adapters = {
   "WorkflowBoard.GatewayAccess": [],
   "WorkflowBoard.Gateway": ["WorkflowBoard.GatewayAccess"],
   "WorkflowBoard.Sqlite": applications,
-  "SourceCatalog.Files": ["Sources.Domains", "Sources.Applications"],
+  "SourceArchive.Files": [],
   "WorkRecords.Client": ["WorkRecords.Domains", "WorkRecords.Applications"],
-  "WorkflowBoard.WebApi": [...applications, "WorkflowBoard.GatewayAccess", "WorkflowBoard.Sqlite", "SourceCatalog.Files"],
+  "WorkflowBoard.WebApi": [...applications, "WorkflowBoard.GatewayAccess", "WorkflowBoard.Sqlite", "SourceArchive.Files"],
 };
 
 export function dependencies(project, references) {
@@ -58,8 +58,24 @@ export function sourceBoundary(project, file, source) {
     assert(!/\bglobal\s+using\b/.test(code), file + ": global imports would leak across modules");
   }
 
+  if (project === "SourceArchive.Files") {
+    assert(!/\bSourceObservation\s*(?:\.|;)/.test(code), file + ": references SourceObservation");
+  }
+
   for (const literal of strings) {
-    const sql = literal.replace(/["\\\[\]\x60]/g, "").replace(/\s+/g, " ").toLowerCase();
+    // Ordinary C# literals can separate SQL tokens with escaped whitespace.
+    // Verbatim and raw literals keep their backslashes.
+    const text = literal.startsWith('@"') || literal.startsWith('"""')
+      ? literal : literal.replace(/\\[nrt]/g, " ");
+    const sql = text.replace(/["\\\[\]\x60]/g, "").replace(/\s+/g, " ").toLowerCase()
+      .replace(/\bmain ?\. ?/g, "main.");
+    const externalWrites = /\b(?:insert(?: or \w+)? into|replace into|delete from|update(?: or \w+)?) (?:main\.)?(product_catalog|catalog_operations|source_replica_\w+)\b/g;
+    for (const [, table] of sql.matchAll(externalWrites)) {
+      const archive = table.startsWith("source_replica_");
+      const writer = archive ? /^SqliteSourceReplica(?:\.\w+)?\.cs$/ : /^SqliteProductCatalog\.cs$/;
+      assert(project === "WorkflowBoard.Sqlite" && writer.test(basename(file)),
+        file + ": " + table + " writes belong to " + (archive ? "SourceArchive" : "SourceObservation"));
+    }
     if (/\b(?:insert(?: or \w+)? into|replace into|delete from|update(?: or \w+)?) (?:main\.)?sprint_calendars\b/.test(sql)) {
       assert(project === "WorkflowBoard.Sqlite" && basename(file) === "SqliteSprintCalendar.cs",
         file + ": sprint_calendars writes belong to SprintCalendar");

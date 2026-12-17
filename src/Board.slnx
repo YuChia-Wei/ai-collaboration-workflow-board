@@ -19,18 +19,18 @@
     <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
   </Folder>
-  <Folder Name="/Sources/DomainCore/">
-    <Project Path="Sources/DomainCore/Sources.Applications/Sources.Applications.csproj" />
-    <Project Path="Sources/DomainCore/Sources.Domains/Sources.Domains.csproj" />
+  <Folder Name="/ExternalSources/DomainCore/">
+    <Project Path="ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <Project Path="ExternalSources/DomainCore/ExternalSources.Domains/ExternalSources.Domains.csproj" />
   </Folder>
-  <Folder Name="/Sources/Infrastructure/">
-    <Project Path="Sources/Infrastructure/SourceCatalog.Files/SourceCatalog.Files.csproj" />
+  <Folder Name="/ExternalSources/Infrastructure/">
+    <Project Path="ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
     <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
-    <Project Path="Tests/SourceCatalog.Tests/SourceCatalog.Tests.csproj" />
-    <Project Path="Tests/SourceReplica.Tests/SourceReplica.Tests.csproj" />
+    <Project Path="Tests/SourceObservation.Tests/SourceObservation.Tests.csproj" />
+    <Project Path="Tests/SourceArchive.Tests/SourceArchive.Tests.csproj" />
     <Project Path="Tests/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj" />
     <Project Path="Tests/WorkRecords.Tests/WorkRecords.Tests.csproj" />
   </Folder>

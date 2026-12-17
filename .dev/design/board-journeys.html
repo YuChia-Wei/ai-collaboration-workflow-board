@@ -190,7 +190,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="links" aria-labelledby="name-2">
-<p class="meta"><span class="number">03</span>WorkflowCollaboration × ProductPlanning × Sources</p>
+<p class="meta"><span class="number">03</span>WorkflowCollaboration × ProductPlanning × ExternalSources（SourceObservation）</p>
 <h2 id="name-2">同時選兩張卡，回應遺失後怎麼辦？</h2>
 <p class="lead">規劃者要讓同一個工作流支援原生 Story 與一張外部觀察卡。送出時保留每張卡的完整來源身分與版本，避免兩個儲存庫的同號卡互相取代。</p>
 <figure aria-label="建立與關聯工作流">
@@ -292,13 +292,15 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="sources" aria-labelledby="name-6">
-<p class="meta"><span class="number">07</span>Sources · SourceCatalog × SourceReplica</p>
+<p class="meta"><span class="number">07</span>ExternalSources · SourceObservation × SourceArchive</p>
 <h2 id="name-6">看到外部卡，是否已保存當時的原文？</h2>
-<p class="lead">目錄記錄 Board 看過什麼，副本保存某一來源版本的原始位元組。前者可以讓使用者選卡或找到下一步，後者需要另行接收、驗證與發布。更新觀察不會自動建立副本。</p>
+<p class="lead">來源觀察只說明這批外部需求取得多少、何時取得。來源存檔另依固定資料集查閱工作，或由維護者獨立發布指定版本的副本。更新觀察不會自動保存原文。</p>
 <figure aria-label="來源觀察與不可變副本流程">
-<p class="side">觀察路徑　產品觀察 → 目錄顯示範圍與版本 → 選卡時保存來源身分和版本。下圖另外追蹤副本發布。</p><ol class="path" style="--n:3"><li><b>replica.begin</b><span>核對清單與摘要</span></li><li><b>replica.chunk.put</b><span>驗證並暫存分塊</span></li><li><b>replica.activate</b><span>依序重組檔案</span></li></ol>
+<p class="side">SourceObservation　產品觀察 → 目錄顯示範圍與版本 → 工作流連結成功才保存選取快照。</p>
+<p class="side">SourceArchive　唯讀固定目錄 → 按資料集版本閱讀工作與文件。專案副本另依下圖發布。</p>
+<ol class="path" style="--n:3"><li><b>replica.begin</b><span>核對清單與摘要</span></li><li><b>replica.chunk.put</b><span>驗證並暫存分塊</span></li><li><b>replica.activate</b><span>依序重組檔案</span></li></ol>
 <p class="guard">所有檔案的大小與雜湊都符合，且 head 仍是預期修訂嗎？</p>
-<div class="split"><div><b>一次發布</b><span>推進 head 並保存回條，仍可指定舊 source_revision 讀回原文。</span></div><div><b>缺件、錯誤或競爭落敗</b><span>這次提交不改變已發布的內容。讀者看不到尚未發布的分塊。</span></div></div>
+<div class="split"><div><b>一次發布</b><span>推進 head 並保存回條，仍可指定舊 source_revision 讀回原文。原文已核對，另顯示任務辨識是否完整。</span></div><div><b>缺件、錯誤或競爭落敗</b><span>這次提交不改變已發布的內容。讀者看不到尚未發布的分塊。</span></div></div>
 </figure>
 <dl>
 <div><dt>目錄的判讀</dt><dd>外部卡以儲存庫和 Issue 的識別組合區分。只有完整觀察且清單為空才確認零筆。固定來源的下一步優先選交接，再依序選進行中任務、文件、其他任務。未解析的任務保留原始資料。</dd></div>
@@ -306,7 +308,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>回覆遺失</dt><dd>先用 replica.operation.get 查原回條，必要時按原操作識別和預期修訂重送。重用同一識別又改內容會衝突。讀者應取回全部分塊，再驗證檔案大小、雜湊與清單。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">觀察與選卡</a><a href="../specs/source-catalog/queries/catalog.spec.md">目錄查詢</a><a href="../specs/source-catalog/replica.spec.md">副本發布</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/SourceCatalog.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/SourceReplica.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/SourceReplica.Tests/client.mjs">發布與回條</a><a href="../../src/Tests/SourceReplica.Tests/browser.mjs">瀏覽器讀回</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/SourceArchive.Tests/client.mjs">發布與回條</a><a href="../../src/Tests/SourceArchive.Tests/browser.mjs">瀏覽器讀回</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="verify">

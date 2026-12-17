@@ -2,6 +2,8 @@
 
 此契約定義 .NET Board 的規劃讀取、工作關聯、交付與環境操作。產品登錄、產品待辦、Sprint 與狀態流程的操作見 [Board](../Board/README.md)。
 
+外部需求的 `catalog` 由 ExternalSources 的 SourceObservation 管理，工作流擁有選取快照與關聯歷史。SourceArchive 的[工作副本](../SourceReplica/README.md)另有範圍、修訂及操作回條。兩邊的識別與修訂不可混用。
+
 ## 產品總覽
 
 在授權的產品範圍組合目錄、原生待辦、生命週期、交付、外部 catalog 與各 workflow。每份完整 WorkflowRef 在產品中只出現一次，沒有 PBI 的工作也計入總數。摘要的 workflow_count 包含所有狀態，活動卡只取 active，呈現名稱、來源、狀態、更新時間、關聯 PBI 數、受阻任務及待決事項；另帶 can_plan 與 catalog 的 coverage、observed_at、revision。

@@ -3,9 +3,9 @@ import { ProductBacklog } from "./ProductBacklog.jsx";
 import { WorkflowBoard } from "./workflows/WorkflowBoard.jsx";
 import { ProductDelivery } from "./delivery/ProductDelivery.jsx";
 import { WorkRecords } from "./records/WorkRecords.jsx";
-import { ProductCatalog } from "./catalog/ProductCatalog.jsx";
-import { FixedCatalog } from "./catalog/FixedCatalog.jsx";
-import { SourceReplicas } from "./sources/SourceReplicas.jsx";
+import { ProductCatalog } from "./external-sources/observation/ProductCatalog.jsx";
+import { FixedCatalog } from "./external-sources/archive/FixedCatalog.jsx";
+import { SourceReplicas } from "./external-sources/archive/SourceReplicas.jsx";
 
 export const sections = [
   ["scrum", "需求看板", ProductBacklog, "tree", "Scrum"],

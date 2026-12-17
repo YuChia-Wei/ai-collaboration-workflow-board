@@ -3,12 +3,12 @@ using System;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
-using SourceReplica.Domains;
-using static SourceReplica.Applications.ReplicaProtocol;
+using SourceArchive.Domains;
+using static SourceArchive.Applications.ReplicaProtocol;
 
 namespace WorkflowBoard.Sqlite;
 
-public sealed partial class SqliteSourceReplica : SqliteRepository, SourceReplica.Applications.ISourceReplica
+public sealed partial class SqliteSourceReplica : SqliteRepository, SourceArchive.Applications.ISourceReplica
 {
     private const string ExpectedStoreId = "local";
 
