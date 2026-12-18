@@ -94,6 +94,8 @@ try {
   await lane("待辦詳情").getByText("待規劃 → 開發中", { exact: true }).waitFor();
   await lane("待辦詳情").getByRole("paragraph").filter({ hasText: "接受診所與顧客預約" }).waitFor();
   await button(lane("待辦詳情"), "關閉詳情").click();
+  // Closing details restores card focus on the next frame, which can steal Enter.
+  await page.waitForFunction(id => document.activeElement?.dataset.cardId === id, epic);
 
   // Keyboard and narrow screens do not require drag gestures.
   await page.setViewportSize({ width: 375, height: 760 });

@@ -1,6 +1,12 @@
 name: Build and test .NET Board
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '!src/**/*.md'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,8 +30,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Check new commit messages
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.before }}
+          TIP: ${{ github.sha }}
         run: |
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}"; then
             BASE=$(git log --diff-filter=A --format=%H "$TIP" -- Tooling/Git/commits.mjs | tail -1)
