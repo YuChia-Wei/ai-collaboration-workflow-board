@@ -1,6 +1,7 @@
 {
   "stryker-config": {
     "target-framework": "net10.0",
+    "test-runner": "mtp",
     "project": "ProductPlanning.Domains.csproj",
     "mutate": [
       "**/ProductBacklog/Sprint.cs",

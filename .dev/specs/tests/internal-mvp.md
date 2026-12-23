@@ -1,8 +1,14 @@
 # 本機 MVP 驗收對照
 
-整合變更依[本機驗證指南](../../../src/README.md#驗證)，從 `src/` 依序執行 `npm run build` 和 `npm test`。若只跑 `dotnet test Board.slnx` 和 `npm run test:acceptance`，會漏掉架構檢查與另外指定的 Node 測試。
+整合變更依[本機驗證指南](../../../src/README.md#驗證)，從 `src/` 依序執行 `npm run build` 和 `npm test`。若只跑 `dotnet test --solution Board.slnx` 和 `npm run test:acceptance`，會漏掉架構檢查與另外指定的 Node 測試。
 
-本頁列出可重跑的情境、判定依據及測試入口。表內 ID 指向[正式測試規格](README.md)或業務規則，僅對應該列明列的變體。執行結果以該次版本和測試輸出為準。單獨驗證 .NET 案例可用 `dotnet test Board.slnx --filter "FullyQualifiedName~方法名稱"`。瀏覽器腳本以 `node Tests/目錄/檔名.mjs` 執行，匯入的輔助函式由表內所列主腳本帶入。
+本頁列出可重跑的情境、判定依據及測試入口。表內 ID 指向[正式測試規格](README.md)或業務規則，僅對應該列明列的變體。執行結果以該次版本和測試輸出為準。瀏覽器腳本以 `node Tests/目錄/檔名.mjs` 執行，匯入的輔助函式由表內所列主腳本帶入。
+
+單獨驗證 .NET 案例時，從 `src/` 指定測試專案和方法，並核對實際執行數。若篩選整份方案，.NET 10 SDK 會在其他專案沒有符合案例時回傳退出碼 8。以下指令只執行協作證據的日期驗證案例。
+
+```powershell
+dotnet test --project Tests/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj --filter-method "*ProgressEvidenceRejectsAnImpossibleDate*"
+```
 
 [Web 驗收情境](board-web/browser.test-spec.md)列出畫面操作、預期結果及[仍須另驗的變體](board-web/browser.test-spec.md#測試入口與尚待核對的變體)。例如 320 像素寬的來源副本空清單已有腳本，載有資料的窄版仍需另驗。
 

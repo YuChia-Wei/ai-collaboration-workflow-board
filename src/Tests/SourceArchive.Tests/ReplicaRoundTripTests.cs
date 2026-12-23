@@ -53,12 +53,14 @@ public sealed class ReplicaRoundTripTests : IDisposable
         return example;
     }
 
-    private static void Matches(string definition, JsonNode value)
+    private static void Matches(string definition, JsonElement value)
     {
         var contract = JsonNode.Parse(Contract)!;
         contract["$ref"] = "#/$defs/" + definition;
-        var result = JsonSchema.FromText(contract.ToJsonString()).Evaluate(value, new EvaluationOptions { OutputFormat = OutputFormat.List });
-        Assert.True(result.IsValid, value.ToJsonString() + Environment.NewLine + JsonSerializer.Serialize(result));
+        // Each definition uses the same contract ID with a different root $ref.
+        var schema = JsonSchema.Build(JsonSerializer.SerializeToElement(contract), new BuildOptions { SchemaRegistry = new() });
+        var result = schema.Evaluate(value, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        Assert.True(result.IsValid, value.GetRawText() + Environment.NewLine + JsonSerializer.Serialize(result));
     }
 
     [Fact]
@@ -78,12 +80,13 @@ public sealed class ReplicaRoundTripTests : IDisposable
     private JsonNode Execute(JsonObject command, string owner = "local-owner", bool canPlan = true)
     {
         var write = command.ContainsKey("command");
-        Matches(write ? "command" : "query", command);
-        var access = new ReplicaAccess(owner, new JsonObject {["subject_id"]="local",["kind"]="human",["binding_id"]="fixed"}, true,canPlan);
         var input = JsonSerializer.SerializeToElement(command);
+        Matches(write ? "command" : "query", input);
+        var access = new ReplicaAccess(owner, new JsonObject {["subject_id"]="local",["kind"]="human",["binding_id"]="fixed"}, true,canPlan);
         var instance = write ? _replica.Command(input, access) : _replica.Query(input, access);
-        Matches(write ? "receipt" : "result_" + ((string)command["query"]!).Replace('.', '_'), instance);
-        return JsonNode.Parse(instance.ToJsonString())!;
+        var output = JsonSerializer.SerializeToElement(instance);
+        Matches(write ? "receipt" : "result_" + ((string)command["query"]!).Replace('.', '_'), output);
+        return output.Deserialize<JsonNode>()!;
     }
 
     private void Publish(Guid product, string revision, int expected, string actor = "local-owner")

@@ -32,6 +32,27 @@ public sealed class CollaborationWireTests
         Assert.Equal("invalid_command", Assert.Throws<CollaborationFault>(() => CollaborationWire.Validate(request,schema)).Code);
     }
 
+    [Fact]
+    public void ProgressEvidenceRejectsAnImpossibleDateEvenWhenTheTimestampPatternMatches()
+    {
+        var request = Example("C10");
+        var evidence = new JsonObject
+        {
+            ["id"] = "E1",
+            ["summary"] = "Build passed",
+            ["outcome"] = "passed",
+            ["observed_at"] = "2024-02-29T12:00:00.000Z",
+            ["artifact_refs"] = new JsonArray(),
+            ["limitations"] = new JsonArray()
+        };
+        request["payload"]!["evidence"]!.AsArray().Add(evidence);
+        CollaborationWire.Validate(request, "command");
+
+        evidence["observed_at"] = "2025-02-29T12:00:00.000Z";
+        var fault = Assert.Throws<CollaborationFault>(() => CollaborationWire.Validate(request, "command"));
+        Assert.Equal("invalid_command", fault.Code);
+    }
+
     internal static JsonObject Example(string id) =>
         Examples.Single(v => (string?)v!["id"] == id)!["value"]!.DeepClone().AsObject();
 }

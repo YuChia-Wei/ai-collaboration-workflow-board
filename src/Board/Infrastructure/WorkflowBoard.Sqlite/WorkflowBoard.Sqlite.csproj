@@ -6,5 +6,6 @@
     <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <ProjectReference Include="../../../ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="SQLite" />
   </ItemGroup>
 </Project>

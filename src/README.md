@@ -66,7 +66,7 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 
 | 步驟 | 驗證範圍 |
 | --- | --- |
-| `dotnet test Board.slnx` | 六個 .NET 測試專案 |
+| `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
 | `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
 | `node --test` 加上右列三個檔案路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)與[交付結案提醒](Tests/Delivery.Tests/closure-reminders.test.mjs) |
 | `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
@@ -80,6 +80,10 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 ## 選用的變異測試
 
 在 `src/` 執行 `npm run test:mutation`。這個指令依序驗證 ProductBacklog 與 WorkflowCollaboration。若只改一個領域，選用下表的單項指令。一般 `npm test` 與 CI 保持原有範圍。
+
+兩個 Stryker 設定都指定 `test-runner` 為 `mtp`。搭配 xUnit v3 時，VSTest 曾將一般測試能偵測的變異判為存活。Stryker 的 MTP 執行器仍在預覽階段。升級測試工具後，請用已知會讓測試失敗的變異確認報告列為 `Killed`。
+
+兩個指令都明確指定 `stryker-config.json`，缺檔時會停止，避免自動改讀 YAML。Stryker.NET 5.2.0 內附的 YamlDotNet 18.1.0 在 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 的影響範圍內。方案的集中套件版本不會更新工具內附的 DLL。升級工具時請另查 `Stryker.CLI.deps.json`。
 
 | 指令 | 測試專案 | 實際變異的產品程式 |
 | --- | --- | --- |

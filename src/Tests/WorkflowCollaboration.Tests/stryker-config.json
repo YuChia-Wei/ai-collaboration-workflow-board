@@ -1,6 +1,7 @@
 {
   "stryker-config": {
     "target-framework": "net10.0",
+    "test-runner": "mtp",
     "project": "WorkflowCollaboration.Domains.csproj",
     "mutate": [
       "**/CollaborationWorkflow.Rules.cs"

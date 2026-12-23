@@ -154,6 +154,36 @@ public sealed class SourceBoardTests
     }
 
     [Fact]
+    public void Project_ReportsMalformedYamlAndStillResolvesAliasesInValidFrontmatter()
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            ["tasks/broken.yaml"] = "id: T-1\ntitle: [unfinished\n"u8.ToArray(),
+            ["tasks/valid.md"] = """
+                ---
+                id: T-2
+                title: &label Verify release
+                description: *label
+                ---
+                Body text
+                """u8.ToArray()
+        };
+
+        var board = SourceBoard.Project(new JsonObject(), files, 0, 10);
+
+        Assert.False((bool)board["projection_complete"]!);
+        Assert.Equal(1, (int)board["issue_count"]!);
+        var issue = Assert.Single(board["issues"]!.AsArray())!;
+        Assert.Equal("malformed_yaml", (string)issue["code"]!);
+        Assert.Equal("tasks/broken.yaml", (string)issue["path"]!);
+
+        var card = Assert.Single(board["tasks"]!.AsArray())!;
+        Assert.Equal("T-2", (string)card["id"]!);
+        Assert.Equal("Verify release", (string)card["title"]!);
+        Assert.Equal("Verify release", (string)card["description"]!);
+    }
+
+    [Fact]
     public void Project_YamlCoreSchemaPreservesOffNoYesAndBlocksAliasBomb()
     {
         var goodYaml = Encoding.UTF8.GetBytes("id: no\ntitle: yes\nstatus: off\n");

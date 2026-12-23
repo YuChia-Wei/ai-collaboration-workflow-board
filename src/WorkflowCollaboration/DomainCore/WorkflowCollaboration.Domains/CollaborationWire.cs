@@ -65,9 +65,10 @@ public static class CollaborationWire
     public static void Validate(JsonObject request, string definition)
     {
         var schema = definition switch { "command" => Commands.Value, "query" => Queries.Value, _ => throw new ArgumentOutOfRangeException(nameof(definition)) };
+        var instance = JsonSerializer.SerializeToElement(request);
         lock (EvaluationLock)
         {
-            if (!schema.Evaluate(request, new EvaluationOptions { RequireFormatValidation = true }).IsValid)
+            if (!schema.Evaluate(instance, new EvaluationOptions { RequireFormatValidation = true }).IsValid)
                 throw new CollaborationFault("invalid_command");
         }
     }
@@ -79,7 +80,7 @@ public static class CollaborationWire
         var schema = JsonNode.Parse(stream)!.AsObject();
         schema["$ref"] = "#/$defs/" + definition;
         schema["$id"] = "urn:workflow-board:collaboration:2:" + definition;
-        return JsonSchema.FromText(schema.ToJsonString());
+        return JsonSchema.Build(JsonSerializer.SerializeToElement(schema), new BuildOptions { SchemaRegistry = new() });
     }
 
     public static string Digest(string input) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Utf8.GetBytes(input)));
