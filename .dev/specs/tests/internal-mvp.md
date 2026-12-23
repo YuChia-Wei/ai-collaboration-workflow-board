@@ -1,6 +1,6 @@
 # 本機 MVP 驗收對照
 
-從 `src/` 執行 `npm run build`、`dotnet test Board.slnx`、`npm run test:acceptance`。`npm test` 可一次執行後兩項。首輪安裝、瀏覽器選擇及 YARP 入口見[本機指南](../../../src/README.md)。
+整合變更依[本機驗證指南](../../../src/README.md#驗證)，從 `src/` 依序執行 `npm run build` 和 `npm test`。若只跑 `dotnet test Board.slnx` 和 `npm run test:acceptance`，會漏掉架構檢查與另外指定的 Node 測試。
 
 本頁列出可重跑的情境、判定依據及測試入口。表內 ID 指向[正式測試規格](README.md)或業務規則，僅對應該列明列的變體。執行結果以該次版本和測試輸出為準。單獨驗證 .NET 案例可用 `dotnet test Board.slnx --filter "FullyQualifiedName~方法名稱"`。瀏覽器腳本以 `node Tests/目錄/檔名.mjs` 執行，匯入的輔助函式由表內所列主腳本帶入。
 

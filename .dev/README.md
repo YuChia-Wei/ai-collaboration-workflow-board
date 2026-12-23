@@ -10,6 +10,7 @@
 - [五個領域的分工與 ExternalSources 兩個限界上下文](design/decisions/external-sources.md)
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
 - [七個互動流程（HTML）](design/board-journeys.html) · [時序與分支圖原稿](design/board-journeys.md)
+- [.NET 開發與審查](standards/development.md#net-開發與審查) · [架構驗收](specs/tests/architecture/dependencies.test-spec.md) · [建置與測試](../src/README.md#驗證)
 - [Web 介面設計與審查](standards/development.md#web-介面設計與審查) · [產品設計與原生版邊界](design/product-evolution/web-ui.md) · [離線互動原型](design/product-evolution/web-ui.html)
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)

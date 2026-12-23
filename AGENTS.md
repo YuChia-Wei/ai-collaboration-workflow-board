@@ -58,8 +58,11 @@ the pinned installer rather than editing those files.
 
 Keep audit findings separate from authorized edits to project-owned guidance.
 `engineering-common` and `dotnet` are installed as optional guidance
-with an empty bindings list. Select relevant resources explicitly and preserve
-Board's existing decisions. `ai-context-governance`, local backlog, `user-story-author`, `workflow-records`,
+with an empty bindings list. For .NET changes and reviews, follow
+[Board's .NET decisions and checks](.dev/standards/development.md#net-開發與審查).
+Select relevant resources explicitly within the skill operation's scope.
+Links alone do not establish rule adoption or review coverage.
+`ai-context-governance`, local backlog, `user-story-author`, `workflow-records`,
 Claude entries and sub-agent profiles are not selected.
 
 For an operation that requires Python, use `uv python find --no-python-downloads`

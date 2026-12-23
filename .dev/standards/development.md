@@ -7,7 +7,20 @@
 - 先找對應的 [產品規則](../specs/README.md) 和既有 Issue。指出誰能改變哪項事實、用什麼識別與修訂、衝突後哪些內容必須不變。涉及多個入口時，列出它們共用的規則與各自的權限。
 - 從畫面操作回看領域邊界。遇到同一件事得分次儲存、無關編輯互相衝突，或換個入口就改變用語與規則時，先重現使用者的操作。比較各限界上下文（Bounded Context）對同一名詞的意義，再檢查聚合根負責哪些規則、哪些事實必須同時成功、哪些只需引用識別。若問題來自領域邊界，連同後端、契約、畫面和驗收案例一起修正。參見[建立 Sprint 與替卡片換期](../design/product-evolution/native-scrum-backlog.md#sprint-節奏與工作歸屬)。
 - 規格和程式不一致時，先核對產品決定、行為案例與實際入口。修正有證據支持的矛盾。若仍有兩種合理解讀，保留分歧及會改變判斷的例子。
-- 避免以名詞、畫面或資料表數量決定專案數。新增或合併專案前，說明要限制的參考、交易與寫入者，列出留在同一程序集時的替代檢查。每項能力僅維護一份現行契約。
+- 新增或合併專案前，依[五組核心的取捨與重審條件](../design/decisions/README.md#為什麼從七組收束到五組)說明要限制的參考、交易與寫入者，比較留在同一程序集時的替代檢查。名詞、畫面或資料表數量無法決定專案數。每項能力僅維護一份現行契約。
+
+## .NET 開發與審查
+
+依[產品規格](../specs/README.md)和[技術決策](../design/decisions/README.md#技術選擇如何支撐產品)判斷要保留的行為。專案位置、編譯選項與套件版本分別查 [Board.slnx](../../src/Board.slnx)、[Directory.Build.props](../../src/Directory.Build.props) 和 [Directory.Packages.props](../../src/Directory.Packages.props)。
+
+[AICF 的 .NET 知識包](../../.ai/core/knowledge/dotnet/README.md)供按需查閱。例如 Board 將測試放在 `src/Tests/`，沿用現有目錄及程式風格。[目錄範本](../../.ai/core/knowledge/dotnet/architecture/ddd-cqrs/project-structure.md)和 [C# 風格選項](../../.ai/core/knowledge/dotnet/core/csharp-conventions.md#retained-style-profile)需另有採用依據。
+
+| 工作 | Board 的做法與驗證 | AICF 指引的適用範圍 |
+| --- | --- | --- |
+| 跨領域寫入 | 依[領域地圖](../specs/domain-map.md#跨範圍行為)找出寫入者。例如連結多張卡片時，在同一筆 SQLite 交易核對選取版本。任一卡片過期，工作、事件與關聯都不能部分寫入。 | Board 未採用[跨上下文只能用 MQ 的限制](../../.ai/core/knowledge/dotnet/architecture/ddd-cqrs/overview.md#retained-cross-context-restrictions)。單一 API 組裝五組核心，仍依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)限制專案參考與同組存取。 |
+| 修改儲存介面 | [IProductRegistry](../../src/ProductPlanning/DomainCore/ProductPlanning.Applications/ProductRegistry/IProductRegistry.cs) 提供 `Change` 和 `FindReceipt`。改名後兩個入口應讀到同一修訂，並[各自查回原操作結果](../design/engineering-practice.md#兩個入口可以改同一個名稱)。 | [`FindByIdAsync` 和 `SaveAsync`](../../.ai/core/knowledge/dotnet/integration/persistence/repository-standards.md#aggregate-repository)是 AICF 特定的聚合儲存契約。Board 以 ArchPrecept 的 `repository` 角色辨識各介面，按專案用完整型別及組件逐一設定 `Role`，保留各自的 `Expected`。 |
+| 傳入業務時間 | 由應用端傳入時間值。對受檢的聚合方法，傳入 `DateTimeOffset` 可編譯，改傳 `TimeProvider` 應由 `APDDD1031` 擋下。 | [ArchPrecept 指引](../../.ai/core/knowledge/dotnet/references/policy-rationale.md#archprecept-030-domain-integration)列出的預設是 `info`，[Board 設為 `error`](../../src/archprecept.repository.xml)。依[編譯與機械檢查](../specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)核對角色及方法紀錄，僅有 `applicable` 無法證明已執行。 |
+| 設計測試 | 既有 .NET 測試用 xUnit。依[實作案例](../design/engineering-practice.md)選擇測試層級。懷疑某個邊界漏測時，可另做[局部變異測試](../../src/README.md#選用的變異測試)。 | [測試指引](../../.ai/core/knowledge/dotnet/testing/test-standards.md)中的 BDDfy 和模擬函式庫預設各有採用條件。描述前提、動作和結果無須另裝套件。 |
 
 ## Web 介面設計與審查
 
@@ -29,7 +42,6 @@
 | --- | --- | --- |
 | 從呼叫端找到定義與寫入路徑 | 優先用 codebase-memory-mcp 查符號及路徑。先確認索引屬於目前 repo，缺漏或過期時先更新。 | 用受版控檔案與實際呼叫點交叉核對。設定、字串和文件可以直接搜尋。空查詢本身無法排除引用。 |
 | .NET 跨專案更名、搬移、合併與公開介面異動 | 先確認 Rider MCP 載入此 checkout 的 `src/Board.slnx`，可用時優先做語意引用、專案依賴與重構前後診斷。 | IDE 指向另一個工作目錄、無頭 CI 或缺少所需操作時，核對圖譜、方案檔、實際參考、編譯和受影響案例。記下未能驗證的部分。 |
-| ArchPrecept 角色與規則 | 版本以 [Board 集中套件設定](../../src/Directory.Packages.props)為準。同一角色可逐一映射不同契約，在各自專案以完整型別和組件名稱指定 `Role`，保留每個要驗證的 `Expected`。依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)核對本次編譯的證據。 | [AICF 的 ArchPrecept 0.3.0 指引](../../.ai/core/knowledge/dotnet/references/policy-rationale.md#archprecept-030-domain-integration)僅供參考。分清設定載入、角色辨識、規則適用和實際檢查。僅有適用資訊時，不能宣稱規則已執行。 |
 | 產品是否真的能操作 | 依[本機指南](../../src/README.md)建置，從[驗收對照](../specs/tests/internal-mvp.md)選出真實入口及反例。 | 分開報告實跑、只讀取程式或規格、未執行的範圍。不得將靜態診斷換算成使用者操作通過。 |
 
 多人或多代理同時變更時，先約定誰整合共用的方案、套件版本、組裝入口、契約和驗收指令。各自保留影響範圍和驗證結果。整合者確認被引用的檔案在該筆提交內已存在，並對合併結果執行建置與整合驗收。
@@ -49,6 +61,6 @@
 
 ## 驗收與提交
 
-先寫出能排除錯誤實作的預期，再選測試層級。期望值要有獨立來源。重送要檢查原回條和實際筆數，拒絕要檢查未改變的資料，畫面要從表單開始。驗收紀錄交代目標版本、入口、命令、觀察、未覆蓋範圍。部署、外部供應端和使用者核可各自需要實際證據。
+先寫出能排除錯誤實作的預期，再選測試層級。期望值要有獨立來源。重送要檢查原回條和實際筆數，拒絕要檢查未改變的資料，畫面要從表單開始。整合變更依[本機驗證指南](../../src/README.md#驗證)執行。驗收紀錄交代目標版本、入口、命令、觀察、未覆蓋範圍。部署、外部供應端和使用者核可各自需要實際證據。
 
-遵循 [Git 規範](git.md) 的提交單位。一般情況把一個行為和直接驗證放在一起。若採測試先行，保留預期失敗與修正後結果。避免由提交順序推論開發方法。
+提交單位和測試先行的證據依 [Git 規範](git.md)處理。

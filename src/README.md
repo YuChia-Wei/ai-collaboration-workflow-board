@@ -62,13 +62,20 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 
 ## 驗證
 
-`npm run build` 建置前端和整個方案。[Directory.Packages.props](Directory.Packages.props) 將 `ArchPrecept.Analyzers.Core` 與 `ArchPrecept.Contracts.Domain` 固定在 [0.3.0](https://www.nuget.org/packages/ArchPrecept.Analyzers.Core/0.3.0)。[NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。每個 C# 專案在編譯時載入分析器，將警告視為錯誤，在 `obj/` 輸出 SARIF。
+整合變更時，從 `src/` 依序執行 `npm run build` 和 `npm test`。前者建置前端和完整方案，後者依 [package.json](package.json) 執行下列四步。單獨執行時只回報該步的結果。
 
-建置後執行 `npm run check:architecture`，核對專案參考、寫入權、還原版本和[預期角色](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)。對聚合與實體，依 `APDDD0002` 分列 `APDDD1031` 實際檢查的方法數及無適用方法的型別數。其他規則僅有適用資訊時，執行情形仍未知。`npm test` 包含這項架構檢查及架構、Git 訊息規則的反例。
+| 步驟 | 驗證範圍 |
+| --- | --- |
+| `dotnet test Board.slnx` | 六個 .NET 測試專案 |
+| `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
+| `node --test` 加上右列三個檔案路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)與[交付結案提醒](Tests/Delivery.Tests/closure-reminders.test.mjs) |
+| `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
-[CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行。它在隔離專案編譯同一個聚合，核對傳入 `DateTimeOffset` 成功、傳入 `TimeProvider` 被 `APDDD1031` 擋下，且兩次都有方法層級的檢查紀錄。
+[NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
 
-`dotnet test Board.slnx` 執行六個 .NET 測試專案。`npm test` 另執行實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的驗收。測試使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。[情境與執行入口對照](../.dev/specs/tests/internal-mvp.md)
+[CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行這項隔離的 `APDDD1031` 正反例。
+
+驗收使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。
 
 ## 選用的變異測試
 
