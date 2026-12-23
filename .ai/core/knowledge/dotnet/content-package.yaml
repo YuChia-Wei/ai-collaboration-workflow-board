@@ -1,6 +1,6 @@
 content_package_version: 1
 id: dotnet
-version: 0.3.13
+version: 0.3.15
 entrypoint: README.md
 members:
 - path: README.md
@@ -3307,7 +3307,7 @@ references:
   target:
     package: dotnet
     path: references/policy-rationale.md
-    anchor: archprecept-020-domain-integration
+    anchor: archprecept-030-domain-integration
   requirement: required
   on_missing: unavailable
 - from: testing/domain-contract-examples.md
@@ -3627,7 +3627,7 @@ references:
   target:
     package: dotnet
     path: references/policy-rationale.md
-    anchor: archprecept-010-optional-integration
+    anchor: archprecept-030-domain-integration
   requirement: required
   on_missing: unavailable
 - from: tooling/generation/README.md

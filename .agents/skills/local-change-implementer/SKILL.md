@@ -5,7 +5,7 @@ description: "Implement one authorized operation on one technical target and its
 
 # local-change-implementer
 
-Codex entry for `local-change-implementer@0.2.29`: read [the installed skill](../../../.ai/core/skills/local-change-implementer/SKILL.md).
+Codex entry for `local-change-implementer@0.2.31`: read [the installed skill](../../../.ai/core/skills/local-change-implementer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/local-change-implementer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

@@ -23,8 +23,8 @@ generate runnable examples for aggregate reconstruction.
 
 ## Optional ArchPrecept API
 
-ArchPrecept.Contracts.Domain and Domain.EventSourcing `0.2.0` are an
-optional implementation. The [stable CT-005 contract](https://github.com/YuChia-Wei/ArchPrecept/blob/268e67269a482a2e4f46e33f81a8c52b867d19cc/docs/product/event-sourcing-contract.md) defines poisoning and commit behavior.
+ArchPrecept.Contracts.Domain and Domain.EventSourcing `0.3.0` are an
+optional implementation. The [stable CT-005 contract](https://github.com/YuChia-Wei/ArchPrecept/blob/41245bc56c1fbb329306495d726d68422d3763e8/docs/product/event-sourcing-contract.md) defines poisoning and commit behavior.
 The [consumer example](domain-contract-examples.md) retains separate historical
 `0.0.3-preview` evidence and explains the stable event source/buffer split.
 The package-free ES snippet instead requires callers to discard failed instances.

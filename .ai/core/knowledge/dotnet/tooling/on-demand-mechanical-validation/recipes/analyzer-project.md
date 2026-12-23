@@ -40,8 +40,10 @@ whether replay preserves a stored time.
 
 ## Start a target-owned analyzer
 
-Record the bounded diagnostic subset from [the reference mapping](../diagnostic-mapping.yaml)
-in the [selection template](../templates/provider-selection.template.yaml).
+For an Engineering Guardrails fallback, record the diagnostic subset from
+[the reference mapping](../diagnostic-mapping.yaml) in the
+[selection template](../templates/provider-selection.template.yaml).
+Teams using only ArchPrecept can skip this flow and the receipt steps below.
 
 Copy these files into a target-owned path only after the target records its
 selection decision:
@@ -62,8 +64,8 @@ remain the semantic owners.
 
 ## Provider Availability Gate
 
-Read [`../provider-contract.yaml`](../provider-contract.yaml) before treating a
-selection as executable.
+Read [`../provider-contract.yaml`](../provider-contract.yaml) before treating
+an Engineering Guardrails selection as executable.
 
 - `not-selected` is the default capability gap; fallback templates remain
   available and no installation is inferred.

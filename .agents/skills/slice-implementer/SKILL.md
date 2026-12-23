@@ -5,7 +5,7 @@ description: "Implement one authorized behavior, coordinated refactor or concret
 
 # slice-implementer
 
-Codex entry for `slice-implementer@0.2.29`: read [the installed skill](../../../.ai/core/skills/slice-implementer/SKILL.md).
+Codex entry for `slice-implementer@0.2.31`: read [the installed skill](../../../.ai/core/skills/slice-implementer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/slice-implementer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

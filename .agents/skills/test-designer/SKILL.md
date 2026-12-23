@@ -5,7 +5,7 @@ description: "Design or review tests and formal test specifications from source 
 
 # test-designer
 
-Codex entry for `test-designer@0.4.29`: read [the installed skill](../../../.ai/core/skills/test-designer/SKILL.md).
+Codex entry for `test-designer@0.4.31`: read [the installed skill](../../../.ai/core/skills/test-designer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/test-designer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

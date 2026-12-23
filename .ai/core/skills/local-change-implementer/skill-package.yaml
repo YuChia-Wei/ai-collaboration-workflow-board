@@ -1,6 +1,6 @@
 metadata_version: 4
 id: local-change-implementer
-version: 0.2.29
+version: 0.2.31
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -53,7 +53,7 @@ knowledge_consumption:
   on_missing: unavailable
 - id: dotnet-local-change
   package: dotnet
-  version: 0.3.13
+  version: 0.3.15
   operations:
   - implement
   resources:

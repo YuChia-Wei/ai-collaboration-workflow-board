@@ -31,10 +31,10 @@ dotnet new aicf-domain-contract-tests --name Sample.DomainContracts --output $ou
 dotnet test (Join-Path $output 'Sample.DomainContracts.csproj') -c Release
 ```
 
-## Optional ArchPrecept 0.2.0 consumer
+## Optional ArchPrecept 0.3.0 consumer
 
 `aicf-ct005-contract-tests` selects the five Contracts packages at exact NuGet
-version `[0.2.0]`. It targets `net8.0` by default; `--Framework net10.0` selects
+version `[0.3.0]`. It targets `net8.0` by default; `--Framework net10.0` selects
 the other supported consumer target. Use the corresponding installed SDK and
 runtime. The template does not install an SDK or Analyzer. Package-free and
 custom contracts remain valid; selecting .NET knowledge does not select packages.
@@ -45,7 +45,7 @@ buffers, Application dispatcher/publisher ports without a broker or persistence 
 The publisher test observes the default metadata overload forwarding to the
 single-argument method; it does not establish deduplication or broker delivery.
 Query-reader/projector behavior is checked separately by the linked Analyzer controls.
-See the [stable compatibility mapping](../references/policy-rationale.md#archprecept-020-domain-integration)
+See the [stable compatibility mapping](../references/policy-rationale.md#archprecept-030-domain-integration)
 for package identity, API, roles, feed, license and evidence boundaries.
 
 From the isolated template hive above, generate the stable example and use an

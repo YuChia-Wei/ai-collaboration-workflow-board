@@ -4,13 +4,20 @@ For requested knowledge coverage, take the caller's explicit canonical
 `project_root`, externally observed raw `expected_lock_sha256` for
 `.ai/framework.lock`, installed selection/lock, capability `requirements`,
 the current operation (`explore`, `draft` or `normalize`), execution mode, affected paths/file types, technology,
-requested coverage and permitted target authority inputs. Supply `authorities`
-as the exact deduplicated closed `{path, sha256, selector}` allowlist from
-selected bindings; duplicate (path, selector) or a raw-hash mismatch is invalid.
-Do not infer technology from a file suffix or select a package implicitly.
+requested coverage and permitted target authority inputs.
+
+Choose a candidate package and resource ID from the task and the operation's
+`knowledge_consumption` allowlist. Do not infer technology from a file suffix
+or select a package implicitly. For each independent read, take `authorities`
+from all bindings for that package and resource in the pinned selection before
+applying semantic selectors. Supply the exact permitted `{path, sha256, selector}`
+rows once per (path, selector), or `[]` if none are required. Reject duplicate
+inputs and conflicting or mismatched hashes. Missing permission blocks that read.
+For a full index, omit `resource` and supply authorities for every saved binding.
+A scoped result covers only that resource and its saved bindings.
 
 Use the read-only
-`distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
+`distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities, resource=(package, resource_id))`
 through the verified engine-2 source closure in an isolated `-I -B` host, or
 follow that same installed-file reader protocol without introducing a second
 lock/metadata parser or ambient source-checkout import. The reader verifies the
@@ -68,8 +75,11 @@ this skill's consumption allowlist, matching operations and this task. Read the
 needed managed copy at `references/knowledge/<package>/<resource.path>` under
 this installed skill's root, using the Resource's package-relative `path`, not
 the index's installed `member`. Verify its raw SHA-256 against the index with
-the same lock, marker and authority checks around the read. Resolve named
-resources through that index. Do not preload all references or fall back to source.
+the same lock, marker and authority checks around the read. For each needed resource
+named by the guidance, check its ID against the operation's allowlist and
+repeat the scoped read with that resource's ID, the same lock pin and all
+authorities for its own bindings. Verify the returned member and digest.
+Do not preload all references or fall back to source.
 
 For selected Problem Frames coverage, use `problem-frames@0.1.0` guidance and
 its method/example as a lens on assumptions and interface evidence. Established

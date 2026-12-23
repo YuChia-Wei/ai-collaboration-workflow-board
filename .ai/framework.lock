@@ -1,5 +1,5 @@
 {
-  "candidate_identity": "subset:3:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:45604cd1ed59433157e2179e79330856c43dbd3d0e580b22011bb3bbe5e25d43",
+  "candidate_identity": "subset:3:0.25.3:1370fe425e88cb5d15d8f25671bd84170a37e85f:ea98c70e997ad6a4285b2dc5652ee91676d10d46488c99489a214fb69533ecdb",
   "catalog_document": {
     "adapters": [
       {
@@ -58,11 +58,11 @@
         "size": 11564
       },
       {
-        "git_blob": "33fba6331ac4d3b9718cc42518cde1dd0a2f89dc",
+        "git_blob": "c60034d66a85fc4a72dc5b9a91c5d9989df5de80",
         "mode": "100644",
         "path": "src/distribution/catalog.py",
-        "sha256": "91f4e9a275b4e66bd7e9a3d56ff3179b5d77af4772dd9daf0368460b1ce2343c",
-        "size": 47853
+        "sha256": "e8056a9340e458ca972a6d22763b22e1bf5131fd9b8b9cd07bf426f1b432e799",
+        "size": 50864
       },
       {
         "git_blob": "7887abff8413106ba194725e4aedd070de773a1b",
@@ -86,11 +86,11 @@
         "size": 24584
       },
       {
-        "git_blob": "a1f93ade41cebc83c5278ea5021537733c003501",
+        "git_blob": "7e0743ef09ea699530b51c120ae5cee8ee93105e",
         "mode": "100644",
         "path": "src/distribution/contracts.py",
-        "sha256": "1143e78160b829200abb49c63d00c88000636a2b9d697de6676db299467f4c08",
-        "size": 35939
+        "sha256": "2eb36d52fd99ca71a5d635de447ddd6636722a1f6657d46a4bbb0d9a8eadf89f",
+        "size": 36128
       },
       {
         "git_blob": "38332e2c55bec156e81f0dab68e298b61b52eda7",
@@ -107,11 +107,11 @@
         "size": 7386
       },
       {
-        "git_blob": "9ccaae5499d0de6cc0d6c67ef91b4e391b71997c",
+        "git_blob": "920663dce1962ac073b332195fca9c07cb0739b4",
         "mode": "100644",
         "path": "src/distribution/installation.py",
-        "sha256": "f0fa9aa09759a5daa88e65e727bd6582e437066661fa165d8adc22f907243135",
-        "size": 47938
+        "sha256": "10110eea0a00eb0d62672f9aa109e612bfc61d035600db1e62aaf97ff1e6cdeb",
+        "size": 48155
       },
       {
         "git_blob": "d8b2272c5d53f273d5dc1a94999f2788888f3cb4",
@@ -121,11 +121,11 @@
         "size": 27127
       },
       {
-        "git_blob": "280cf6989ea83b4bff1326872735b3c36cc383c8",
+        "git_blob": "daeb9d688fc375277c2eb935ff9b81345380e031",
         "mode": "100644",
         "path": "src/distribution/installation_plan.py",
-        "sha256": "ac4a7fb99a6c6ebac08b303471d77fdb8585f187d7f04d6097f3f00fba597ab1",
-        "size": 29686
+        "sha256": "cd9e2ceefd98e92cfc1917da991753a6357fb18e655951b9748613208aacb04c",
+        "size": 31079
       },
       {
         "git_blob": "9b5e7982bd526d62304045045a86fd6791abc44a",
@@ -142,10 +142,10 @@
         "size": 5704
       },
       {
-        "git_blob": "dcb617f20c8b5e58aabf3f3be64ff76731a82e56",
+        "git_blob": "f0f66c44873494ae310192b042735149c6c33ac8",
         "mode": "100644",
         "path": "src/distribution/manifest.yaml",
-        "sha256": "b99e4e68bd6e37354fe21811bb57abf9e44c69a02fb45feec465ad4add36825c",
+        "sha256": "8467ff55fbefb03bbb7c32a4421ebdc2508e216b0b70b718a05e30c8b1a87a95",
         "size": 46183
       },
       {
@@ -261,11 +261,11 @@
         "size": 11770
       },
       {
-        "git_blob": "984540e6fe53bc52cf7472266422cb38634a89c7",
+        "git_blob": "329c97482693be9b9988248a0c7e7893d3d3be33",
         "mode": "100644",
         "path": "src/knowledge/dotnet/content-package.yaml",
-        "sha256": "73e43d71d6219fe1e9033aa1e2622079937f6f9285ac85c25d3c44fda6380e40",
-        "size": 115350
+        "sha256": "a770e6251908afdce09ec2759fc422f68cdf3312a9ffc1f51e7ca83c5a0b3aeb",
+        "size": 115348
       },
       {
         "git_blob": "29583f7e155d7236c52979632787c68101a5fba3",
@@ -296,10 +296,10 @@
         "size": 1410
       },
       {
-        "git_blob": "6c38e179139565d63ada21657e08e36408dd918b",
+        "git_blob": "1a04d23136006d401953d4182e80d4eaf4b97ef0",
         "mode": "100644",
         "path": "src/knowledge/dotnet/engineering-rule-catalog.yaml",
-        "sha256": "ed1f4c6a22ebf3526da1ac32293130bba5449484a69664d9d9c4b61be9a517ff",
+        "sha256": "b66caaaba2420ffeed30723922bdf2d3a650b159e274801f5f226675cd53eb00",
         "size": 90034
       },
       {
@@ -394,11 +394,11 @@
         "size": 5001
       },
       {
-        "git_blob": "21e7e7d1d238e7b6edc6a2f0b64b3e9e0dee00cd",
+        "git_blob": "92999ab723ca3b66f974226d7c5bd51cf18077c8",
         "mode": "100644",
         "path": "src/knowledge/dotnet/references/policy-rationale.md",
-        "sha256": "f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a",
-        "size": 40319
+        "sha256": "432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907",
+        "size": 41408
       },
       {
         "git_blob": "c3d54170cd6f40b0db639c671f78e51fee853833",
@@ -415,10 +415,10 @@
         "size": 3427
       },
       {
-        "git_blob": "b7e36591313efeb8675c29922493fc0d94d63cd2",
+        "git_blob": "6e0ad22cbe63cffc8345808cae268b12e5de50da",
         "mode": "100644",
         "path": "src/knowledge/dotnet/testing/domain-contract-examples.md",
-        "sha256": "23d95454e4c8802ff4dd783319d8961bc566cf4852628512d19e17efaa454219",
+        "sha256": "5dc853244a4efe30be2b3781ba9e2a94fde6c41eb9bd67ba4f5c66906da8eb61",
         "size": 7386
       },
       {
@@ -443,10 +443,10 @@
         "size": 3563
       },
       {
-        "git_blob": "1c4a763eda059f7d6562df47b9c6783859e36265",
+        "git_blob": "6ab126943fcf5a9802efdd049ce763086a3ea976",
         "mode": "100644",
         "path": "src/knowledge/dotnet/testing/reconstruction-and-projector-cases.md",
-        "sha256": "60d13c5c083d9d5cfe44659bba8be77e2623540ace380dc65c30fcbba383a1eb",
+        "sha256": "b8ae6e913c8c1f9be43ddf1586ed50f2c4f7d4371eb6fdeef7c01fdedf89ad40",
         "size": 3043
       },
       {
@@ -485,18 +485,18 @@
         "size": 1331
       },
       {
-        "git_blob": "33b4eee395b03a33724a32b38e847f4295fa48f9",
+        "git_blob": "c84972596717feeadba63f1d69e11277103a52b2",
         "mode": "100644",
         "path": "src/knowledge/dotnet/tooling/generation/DELIVERY.md",
-        "sha256": "7034de0c99897972cdfa1b7001aa517757610863ab7b16311e86bd556e096cad",
+        "sha256": "9bf3ff9d757b19e34ba38ff5d583d322bdf373d00332f668908e3908d00dc38b",
         "size": 9981
       },
       {
-        "git_blob": "80333f4ae893d229c12467ce186427a05108fc3f",
+        "git_blob": "117caefac37a087280aafe296b006aa5dd91770f",
         "mode": "100644",
         "path": "src/knowledge/dotnet/tooling/generation/README.md",
-        "sha256": "51cb6ffd3850a42d0256d56592cf29dbc8463c5f864978f2dd9bfe1205564769",
-        "size": 13542
+        "sha256": "c27a21e1e1a54361c8b8e7a17fa3a927000918136a06aaaf47509f6f5006b08d",
+        "size": 16066
       },
       {
         "git_blob": "70236519c4ab4a41d312131a3828961023cfd8bd",
@@ -513,18 +513,18 @@
         "size": 1052
       },
       {
-        "git_blob": "ec2b9b6a2c296dac233b8f91b793bd9f95216866",
+        "git_blob": "becb5a6918e30699da7ec7a21b5cf405596afafd",
         "mode": "100644",
         "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/README.md",
-        "sha256": "59724d4b6da46f3b2b1fac88dfe7470a7ab98bea9da5ac91ed736f384dcd6734",
-        "size": 6120
+        "sha256": "44a7446aa49556dadc7bcbaa42b0041d3e66b150a7d6be42005af91bf46fb95f",
+        "size": 6839
       },
       {
-        "git_blob": "856836af716217d37d1865d8fb7b804c5d6915ee",
+        "git_blob": "0160d6708a61b5f43e3c1c28af4d232c89662b9d",
         "mode": "100644",
         "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/diagnostic-mapping.yaml",
-        "sha256": "97003a6dc5a25edd389808b7bf86d61e298ee80d777797972843ac0db7d79a76",
-        "size": 9595
+        "sha256": "d7e985071e9830e2d245a9493080cf5ed94a6fc530277eb1c0e2d8ef81aaa6ff",
+        "size": 12287
       },
       {
         "git_blob": "928189686985259279e5865867b6b1f78303625c",
@@ -569,11 +569,11 @@
         "size": 3408
       },
       {
-        "git_blob": "ce712175b623cc9ba44fb899f74d773340dbe5dc",
+        "git_blob": "d221652908e568ed4ce983a7bb5531357059a383",
         "mode": "100644",
         "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/recipes/analyzer-project.md",
-        "sha256": "8cb5144f40a2eff4af6e25b598244a1a369b14888510eb91d5ce2c11c485f637",
-        "size": 4577
+        "sha256": "33d6ecb1e25354a2c72307cded6b602159f9222b1154cc0e784230d2ecb06eb4",
+        "size": 4710
       },
       {
         "git_blob": "8696742c65fc3605f96c2cae6ae6e428c7d0cf2d",
@@ -1234,11 +1234,11 @@
         "size": 1626
       },
       {
-        "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+        "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
         "mode": "100644",
         "path": "src/skills/code-reviewer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022
       },
       {
         "git_blob": "cb321e69235d2cf9bc1ec42d8804281f212a56cc",
@@ -1248,10 +1248,10 @@
         "size": 14627
       },
       {
-        "git_blob": "8c91665f9e74538dd36fdea28c2d384a7045dcb3",
+        "git_blob": "9d050d6108e30c83e3283e927bc617f02119008e",
         "mode": "100644",
         "path": "src/skills/code-reviewer/skill-package.yaml",
-        "sha256": "72efeacc5d6a9da8010e43c0cba8f920b2201f29666a9a14826aeb167ad741d6",
+        "sha256": "a2a41b9f24156f77242cfa52b2cdffde15f10ccdbfff5ad9b86760fde899c4f0",
         "size": 2203
       },
       {
@@ -1297,11 +1297,11 @@
         "size": 3000
       },
       {
-        "git_blob": "a7138b3092bd7c833a432b040935d8e5d62a089d",
+        "git_blob": "e84af279f2c0db9783f547792d815755b9e69881",
         "mode": "100644",
         "path": "src/skills/domain-model-designer/references/knowledge.md",
-        "sha256": "f8431de24d2d2c7ded84b02635b4d66c1bb55e3a58330f40fe8d0a48d1f2cd14",
-        "size": 4220
+        "sha256": "8471e356ec1cc78063d46a8ea619b605d83c2a1f04a94b8c2aa5abd0f424b793",
+        "size": 4706
       },
       {
         "git_blob": "e7f3ac1bf7fa5e0c0af95a21b72a8094446728f3",
@@ -1311,10 +1311,10 @@
         "size": 3924
       },
       {
-        "git_blob": "1dafd6261e2797e67e4139f3426e5209f892ac55",
+        "git_blob": "3bf94e3123c0d0323fa6baba8e0f317fb1d1d96e",
         "mode": "100644",
         "path": "src/skills/domain-model-designer/skill-package.yaml",
-        "sha256": "06b4e09ef253648a52fccfb59ccee45aa9bd6321adddbd0130b43bee7602eaa6",
+        "sha256": "441f51078e7799986cc617eafc9a5b81863eff2c3f65d1042d29e838789e9a77",
         "size": 3446
       },
       {
@@ -1430,11 +1430,11 @@
         "size": 7892
       },
       {
-        "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+        "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
         "mode": "100644",
         "path": "src/skills/local-change-implementer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022
       },
       {
         "git_blob": "2577ed60aacd10cbdc788120f89c0a5dc568c6f6",
@@ -1444,10 +1444,10 @@
         "size": 1679
       },
       {
-        "git_blob": "8980dee6adf92dd87d4d7db6fbf2d95700bb296b",
+        "git_blob": "387dc06ded3f3ee4891bcbf3c97cbc4c3740f26d",
         "mode": "100644",
         "path": "src/skills/local-change-implementer/skill-package.yaml",
-        "sha256": "e6d50641a353206e82d0b2b99044d293103f3772f8e3e5c1f97ed1724cd77db8",
+        "sha256": "3ebd8c886921743fafeb51f423f55f438f3391756d301c5a1ab1206e268b827d",
         "size": 2198
       },
       {
@@ -1612,11 +1612,11 @@
         "size": 5123
       },
       {
-        "git_blob": "5b48bf57bfbdd0a6843be79d53a373258cec7dca",
+        "git_blob": "e49cd4e0417ee4d1c68cadac4f2e009ffbadc498",
         "mode": "100644",
         "path": "src/skills/requirement-author/references/knowledge.md",
-        "sha256": "cced0e640ca57c40ac23cebbec13e799750c5e02d745cc2540e10757913f39a4",
-        "size": 5264
+        "sha256": "a56bcfed88a069e88ef8f4856bd0d483644dc643e7709f6d725b5e62c919f8c5",
+        "size": 5952
       },
       {
         "git_blob": "11d6b65bb499125b014fcd14bbdc908a4e8a8cde",
@@ -1633,10 +1633,10 @@
         "size": 3000
       },
       {
-        "git_blob": "496ae70a61248cecfb7c6d71afed9cba03bed576",
+        "git_blob": "05c5dfb03a3be518a399b20718342a33c2c98450",
         "mode": "100644",
         "path": "src/skills/requirement-author/skill-package.yaml",
-        "sha256": "c997d86d0a39761ce64668249de0bcf138440d17fe1765f272a5b65d9f4629e7",
+        "sha256": "9dbbde01ceb3fc5d158c44d5c5696a459ff1e73728bb69e17073a9daa84f0549",
         "size": 2826
       },
       {
@@ -1654,11 +1654,11 @@
         "size": 9605
       },
       {
-        "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+        "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
         "mode": "100644",
         "path": "src/skills/slice-implementer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022
       },
       {
         "git_blob": "c49ab4ae17b24f9b7d102e91b89fc6422f95d0ad",
@@ -1710,10 +1710,10 @@
         "size": 1679
       },
       {
-        "git_blob": "0b20bee4121b075bb743c91364ffa26b1ce2bc84",
+        "git_blob": "3573fa96cd01c529d7dc8015496546d4e36bb9e6",
         "mode": "100644",
         "path": "src/skills/slice-implementer/skill-package.yaml",
-        "sha256": "44d5f2f89e723554286f3b6edbde0632214dc66fcb13b10dc8e58f9736249079",
+        "sha256": "1260993f842d6d1cb44098294b9127c32bc099ecfac275fd24c4f5d38a3bdbc6",
         "size": 2809
       },
       {
@@ -1731,11 +1731,11 @@
         "size": 5922
       },
       {
-        "git_blob": "54cfecab795694c1916c3b260b388c9dd7f29b6d",
+        "git_blob": "50fd1f408c84c0aa49896841d3cc3271801d0e67",
         "mode": "100644",
         "path": "src/skills/software-architect/references/knowledge.md",
-        "sha256": "74f520c75bf492678322fe37aeea1a6c8d3f4afad1ad9d0d73f182d92f6df926",
-        "size": 4122
+        "sha256": "53dcccea2843c03c170b6c69560432afa399f3475b644978c94a726efa4ade56",
+        "size": 4608
       },
       {
         "git_blob": "3d1c03d5cf6e5ea76718c1a0759feaaf1c2c7cec",
@@ -1745,10 +1745,10 @@
         "size": 3802
       },
       {
-        "git_blob": "05776111b26cad412973c0d7fbe701712917d0c5",
+        "git_blob": "1a8299fc6d9a5ed61e58004813710bbe6b48843b",
         "mode": "100644",
         "path": "src/skills/software-architect/skill-package.yaml",
-        "sha256": "d1d10b0a28f4c51c36e7cee605c9ad696e325d4900895fef8f64aecc49e0e609",
+        "sha256": "6196a45ba65ac3facd04191eaf3e9d94eafca322faf371d7cae89fc755ed3af2",
         "size": 2580
       },
       {
@@ -1829,11 +1829,11 @@
         "size": 2426
       },
       {
-        "git_blob": "56cf5b22858560316731ea39ead795c6339563b3",
+        "git_blob": "31cadf936cddb04f9535665893d3836e5dcd347f",
         "mode": "100644",
         "path": "src/skills/spec-author/references/knowledge.md",
-        "sha256": "7b15cea00ab2a7b163e2bcdf327e17ad77554392b635948f127859d5262dc167",
-        "size": 5632
+        "sha256": "e05a2cea8c7841a3d2eebcfe0a25f9bfe7a4fd699c71ee85fd3dbd65ca66ede3",
+        "size": 6320
       },
       {
         "git_blob": "daa38648093e2705ec7ffc90c0dfa09b675b082a",
@@ -1857,10 +1857,10 @@
         "size": 3529
       },
       {
-        "git_blob": "50ad60724489f740031a54142577d18f4c3dd7d1",
+        "git_blob": "218d61308877327d2928b14752c74880661a3b71",
         "mode": "100644",
         "path": "src/skills/spec-author/skill-package.yaml",
-        "sha256": "24794f0ba1b1451eb41a1c71a0c1192af0abda9be067ae3cf6f3dc21e2d0478b",
+        "sha256": "60810fbd91b8e8bbb0984ceb800d1d15b2f3b86b991e24ee73991ae2e32001e0",
         "size": 2421
       },
       {
@@ -1948,11 +1948,11 @@
         "size": 1785
       },
       {
-        "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+        "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
         "mode": "100644",
         "path": "src/skills/test-designer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022
       },
       {
         "git_blob": "abb9e434c735293e5bca9fadbd1cd61a574adf06",
@@ -1962,10 +1962,10 @@
         "size": 7895
       },
       {
-        "git_blob": "110fdebfe518c4e7f74927d971e13ed571d07f5c",
+        "git_blob": "97458726f110942111ec23b0799c36c140f33c33",
         "mode": "100644",
         "path": "src/skills/test-designer/skill-package.yaml",
-        "sha256": "782f9ba35088f8fa24fbc42f637e4121b03aae7d7d408aa440d927e74625224f",
+        "sha256": "feb0e60d152218cb6f4325f3a34dd69ecb00766e268022ffc6c0062398beac6e",
         "size": 2701
       },
       {
@@ -2025,11 +2025,11 @@
         "size": 8139
       },
       {
-        "git_blob": "77f604d958fd2477a0fb94ebd0bac8c4265b3b71",
+        "git_blob": "5266b84c8fd2368b9fc18292fafabbfcb504a83f",
         "mode": "100644",
         "path": "src/skills/user-story-author/references/knowledge.md",
-        "sha256": "dd84cc7818fb21265c286e0f70ef0e1d6600653b7cc5a21d55ec5fd3908eb2ea",
-        "size": 4226
+        "sha256": "8b6bd884eb0e9a25776aea5816d6e19250048a9c23e0c3c6c54a213536b41c29",
+        "size": 4712
       },
       {
         "git_blob": "6efeafcb7343428af4e18c148f3b26105f67ec79",
@@ -2074,10 +2074,10 @@
         "size": 828
       },
       {
-        "git_blob": "a7fc7fd7dea121ca60231bce2f983d098f79a38d",
+        "git_blob": "2e69bce585d1e801ba9796e8a4d5affd48c5213f",
         "mode": "100644",
         "path": "src/skills/user-story-author/skill-package.yaml",
-        "sha256": "2a7832c64f6cde50d9c844a743549471ea88070c90c389e07b710b0c66852f0b",
+        "sha256": "f002cf2bafcf81fa45ea8e0ab2d39643da0f54b75ca985b69a24ced00e7cd559",
         "size": 2787
       },
       {
@@ -2704,7 +2704,7 @@
             "version": "0.4.6"
           }
         ],
-        "version": "0.3.13"
+        "version": "0.3.15"
       },
       {
         "id": "engineering-common",
@@ -2864,7 +2864,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -2874,7 +2874,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.30"
+        "version": "0.2.32"
       },
       {
         "id": "diagnostic-analyst",
@@ -2908,7 +2908,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -2918,7 +2918,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.1.21"
+        "version": "0.1.23"
       },
       {
         "id": "engineering-policy",
@@ -2973,7 +2973,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -2983,7 +2983,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.29"
+        "version": "0.2.31"
       },
       {
         "id": "pr-author",
@@ -3056,7 +3056,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.11"
+        "version": "0.2.12"
       },
       {
         "id": "slice-implementer",
@@ -3081,7 +3081,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -3091,7 +3091,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.29"
+        "version": "0.2.31"
       },
       {
         "id": "software-architect",
@@ -3110,7 +3110,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -3120,7 +3120,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.1.20"
+        "version": "0.1.22"
       },
       {
         "id": "software-development-orchestrator",
@@ -3171,7 +3171,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.3.13"
+        "version": "0.3.14"
       },
       {
         "id": "spec-compliance-validator",
@@ -3211,7 +3211,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -3221,7 +3221,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.4.29"
+        "version": "0.4.31"
       },
       {
         "id": "ui-ux-designer",
@@ -3266,7 +3266,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.7"
+        "version": "0.2.8"
       },
       {
         "id": "workflow-board-experimental",
@@ -3475,11 +3475,11 @@
           "size": 11564
         },
         {
-          "git_blob": "33fba6331ac4d3b9718cc42518cde1dd0a2f89dc",
+          "git_blob": "c60034d66a85fc4a72dc5b9a91c5d9989df5de80",
           "mode": "100644",
           "path": "src/distribution/catalog.py",
-          "sha256": "91f4e9a275b4e66bd7e9a3d56ff3179b5d77af4772dd9daf0368460b1ce2343c",
-          "size": 47853
+          "sha256": "e8056a9340e458ca972a6d22763b22e1bf5131fd9b8b9cd07bf426f1b432e799",
+          "size": 50864
         },
         {
           "git_blob": "7887abff8413106ba194725e4aedd070de773a1b",
@@ -3503,11 +3503,11 @@
           "size": 24584
         },
         {
-          "git_blob": "a1f93ade41cebc83c5278ea5021537733c003501",
+          "git_blob": "7e0743ef09ea699530b51c120ae5cee8ee93105e",
           "mode": "100644",
           "path": "src/distribution/contracts.py",
-          "sha256": "1143e78160b829200abb49c63d00c88000636a2b9d697de6676db299467f4c08",
-          "size": 35939
+          "sha256": "2eb36d52fd99ca71a5d635de447ddd6636722a1f6657d46a4bbb0d9a8eadf89f",
+          "size": 36128
         },
         {
           "git_blob": "38332e2c55bec156e81f0dab68e298b61b52eda7",
@@ -3524,11 +3524,11 @@
           "size": 7386
         },
         {
-          "git_blob": "9ccaae5499d0de6cc0d6c67ef91b4e391b71997c",
+          "git_blob": "920663dce1962ac073b332195fca9c07cb0739b4",
           "mode": "100644",
           "path": "src/distribution/installation.py",
-          "sha256": "f0fa9aa09759a5daa88e65e727bd6582e437066661fa165d8adc22f907243135",
-          "size": 47938
+          "sha256": "10110eea0a00eb0d62672f9aa109e612bfc61d035600db1e62aaf97ff1e6cdeb",
+          "size": 48155
         },
         {
           "git_blob": "d8b2272c5d53f273d5dc1a94999f2788888f3cb4",
@@ -3538,11 +3538,11 @@
           "size": 27127
         },
         {
-          "git_blob": "280cf6989ea83b4bff1326872735b3c36cc383c8",
+          "git_blob": "daeb9d688fc375277c2eb935ff9b81345380e031",
           "mode": "100644",
           "path": "src/distribution/installation_plan.py",
-          "sha256": "ac4a7fb99a6c6ebac08b303471d77fdb8585f187d7f04d6097f3f00fba597ab1",
-          "size": 29686
+          "sha256": "cd9e2ceefd98e92cfc1917da991753a6357fb18e655951b9748613208aacb04c",
+          "size": 31079
         },
         {
           "git_blob": "9b5e7982bd526d62304045045a86fd6791abc44a",
@@ -3844,10 +3844,10 @@
         "version": "0.2.0"
       }
     ],
-    "release_version": "0.25.1",
+    "release_version": "0.25.3",
     "source": {
-      "commit": "d1d53c7204f9c59d44e0791185b14d880ed0ba17",
-      "tree": "0b456a05dd0b120cc82daaa9647917b745dcfbc5"
+      "commit": "1370fe425e88cb5d15d8f25671bd84170a37e85f",
+      "tree": "dd750ea44b8af54f7d8b072bd5c5818676bfa731"
     }
   },
   "catalog_inventory": {
@@ -4002,11 +4002,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/content-package.yaml",
         "source": {
-          "git_blob": "984540e6fe53bc52cf7472266422cb38634a89c7",
+          "git_blob": "329c97482693be9b9988248a0c7e7893d3d3be33",
           "mode": "100644",
           "path": "src/knowledge/dotnet/content-package.yaml",
-          "sha256": "73e43d71d6219fe1e9033aa1e2622079937f6f9285ac85c25d3c44fda6380e40",
-          "size": 115350
+          "sha256": "a770e6251908afdce09ec2759fc422f68cdf3312a9ffc1f51e7ca83c5a0b3aeb",
+          "size": 115348
         }
       },
       {
@@ -4067,10 +4067,10 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/engineering-rule-catalog.yaml",
         "source": {
-          "git_blob": "6c38e179139565d63ada21657e08e36408dd918b",
+          "git_blob": "1a04d23136006d401953d4182e80d4eaf4b97ef0",
           "mode": "100644",
           "path": "src/knowledge/dotnet/engineering-rule-catalog.yaml",
-          "sha256": "ed1f4c6a22ebf3526da1ac32293130bba5449484a69664d9d9c4b61be9a517ff",
+          "sha256": "b66caaaba2420ffeed30723922bdf2d3a650b159e274801f5f226675cd53eb00",
           "size": 90034
         }
       },
@@ -4249,11 +4249,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/references/policy-rationale.md",
         "source": {
-          "git_blob": "21e7e7d1d238e7b6edc6a2f0b64b3e9e0dee00cd",
+          "git_blob": "92999ab723ca3b66f974226d7c5bd51cf18077c8",
           "mode": "100644",
           "path": "src/knowledge/dotnet/references/policy-rationale.md",
-          "sha256": "f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a",
-          "size": 40319
+          "sha256": "432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907",
+          "size": 41408
         }
       },
       {
@@ -4288,10 +4288,10 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/testing/domain-contract-examples.md",
         "source": {
-          "git_blob": "b7e36591313efeb8675c29922493fc0d94d63cd2",
+          "git_blob": "6e0ad22cbe63cffc8345808cae268b12e5de50da",
           "mode": "100644",
           "path": "src/knowledge/dotnet/testing/domain-contract-examples.md",
-          "sha256": "23d95454e4c8802ff4dd783319d8961bc566cf4852628512d19e17efaa454219",
+          "sha256": "5dc853244a4efe30be2b3781ba9e2a94fde6c41eb9bd67ba4f5c66906da8eb61",
           "size": 7386
         }
       },
@@ -4340,10 +4340,10 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/testing/reconstruction-and-projector-cases.md",
         "source": {
-          "git_blob": "1c4a763eda059f7d6562df47b9c6783859e36265",
+          "git_blob": "6ab126943fcf5a9802efdd049ce763086a3ea976",
           "mode": "100644",
           "path": "src/knowledge/dotnet/testing/reconstruction-and-projector-cases.md",
-          "sha256": "60d13c5c083d9d5cfe44659bba8be77e2623540ace380dc65c30fcbba383a1eb",
+          "sha256": "b8ae6e913c8c1f9be43ddf1586ed50f2c4f7d4371eb6fdeef7c01fdedf89ad40",
           "size": 3043
         }
       },
@@ -4418,10 +4418,10 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/tooling/generation/DELIVERY.md",
         "source": {
-          "git_blob": "33b4eee395b03a33724a32b38e847f4295fa48f9",
+          "git_blob": "c84972596717feeadba63f1d69e11277103a52b2",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/generation/DELIVERY.md",
-          "sha256": "7034de0c99897972cdfa1b7001aa517757610863ab7b16311e86bd556e096cad",
+          "sha256": "9bf3ff9d757b19e34ba38ff5d583d322bdf373d00332f668908e3908d00dc38b",
           "size": 9981
         }
       },
@@ -4431,11 +4431,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/tooling/generation/README.md",
         "source": {
-          "git_blob": "80333f4ae893d229c12467ce186427a05108fc3f",
+          "git_blob": "117caefac37a087280aafe296b006aa5dd91770f",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/generation/README.md",
-          "sha256": "51cb6ffd3850a42d0256d56592cf29dbc8463c5f864978f2dd9bfe1205564769",
-          "size": 13542
+          "sha256": "c27a21e1e1a54361c8b8e7a17fa3a927000918136a06aaaf47509f6f5006b08d",
+          "size": 16066
         }
       },
       {
@@ -4470,11 +4470,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/tooling/on-demand-mechanical-validation/README.md",
         "source": {
-          "git_blob": "ec2b9b6a2c296dac233b8f91b793bd9f95216866",
+          "git_blob": "becb5a6918e30699da7ec7a21b5cf405596afafd",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/README.md",
-          "sha256": "59724d4b6da46f3b2b1fac88dfe7470a7ab98bea9da5ac91ed736f384dcd6734",
-          "size": 6120
+          "sha256": "44a7446aa49556dadc7bcbaa42b0041d3e66b150a7d6be42005af91bf46fb95f",
+          "size": 6839
         }
       },
       {
@@ -4483,11 +4483,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/tooling/on-demand-mechanical-validation/diagnostic-mapping.yaml",
         "source": {
-          "git_blob": "856836af716217d37d1865d8fb7b804c5d6915ee",
+          "git_blob": "0160d6708a61b5f43e3c1c28af4d232c89662b9d",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/diagnostic-mapping.yaml",
-          "sha256": "97003a6dc5a25edd389808b7bf86d61e298ee80d777797972843ac0db7d79a76",
-          "size": 9595
+          "sha256": "d7e985071e9830e2d245a9493080cf5ed94a6fc530277eb1c0e2d8ef81aaa6ff",
+          "size": 12287
         }
       },
       {
@@ -4574,11 +4574,11 @@
         "owner": "dotnet",
         "path": "packages/knowledge/dotnet/tooling/on-demand-mechanical-validation/recipes/analyzer-project.md",
         "source": {
-          "git_blob": "ce712175b623cc9ba44fb899f74d773340dbe5dc",
+          "git_blob": "d221652908e568ed4ce983a7bb5531357059a383",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/recipes/analyzer-project.md",
-          "sha256": "8cb5144f40a2eff4af6e25b598244a1a369b14888510eb91d5ce2c11c485f637",
-          "size": 4577
+          "sha256": "33d6ecb1e25354a2c72307cded6b602159f9222b1154cc0e784230d2ecb06eb4",
+          "size": 4710
         }
       },
       {
@@ -5666,11 +5666,11 @@
         "owner": "code-reviewer",
         "path": "packages/skill/code-reviewer/references/knowledge.md",
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/code-reviewer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -5692,10 +5692,10 @@
         "owner": "code-reviewer",
         "path": "packages/skill/code-reviewer/skill-package.yaml",
         "source": {
-          "git_blob": "8c91665f9e74538dd36fdea28c2d384a7045dcb3",
+          "git_blob": "9d050d6108e30c83e3283e927bc617f02119008e",
           "mode": "100644",
           "path": "src/skills/code-reviewer/skill-package.yaml",
-          "sha256": "72efeacc5d6a9da8010e43c0cba8f920b2201f29666a9a14826aeb167ad741d6",
+          "sha256": "a2a41b9f24156f77242cfa52b2cdffde15f10ccdbfff5ad9b86760fde899c4f0",
           "size": 2203
         }
       },
@@ -5783,11 +5783,11 @@
         "owner": "domain-model-designer",
         "path": "packages/skill/domain-model-designer/references/knowledge.md",
         "source": {
-          "git_blob": "a7138b3092bd7c833a432b040935d8e5d62a089d",
+          "git_blob": "e84af279f2c0db9783f547792d815755b9e69881",
           "mode": "100644",
           "path": "src/skills/domain-model-designer/references/knowledge.md",
-          "sha256": "f8431de24d2d2c7ded84b02635b4d66c1bb55e3a58330f40fe8d0a48d1f2cd14",
-          "size": 4220
+          "sha256": "8471e356ec1cc78063d46a8ea619b605d83c2a1f04a94b8c2aa5abd0f424b793",
+          "size": 4706
         }
       },
       {
@@ -5809,10 +5809,10 @@
         "owner": "domain-model-designer",
         "path": "packages/skill/domain-model-designer/skill-package.yaml",
         "source": {
-          "git_blob": "1dafd6261e2797e67e4139f3426e5209f892ac55",
+          "git_blob": "3bf94e3123c0d0323fa6baba8e0f317fb1d1d96e",
           "mode": "100644",
           "path": "src/skills/domain-model-designer/skill-package.yaml",
-          "sha256": "06b4e09ef253648a52fccfb59ccee45aa9bd6321adddbd0130b43bee7602eaa6",
+          "sha256": "441f51078e7799986cc617eafc9a5b81863eff2c3f65d1042d29e838789e9a77",
           "size": 3446
         }
       },
@@ -6030,11 +6030,11 @@
         "owner": "local-change-implementer",
         "path": "packages/skill/local-change-implementer/references/knowledge.md",
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/local-change-implementer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -6056,10 +6056,10 @@
         "owner": "local-change-implementer",
         "path": "packages/skill/local-change-implementer/skill-package.yaml",
         "source": {
-          "git_blob": "8980dee6adf92dd87d4d7db6fbf2d95700bb296b",
+          "git_blob": "387dc06ded3f3ee4891bcbf3c97cbc4c3740f26d",
           "mode": "100644",
           "path": "src/skills/local-change-implementer/skill-package.yaml",
-          "sha256": "e6d50641a353206e82d0b2b99044d293103f3772f8e3e5c1f97ed1724cd77db8",
+          "sha256": "3ebd8c886921743fafeb51f423f55f438f3391756d301c5a1ab1206e268b827d",
           "size": 2198
         }
       },
@@ -6368,11 +6368,11 @@
         "owner": "requirement-author",
         "path": "packages/skill/requirement-author/references/knowledge.md",
         "source": {
-          "git_blob": "5b48bf57bfbdd0a6843be79d53a373258cec7dca",
+          "git_blob": "e49cd4e0417ee4d1c68cadac4f2e009ffbadc498",
           "mode": "100644",
           "path": "src/skills/requirement-author/references/knowledge.md",
-          "sha256": "cced0e640ca57c40ac23cebbec13e799750c5e02d745cc2540e10757913f39a4",
-          "size": 5264
+          "sha256": "a56bcfed88a069e88ef8f4856bd0d483644dc643e7709f6d725b5e62c919f8c5",
+          "size": 5952
         }
       },
       {
@@ -6407,10 +6407,10 @@
         "owner": "requirement-author",
         "path": "packages/skill/requirement-author/skill-package.yaml",
         "source": {
-          "git_blob": "496ae70a61248cecfb7c6d71afed9cba03bed576",
+          "git_blob": "05c5dfb03a3be518a399b20718342a33c2c98450",
           "mode": "100644",
           "path": "src/skills/requirement-author/skill-package.yaml",
-          "sha256": "c997d86d0a39761ce64668249de0bcf138440d17fe1765f272a5b65d9f4629e7",
+          "sha256": "9dbbde01ceb3fc5d158c44d5c5696a459ff1e73728bb69e17073a9daa84f0549",
           "size": 2826
         }
       },
@@ -6446,11 +6446,11 @@
         "owner": "slice-implementer",
         "path": "packages/skill/slice-implementer/references/knowledge.md",
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/slice-implementer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -6550,10 +6550,10 @@
         "owner": "slice-implementer",
         "path": "packages/skill/slice-implementer/skill-package.yaml",
         "source": {
-          "git_blob": "0b20bee4121b075bb743c91364ffa26b1ce2bc84",
+          "git_blob": "3573fa96cd01c529d7dc8015496546d4e36bb9e6",
           "mode": "100644",
           "path": "src/skills/slice-implementer/skill-package.yaml",
-          "sha256": "44d5f2f89e723554286f3b6edbde0632214dc66fcb13b10dc8e58f9736249079",
+          "sha256": "1260993f842d6d1cb44098294b9127c32bc099ecfac275fd24c4f5d38a3bdbc6",
           "size": 2809
         }
       },
@@ -6589,11 +6589,11 @@
         "owner": "software-architect",
         "path": "packages/skill/software-architect/references/knowledge.md",
         "source": {
-          "git_blob": "54cfecab795694c1916c3b260b388c9dd7f29b6d",
+          "git_blob": "50fd1f408c84c0aa49896841d3cc3271801d0e67",
           "mode": "100644",
           "path": "src/skills/software-architect/references/knowledge.md",
-          "sha256": "74f520c75bf492678322fe37aeea1a6c8d3f4afad1ad9d0d73f182d92f6df926",
-          "size": 4122
+          "sha256": "53dcccea2843c03c170b6c69560432afa399f3475b644978c94a726efa4ade56",
+          "size": 4608
         }
       },
       {
@@ -6615,10 +6615,10 @@
         "owner": "software-architect",
         "path": "packages/skill/software-architect/skill-package.yaml",
         "source": {
-          "git_blob": "05776111b26cad412973c0d7fbe701712917d0c5",
+          "git_blob": "1a8299fc6d9a5ed61e58004813710bbe6b48843b",
           "mode": "100644",
           "path": "src/skills/software-architect/skill-package.yaml",
-          "sha256": "d1d10b0a28f4c51c36e7cee605c9ad696e325d4900895fef8f64aecc49e0e609",
+          "sha256": "6196a45ba65ac3facd04191eaf3e9d94eafca322faf371d7cae89fc755ed3af2",
           "size": 2580
         }
       },
@@ -6771,11 +6771,11 @@
         "owner": "spec-author",
         "path": "packages/skill/spec-author/references/knowledge.md",
         "source": {
-          "git_blob": "56cf5b22858560316731ea39ead795c6339563b3",
+          "git_blob": "31cadf936cddb04f9535665893d3836e5dcd347f",
           "mode": "100644",
           "path": "src/skills/spec-author/references/knowledge.md",
-          "sha256": "7b15cea00ab2a7b163e2bcdf327e17ad77554392b635948f127859d5262dc167",
-          "size": 5632
+          "sha256": "e05a2cea8c7841a3d2eebcfe0a25f9bfe7a4fd699c71ee85fd3dbd65ca66ede3",
+          "size": 6320
         }
       },
       {
@@ -6823,10 +6823,10 @@
         "owner": "spec-author",
         "path": "packages/skill/spec-author/skill-package.yaml",
         "source": {
-          "git_blob": "50ad60724489f740031a54142577d18f4c3dd7d1",
+          "git_blob": "218d61308877327d2928b14752c74880661a3b71",
           "mode": "100644",
           "path": "src/skills/spec-author/skill-package.yaml",
-          "sha256": "24794f0ba1b1451eb41a1c71a0c1192af0abda9be067ae3cf6f3dc21e2d0478b",
+          "sha256": "60810fbd91b8e8bbb0984ceb800d1d15b2f3b86b991e24ee73991ae2e32001e0",
           "size": 2421
         }
       },
@@ -6992,11 +6992,11 @@
         "owner": "test-designer",
         "path": "packages/skill/test-designer/references/knowledge.md",
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/test-designer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -7018,10 +7018,10 @@
         "owner": "test-designer",
         "path": "packages/skill/test-designer/skill-package.yaml",
         "source": {
-          "git_blob": "110fdebfe518c4e7f74927d971e13ed571d07f5c",
+          "git_blob": "97458726f110942111ec23b0799c36c140f33c33",
           "mode": "100644",
           "path": "src/skills/test-designer/skill-package.yaml",
-          "sha256": "782f9ba35088f8fa24fbc42f637e4121b03aae7d7d408aa440d927e74625224f",
+          "sha256": "feb0e60d152218cb6f4325f3a34dd69ecb00766e268022ffc6c0062398beac6e",
           "size": 2701
         }
       },
@@ -7135,11 +7135,11 @@
         "owner": "user-story-author",
         "path": "packages/skill/user-story-author/references/knowledge.md",
         "source": {
-          "git_blob": "77f604d958fd2477a0fb94ebd0bac8c4265b3b71",
+          "git_blob": "5266b84c8fd2368b9fc18292fafabbfcb504a83f",
           "mode": "100644",
           "path": "src/skills/user-story-author/references/knowledge.md",
-          "sha256": "dd84cc7818fb21265c286e0f70ef0e1d6600653b7cc5a21d55ec5fd3908eb2ea",
-          "size": 4226
+          "sha256": "8b6bd884eb0e9a25776aea5816d6e19250048a9c23e0c3c6c54a213536b41c29",
+          "size": 4712
         }
       },
       {
@@ -7226,10 +7226,10 @@
         "owner": "user-story-author",
         "path": "packages/skill/user-story-author/skill-package.yaml",
         "source": {
-          "git_blob": "a7fc7fd7dea121ca60231bce2f983d098f79a38d",
+          "git_blob": "2e69bce585d1e801ba9796e8a4d5affd48c5213f",
           "mode": "100644",
           "path": "src/skills/user-story-author/skill-package.yaml",
-          "sha256": "2a7832c64f6cde50d9c844a743549471ea88070c90c389e07b710b0c66852f0b",
+          "sha256": "f002cf2bafcf81fa45ea8e0ab2d39643da0f54b75ca985b69a24ced00e7cd559",
           "size": 2787
         }
       },
@@ -8208,7 +8208,7 @@
       },
       {
         "path": "src/distribution/catalog.py",
-        "sha256": "91f4e9a275b4e66bd7e9a3d56ff3179b5d77af4772dd9daf0368460b1ce2343c"
+        "sha256": "e8056a9340e458ca972a6d22763b22e1bf5131fd9b8b9cd07bf426f1b432e799"
       },
       {
         "path": "src/distribution/claude.py",
@@ -8224,7 +8224,7 @@
       },
       {
         "path": "src/distribution/contracts.py",
-        "sha256": "1143e78160b829200abb49c63d00c88000636a2b9d697de6676db299467f4c08"
+        "sha256": "2eb36d52fd99ca71a5d635de447ddd6636722a1f6657d46a4bbb0d9a8eadf89f"
       },
       {
         "path": "src/distribution/data.py",
@@ -8236,7 +8236,7 @@
       },
       {
         "path": "src/distribution/installation.py",
-        "sha256": "f0fa9aa09759a5daa88e65e727bd6582e437066661fa165d8adc22f907243135"
+        "sha256": "10110eea0a00eb0d62672f9aa109e612bfc61d035600db1e62aaf97ff1e6cdeb"
       },
       {
         "path": "src/distribution/installation_io.py",
@@ -8244,7 +8244,7 @@
       },
       {
         "path": "src/distribution/installation_plan.py",
-        "sha256": "ac4a7fb99a6c6ebac08b303471d77fdb8585f187d7f04d6097f3f00fba597ab1"
+        "sha256": "cd9e2ceefd98e92cfc1917da991753a6357fb18e655951b9748613208aacb04c"
       },
       {
         "path": "src/distribution/installation_state.py",
@@ -8304,7 +8304,7 @@
       }
     ],
     "id": "framework-managed-installation",
-    "source_commit": "d1d53c7204f9c59d44e0791185b14d880ed0ba17",
+    "source_commit": "1370fe425e88cb5d15d8f25671bd84170a37e85f",
     "version": "2.0.0"
   },
   "installation_id": "7c54901bfce34f338469f12b5850b57b",
@@ -8470,14 +8470,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/content-package.yaml",
-        "sha256": "73e43d71d6219fe1e9033aa1e2622079937f6f9285ac85c25d3c44fda6380e40",
-        "size": 115350,
+        "sha256": "a770e6251908afdce09ec2759fc422f68cdf3312a9ffc1f51e7ca83c5a0b3aeb",
+        "size": 115348,
         "source": {
-          "git_blob": "984540e6fe53bc52cf7472266422cb38634a89c7",
+          "git_blob": "329c97482693be9b9988248a0c7e7893d3d3be33",
           "mode": "100644",
           "path": "src/knowledge/dotnet/content-package.yaml",
-          "sha256": "73e43d71d6219fe1e9033aa1e2622079937f6f9285ac85c25d3c44fda6380e40",
-          "size": 115350
+          "sha256": "a770e6251908afdce09ec2759fc422f68cdf3312a9ffc1f51e7ca83c5a0b3aeb",
+          "size": 115348
         }
       },
       {
@@ -8555,13 +8555,13 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/engineering-rule-catalog.yaml",
-        "sha256": "ed1f4c6a22ebf3526da1ac32293130bba5449484a69664d9d9c4b61be9a517ff",
+        "sha256": "b66caaaba2420ffeed30723922bdf2d3a650b159e274801f5f226675cd53eb00",
         "size": 90034,
         "source": {
-          "git_blob": "6c38e179139565d63ada21657e08e36408dd918b",
+          "git_blob": "1a04d23136006d401953d4182e80d4eaf4b97ef0",
           "mode": "100644",
           "path": "src/knowledge/dotnet/engineering-rule-catalog.yaml",
-          "sha256": "ed1f4c6a22ebf3526da1ac32293130bba5449484a69664d9d9c4b61be9a517ff",
+          "sha256": "b66caaaba2420ffeed30723922bdf2d3a650b159e274801f5f226675cd53eb00",
           "size": 90034
         }
       },
@@ -8793,14 +8793,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/references/policy-rationale.md",
-        "sha256": "f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a",
-        "size": 40319,
+        "sha256": "432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907",
+        "size": 41408,
         "source": {
-          "git_blob": "21e7e7d1d238e7b6edc6a2f0b64b3e9e0dee00cd",
+          "git_blob": "92999ab723ca3b66f974226d7c5bd51cf18077c8",
           "mode": "100644",
           "path": "src/knowledge/dotnet/references/policy-rationale.md",
-          "sha256": "f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a",
-          "size": 40319
+          "sha256": "432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907",
+          "size": 41408
         }
       },
       {
@@ -8844,13 +8844,13 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/testing/domain-contract-examples.md",
-        "sha256": "23d95454e4c8802ff4dd783319d8961bc566cf4852628512d19e17efaa454219",
+        "sha256": "5dc853244a4efe30be2b3781ba9e2a94fde6c41eb9bd67ba4f5c66906da8eb61",
         "size": 7386,
         "source": {
-          "git_blob": "b7e36591313efeb8675c29922493fc0d94d63cd2",
+          "git_blob": "6e0ad22cbe63cffc8345808cae268b12e5de50da",
           "mode": "100644",
           "path": "src/knowledge/dotnet/testing/domain-contract-examples.md",
-          "sha256": "23d95454e4c8802ff4dd783319d8961bc566cf4852628512d19e17efaa454219",
+          "sha256": "5dc853244a4efe30be2b3781ba9e2a94fde6c41eb9bd67ba4f5c66906da8eb61",
           "size": 7386
         }
       },
@@ -8912,13 +8912,13 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/testing/reconstruction-and-projector-cases.md",
-        "sha256": "60d13c5c083d9d5cfe44659bba8be77e2623540ace380dc65c30fcbba383a1eb",
+        "sha256": "b8ae6e913c8c1f9be43ddf1586ed50f2c4f7d4371eb6fdeef7c01fdedf89ad40",
         "size": 3043,
         "source": {
-          "git_blob": "1c4a763eda059f7d6562df47b9c6783859e36265",
+          "git_blob": "6ab126943fcf5a9802efdd049ce763086a3ea976",
           "mode": "100644",
           "path": "src/knowledge/dotnet/testing/reconstruction-and-projector-cases.md",
-          "sha256": "60d13c5c083d9d5cfe44659bba8be77e2623540ace380dc65c30fcbba383a1eb",
+          "sha256": "b8ae6e913c8c1f9be43ddf1586ed50f2c4f7d4371eb6fdeef7c01fdedf89ad40",
           "size": 3043
         }
       },
@@ -9014,13 +9014,13 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/tooling/generation/DELIVERY.md",
-        "sha256": "7034de0c99897972cdfa1b7001aa517757610863ab7b16311e86bd556e096cad",
+        "sha256": "9bf3ff9d757b19e34ba38ff5d583d322bdf373d00332f668908e3908d00dc38b",
         "size": 9981,
         "source": {
-          "git_blob": "33b4eee395b03a33724a32b38e847f4295fa48f9",
+          "git_blob": "c84972596717feeadba63f1d69e11277103a52b2",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/generation/DELIVERY.md",
-          "sha256": "7034de0c99897972cdfa1b7001aa517757610863ab7b16311e86bd556e096cad",
+          "sha256": "9bf3ff9d757b19e34ba38ff5d583d322bdf373d00332f668908e3908d00dc38b",
           "size": 9981
         }
       },
@@ -9031,14 +9031,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/tooling/generation/README.md",
-        "sha256": "51cb6ffd3850a42d0256d56592cf29dbc8463c5f864978f2dd9bfe1205564769",
-        "size": 13542,
+        "sha256": "c27a21e1e1a54361c8b8e7a17fa3a927000918136a06aaaf47509f6f5006b08d",
+        "size": 16066,
         "source": {
-          "git_blob": "80333f4ae893d229c12467ce186427a05108fc3f",
+          "git_blob": "117caefac37a087280aafe296b006aa5dd91770f",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/generation/README.md",
-          "sha256": "51cb6ffd3850a42d0256d56592cf29dbc8463c5f864978f2dd9bfe1205564769",
-          "size": 13542
+          "sha256": "c27a21e1e1a54361c8b8e7a17fa3a927000918136a06aaaf47509f6f5006b08d",
+          "size": 16066
         }
       },
       {
@@ -9082,14 +9082,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/tooling/on-demand-mechanical-validation/README.md",
-        "sha256": "59724d4b6da46f3b2b1fac88dfe7470a7ab98bea9da5ac91ed736f384dcd6734",
-        "size": 6120,
+        "sha256": "44a7446aa49556dadc7bcbaa42b0041d3e66b150a7d6be42005af91bf46fb95f",
+        "size": 6839,
         "source": {
-          "git_blob": "ec2b9b6a2c296dac233b8f91b793bd9f95216866",
+          "git_blob": "becb5a6918e30699da7ec7a21b5cf405596afafd",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/README.md",
-          "sha256": "59724d4b6da46f3b2b1fac88dfe7470a7ab98bea9da5ac91ed736f384dcd6734",
-          "size": 6120
+          "sha256": "44a7446aa49556dadc7bcbaa42b0041d3e66b150a7d6be42005af91bf46fb95f",
+          "size": 6839
         }
       },
       {
@@ -9099,14 +9099,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/tooling/on-demand-mechanical-validation/diagnostic-mapping.yaml",
-        "sha256": "97003a6dc5a25edd389808b7bf86d61e298ee80d777797972843ac0db7d79a76",
-        "size": 9595,
+        "sha256": "d7e985071e9830e2d245a9493080cf5ed94a6fc530277eb1c0e2d8ef81aaa6ff",
+        "size": 12287,
         "source": {
-          "git_blob": "856836af716217d37d1865d8fb7b804c5d6915ee",
+          "git_blob": "0160d6708a61b5f43e3c1c28af4d232c89662b9d",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/diagnostic-mapping.yaml",
-          "sha256": "97003a6dc5a25edd389808b7bf86d61e298ee80d777797972843ac0db7d79a76",
-          "size": 9595
+          "sha256": "d7e985071e9830e2d245a9493080cf5ed94a6fc530277eb1c0e2d8ef81aaa6ff",
+          "size": 12287
         }
       },
       {
@@ -9218,14 +9218,14 @@
         "mode": "100644",
         "owner": "knowledge/dotnet",
         "path": "payload/.ai/core/knowledge/dotnet/tooling/on-demand-mechanical-validation/recipes/analyzer-project.md",
-        "sha256": "8cb5144f40a2eff4af6e25b598244a1a369b14888510eb91d5ce2c11c485f637",
-        "size": 4577,
+        "sha256": "33d6ecb1e25354a2c72307cded6b602159f9222b1154cc0e784230d2ecb06eb4",
+        "size": 4710,
         "source": {
-          "git_blob": "ce712175b623cc9ba44fb899f74d773340dbe5dc",
+          "git_blob": "d221652908e568ed4ce983a7bb5531357059a383",
           "mode": "100644",
           "path": "src/knowledge/dotnet/tooling/on-demand-mechanical-validation/recipes/analyzer-project.md",
-          "sha256": "8cb5144f40a2eff4af6e25b598244a1a369b14888510eb91d5ce2c11c485f637",
-          "size": 4577
+          "sha256": "33d6ecb1e25354a2c72307cded6b602159f9222b1154cc0e784230d2ecb06eb4",
+          "size": 4710
         }
       },
       {
@@ -10493,14 +10493,14 @@
         "mode": "100644",
         "owner": "skill/code-reviewer",
         "path": "payload/.ai/core/skills/code-reviewer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541,
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022,
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/code-reviewer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -10527,13 +10527,13 @@
         "mode": "100644",
         "owner": "skill/code-reviewer",
         "path": "payload/.ai/core/skills/code-reviewer/skill-package.yaml",
-        "sha256": "72efeacc5d6a9da8010e43c0cba8f920b2201f29666a9a14826aeb167ad741d6",
+        "sha256": "a2a41b9f24156f77242cfa52b2cdffde15f10ccdbfff5ad9b86760fde899c4f0",
         "size": 2203,
         "source": {
-          "git_blob": "8c91665f9e74538dd36fdea28c2d384a7045dcb3",
+          "git_blob": "9d050d6108e30c83e3283e927bc617f02119008e",
           "mode": "100644",
           "path": "src/skills/code-reviewer/skill-package.yaml",
-          "sha256": "72efeacc5d6a9da8010e43c0cba8f920b2201f29666a9a14826aeb167ad741d6",
+          "sha256": "a2a41b9f24156f77242cfa52b2cdffde15f10ccdbfff5ad9b86760fde899c4f0",
           "size": 2203
         }
       },
@@ -10646,14 +10646,14 @@
         "mode": "100644",
         "owner": "skill/domain-model-designer",
         "path": "payload/.ai/core/skills/domain-model-designer/references/knowledge.md",
-        "sha256": "f8431de24d2d2c7ded84b02635b4d66c1bb55e3a58330f40fe8d0a48d1f2cd14",
-        "size": 4220,
+        "sha256": "8471e356ec1cc78063d46a8ea619b605d83c2a1f04a94b8c2aa5abd0f424b793",
+        "size": 4706,
         "source": {
-          "git_blob": "a7138b3092bd7c833a432b040935d8e5d62a089d",
+          "git_blob": "e84af279f2c0db9783f547792d815755b9e69881",
           "mode": "100644",
           "path": "src/skills/domain-model-designer/references/knowledge.md",
-          "sha256": "f8431de24d2d2c7ded84b02635b4d66c1bb55e3a58330f40fe8d0a48d1f2cd14",
-          "size": 4220
+          "sha256": "8471e356ec1cc78063d46a8ea619b605d83c2a1f04a94b8c2aa5abd0f424b793",
+          "size": 4706
         }
       },
       {
@@ -10680,13 +10680,13 @@
         "mode": "100644",
         "owner": "skill/domain-model-designer",
         "path": "payload/.ai/core/skills/domain-model-designer/skill-package.yaml",
-        "sha256": "06b4e09ef253648a52fccfb59ccee45aa9bd6321adddbd0130b43bee7602eaa6",
+        "sha256": "441f51078e7799986cc617eafc9a5b81863eff2c3f65d1042d29e838789e9a77",
         "size": 3446,
         "source": {
-          "git_blob": "1dafd6261e2797e67e4139f3426e5209f892ac55",
+          "git_blob": "3bf94e3123c0d0323fa6baba8e0f317fb1d1d96e",
           "mode": "100644",
           "path": "src/skills/domain-model-designer/skill-package.yaml",
-          "sha256": "06b4e09ef253648a52fccfb59ccee45aa9bd6321adddbd0130b43bee7602eaa6",
+          "sha256": "441f51078e7799986cc617eafc9a5b81863eff2c3f65d1042d29e838789e9a77",
           "size": 3446
         }
       },
@@ -10884,14 +10884,14 @@
         "mode": "100644",
         "owner": "skill/local-change-implementer",
         "path": "payload/.ai/core/skills/local-change-implementer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541,
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022,
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/local-change-implementer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -10918,13 +10918,13 @@
         "mode": "100644",
         "owner": "skill/local-change-implementer",
         "path": "payload/.ai/core/skills/local-change-implementer/skill-package.yaml",
-        "sha256": "e6d50641a353206e82d0b2b99044d293103f3772f8e3e5c1f97ed1724cd77db8",
+        "sha256": "3ebd8c886921743fafeb51f423f55f438f3391756d301c5a1ab1206e268b827d",
         "size": 2198,
         "source": {
-          "git_blob": "8980dee6adf92dd87d4d7db6fbf2d95700bb296b",
+          "git_blob": "387dc06ded3f3ee4891bcbf3c97cbc4c3740f26d",
           "mode": "100644",
           "path": "src/skills/local-change-implementer/skill-package.yaml",
-          "sha256": "e6d50641a353206e82d0b2b99044d293103f3772f8e3e5c1f97ed1724cd77db8",
+          "sha256": "3ebd8c886921743fafeb51f423f55f438f3391756d301c5a1ab1206e268b827d",
           "size": 2198
         }
       },
@@ -11326,14 +11326,14 @@
         "mode": "100644",
         "owner": "skill/requirement-author",
         "path": "payload/.ai/core/skills/requirement-author/references/knowledge.md",
-        "sha256": "cced0e640ca57c40ac23cebbec13e799750c5e02d745cc2540e10757913f39a4",
-        "size": 5264,
+        "sha256": "a56bcfed88a069e88ef8f4856bd0d483644dc643e7709f6d725b5e62c919f8c5",
+        "size": 5952,
         "source": {
-          "git_blob": "5b48bf57bfbdd0a6843be79d53a373258cec7dca",
+          "git_blob": "e49cd4e0417ee4d1c68cadac4f2e009ffbadc498",
           "mode": "100644",
           "path": "src/skills/requirement-author/references/knowledge.md",
-          "sha256": "cced0e640ca57c40ac23cebbec13e799750c5e02d745cc2540e10757913f39a4",
-          "size": 5264
+          "sha256": "a56bcfed88a069e88ef8f4856bd0d483644dc643e7709f6d725b5e62c919f8c5",
+          "size": 5952
         }
       },
       {
@@ -11377,13 +11377,13 @@
         "mode": "100644",
         "owner": "skill/requirement-author",
         "path": "payload/.ai/core/skills/requirement-author/skill-package.yaml",
-        "sha256": "c997d86d0a39761ce64668249de0bcf138440d17fe1765f272a5b65d9f4629e7",
+        "sha256": "9dbbde01ceb3fc5d158c44d5c5696a459ff1e73728bb69e17073a9daa84f0549",
         "size": 2826,
         "source": {
-          "git_blob": "496ae70a61248cecfb7c6d71afed9cba03bed576",
+          "git_blob": "05c5dfb03a3be518a399b20718342a33c2c98450",
           "mode": "100644",
           "path": "src/skills/requirement-author/skill-package.yaml",
-          "sha256": "c997d86d0a39761ce64668249de0bcf138440d17fe1765f272a5b65d9f4629e7",
+          "sha256": "9dbbde01ceb3fc5d158c44d5c5696a459ff1e73728bb69e17073a9daa84f0549",
           "size": 2826
         }
       },
@@ -11428,14 +11428,14 @@
         "mode": "100644",
         "owner": "skill/slice-implementer",
         "path": "payload/.ai/core/skills/slice-implementer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541,
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022,
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/slice-implementer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -11564,13 +11564,13 @@
         "mode": "100644",
         "owner": "skill/slice-implementer",
         "path": "payload/.ai/core/skills/slice-implementer/skill-package.yaml",
-        "sha256": "44d5f2f89e723554286f3b6edbde0632214dc66fcb13b10dc8e58f9736249079",
+        "sha256": "1260993f842d6d1cb44098294b9127c32bc099ecfac275fd24c4f5d38a3bdbc6",
         "size": 2809,
         "source": {
-          "git_blob": "0b20bee4121b075bb743c91364ffa26b1ce2bc84",
+          "git_blob": "3573fa96cd01c529d7dc8015496546d4e36bb9e6",
           "mode": "100644",
           "path": "src/skills/slice-implementer/skill-package.yaml",
-          "sha256": "44d5f2f89e723554286f3b6edbde0632214dc66fcb13b10dc8e58f9736249079",
+          "sha256": "1260993f842d6d1cb44098294b9127c32bc099ecfac275fd24c4f5d38a3bdbc6",
           "size": 2809
         }
       },
@@ -11615,14 +11615,14 @@
         "mode": "100644",
         "owner": "skill/software-architect",
         "path": "payload/.ai/core/skills/software-architect/references/knowledge.md",
-        "sha256": "74f520c75bf492678322fe37aeea1a6c8d3f4afad1ad9d0d73f182d92f6df926",
-        "size": 4122,
+        "sha256": "53dcccea2843c03c170b6c69560432afa399f3475b644978c94a726efa4ade56",
+        "size": 4608,
         "source": {
-          "git_blob": "54cfecab795694c1916c3b260b388c9dd7f29b6d",
+          "git_blob": "50fd1f408c84c0aa49896841d3cc3271801d0e67",
           "mode": "100644",
           "path": "src/skills/software-architect/references/knowledge.md",
-          "sha256": "74f520c75bf492678322fe37aeea1a6c8d3f4afad1ad9d0d73f182d92f6df926",
-          "size": 4122
+          "sha256": "53dcccea2843c03c170b6c69560432afa399f3475b644978c94a726efa4ade56",
+          "size": 4608
         }
       },
       {
@@ -11649,13 +11649,13 @@
         "mode": "100644",
         "owner": "skill/software-architect",
         "path": "payload/.ai/core/skills/software-architect/skill-package.yaml",
-        "sha256": "d1d10b0a28f4c51c36e7cee605c9ad696e325d4900895fef8f64aecc49e0e609",
+        "sha256": "6196a45ba65ac3facd04191eaf3e9d94eafca322faf371d7cae89fc755ed3af2",
         "size": 2580,
         "source": {
-          "git_blob": "05776111b26cad412973c0d7fbe701712917d0c5",
+          "git_blob": "1a8299fc6d9a5ed61e58004813710bbe6b48843b",
           "mode": "100644",
           "path": "src/skills/software-architect/skill-package.yaml",
-          "sha256": "d1d10b0a28f4c51c36e7cee605c9ad696e325d4900895fef8f64aecc49e0e609",
+          "sha256": "6196a45ba65ac3facd04191eaf3e9d94eafca322faf371d7cae89fc755ed3af2",
           "size": 2580
         }
       },
@@ -11853,14 +11853,14 @@
         "mode": "100644",
         "owner": "skill/spec-author",
         "path": "payload/.ai/core/skills/spec-author/references/knowledge.md",
-        "sha256": "7b15cea00ab2a7b163e2bcdf327e17ad77554392b635948f127859d5262dc167",
-        "size": 5632,
+        "sha256": "e05a2cea8c7841a3d2eebcfe0a25f9bfe7a4fd699c71ee85fd3dbd65ca66ede3",
+        "size": 6320,
         "source": {
-          "git_blob": "56cf5b22858560316731ea39ead795c6339563b3",
+          "git_blob": "31cadf936cddb04f9535665893d3836e5dcd347f",
           "mode": "100644",
           "path": "src/skills/spec-author/references/knowledge.md",
-          "sha256": "7b15cea00ab2a7b163e2bcdf327e17ad77554392b635948f127859d5262dc167",
-          "size": 5632
+          "sha256": "e05a2cea8c7841a3d2eebcfe0a25f9bfe7a4fd699c71ee85fd3dbd65ca66ede3",
+          "size": 6320
         }
       },
       {
@@ -11921,13 +11921,13 @@
         "mode": "100644",
         "owner": "skill/spec-author",
         "path": "payload/.ai/core/skills/spec-author/skill-package.yaml",
-        "sha256": "24794f0ba1b1451eb41a1c71a0c1192af0abda9be067ae3cf6f3dc21e2d0478b",
+        "sha256": "60810fbd91b8e8bbb0984ceb800d1d15b2f3b86b991e24ee73991ae2e32001e0",
         "size": 2421,
         "source": {
-          "git_blob": "50ad60724489f740031a54142577d18f4c3dd7d1",
+          "git_blob": "218d61308877327d2928b14752c74880661a3b71",
           "mode": "100644",
           "path": "src/skills/spec-author/skill-package.yaml",
-          "sha256": "24794f0ba1b1451eb41a1c71a0c1192af0abda9be067ae3cf6f3dc21e2d0478b",
+          "sha256": "60810fbd91b8e8bbb0984ceb800d1d15b2f3b86b991e24ee73991ae2e32001e0",
           "size": 2421
         }
       },
@@ -12142,14 +12142,14 @@
         "mode": "100644",
         "owner": "skill/test-designer",
         "path": "payload/.ai/core/skills/test-designer/references/knowledge.md",
-        "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-        "size": 4541,
+        "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+        "size": 5022,
         "source": {
-          "git_blob": "d5714d41f8f27268d191a5602ebf88f9c85e7bcc",
+          "git_blob": "c18403aece977761843d8c518ab34cb47c539aa8",
           "mode": "100644",
           "path": "src/skills/test-designer/references/knowledge.md",
-          "sha256": "038cb43fa2b7e6529e7bbfa4e7e3893e8f5763758c49854b5ba505ef171dc46e",
-          "size": 4541
+          "sha256": "dbbf1771756fd3137e26ce2f5aa337c1724a52e43f89743c1ac02f1928e3da1d",
+          "size": 5022
         }
       },
       {
@@ -12176,13 +12176,13 @@
         "mode": "100644",
         "owner": "skill/test-designer",
         "path": "payload/.ai/core/skills/test-designer/skill-package.yaml",
-        "sha256": "782f9ba35088f8fa24fbc42f637e4121b03aae7d7d408aa440d927e74625224f",
+        "sha256": "feb0e60d152218cb6f4325f3a34dd69ecb00766e268022ffc6c0062398beac6e",
         "size": 2701,
         "source": {
-          "git_blob": "110fdebfe518c4e7f74927d971e13ed571d07f5c",
+          "git_blob": "97458726f110942111ec23b0799c36c140f33c33",
           "mode": "100644",
           "path": "src/skills/test-designer/skill-package.yaml",
-          "sha256": "782f9ba35088f8fa24fbc42f637e4121b03aae7d7d408aa440d927e74625224f",
+          "sha256": "feb0e60d152218cb6f4325f3a34dd69ecb00766e268022ffc6c0062398beac6e",
           "size": 2701
         }
       },
@@ -12335,7 +12335,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/code-reviewer",
         "path": "runtime/.agents/skills/code-reviewer/SKILL.md",
-        "sha256": "95f9e058ca373a47db24e1e6d2bf6a6d25f6b946a9210667368f509ba2cf7689",
+        "sha256": "e48d2cf6c2c02053ee19b771e9e405b4862635af30d4d1fdd4739580adb42cc0",
         "size": 1507,
         "source": null
       },
@@ -12369,7 +12369,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/domain-model-designer",
         "path": "runtime/.agents/skills/domain-model-designer/SKILL.md",
-        "sha256": "eeb2e7ba6412edc063526aea47ba71ad749be46692c5fbc003406afaef74673a",
+        "sha256": "dce265b52410054bee495394becf55404a52464a970fe8188ceda55298bdf696",
         "size": 1742,
         "source": null
       },
@@ -12403,7 +12403,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/local-change-implementer",
         "path": "runtime/.agents/skills/local-change-implementer/SKILL.md",
-        "sha256": "199885e9de873c2441714e95ea97d36897f91da1d395fce5a469b9cc3e0d6af5",
+        "sha256": "e4610532de4294f00c884d298dee385704241d4dd74b6dccc1a531fbdf6974f9",
         "size": 1671,
         "source": null
       },
@@ -12454,7 +12454,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/requirement-author",
         "path": "runtime/.agents/skills/requirement-author/SKILL.md",
-        "sha256": "58327f0dddeb05883acfe0e063de1d93d5f20bcfe34f058a1af3676de1de4287",
+        "sha256": "53d1e6e99e16480426e1abe8929905f98b6bf9bdf0fabf571cfac44a3a21e4ad",
         "size": 1873,
         "source": null
       },
@@ -12471,7 +12471,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/slice-implementer",
         "path": "runtime/.agents/skills/slice-implementer/SKILL.md",
-        "sha256": "4602d0a8907426f5689b9f5d2318eecfa284fadf614caeb123d97e1ea5b0bb6f",
+        "sha256": "5a6b76758a3e62789d668c86c7e75caa5e23b03fd976efb6c003eb6f8e623a6c",
         "size": 2218,
         "source": null
       },
@@ -12488,7 +12488,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/software-architect",
         "path": "runtime/.agents/skills/software-architect/SKILL.md",
-        "sha256": "a54a2e4ce7fdc424553a789e9911958b97f8fee67875675222e110cd30ab2ad8",
+        "sha256": "9368496e166cfb89583954e0356450a866029c55634a8d3aafa053c0c7741694",
         "size": 1624,
         "source": null
       },
@@ -12522,7 +12522,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/spec-author",
         "path": "runtime/.agents/skills/spec-author/SKILL.md",
-        "sha256": "778aea1cc437ad690dcb02b5f6f9084da3bd428ff3a893a086f0eb5a8063d4b8",
+        "sha256": "186d1e789d9fa7de58a60b7f69daa2d80fb16bb0ec24d89be1065c376f01eb15",
         "size": 2140,
         "source": null
       },
@@ -12556,7 +12556,7 @@
         "mode": "100644",
         "owner": "adapter/codex/skill/test-designer",
         "path": "runtime/.agents/skills/test-designer/SKILL.md",
-        "sha256": "2fdc2f37ebd65a9a675fc487a3cd5a5fd6b05c1af4a19c4026cc92bcfa4ba1d5",
+        "sha256": "df75344c86786be561798e6dfbe05af15a323ddf99863be53c7cd78d269fb550",
         "size": 1956,
         "source": null
       },
@@ -12627,7 +12627,7 @@
   "project_inputs": [
     {
       "path": ".ai/project/installation.json",
-      "sha256": "0fc68a72561d8c7e8c2215ba3feaf35ede996a834a957dedda5822bc5a589eae"
+      "sha256": "ac94ca50ca839ff9ad73de0675a7f820534f538c48c176e7c110208d62d98f92"
     }
   ],
   "selection": {
@@ -12643,9 +12643,9 @@
       }
     ],
     "catalog": {
-      "catalog_sha256": "dc2518f1b3c5e35642f1437048f282d4e333fe161a21dbb4f95c2b89ef4a6412",
-      "files_sha256": "ab316e059b080eb04026ae779880c0c4b1e764fe1bddfbe93dccc8264a817669",
-      "identity": "catalog:1:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:cffb3af07e711d568a67cfdb10e89ee6ff045cc7af8cde0512b62bf6797afa89"
+      "catalog_sha256": "b3424182236af3fc928fe9e9ae1e81fee0e1fe89b9ae582142932d11a2952482",
+      "files_sha256": "5dedaaa4a25437cd66c8161147da8d488ff22b83b78768627d7d55d103c6eaaa",
+      "identity": "catalog:1:0.25.3:1370fe425e88cb5d15d8f25671bd84170a37e85f:1a688d76aa25810c0a50f0e26c3728b9c868cba55d40967db32dcd901cee8be5"
     },
     "components": [
       {
@@ -12723,7 +12723,7 @@
             "version": "0.4.6"
           }
         ],
-        "version": "0.3.13"
+        "version": "0.3.15"
       },
       {
         "id": "engineering-common",
@@ -12852,7 +12852,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -12862,7 +12862,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.30"
+        "version": "0.2.32"
       },
       {
         "id": "diagnostic-analyst",
@@ -12896,7 +12896,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -12906,7 +12906,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.1.21"
+        "version": "0.1.23"
       },
       {
         "id": "lesson-author",
@@ -12945,7 +12945,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -12955,7 +12955,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.29"
+        "version": "0.2.31"
       },
       {
         "id": "pr-author",
@@ -13028,7 +13028,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.11"
+        "version": "0.2.12"
       },
       {
         "id": "slice-implementer",
@@ -13053,7 +13053,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -13063,7 +13063,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.2.29"
+        "version": "0.2.31"
       },
       {
         "id": "software-architect",
@@ -13082,7 +13082,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -13092,7 +13092,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.1.20"
+        "version": "0.1.22"
       },
       {
         "id": "software-development-orchestrator",
@@ -13143,7 +13143,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.3.13"
+        "version": "0.3.14"
       },
       {
         "id": "spec-compliance-validator",
@@ -13183,7 +13183,7 @@
             "id": "dotnet",
             "kind": "knowledge",
             "on_missing": "unavailable",
-            "version": "0.3.13"
+            "version": "0.3.15"
           },
           {
             "id": "engineering-common",
@@ -13193,7 +13193,7 @@
           }
         ],
         "required_dependencies": [],
-        "version": "0.4.29"
+        "version": "0.4.31"
       },
       {
         "id": "ui-ux-designer",
@@ -13218,9 +13218,9 @@
       ],
       "bindings": [],
       "catalog": {
-        "catalog_sha256": "dc2518f1b3c5e35642f1437048f282d4e333fe161a21dbb4f95c2b89ef4a6412",
-        "files_sha256": "ab316e059b080eb04026ae779880c0c4b1e764fe1bddfbe93dccc8264a817669",
-        "identity": "catalog:1:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:cffb3af07e711d568a67cfdb10e89ee6ff045cc7af8cde0512b62bf6797afa89"
+        "catalog_sha256": "b3424182236af3fc928fe9e9ae1e81fee0e1fe89b9ae582142932d11a2952482",
+        "files_sha256": "5dedaaa4a25437cd66c8161147da8d488ff22b83b78768627d7d55d103c6eaaa",
+        "identity": "catalog:1:0.25.3:1370fe425e88cb5d15d8f25671bd84170a37e85f:1a688d76aa25810c0a50f0e26c3728b9c868cba55d40967db32dcd901cee8be5"
       },
       "knowledge": [
         "dotnet",
@@ -13249,7 +13249,7 @@
         "ui-ux-designer"
       ]
     },
-    "desired_sha256": "b6601f01de0c42545811ecec4d72482b4a49f2bf0064995bd2b2747a4fbac606",
+    "desired_sha256": "e60254fede26e965f5f94ca1f83585e2ab2f311f64510b1c9fd12a0a5daa2b5f",
     "generator": {
       "id": "aicf-subset-derivation",
       "implementation": [
@@ -13289,11 +13289,11 @@
           "size": 11564
         },
         {
-          "git_blob": "33fba6331ac4d3b9718cc42518cde1dd0a2f89dc",
+          "git_blob": "c60034d66a85fc4a72dc5b9a91c5d9989df5de80",
           "mode": "100644",
           "path": "src/distribution/catalog.py",
-          "sha256": "91f4e9a275b4e66bd7e9a3d56ff3179b5d77af4772dd9daf0368460b1ce2343c",
-          "size": 47853
+          "sha256": "e8056a9340e458ca972a6d22763b22e1bf5131fd9b8b9cd07bf426f1b432e799",
+          "size": 50864
         },
         {
           "git_blob": "7887abff8413106ba194725e4aedd070de773a1b",
@@ -13317,11 +13317,11 @@
           "size": 24584
         },
         {
-          "git_blob": "a1f93ade41cebc83c5278ea5021537733c003501",
+          "git_blob": "7e0743ef09ea699530b51c120ae5cee8ee93105e",
           "mode": "100644",
           "path": "src/distribution/contracts.py",
-          "sha256": "1143e78160b829200abb49c63d00c88000636a2b9d697de6676db299467f4c08",
-          "size": 35939
+          "sha256": "2eb36d52fd99ca71a5d635de447ddd6636722a1f6657d46a4bbb0d9a8eadf89f",
+          "size": 36128
         },
         {
           "git_blob": "38332e2c55bec156e81f0dab68e298b61b52eda7",
@@ -13338,11 +13338,11 @@
           "size": 7386
         },
         {
-          "git_blob": "9ccaae5499d0de6cc0d6c67ef91b4e391b71997c",
+          "git_blob": "920663dce1962ac073b332195fca9c07cb0739b4",
           "mode": "100644",
           "path": "src/distribution/installation.py",
-          "sha256": "f0fa9aa09759a5daa88e65e727bd6582e437066661fa165d8adc22f907243135",
-          "size": 47938
+          "sha256": "10110eea0a00eb0d62672f9aa109e612bfc61d035600db1e62aaf97ff1e6cdeb",
+          "size": 48155
         },
         {
           "git_blob": "d8b2272c5d53f273d5dc1a94999f2788888f3cb4",
@@ -13352,11 +13352,11 @@
           "size": 27127
         },
         {
-          "git_blob": "280cf6989ea83b4bff1326872735b3c36cc383c8",
+          "git_blob": "daeb9d688fc375277c2eb935ff9b81345380e031",
           "mode": "100644",
           "path": "src/distribution/installation_plan.py",
-          "sha256": "ac4a7fb99a6c6ebac08b303471d77fdb8585f187d7f04d6097f3f00fba597ab1",
-          "size": 29686
+          "sha256": "cd9e2ceefd98e92cfc1917da991753a6357fb18e655951b9748613208aacb04c",
+          "size": 31079
         },
         {
           "git_blob": "9b5e7982bd526d62304045045a86fd6791abc44a",
@@ -13459,11 +13459,11 @@
       ]
     },
     "mode": "catalog-subset",
-    "release_version": "0.25.1",
+    "release_version": "0.25.3",
     "schema_version": 3,
     "source": {
-      "commit": "d1d53c7204f9c59d44e0791185b14d880ed0ba17",
-      "tree": "0b456a05dd0b120cc82daaa9647917b745dcfbc5"
+      "commit": "1370fe425e88cb5d15d8f25671bd84170a37e85f",
+      "tree": "dd750ea44b8af54f7d8b072bd5c5818676bfa731"
     }
   }
 }

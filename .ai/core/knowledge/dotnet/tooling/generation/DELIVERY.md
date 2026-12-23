@@ -112,7 +112,7 @@ in the target project. In the API starters, `--name` changes project names and
 namespaces. Replace the fixed `WorkItem` sample feature as a whole.
 
 The package-free contract example includes its own illustrative domain code.
-The optional `aicf-ct005-contract-tests` example uses exact `[0.2.0]` references
+The optional `aicf-ct005-contract-tests` example uses exact `[0.3.0]` references
 for the five ArchPrecept Contracts packages. It targets .NET 8 by default or
 .NET 10 with `--Framework net10.0`; it does not require manually extracted DLLs.
 Use the [consumer guide](../../testing/domain-contract-examples.md) for anonymous

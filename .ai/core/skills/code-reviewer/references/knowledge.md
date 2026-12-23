@@ -10,17 +10,23 @@ permissions. Design and review gain no implementation or execution rights.
    `expected_lock_sha256` of `.ai/framework.lock`, installed selection and
    lock, execution mode, affected paths and file types, technology, requested
    coverage and permitted authority inputs. Never select technology by suffix.
-2. Supply the exact closed `authorities` allowlist from all saved bindings,
-   deduplicated by (path, selector). Each row contains `{path, sha256, selector}`.
-   Reject duplicate inputs and conflicting or mismatched raw hashes.
+2. Choose a candidate package and resource ID from the requested task and
+   the operation's `knowledge_consumption` allowlist. For each independent
+   read, take `authorities` from all bindings for that package and resource
+   in the pinned selection, before applying semantic selectors. Supply the
+   exact permitted `{path, sha256, selector}` rows once per (path, selector),
+   or `[]` if none are required. Reject duplicate inputs and conflicting or
+   mismatched hashes. Missing permission blocks that read.
 3. Use the read-only
-   `distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
+   `distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities, resource=(package, resource_id))`
    through the verified engine-2 source closure in an isolated `-I -B` host,
    or follow the same installed-file reader protocol. Do not introduce a second
    parser, import from an ambient checkout or change configuration.
 
-The reader checks the complete lock-2 identity, managed members, project
-inputs, maintenance markers and raw authorities. Missing or legacy locks,
+For a full index, omit `resource` and supply authorities for every saved
+binding. A scoped result covers only that resource and its saved bindings.
+The reader checks lock-2 identity, all managed members, persistent project
+inputs, maintenance markers and the required raw authorities. Missing or legacy locks,
 unsafe paths, drift, undeclared authorities, `InstallationError` or
 `DistributionError` leave no usable partial index. Never substitute source
 files or a different skill's resources.

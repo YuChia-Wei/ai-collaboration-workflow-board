@@ -1,6 +1,6 @@
 metadata_version: 4
 id: domain-model-designer
-version: 0.1.21
+version: 0.1.23
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -95,7 +95,7 @@ knowledge_consumption:
   on_missing: unavailable
 - id: dotnet-domain-model
   package: dotnet
-  version: 0.3.13
+  version: 0.3.15
   operations:
   - design
   - review

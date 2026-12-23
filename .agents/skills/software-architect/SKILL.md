@@ -5,7 +5,7 @@ description: "Design or review software structure, dependencies, ports/adapters 
 
 # software-architect
 
-Codex entry for `software-architect@0.1.20`: read [the installed skill](../../../.ai/core/skills/software-architect/SKILL.md).
+Codex entry for `software-architect@0.1.22`: read [the installed skill](../../../.ai/core/skills/software-architect/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/software-architect/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

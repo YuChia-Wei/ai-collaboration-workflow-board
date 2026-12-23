@@ -5,7 +5,7 @@ description: "Explore, design or review a bounded domain model using business la
 
 # domain-model-designer
 
-Codex entry for `domain-model-designer@0.1.21`: read [the installed skill](../../../.ai/core/skills/domain-model-designer/SKILL.md).
+Codex entry for `domain-model-designer@0.1.23`: read [the installed skill](../../../.ai/core/skills/domain-model-designer/SKILL.md).
 Resolve its [metadata](../../../.ai/core/skills/domain-model-designer/skill-package.yaml) with the installed skill directory
 as the explicit `package_root`.
 

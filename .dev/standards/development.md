@@ -29,7 +29,7 @@
 | --- | --- | --- |
 | 從呼叫端找到定義與寫入路徑 | 優先用 codebase-memory-mcp 查符號及路徑。先確認索引屬於目前 repo，缺漏或過期時先更新。 | 用受版控檔案與實際呼叫點交叉核對。設定、字串和文件可以直接搜尋。空查詢本身無法排除引用。 |
 | .NET 跨專案更名、搬移、合併與公開介面異動 | 先確認 Rider MCP 載入此 checkout 的 `src/Board.slnx`，可用時優先做語意引用、專案依賴與重構前後診斷。 | IDE 指向另一個工作目錄、無頭 CI 或缺少所需操作時，核對圖譜、方案檔、實際參考、編譯和受影響案例。記下未能驗證的部分。 |
-| ArchPrecept 角色與規則 | 版本以 [Board 集中套件設定](../../src/Directory.Packages.props)為準。同一角色可逐一映射不同契約，在各自專案以完整型別和組件名稱指定 `Role`，保留每個要驗證的 `Expected`。依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)核對本次編譯的證據。 | [AICF 的 0.2.0 範例](../../.ai/core/knowledge/dotnet/references/policy-rationale.md#archprecept-020-domain-integration)僅供參考。分清設定載入、角色辨識、規則適用和實際檢查。僅有適用資訊時，不能宣稱規則已執行。 |
+| ArchPrecept 角色與規則 | 版本以 [Board 集中套件設定](../../src/Directory.Packages.props)為準。同一角色可逐一映射不同契約，在各自專案以完整型別和組件名稱指定 `Role`，保留每個要驗證的 `Expected`。依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)核對本次編譯的證據。 | [AICF 的 ArchPrecept 0.3.0 指引](../../.ai/core/knowledge/dotnet/references/policy-rationale.md#archprecept-030-domain-integration)僅供參考。分清設定載入、角色辨識、規則適用和實際檢查。僅有適用資訊時，不能宣稱規則已執行。 |
 | 產品是否真的能操作 | 依[本機指南](../../src/README.md)建置，從[驗收對照](../specs/tests/internal-mvp.md)選出真實入口及反例。 | 分開報告實跑、只讀取程式或規格、未執行的範圍。不得將靜態診斷換算成使用者操作通過。 |
 
 多人或多代理同時變更時，先約定誰整合共用的方案、套件版本、組裝入口、契約和驗收指令。各自保留影響範圍和驗證結果。整合者確認被引用的檔案在該筆提交內已存在，並對合併結果執行建置與整合驗收。

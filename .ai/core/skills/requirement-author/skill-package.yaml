@@ -1,6 +1,6 @@
 metadata_version: 4
 id: requirement-author
-version: 0.2.11
+version: 0.2.12
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:

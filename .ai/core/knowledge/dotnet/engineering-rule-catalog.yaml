@@ -14,7 +14,7 @@ ordering:
   array_contents: retain declared source order
 catalog_digest:
   algorithm: sha256
-  value: 487e1c93cd1b1757c5d80d6abad590635af27c514bedfb9d7a64567d106e2935
+  value: e780928f337cfe8cdc56184020291e0e3f0d11791866e03b0a622085878297ac
   canonicalization: UTF-8 encoding of compact JSON with Unicode preserved, object keys sorted by Unicode code
     point, array order preserved, and exactly one terminal LF; the complete catalog_digest field is excluded
     from the input.
@@ -1748,7 +1748,7 @@ unpacketized_documents:
     path: references/policy-rationale.md
   migration_provenance:
     legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
-  source_file_sha256: f852e83a6af3c4081508040c33c205c9f28258a7e875081f07ce1c5483c9763a
+  source_file_sha256: 432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907
   packet_state: identity-allocation-required
   resolver_disposition: unpacketized-fail-closed
   reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source

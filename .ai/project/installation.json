@@ -1,9 +1,9 @@
 {
   "selection_version": 2,
   "catalog": {
-    "identity": "catalog:1:0.25.1:d1d53c7204f9c59d44e0791185b14d880ed0ba17:cffb3af07e711d568a67cfdb10e89ee6ff045cc7af8cde0512b62bf6797afa89",
-    "catalog_sha256": "dc2518f1b3c5e35642f1437048f282d4e333fe161a21dbb4f95c2b89ef4a6412",
-    "files_sha256": "ab316e059b080eb04026ae779880c0c4b1e764fe1bddfbe93dccc8264a817669"
+    "identity": "catalog:1:0.25.3:1370fe425e88cb5d15d8f25671bd84170a37e85f:1a688d76aa25810c0a50f0e26c3728b9c868cba55d40967db32dcd901cee8be5",
+    "catalog_sha256": "b3424182236af3fc928fe9e9ae1e81fee0e1fe89b9ae582142932d11a2952482",
+    "files_sha256": "5dedaaa4a25437cd66c8161147da8d488ff22b83b78768627d7d55d103c6eaaa"
   },
   "skills": [
     "adr-author",

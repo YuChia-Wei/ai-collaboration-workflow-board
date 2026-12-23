@@ -2,23 +2,22 @@
 
 [技能與協作規則](AGENTS.md#installed-skills) · [Python 與 PyYAML](#python-與-pyyaml) · [維護與復原](#維護與復原) · [歷次安裝與升級紀錄](.dev/guides/framework-installation-history.md)
 
-## 目前安裝 v0.25.1（2026-12-13）
+## 目前安裝 v0.25.3（2026-12-23）
 
-[AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1) 的來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。
+[AICF v0.25.3](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.3) 的來源 commit 為 `1370fe425e88cb5d15d8f25671bd84170a37e85f`。
 [專案選配](.ai/project/installation.json) 包含 18 個技能、Codex adapter 0.2.0、original naming、
-`dotnet@0.3.13` 和 `engineering-common@0.4.6`。Bindings 為空，未初始化子代理政策。
+`dotnet@0.3.15` 和 `engineering-common@0.4.6`。Bindings 為空，未初始化子代理政策。
 
-[v0.25.0](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.0) 起可選用的
-[`ui-ux-designer@0.1.0`](.agents/skills/ui-ux-designer/SKILL.md) 現用於 [Board 的 Web 設計與審查](.dev/standards/development.md#web-介面設計與審查)。
-這次以同一份 v0.25.1 正式包追加選配，新增 6 個受管檔案，保留原 247 個，沒有移除。
-`inspect` 回報 `managed-bytes-consistent`，253 個檔案逐一符合清單。官方 reader 讀回 96 個資源、0 個 bindings。
-[Lock](.ai/framework.lock) SHA-256 為 `49ea7cb80bb7034de2426096531f6ca563d90656e304afeb06a1ce4cbe55de96`。
+從 v0.25.1 直接升級，更新 8 個技能和 `dotnet` 知識包。選配檔只更新 catalog 的三個欄位，仍採持續保護（`persistent`）。
+受管檔案更新 34 個、保留 219 個，沒有新增或移除。`inspect` 回報 `managed-bytes-consistent`。
+已核對 253 個受管檔案、18 個 Codex 入口，官方 reader 讀回 96 個資源、0 個 bindings。
+[Lock](.ai/framework.lock) SHA-256 為 `557073c7814661a346b6579fdc8181e45ec3210a6fbcd3e3dfa7a2c742c8f015`。
 
 ## Python 與 PyYAML
 
 Board 的[本機啟動](README.md#本機啟動)和 [`ai-context-auditor` 的文件稽核](.ai/core/skills/ai-context-auditor/skill-package.yaml)都不需要 Python。
 執行技能時，依該技能 `skill-package.yaml` 的 `runtime` 與 `for_operations` 核對相依套件。
-下列 PowerShell 範例適用於 **AICF 0.25.1 安裝器**，需要 Python 3.11 以上與 PyYAML 6.x。
+下列 PowerShell 範例適用於 **AICF 0.25.3 安裝器**，需要 Python 3.11 以上與 PyYAML 6.x。
 
 先用 `uv` 尋找已安裝的直譯器。若已知維護用虛擬環境的位置，將 `$PythonRequest` 設為該環境的絕對目錄。
 用同一個執行檔核對套件位置和隔離模式下實際載入的模組。
@@ -47,7 +46,7 @@ if (-not $PythonExe) { uv python list --only-installed }
 ## 維護與復原
 
 1. 依目標版本的發布包核對來源、雜湊與配套引擎。保留舊選配、lock 及復原資料，在專案外準備候選選配和工作目錄。
-2. 依序執行 `derive-subset`、`inspect`、`plan`。核對受保護輸入、客製內容、衝突和移除項目。發現漂移或中斷紀錄時先釐清原因。
+2. 依序執行 `derive-subset`、`inspect`、`plan`。從舊 lock 的 `project_inputs` 逐項核對計畫的 `details.input_scope`，保留既有保護範圍。檢查客製內容、衝突和移除項目。發現漂移或中斷紀錄時先釐清原因。
 3. 取得授權並確認受影響的工作階段、工具和外部寫入者已停用後，依原計畫雜湊執行 `apply`。不要手改受管檔案或 lock。
 4. 再跑 `inspect`，核對 lock、選配、實際入口與專案自有文件。另用 `read_installed_resources` 確認知識包可讀。
 

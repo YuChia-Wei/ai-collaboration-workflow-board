@@ -5,6 +5,14 @@
 以下按版本保留當時的選配、操作、復原紀錄與驗收限制。各節中的「目前」指當次操作。
 舊版路徑與相依版本只適用於該次紀錄。專案內的相對連結開啟目前工作樹的檔案。
 
+## v0.25.1 追加 Web 設計技能（2026-12-13）
+
+以同一份 [AICF v0.25.1 正式包](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1)加裝
+[`ui-ux-designer@0.1.0`](../../.agents/skills/ui-ux-designer/SKILL.md)，用於 [Board 的 Web 設計與審查](../standards/development.md#web-介面設計與審查)。
+選配從 17 個技能增至 18 個，新增 6 個受管檔案，原 247 個保持不變。
+`inspect` 回報 `managed-bytes-consistent`，官方 reader 讀回 96 個資源、0 個 bindings。
+追加後的 lock SHA-256 為 `49ea7cb80bb7034de2426096531f6ca563d90656e304afeb06a1ce4cbe55de96`。
+
 ## v0.25.1 首次升級（2026-12-13）
 
 從 v0.25.0 升級至 [AICF v0.25.1](https://github.com/YuChia-Wei/ai-collaboration-framework/releases/tag/v0.25.1)，來源 commit 為 `d1d53c7204f9c59d44e0791185b14d880ed0ba17`。

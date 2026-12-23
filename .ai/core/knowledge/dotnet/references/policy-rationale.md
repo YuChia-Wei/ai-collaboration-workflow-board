@@ -75,7 +75,7 @@ authors mandate each .NET method or transaction mechanism.
 
 The [contract cases](../testing/reconstruction-and-projector-cases.md) and
 [stable consumer](../testing/domain-contract-examples.md) distinguish optional
-ArchPrecept `0.2.0` from retained `0.0.3-preview` evidence. Package-free
+ArchPrecept `0.3.0` from retained `0.0.3-preview` evidence. Package-free
 and custom-contract implementations remain supported. No knowledge change adds
 Analyzer exception analysis, arbitrary side-effect or interprocedural dataflow
 coverage, an event store, a broker or a universal recovery runtime.
@@ -268,18 +268,18 @@ ArchPrecept owns its predicate, Rule/Diagnostic/API documentation and preview
 compatibility policy. That lifecycle cannot renumber Framework's released Rule IDs
 or supersede target decisions. This guidance allocates no new normative identity.
 
-## ArchPrecept 0.2.0 domain integration
+## ArchPrecept 0.3.0 domain integration
 
 Projects can adopt the five CT-005 Contracts, the build-time Analyzer, or both.
-The generated CT-005 example pins each Contracts package to `[0.2.0]` and
+The generated CT-005 example pins each Contracts package to `[0.3.0]` and
 exercises event replay, confirmation and the dispatcher/publisher ports on
 net8.0 and net10.0. For an existing generated example, update the five pins
 together and run its tests under the selected SDK. The analyzer is a separate
 private build dependency, and the package-free example retains its own model.
 
 The five packages below resolved from NuGet.org for both generated consumers.
-Each 0.2.0 package declares Apache-2.0 and the source commit
-`268e67269a482a2e4f46e33f81a8c52b867d19cc` in its NuGet metadata.
+Each 0.3.0 package declares Apache-2.0 and the source commit
+`41245bc56c1fbb329306495d726d68422d3763e8` in its NuGet metadata.
 
 | Package | API exercised by CT-005 |
 | --- | --- |
@@ -292,27 +292,41 @@ Each 0.2.0 package declares Apache-2.0 and the source commit
 The tests use in-memory implementations of the ports. Database transaction
 handling and broker delivery need acceptance against the target's adapters.
 
-For an analyzer consumer, pin `ArchPrecept.Analyzers.Core` to `[0.2.0]` with
-`PrivateAssets="all"`. Supply the target's ArchPrecept XML as MSBuild
-`AdditionalFiles`. Select the `ddd` profile or enable the desired rules and
-verify that the analyzer recognizes the Entity or Aggregate contract. The
-default profile is `legacy`. Inspect the actual compiler diagnostics, including
-configuration errors (APDDD0001) and scope information (APDDD0002).
-Projects already using `ddd` gain eight checks: APDDD1030 is an error by default,
-and warnings can also fail builds under the project's severity policy.
-Compare the same code and settings before and after upgrading. Business
-preconditions, event meaning and faithful restoration still need domain tests.
+For an analyzer consumer, pin `ArchPrecept.Analyzers.Core` to `[0.3.0]` with
+`PrivateAssets="all"`. Contracts alone do not install it. Compared with 0.2.0,
+the five Contracts retain their public APIs. Compare diagnostics on the same
+code and SDK before upgrading the Analyzer, even without a configuration file.
+
+- With the Analyzer loaded, official contract roles add their checks to the
+  effective profile (default `legacy`). Even under `core`, official entities
+  and aggregates get APDDD1003 and APDDD1025–1032. Holding a `TimeProvider`
+  triggers error APDDD1030. A method parameter triggers info APDDD1031.
+  The official ES base with `When` also gets APDDD1009. Check value objects
+  (1018–1019), repositories (1001, 1020–1021) and concrete event adapters
+  (1020–1021) against the [role table](https://github.com/YuChia-Wei/ArchPrecept/blob/41245bc56c1fbb329306495d726d68422d3763e8/docs/product/analyzer-policy.md).
+- For purely custom entities, map the role and select `ddd` or enable the
+  desired rules. Supply XML through MSBuild `AdditionalFiles`. Each role can
+  map several distinct contracts. Project mappings replace the whole repository
+  set for that role. Check APDDD0001 for duplicate or unresolved mappings.
+  Individual rules apply after profile and contract defaults. For example,
+  `<Rule id="APDDD1030" enabled="false" />` disables this check for both.
+  Raising Roslyn severity alone cannot activate a rule.
+- Read [scope reports](https://github.com/YuChia-Wei/ArchPrecept/blob/41245bc56c1fbb329306495d726d68422d3763e8/docs/scope-report.md)
+  as `schemaVersion=2`. A type marked `applicable` qualifies for a check.
+  `observed` requires matching evaluation evidence. Review violations and
+  unevaluated members separately. APDDD0002 can show APDDD1031 method checks
+  for an `Expected` entity or aggregate. Without XML there is no assembly
+  configuration summary. Violations can still appear.
 
 For example, compile an `IDomainEntity<int>` with a public `int Quantity { get; set; }`
-and a domain command `Change(int value)` that sets it. With
-`<ArchPrecept version="1" profiles="ddd" namingConventions="false" />` as a
-project configuration, the setter reports APDDD1025. An external
+and a domain command `Change(int value)` that sets it. Without XML the
+setter reports APDDD1025. An external
 `entity.Quantity = 2` reports APDDD1027, while `entity.Change(2)` produces
 no external-write diagnostic. A test for a rejected quantity must still
 assert the expected state and pending events.
 
-The published [0.2.0 release notes](https://github.com/YuChia-Wei/ArchPrecept/blob/268e67269a482a2e4f46e33f81a8c52b867d19cc/docs/releases/0.2.0.md)
-and [diagnostic manuals](https://github.com/YuChia-Wei/ArchPrecept/tree/268e67269a482a2e4f46e33f81a8c52b867d19cc/docs/diagnostics)
+The published [0.3.0 release notes](https://github.com/YuChia-Wei/ArchPrecept/blob/41245bc56c1fbb329306495d726d68422d3763e8/docs/releases/0.3.0.md)
+and [diagnostic manuals](https://github.com/YuChia-Wei/ArchPrecept/tree/41245bc56c1fbb329306495d726d68422d3763e8/docs/diagnostics)
 describe the upstream package and checks. The following 0.1.0 inventory,
 package digests and test observations refer to that earlier version.
 
