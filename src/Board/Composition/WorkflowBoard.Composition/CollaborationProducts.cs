@@ -16,10 +16,11 @@ internal sealed class CollaborationProducts : ICollaborationProducts
     public ProjectListing? Find(SqliteTransaction transaction, Guid id) =>
         SqliteProductRegistry.Find(transaction, id) is { } product ? Listing(product) : null;
 
-    public (IReadOnlyList<ProjectListing> Items, Guid? NextCursor) List(SqliteTransaction transaction, int limit, Guid? cursor)
+    public (IEnumerable<ProjectListing> Items, Guid? NextCursor) List(SqliteTransaction transaction, int limit, Guid? cursor)
     {
         var page = SqliteProductRegistry.List(transaction, limit, cursor);
-        return (page.Items.Select(Listing).ToArray(), page.NextCursor);
+        // The registry has closed its reader. Project only the materialized page, as the caller builds its response.
+        return (page.Items.Select(Listing), page.NextCursor);
     }
 
     private static ProjectListing Listing(ProductSummary product) => new(product.Id, product.Name, product.Revision);
@@ -28,8 +29,8 @@ internal sealed class CollaborationProducts : ICollaborationProducts
         SqliteProductRegistry.Register(transaction, id, create ? RegistrationAction.Create : RegistrationAction.Rename,
             expectedRevision, name);
 
-    public IEnumerable<JsonObject> NativeItems(SqliteTransaction transaction, Guid productId) =>
-        SqliteProductBacklog.ReadItems(transaction, productId).Select(item => new JsonObject
+    public IEnumerable<JsonObject> NativeItems(SqliteTransaction transaction, Guid productId, IReadOnlySet<Guid> ids) =>
+        SqliteProductBacklog.ReadItems(transaction, productId).Where(item => ids.Contains(item.Id)).Select(item => new JsonObject
         {
             ["source"] = "native",
             ["item_id"] = item.Id.ToString(),
@@ -40,7 +41,9 @@ internal sealed class CollaborationProducts : ICollaborationProducts
             ["updated_at"] = item.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
         });
 
-    public IEnumerable<JsonObject> ObservedItems(SqliteTransaction transaction, Guid productId) =>
+    public IEnumerable<JsonObject> ObservedItems(SqliteTransaction transaction, Guid productId,
+        IReadOnlySet<(string Repository, string Issue)> ids) =>
         SqliteProductCatalog.ReadPbis(transaction, productId)
+            .Where(item => ids.Contains((item.RepositoryId, item.IssueId)))
             .Select(item => JsonSerializer.SerializeToNode(item, CatalogJson.Options)!.AsObject());
 }

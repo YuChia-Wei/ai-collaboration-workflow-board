@@ -75,6 +75,16 @@ public sealed partial class SqliteCollaborationTests : IDisposable
     }
 
     [Fact]
+    public void RepeatingOneSelectionCannotCreateAWorkflowWithOnlyOneLink()
+    {
+        var request = GivenTheSameCardSelectedTwice();
+
+        var refusal = WhenCreatingFromBothSelections(request);
+
+        ThenNoWorkflowWasCreatedAndTheDuplicateIsReported(refusal);
+    }
+
+    [Fact]
     public void UnlinkUsesTheSelectedVersionAfterTheNativeCardChanges()
     {
         var linked = GivenLinkedCardWithChangedTitle();
@@ -203,7 +213,7 @@ public sealed partial class SqliteCollaborationTests : IDisposable
         Assert.True(JsonNode.DeepEquals(recovered, _store.Query(operation, _planner)["receipt"]));
     }
 
-    private (JsonObject Command, JsonObject Selection) GivenLinkedCardWithChangedTitle()
+    private (JsonObject Command, JsonObject Selection, Guid Card, SqliteProductBacklog Backlog) GivenCardForNewWorkflow()
     {
         var card = Guid.NewGuid();
         SqliteProductBacklog.Initialize(_database);
@@ -220,6 +230,29 @@ public sealed partial class SqliteCollaborationTests : IDisposable
             ["goal"] = "Explain defect",
             ["pbis"] = new JsonArray(selection.DeepClone())
         };
+        return (command, selection, card, backlog);
+    }
+
+    private JsonObject GivenTheSameCardSelectedTwice()
+    {
+        var (command, selection, _, _) = GivenCardForNewWorkflow();
+        command["pbis"]!.AsArray().Add(selection);
+        return command;
+    }
+
+    private JsonObject WhenCreatingFromBothSelections(JsonObject command) =>
+        _store.Plan(_project, "duplicate", "select-twice", command, _planner);
+
+    private void ThenNoWorkflowWasCreatedAndTheDuplicateIsReported(JsonObject refusal)
+    {
+        Assert.False((bool)refusal["accepted"]!);
+        Assert.Equal("duplicate_pbi", (string?)refusal["failure"]!["error"]);
+        Assert.Empty(_store.Overview(_project)["items"]!.AsArray());
+    }
+
+    private (JsonObject Command, JsonObject Selection) GivenLinkedCardWithChangedTitle()
+    {
+        var (command, selection, card, backlog) = GivenCardForNewWorkflow();
         var receipt = _store.Plan(_project, "w", "create-with-card", command, _planner);
         Assert.True((bool)receipt["accepted"]!);
         var edit = new ProductBacklog.Domains.EditBacklogItem(card, "New title", "", null, "expected", "actual", null, false);

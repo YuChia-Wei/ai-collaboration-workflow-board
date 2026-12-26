@@ -120,11 +120,26 @@ public sealed partial class SqliteCollaboration
     private JsonArray AvailablePbis(SqliteTransaction transaction, Guid productId, JsonArray selections)
     {
         var result = new JsonArray();
-        if (selections.Any(item => (string?)item?["source"] == "native"))
-            foreach (var item in _products.NativeItems(transaction, productId))
+        if (selections.Count == 0) return result;
+
+        // Filter only the candidates to project. WorkflowLinks still checks every original
+        // selection in order, including duplicates, missing identities and stale versions.
+        var native = new HashSet<Guid>();
+        var observed = new HashSet<(string Repository, string Issue)>();
+        foreach (var selection in selections)
+        {
+            if ((string?)selection!["source"] == "native")
+            {
+                if (Guid.TryParse((string?)selection["item_id"], out var id)) native.Add(id);
+            }
+            else
+                observed.Add(((string)selection["repository_id"]!, (string)selection["issue_id"]!));
+        }
+        if (native.Count > 0)
+            foreach (var item in _products.NativeItems(transaction, productId, native))
                 result.Add(item);
-        if (selections.Any(item => item?["source"] is null))
-            foreach (var item in _products.ObservedItems(transaction, productId))
+        if (observed.Count > 0)
+            foreach (var item in _products.ObservedItems(transaction, productId, observed))
                 result.Add(item);
         return result;
     }

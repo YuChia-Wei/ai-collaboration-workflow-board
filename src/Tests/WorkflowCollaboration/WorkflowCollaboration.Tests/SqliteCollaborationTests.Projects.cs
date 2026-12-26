@@ -8,6 +8,52 @@ namespace WorkflowCollaboration.Tests;
 public sealed partial class SqliteCollaborationTests
 {
     [Fact]
+    public void ProjectDirectoryShowsTheCurrentNameWhenContinuingAfterARegistryRename()
+    {
+        var last = GivenAnotherProductAfterTheFirst();
+
+        var firstPage = WhenReadingOneProject();
+        var cursor = ThenOnlyTheFirstProjectIsListed(firstPage);
+
+        WhenRegistryRenamesTheProduct(last);
+        var nextPage = WhenReadingOneProject(cursor);
+        ThenTheFinalProjectHasItsNewNameAndRevision(nextPage, last);
+    }
+
+    private Guid GivenAnotherProductAfterTheFirst()
+    {
+        var last = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        var receipt = WhenSubmitting(ProjectCommand(last, "project.create", "next-product", 0));
+        Assert.True((bool)receipt["accepted"]!);
+        return last;
+    }
+
+    private JsonObject WhenReadingOneProject(string? cursor = null) =>
+        _store.Query(Query("project.list", new JsonObject
+        {
+            ["store_id"] = "local", ["namespace"] = "personal", ["limit"] = 1, ["cursor"] = cursor
+        }), _planner);
+
+    private string ThenOnlyTheFirstProjectIsListed(JsonObject page)
+    {
+        var row = Assert.Single(page["items"]!.AsArray())!;
+        Assert.True(JsonNode.DeepEquals(ProjectRef(_project), row["project_ref"]));
+        Assert.Equal(1, (int)row["revision"]!);
+        Assert.True((bool)page["has_more"]!);
+        return page["cursor"]!.GetValue<string>();
+    }
+
+    private static void ThenTheFinalProjectHasItsNewNameAndRevision(JsonObject page, Guid id)
+    {
+        var row = Assert.Single(page["items"]!.AsArray())!;
+        Assert.True(JsonNode.DeepEquals(ProjectRef(id), row["project_ref"]));
+        Assert.Equal("門診預約", (string?)row["name"]);
+        Assert.Equal(2, (int)row["revision"]!);
+        Assert.False((bool)page["has_more"]!);
+        Assert.Null(page["cursor"]);
+    }
+
+    [Fact]
     public void ProductAndWorkflowReceiptsShareOneScopedOperationIdentity()
     {
         var command = GivenWorkflowWithTheRegistrationOperation();

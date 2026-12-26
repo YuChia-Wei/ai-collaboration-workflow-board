@@ -170,8 +170,6 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
             throw new CollaborationFault("store_mismatch", "forbidden");
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: name is not ("project.list" or "workflow.find" or "workflow.context" or "context.page"));
-        using var cmd = db.CreateCommand();
-        cmd.Transaction = tx;
         if (name == "project.list")
         {
             var list = ProjectList(tx, payload);
@@ -179,11 +177,12 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
             return list;
         }
         var project = Scope(reference);
+        if (name == "project.read")
+            return ProjectRow(_products.Find(tx, project) ?? throw new CollaborationFault("project_not_found", "not_found"));
+        using var cmd = CreateCommand(tx);
         cmd.Parameters.AddWithValue("$id", project.ToString());
         if (name == "project.operation.get")
             return ProjectOperation(cmd, payload);
-        if (name == "project.read")
-            return ProjectRow(_products.Find(tx, project) ?? throw new CollaborationFault("project_not_found", "not_found"));
         EnsureProduct(cmd);
         if (name == "document.read")
         {
@@ -299,7 +298,8 @@ public sealed partial class SqliteCollaboration : SqliteRepository, ICollaborati
     private static void EnsureProduct(SqliteCommand cmd)
     {
         cmd.CommandText = "SELECT 1 FROM products WHERE id=$id";
-        if (cmd.ExecuteScalar() is null) throw new CollaborationFault("project_not_found", "not_found");
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) throw new CollaborationFault("project_not_found", "not_found");
     }
 
     private static Guid Scope(JsonObject reference)
