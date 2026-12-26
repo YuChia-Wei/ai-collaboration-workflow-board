@@ -77,8 +77,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
-<section id="projects"><h2>28 個 .NET 專案如何組成</h2>
-<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span></div>
+<section id="projects"><h2>29 個 .NET 專案如何組成</h2>
+<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span><span><strong>1</strong> 效能量測工具</span></div>
 <figure>
 <div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
 <div class="layers">
@@ -94,6 +94,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <dt>入口與檔案</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考唯讀 <code>SourceArchive.Files</code>。</dd>
 <dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
 <dt>測試專案</dt><dd><code>ProductPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
+<dt>效能量測</dt><dd><code>Board.Performance</code> 透過 Composition 取得登錄與協作的應用介面。只有記憶體測試在 Web API 與 Gateway 子程序載入計數器，正式服務不參考或發行此工具。</dd>
 </dl>
 <h3>為何交付獨立、規劃及來源各自收束</h3>
 <div class="split alternatives">

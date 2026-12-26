@@ -6,7 +6,8 @@
 
 | 情境 | 可驗證條件 |
 | --- | --- |
-| 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、ExternalSources 各有一組 Domains 與 Applications。方案資料夾須對應實體專案目錄的上層。`Tests/` 下的 Node 腳本須以方案檔案顯示在磁碟上相同的子目錄，不能列為 .NET 專案。10 個核心、5 個 SQLite、7 個主機與支援和 6 個 xUnit 專案合計 28 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
+| 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、ExternalSources 各有一組 Domains 與 Applications。方案資料夾須對應實體專案目錄的上層。`Tests/` 下的 Node 腳本須以方案檔案顯示在磁碟上相同的子目錄，不能列為 .NET 專案。10 個核心、5 個 SQLite、7 個主機與支援、6 個 xUnit 專案和 1 個效能工具合計 29 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
+| 量測隔離 | [Board.Performance](../../../../src/Tests/Performance/Board.Performance) 只可直接參考組裝層、ProductPlanning.Applications、WorkflowCollaboration.Applications。直接引用任一 SQLite 專案、正式專案反向引用量測工具均須失敗。正式啟動及發行不需要量測工具。 |
 | 建置各業務範圍 | 每個 Domains 可獨立編譯，不參考其他 Board 專案。每個 Applications 的專案參考僅指向同組 Domains。五組在自身的 `Infrastructure` 各有一個 `.Sqlite`，專案參考僅含同組 Applications 及 SqliteSupport。反向參考主機或儲存層須使檢查失敗。 |
 | 跨組組裝 | `WorkflowBoard.Composition` 必須接上五個 SQLite 專案及 SqliteSupport，少任一個或跨層參考皆須失敗。Web API 透過組裝取得應用介面。檢查還原的編譯與執行資產。五個 SQLite 專案、SqliteSupport 與 Microsoft.Data.Sqlite 只能供主機執行，漏帶 DLL 或成為 API 的編譯參考都須失敗。SqliteSupport 無其他專案參考。兩個支援層皆不得執行業務 SQL。 |
 | 寫入所有權 | 核對專案、模組與實作檔名。登錄建立 `products` 與寫入識別欄位，待辦只可更新其中的 `backlog`，舊庫移轉可在交易內建立行事曆表。行事曆、交付、協作、工作紀錄各自寫入自己的資料與操作結果。把正確檔名複製進別組仍須失敗。 |

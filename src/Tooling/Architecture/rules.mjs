@@ -12,6 +12,7 @@ export const groups = {
 const applications = Object.keys(groups).map(group => group + ".Applications");
 const persistence = Object.keys(groups).map(group => group + ".Sqlite");
 const adapters = {
+  "Board.Performance": ["WorkflowBoard.Composition", "ProductPlanning.Applications", "WorkflowCollaboration.Applications"],
   SqliteSupport: [],
   "WorkflowBoard.Composition": ["SqliteSupport", ...persistence],
   "WorkflowBoard.GatewayAccess": [],

@@ -26,5 +26,5 @@ npm start
 | 瞭解領域、服務與依賴 | [離線架構圖](.dev/design/board-architecture.html) · [Markdown 架構圖](.dev/design/board-architecture.md) |
 | 開啟 .NET 專案 | [Board.slnx](src/Board.slnx) |
 | 操作產品看板 | [操作導覽](Docs/board.md) · [Board HTTP 契約](src/BC-Contracts/Board/README.md) |
-| 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) |
+| 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) · [本機效能量測](src/README.md#本機效能量測) |
 | 開發與設定 | [前後端、資料與客戶端](src/README.md) · [Framework 選配](FRAMEWORK-INSTALLATION.md) |

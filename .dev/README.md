@@ -15,5 +15,6 @@
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)
 - [Stryker.NET 試行紀錄、存活變異與判讀](design/mutation-testing.md)
+- [本機互動效能提案](specs/performance.spec.md) · [量測方法](specs/tests/performance.test-spec.md) · [配置量與延遲比較](design/memory-performance.md) · [拆分前後的觀察](design/performance.md)
 - [驗收情境](specs/tests/README.md)
 - [第一個有界任務](guides/first-task.md)

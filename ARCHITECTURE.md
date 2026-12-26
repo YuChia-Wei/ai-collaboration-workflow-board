@@ -10,7 +10,7 @@ Board 採模組化單體。瀏覽器透過 YARP 取得獨立主機上的 React �
 | WorkRecords | 人工紀錄及可攜工作紀錄各自依權限與命令規格操作。 |
 | [ExternalSources](.dev/design/decisions/external-sources.md) | 外部來源管理是獨立的支援子領域。SourceObservation 負責可替換的外部需求觀察，SourceArchive 負責唯讀固定目錄及不可變的工作副本。 |
 
-每組有 Domains、Applications 及自己的 SQLite 專案。[方案](src/Board.slnx) 與磁碟依業務範圍分組，共 28 個專案，含 10 個核心、5 個 SQLite、7 個主機與支援專案及 6 個 xUnit 測試專案。
+每組有 Domains、Applications 及自己的 SQLite 專案。[方案](src/Board.slnx) 與磁碟依業務範圍分組，共 29 個專案，含 10 個核心、5 個 SQLite、7 個主機與支援專案、6 個 xUnit 測試專案及 1 個[效能量測工具](src/Tests/Performance)。正式服務不參考量測工具。
 
 [BoardStorage](src/Board/Composition/WorkflowBoard.Composition/BoardStorage.cs) 組裝五個業務範圍的七個儲存介面。[SqliteSupport](src/BuildingBlocks/SqliteSupport) 只處理連線和交易共用機制。各組在自己的 `Infrastructure` 目錄管理表格、讀寫與回條。跨產品總覽 ProductOverview 只組合讀取結果。
 

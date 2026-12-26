@@ -26,7 +26,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 ## 專案與依賴方向
 
-方案與磁碟依同一業務範圍分組。28 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、7 個主機與支援專案及 6 個 xUnit 測試專案。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
+方案與磁碟依同一業務範圍分組。29 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、7 個主機與支援專案、6 個 xUnit 測試專案及 1 個效能量測工具。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ flowchart LR
 
 圖中 7 個主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests。
 
-詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
+[Board.Performance](../../src/Tests/Performance/Board.Performance) 僅供測試。它透過 Composition 取得登錄和協作的應用介面。記憶體量測時，由測試啟動器在兩個受測的 .NET 子程序載入計數器。正式服務不參考或發行此工具。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
 
 ## ExternalSources 的邊界與相容性
 

@@ -65,7 +65,7 @@
 
 先前五組核心共用一個 SQLite 專案。從檔名可以猜到負責人，但每個實作都能存取五個 Applications 與其他儲存類別。例如協作改名可以跳過登錄的修訂規則，或在另一次提交後才發現協作回條寫入失敗。只拆資料夾能改善導覽，仍要逐一審查每個新參考。
 
-[現行方案](../../../src/Board.slnx)沿用五組核心，每組在 `Infrastructure` 擁有一個 SQLite 專案。相對先前的 22 個專案，移除共用儲存專案，加入 5 個 adapter、1 個連線支援與 1 個組裝專案，拆分後為 28 個。ProductPlanning 及 ExternalSources 各自以目錄、名稱空間和反例保護同組模組。若進一步讓登錄、待辦、觀察及副本各自編譯，還須評估兩組核心要不要同步拆開，否則同組 Contracts 仍彼此可見。
+[現行方案](../../../src/Board.slnx)沿用五組核心，每組在 `Infrastructure` 擁有一個 SQLite 專案。相對先前的 22 個專案，移除共用儲存專案，加入 5 個 adapter、1 個連線支援與 1 個組裝專案，拆分後為 28 個。再加下述效能測試工具共 29 個。ProductPlanning 及 ExternalSources 各自以目錄、名稱空間和反例保護同組模組。若進一步讓登錄、待辦、觀察及副本各自編譯，還須評估兩組核心要不要同步拆開，否則同組 Contracts 仍彼此可見。
 
 | 責任 | 實作和限制 |
 | --- | --- |
@@ -74,7 +74,17 @@
 | 跨組讀寫 | 協作透過 [ICollaborationProducts](../../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/ICollaborationProducts.cs) 取產品或卡片並請登錄處理改名。交付只需待辦項目讀取方法。兩者都傳入自己的交易，接收者不得另開交易提交部分變更。 |
 | 檢查 | [架構驗收](../../specs/tests/architecture/dependencies.test-spec.md)檢查方案位置、還原後的專案參考與執行期資產、命名空間與明文寫入。[改名回復](../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs)驗證產品變更和協作回條能一起回復。 |
 
-代價是多維護六份專案設定與一處組裝。各 adapter 仍共用 SQLite，部分查詢依賴 `products` 的存在性與舊有欄位。這次不變更資料格式、部署單位及 HTTP、CLI、MCP 契約。方案外直接引用舊 SQLite 組件者須依新路徑重新編譯。若組裝層開始替領域做決策、同組反覆越界或出現可重現的寫入爭用，先辨認具體責任與交易再重審分組。
+代價是多維護六份專案設定與一處組裝。各 adapter 仍共用 SQLite，部分查詢依賴 `products` 的存在性與舊有欄位。這次不變更資料格式、部署單位及 HTTP、CLI、MCP 契約。方案外直接引用舊 SQLite 組件者須依新路徑重新編譯。若組裝層開始替領域做決策、同組反覆越界或出現可重現的寫入爭用，先辨認具體責任與交易再重審分組。[拆分前後的量測](../performance.md)分開列出單一讀寫與兩入口競爭的結果。
+
+### 如何量測配置並維持領域分工
+
+協作清單需要產品識別、名稱與修訂。讓協作直接查詢登錄資料表，會讓分頁、版本和讀取權限有兩套實作。快取先前回覆也可能在改名後送出舊修訂。現在由登錄端完成頁面讀取並關閉 reader，組裝層在列舉這一頁時轉成協作端定義的值型別，協作端在同一交易內產生自己的回覆。沒有另一份整頁快取，也沒有把讀取器交給其他領域。
+
+建立工作時，協作端把請求中涉及的原生識別與外部識別分開交給組裝層。各來源仍由原負責者讀取，組裝層只把候選資料轉為協作格式。協作端依原請求順序逐筆判斷重複、找不到與版本過期。篩選集合只用來減少轉換，不能取代原請求。這次修改了 `ICollaborationProducts` 和 `ProjectListing` 的 .NET 型別，直接實作或使用這組儲存介面的程式須同步調整並重新編譯。見[配置量與領域分工的驗證](../memory-performance.md)。
+
+Node 測試能量到 HTTP 時間與本文大小，但不能讀取兩個 .NET 子程序各自的 GC 計數。在正式 API 增加診斷端點會擴大公開介面，也會把診斷請求的成本混入被測操作。將 [Board.Performance](../../../src/Tests/Performance/Board.Performance) 獨立放在測試目錄，使計數器只在記憶體量測時載入，經子程序的標準輸入輸出回報。另用同一個工具呼叫組裝後的應用介面，隔離同步配置成本。工具沒有業務表格、寫入權或正式服務的反向參考。
+
+代價是須同步維護量測程序、方案及[相依反例](../../../src/Tooling/Architecture/rules.test.mjs)。若測試改成跨機器或服務內有其他使用者的流量，程序計數差值無法歸屬單次操作，需重新選擇追蹤方式。見[量測範圍與判讀](../../specs/tests/performance.test-spec.md)。
 
 ## 技術選擇如何支撐產品
 

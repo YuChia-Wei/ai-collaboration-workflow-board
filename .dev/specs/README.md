@@ -14,6 +14,7 @@
 | ExternalSources · 來源觀察 | [外部需求觀察、選取及歷史](portfolio/product-board.spec.md#外部觀察與工作關聯) |
 | ExternalSources · 來源存檔 | [唯讀固定目錄](source-catalog/queries/catalog.spec.md) · [固定副本、驗證及讀回](source-catalog/replica.spec.md) |
 | 本機可攜工作紀錄 | [表單與權限](local-records/adapters/clients-and-storage.spec.md) · [操作](local-records/workflow/behaviors/commands.spec.md) · [查詢](local-records/workflow/behaviors/queries.spec.md) · [匯出、預檢及匯入](local-records/portability/export-restore.spec.md) |
+| 本機互動效能（提案） | [操作時間、回覆量與記憶體效率](performance.spec.md) · [量測與判定](tests/performance.test-spec.md) |
 | 驗收設計 | [情境與驗證範圍](tests/README.md) |
 
 [領域地圖](domain-map.md)說明各領域的寫入權。[MVP 驗收對照](tests/internal-mvp.md)列出本機實作、測試入口與證據範圍。GitHub Issues、Projects 與遠端部署的供應端串接安排在 MVP 驗收之後。

@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Launch each service directly so shutdown releases its listener and database handles.
-function launch(folder, command, args, env, signal) {
+function launch(folder, command, args, env, signal, attach) {
   const child = spawn(
     command,
     args,
@@ -12,7 +12,7 @@ function launch(folder, command, args, env, signal) {
       cwd: fileURLToPath(new URL(`../../${folder}/`, import.meta.url)),
       env: { ...process.env, ...env },
       windowsHide: true,
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: [attach ? "pipe" : "ignore", "pipe", "inherit"],
     },
   );
   const stop = () => child.kill();
@@ -42,19 +42,23 @@ function launch(folder, command, args, env, signal) {
       );
     }),
   ]);
-  return { address, exited };
+  return { address, exited, monitor: attach?.(child, lines) };
 }
 
-function dotnetHost(folder, assembly, port, env, signal) {
+function dotnetHost(folder, assembly, port, env, signal, { configuration, probe }) {
   return launch(folder, "dotnet",
-    [`bin/Debug/net10.0/${assembly}.dll`, "--urls", `http://127.0.0.1:${port}`], env, signal);
+    [`bin/${configuration}/net10.0/${assembly}.dll`, "--urls", `http://127.0.0.1:${port}`],
+    { ...env, ...probe?.env }, signal, probe?.attach);
 }
 
 export async function startBoard({
   port = 5180,
   database,
   shutdown = new AbortController(),
+  configuration = "Debug",
+  probe,
 } = {}) {
+  const host = { configuration, probe };
   const env = {
     Board__GatewayKey: randomBytes(32).toString("hex"),
     Logging__LogLevel__Default:
@@ -73,6 +77,7 @@ export async function startBoard({
       0,
       database ? { ...env, Board__Database: database } : env,
       shutdown.signal,
+      host,
     );
     services.push(board);
     const backend = await board.address;
@@ -85,6 +90,7 @@ export async function startBoard({
       port,
       { ...env, Board__BackendAddress: backend, Board__FrontendAddress: frontend },
       shutdown.signal,
+      host,
     );
     services.push(gateway);
     const url = await gateway.address;
@@ -92,6 +98,7 @@ export async function startBoard({
       url,
       backend,
       frontend,
+      monitors: { api: board.monitor, gateway: gateway.monitor },
       stop,
       exited: Promise.race(services.map((service) => service.exited)),
     };

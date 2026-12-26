@@ -27,6 +27,20 @@ function thenRejected(result, reason) {
   assert.match(result.error.message, reason);
 }
 
+test("Performance tests use composed applications and stay out of the service dependency graph", () => {
+  const probe = givenProject("Board.Performance", "WorkflowBoard.Composition", "ProductPlanning.Applications");
+  const shortcut = givenProject("Board.Performance", "ProductPlanning.Sqlite");
+  const runtime = givenProject("WorkflowBoard.WebApi", "Board.Performance");
+
+  const measured = whenCheckingDependencies(probe);
+  const bypassed = whenCheckingDependencies(shortcut);
+  const deployed = whenCheckingDependencies(runtime);
+
+  thenAllowed(measured);
+  thenRejected(bypassed, /must not reference/);
+  thenRejected(deployed, /must not reference/);
+});
+
 test("Core layers depend only on their own domain", () => {
   const valid = givenProject("Delivery.Applications", "Delivery.Domains");
   const outward = givenProject("Delivery.Domains", "Delivery.Sqlite");

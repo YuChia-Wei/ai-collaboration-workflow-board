@@ -78,6 +78,15 @@
   <Folder Name="/Tests/ExternalSources/Web/">
     <File Path="Tests/ExternalSources/Web/source-replica-client.test.mjs" />
   </Folder>
+  <Folder Name="/Tests/Performance/">
+    <Project Path="Tests/Performance/Board.Performance/Board.Performance.csproj" />
+    <File Path="Tests/Performance/fixture.mjs" />
+    <File Path="Tests/Performance/managed.mjs" />
+    <File Path="Tests/Performance/measurements.mjs" />
+    <File Path="Tests/Performance/measurements.test.mjs" />
+    <File Path="Tests/Performance/run.mjs" />
+    <File Path="Tests/Performance/workloads.mjs" />
+  </Folder>
   <Folder Name="/Tests/ProductPlanning/">
     <Project Path="Tests/ProductPlanning/ProductPlanning.Tests/ProductPlanning.Tests.csproj" />
   </Folder>

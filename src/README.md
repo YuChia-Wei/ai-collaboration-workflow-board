@@ -20,7 +20,7 @@ npm start
 
 ## 專案與契約
 
-從方案或磁碟開啟同一個業務範圍，`DomainCore` 放領域與應用專案，`Infrastructure` 放該範圍的 adapter。兩個同組模組各有子目錄和名稱空間。產品登錄與待辦在 ProductPlanning 內，來源觀察及來源存檔在 ExternalSources 內。測試對應到 `Tests/<業務範圍>/`，跨入口驗收在 [Tests/Acceptance](Tests/Acceptance)。[方案](Board.slnx)也把 `Tests/` 下的 Web 單元測試和驗收腳本列在相同子目錄，執行入口見[驗證](#驗證)。
+從方案或磁碟開啟同一個業務範圍，`DomainCore` 放領域與應用專案，`Infrastructure` 放該範圍的 adapter。兩個同組模組各有子目錄和名稱空間。產品登錄與待辦在 ProductPlanning 內，來源觀察及來源存檔在 ExternalSources 內。測試對應到 `Tests/<業務範圍>/`，跨入口驗收在 [Tests/Acceptance](Tests/Acceptance)。[方案](Board.slnx)也把 `Tests/` 下的 Web 單元測試、驗收和[效能腳本](Tests/Performance)列在相同子目錄，執行入口見[驗證](#驗證)。
 
 | 路徑 | 內容 |
 | --- | --- |
@@ -72,7 +72,7 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 | --- | --- |
 | `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
 | `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
-| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs) |
+| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
 | `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
 [NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
@@ -80,6 +80,20 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 [CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行這項隔離的 `APDDD1031` 正反例。
 
 驗收使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。
+
+## 本機效能量測
+
+完成 `npm run build` 與 `npm test` 後，在 `src/` 選一個模式執行。npm 先建置 Release，再以獨立的服務與空白資料庫各跑一次計時與記憶體量測，最後另開程序檢查裝箱、名稱驗證及兩種清單查詢。結束後停止服務並移除測試資料。可用 `BOARD_TEST_SCRATCH` 指定暫存根目錄，省略時依序使用 `BOARD_BROWSER_SCRATCH` 與系統暫存目錄。
+
+| 指令 | 判讀 |
+| --- | --- |
+| `npm run test:performance` | 回報七個操作的延遲、回覆量、每秒操作數、受控配置量、GC 與工作集。超過[提案上限](../.dev/specs/performance.spec.md)的項目列在 `exceeded`。 |
+| `npm run --silent test:performance -- --enforce` | 標準輸出僅列 JSON 報告，任何項目超標也會回傳非零退出碼。 |
+| `npm run --silent test:performance -- --enforce --retention` | 另起服務執行 2,000 次固定資料的唯讀操作。從 `retention.baseline` 與 `retention.checkpoints` 比較回收後的存活量與工作集。 |
+
+結果或回條不符、取樣缺失、逾時、服務失敗時，兩個模式都會失敗。一般 `npm test` 檢查功能、統計與超標判定。實際[量測](Tests/Performance/run.mjs)經 YARP 呼叫 HTTP，排除資料準備、畫面繪製與暖身。同一個 Release 建置可直接用 `node Tests/Performance/run.mjs --enforce` 重跑。
+
+查看 `results.<情境>.memory` 中的 `api` 與 `gateway`，可分辨每次操作平均配置量、三代 GC 次數、暫停時間、回收後存活量及工作集。`allocations` 列出同步檢查的 B/op 與指定組件的 IL 位置。計數器僅在記憶體輪透過 `DOTNET_STARTUP_HOOKS` 載入測試子程序，不需自行設定環境變數或開放診斷連接埠。判讀限制見[效能測試](../.dev/specs/tests/performance.test-spec.md)。
 
 ## 選用的變異測試
 

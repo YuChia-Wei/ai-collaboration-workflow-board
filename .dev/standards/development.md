@@ -40,6 +40,17 @@
 
 見[來源觀察單元測試](../../src/Tests/ExternalSources/SourceObservation.Tests/ObservationTests.cs)與[交付提醒](../../src/Tests/Delivery/Web/closure-reminders.test.mjs)。要證明交易、重開、競爭或舊格式相容時使用真實 SQLite 整合測試。要驗證使用者提交與恢復流程，從 [Tests/Acceptance](../../src/Tests/Acceptance) 的實際入口執行。分層說明每個結果可支持的判斷。
 
+### 功能驗證後再量效能
+
+先確定業務結果與失敗效果，依[本機驗證指南](../../src/README.md#驗證)完成整合驗證。需要評估效能時，再用相同資料規模與執行環境量測[關鍵操作](../specs/tests/performance.test-spec.md)，逐項核對正確性、延遲和回覆量。若有錯誤或逾時，保留失敗結果。比較版本時一併說明批次、競爭、暖身和儲存媒體。分開列出[待確認的目標](../specs/performance.spec.md)、實測結果與正式採用的要求。
+
+#### 記憶體與裝箱
+
+- 先跑功能測試，保留跨頁改名、序號、競爭、重送和失敗回復等行為。比較同一份 Release 量測程式在修改前後的結果。分開看服務端配置量（B/op）、GC 各代次數、暫停時間、回收後存活量和程序工作集。HTTP 本文、受控配置量與常駐記憶體分別回答不同問題。
+- 檢查值型別經過 `object`、非泛型介面、LINQ 列舉、SQL 參數或純量結果時的 boxing／unboxing。以 IL 的 `box`、`unbox`、`unbox.any` 找位置，再以已暖身的實際呼叫與正反對照判斷成本。記下資料量、JIT 設定和執行緒範圍。不能用指令數推算配置量，也不能用單一執行緒的數值代表整次非同步 HTTP 操作。
+- 例如 [產品名稱](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry/Product.cs) 直接列舉 Unicode 純量值，保留 160 字元邊界。[事件序號](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite/SqliteWorkRecords.cs) 以具型別的讀取方法取得 64 位元整數。驅動需要物件參數時，若重用已裝箱的值，須說明合法範圍、常駐成本與使用量。不得無界保存修訂、使用者輸入或整頁回覆。
+- 依[效能測試規格](../specs/tests/performance.test-spec.md)核對每個情境和針對性量測。遇到退步先找出具體配置來源，再決定是否值得增加複雜度。不能為減少配置而穿越領域直接存取資料、共用可變實體、放寬修訂檢查或拆開原有交易。短期回收後的差值無法單獨證明有無洩漏。
+
 ## Web 介面設計與審查
 
 先選一段使用者要完成的工作。用 [`ui-ux-designer`](../../.agents/skills/ui-ux-designer/SKILL.md) 的 `design` 規劃流程，或用 `review` 唯讀檢視現有畫面。兩者都要交代從哪裡進入、如何辨認操作對象、什麼能證明成功，以及稍後如何找回結果。
