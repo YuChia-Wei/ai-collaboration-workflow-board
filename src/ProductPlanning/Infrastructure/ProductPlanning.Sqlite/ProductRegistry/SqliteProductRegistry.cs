@@ -9,6 +9,10 @@ namespace ProductRegistry.Sqlite;
 
 public sealed class SqliteProductRegistry : SqliteRepository, IProductRegistry
 {
+    // The driver binds object values. Only the fixed, bounded set of legal page sizes is shared.
+    private static readonly object[] PageSizes = Enumerable.Range(1, ProductRegistryService.MaximumPageSize)
+        .Select(static size => (object)size).ToArray();
+
     public SqliteProductRegistry(BoardDatabase database) : base(database)
     {
     }
@@ -50,7 +54,8 @@ public sealed class SqliteProductRegistry : SqliteRepository, IProductRegistry
 
     private static ProductPage List(SqliteCommand cmd, int limit, Guid? cursor)
     {
-        cmd.Parameters.AddWithValue("$limit", limit);
+        if (limit < 1 || limit > PageSizes.Length) throw new ArgumentOutOfRangeException(nameof(limit));
+        cmd.Parameters.AddWithValue("$limit", PageSizes[limit - 1]);
         var afterId = "";
         if (cursor.HasValue)
         {

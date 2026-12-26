@@ -4,6 +4,7 @@ namespace ProductRegistry.Applications;
 
 public sealed class ProductRegistryService
 {
+    public const int MaximumPageSize = 100;
     private readonly IProductRegistry _registry;
 
     public ProductRegistryService(IProductRegistry registry)
@@ -13,8 +14,8 @@ public sealed class ProductRegistryService
 
     public ProductPage List(int limit, Guid? cursor)
     {
-        if (limit is < 1 or > 100)
-            throw new ArgumentException("每頁筆數須介於 1 與 100。");
+        if (limit is < 1 or > MaximumPageSize)
+            throw new ArgumentException($"每頁筆數須介於 1 與 {MaximumPageSize}。");
         return _registry.List(limit, cursor);
     }
 

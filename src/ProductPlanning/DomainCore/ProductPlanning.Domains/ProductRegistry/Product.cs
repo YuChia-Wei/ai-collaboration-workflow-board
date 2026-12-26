@@ -21,9 +21,21 @@ public sealed class Product : IAggregateRoot<Guid>
 
     public static string ValidateName(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().EnumerateRunes().Count() > 160)
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || ExceedsNameLimit(trimmed))
             throw new ArgumentException("產品名稱須為 1 至 160 個字元。");
-        return name.Trim();
+        return trimmed;
+    }
+
+    private static bool ExceedsNameLimit(string name)
+    {
+        const int limit = 160;
+        if (name.Length <= limit) return false;
+
+        var count = 0;
+        foreach (var _ in name.EnumerateRunes())
+            if (++count > limit) return true;
+        return false;
     }
 
     public static Product Create(Guid id, string name) => new(id, name, 1);
