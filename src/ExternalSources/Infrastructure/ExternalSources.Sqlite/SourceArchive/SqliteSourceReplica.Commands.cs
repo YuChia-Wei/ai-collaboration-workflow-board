@@ -498,13 +498,8 @@ public sealed partial class SqliteSourceReplica
         cmd.Parameters.AddWithValue("$source_id", sourceId);
         cmd.Parameters.AddWithValue("$workflow_id", workflowId);
 
-        var result = cmd.ExecuteScalar();
-        if (result is null || result is DBNull)
-        {
-            return 0;
-        }
-
-        return Convert.ToInt64(result);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() && !reader.IsDBNull(0) ? reader.GetInt64(0) : 0;
     }
 
     private static VersionRecord? LoadVersion(SqliteConnection conn, SqliteTransaction tx, VersionKey key)
@@ -630,13 +625,8 @@ public sealed partial class SqliteSourceReplica
             """;
         BindVersionKey(cmd, key);
         cmd.Parameters.AddWithValue("$path", path);
-        var result = cmd.ExecuteScalar();
-        if (result is null || result is DBNull)
-        {
-            return null;
-        }
-
-        return Convert.ToInt64(result);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() && !reader.IsDBNull(0) ? reader.GetInt64(0) : null;
     }
 
     private static (string ChunkHash, byte[] Content)? LoadChunk(

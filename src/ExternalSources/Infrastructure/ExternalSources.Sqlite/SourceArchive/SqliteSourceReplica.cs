@@ -185,8 +185,8 @@ public sealed partial class SqliteSourceReplica : SqliteRepository, SourceArchiv
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT 1 FROM products WHERE id = $id LIMIT 1;";
         cmd.Parameters.AddWithValue("$id", projectRef.ProjectId);
-        var exists = cmd.ExecuteScalar();
-        if (exists is null || exists is DBNull)
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
         {
             throw new ReplicaFault("project_not_found", 404);
         }
