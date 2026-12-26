@@ -153,11 +153,12 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 </figure>
 <dl>
 <div><dt>競爭條件</dt><dd>YARP 將 API 請求轉送給 Board API，應用服務透過 SQLite 儲存。若協作端用第 1 版送出 project.rename，登錄端已先改名，則協作端收到拒絕。兩個連線競爭同一版時，至多一個改名生效。</dd></div>
+<div><dt>交易中斷</dt><dd>協作入口改名時，ProductRegistry 沿用協作交易。若新名稱已寫入而回條未能保存，名稱與產品修訂一起回復，查詢該操作為未知。恢復寫入後可用同一操作重試。</dd></div>
 <div><dt>為何保留回條</dt><dd>稍後即使產品已再次改名，重送原操作仍可查回當次結果。要回答「現在叫什麼」，須重新查詢產品。</dd></div>
 <div><dt>目錄讀取失敗</dt><dd>首頁保留失敗產品與錯誤，標明統計只涵蓋成功讀取的產品。沒有關聯卡的工作流也要計入總數。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/local-board.spec.md">產品登錄</a><a href="../specs/collaboration/queries/project-registry-and-scope.spec.md">專案範圍</a><a href="../specs/portfolio/product-board.spec.md">產品總覽</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">共用產品修訂</a><a href="../../src/Tests/BoardPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs">並行改名與重開資料庫</a><a href="../../src/Tests/ProductRegistry/registry.mjs">目錄操作</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs">共用產品修訂</a><a href="../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs">並行改名與重開資料庫</a><a href="../../src/Tests/Acceptance/ProductRegistry/registry.mjs">目錄操作</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="backlog" aria-labelledby="name-1">
@@ -186,7 +187,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>狀態獨立</dt><dd>卡片可以先獨立存在。待辦 Task 與工作流內的任務各有歷程，關閉父卡也不會連帶關閉子卡、相關 Bug 或工作流。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/backlog/native-backlog.spec.md">階層與節奏</a><a href="../specs/portfolio/backlog/lifecycle-and-delivery.spec.md">階段轉換</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogHierarchyTests.cs">合法父子型別</a><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/StoryCreationTests.cs">整組建立 Story</a><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs">跨年與閏年</a><a href="../../src/Tests/BoardPlanning.Tests/ProductBacklog/SprintSeriesTests.cs">連續多期</a><a href="../../src/Tests/ProductBacklog/browser.mjs">往返父子卡</a><a href="../../src/Tests/ProductBacklog/hierarchy.mjs">階層操作與排序</a><a href="../../src/Tests/ProductBacklog/status-board.mjs">狀態看板</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogHierarchyTests.cs">合法父子型別</a><a href="../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/StoryCreationTests.cs">整組建立 Story</a><a href="../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs">跨年與閏年</a><a href="../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/SprintSeriesTests.cs">連續多期</a><a href="../../src/Tests/Acceptance/ProductBacklog/browser.mjs">往返父子卡</a><a href="../../src/Tests/Acceptance/ProductBacklog/hierarchy.mjs">階層操作與排序</a><a href="../../src/Tests/Acceptance/ProductBacklog/status-board.mjs">狀態看板</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="links" aria-labelledby="name-2">
@@ -204,9 +205,9 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>已知拒絕</dt><dd>缺卡、重複連結或選取已過時會整批拒絕。原樣重送仍得到當次拒絕。要採用更新過的卡，先重新讀取，再用新的操作識別提交。外部卡以 Board 當下讀到的觀察為準。</dd></div>
 <div><dt>結果不明</dt><dd>回覆遺失、目標不一致或內容無法驗證時，禁止關閉詳情、換卡或另開寫入。保留原網址、識別、版本和請求原文，授權有效才重送。此頁的待確認請求只存在記憶體，重新載入可能遺失。</dd></div>
 </dl>
-<p><strong>Agent 查回條</strong>　從 <code>/mcp</code> 呼叫 <code>board_workflow_create_with_pbis</code> 或 <code>board_workflow_link</code> 後若回覆中斷，用 <code>board_operation_get</code> 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。<a href="../../src/Tests/Board.Browser/mcp-http.mjs">MCP 驗收</a></p>
+<p><strong>Agent 查回條</strong>　從 <code>/mcp</code> 呼叫 <code>board_workflow_create_with_pbis</code> 或 <code>board_workflow_link</code> 後若回覆中斷，用 <code>board_operation_get</code> 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。<a href="../../src/Tests/Acceptance/Board/mcp-http.mjs">MCP 驗收</a></p>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">多卡與解除規則</a><a href="../../src/BC-Contracts/Planning/README.md">規劃契約</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/browser.mjs">協作瀏覽器入口</a><a href="../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs">截斷回覆與重送比對</a><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">交易與回條</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Acceptance/WorkflowCollaboration/browser.mjs">協作瀏覽器入口</a><a href="../../src/Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs">截斷回覆與重送比對</a><a href="../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">交易與回條</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="review" aria-labelledby="name-3">
@@ -228,7 +229,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div class="split"><div><b>B 代報</b><span>服務拒絕，仍由 A 承接。</span></div><div><b>A 回報</b><span>服務保存 A 的進度。</span></div></div>
 <ol class="path" style="--n:3"><li><b>A 釋出任務</b><span>保留原進度</span></li><li><b>B 讀取進度</b><span>作者仍為 A</span></li><li><b>B 重新認領</b><span>使用最新修訂</span></li></ol>
 </figure>
-<p><a href="../../src/Tests/Board.Browser/mcp-http.mjs">驗證交接、重送與唯讀重啟</a></p>
+<p><a href="../../src/Tests/Acceptance/Board/mcp-http.mjs">驗證交接、重送與唯讀重啟</a></p>
 <p class="lead">審閱者打開工作流詳情時，規劃資料仍帶著舊卡，另一人剛好解除關聯。前端須先確認兩份回覆屬於同一個工作流、同一次修訂，才可以把任務、證據和操作放進同一個畫面。</p>
 <figure aria-label="一致的審閱快照流程">
 <ol class="path" style="--n:4"><li><b>規劃 · 第 1 版</b><span>仍有關聯卡</span></li><li><b>另一位操作者</b><span>解除關聯</span></li><li><b>上下文 · 第 2 版</b><span>已無該卡</span></li><li><b>React</b><span>兩份都重讀一次</span></li></ol>
@@ -241,7 +242,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>驗收觀察</dt><dd>一次競爭後應看見第 2 版，舊卡已無法解除。連續兩次競爭必須停下，測試再手動讀到一致的第 4 版。完成任務不代表人類已接受成果。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/collaboration/adapters/workflow-review.spec.md">工作流詳情與草稿</a><a href="../specs/collaboration/queries/workflow-context.spec.md">上下文與分頁</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkflowCollaboration.Tests/browser.mjs">工作流詳情入口</a><a href="../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs">兩次競爭後停止</a><a href="../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs">跨修訂游標失效</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Acceptance/WorkflowCollaboration/browser.mjs">工作流詳情入口</a><a href="../../src/Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs">兩次競爭後停止</a><a href="../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Queries.cs">跨修訂游標失效</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="delivery" aria-labelledby="name-4">
@@ -269,7 +270,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>獨立修訂</dt><dd>環境、嘗試、讀回與交付共用交付修訂。測試另驗證草案提交後遺失回應，重載並恢復只出現一筆。此情境與從卡片建立工作流時保留當頁請求分開驗證。</dd></div>
 </dl>
 <footer><div class="ref"><b>設計與規格</b><div><a href="product-evolution/pbi-lifecycle-and-delivery.md">試用情境與人工判斷</a><a href="../specs/portfolio/backlog/lifecycle-and-delivery.spec.md">交付與讀回條件</a><a href="../../src/BC-Contracts/Planning/README.md">規劃契約</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Delivery.Tests/DeliveryEvidenceTests.cs">產物、範圍與時間</a><a href="../../src/Tests/Delivery.Tests/browser.mjs">重載後恢復草案</a><a href="../../src/Tests/Board.Browser/core.mjs">三種狀態分開呈現</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Delivery/Delivery.Tests/DeliveryEvidenceTests.cs">產物、範圍與時間</a><a href="../../src/Tests/Acceptance/Delivery/browser.mjs">重載後恢復草案</a><a href="../../src/Tests/Acceptance/Board/core.mjs">三種狀態分開呈現</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="cutover" aria-labelledby="name-5">
@@ -288,7 +289,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>測試邊界</dt><dd>移除來源資料庫只用於一次性測試，目的是排除暗中讀回原庫。這個情境沒有驗證全產品備份、雙向同步或匯出後新增事件的自動追補。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/local-records/portability/export-restore.spec.md">匯出與還原</a><a href="../specs/tests/local-records/portability.test-spec.md#ft-x05">FT-X05 至 FT-X07</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/WorkRecords.Tests/gateway.mjs">雙主機與交易中斷</a><a href="../../src/Tests/WorkRecords.Tests/record-forms.mjs">原文與大整數</a><a href="../../src/Tests/WorkRecords.Tests/WorkRecordScenarios.cs">篡改與續寫</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/Acceptance/WorkRecords/gateway.mjs">雙主機與交易中斷</a><a href="../../src/Tests/Acceptance/WorkRecords/record-forms.mjs">原文與大整數</a><a href="../../src/Tests/WorkRecords/WorkRecords.Tests/WorkRecordScenarios.Archive.cs">篡改與續寫</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="sources" aria-labelledby="name-6">
@@ -308,7 +309,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div><dt>回覆遺失</dt><dd>先用 replica.operation.get 查原回條，必要時按原操作識別和預期修訂重送。重用同一識別又改內容會衝突。讀者應取回全部分塊，再驗證檔案大小、雜湊與清單。</dd></div>
 </dl>
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">觀察與選卡</a><a href="../specs/source-catalog/queries/catalog.spec.md">目錄查詢</a><a href="../specs/source-catalog/replica.spec.md">副本發布</a></div></div>
-<div class="ref"><b>驗證</b><div><a href="../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/SourceArchive.Tests/client.mjs">發布與回條</a><a href="../../src/Tests/SourceArchive.Tests/browser.mjs">瀏覽器讀回</a></div></div></footer>
+<div class="ref"><b>驗證</b><div><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs">發布與回條</a><a href="../../src/Tests/Acceptance/SourceArchive/browser.mjs">瀏覽器讀回</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
 <section id="verify">

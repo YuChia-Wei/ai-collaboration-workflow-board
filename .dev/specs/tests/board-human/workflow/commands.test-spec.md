@@ -58,7 +58,7 @@
 - P 的 A 用唯讀憑證能讀原件，重送寫入命令得到 403 `forbidden`。P 的憑證跨產品存取 Q 也得到 403。
 - 無效 Bearer 得到 401 `unauthenticated`。經 YARP 未附 Bearer 時採用本機使用者，清單不含上述三組紀錄。直接存取後端且缺少閘道憑證得到 403。
 
-**本機驗收**　[verifyHumanIsolation](../../../../../src/Tests/WorkRecords.Tests/gateway.mjs) 使用 `/api/local/products/{id}/records/human` 及產品、使用者與角色綁定。[WorkRecordScenarios](../../../../../src/Tests/WorkRecords.Tests/WorkRecordScenarios.cs) 的 `FT_H06_H09_OwnerScopedOriginalBytesRemainOutsideTheAggregateMetadata` 核對儲存層隔離。外部登入、憑證核發及多租戶身分驗證不在本機驗收範圍。
+**本機驗收**　[verifyHumanIsolation](../../../../../src/Tests/Acceptance/WorkRecords/gateway.mjs) 使用 `/api/local/products/{id}/records/human` 及產品、使用者與角色綁定。[WorkRecordScenarios](../../../../../src/Tests/WorkRecords/WorkRecords.Tests/WorkRecordScenarios.Persistence.cs) 的 `FT_H06_H09_OwnerScopedOriginalBytesRemainOutsideTheAggregateMetadata` 核對儲存層隔離。外部登入、憑證核發及多租戶身分驗證不在本機驗收範圍。
 
 ### FT-H07
 
@@ -104,4 +104,4 @@
 - 核對後提示已儲存且沒有重複送出。整段流程只有一次人工命令 POST。「最近一次操作明細」預設收合，展開才看見操作編號。
 - 進入該紀錄「步驟」分頁，可見尚無步驟的提示及步驟編號欄位。
 
-**測試入口**　[gateway.mjs](../../../../../src/Tests/WorkRecords.Tests/gateway.mjs) 涵蓋以上流程。其他回條核對結果見 [FT-U03](../../board-web/browser.test-spec.md#ft-u03)。篩選後無結果及唯讀空清單仍需分別驗證。
+**測試入口**　[gateway.mjs](../../../../../src/Tests/Acceptance/WorkRecords/gateway.mjs) 涵蓋以上流程。其他回條核對結果見 [FT-U03](../../board-web/browser.test-spec.md#ft-u03)。篩選後無結果及唯讀空清單仍需分別驗證。

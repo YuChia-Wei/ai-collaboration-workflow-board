@@ -55,12 +55,13 @@ sequenceDiagram
 ```
 
 - **競爭條件**　YARP 將 API 請求轉送給 Board API，應用服務透過 SQLite 儲存。若協作端用第 1 版送出 project.rename，登錄端已先改名，則協作端收到拒絕。兩個連線競爭同一版時，至多一個改名生效。
+- **交易中斷**　協作入口改名時，ProductRegistry 沿用協作交易。若新名稱已寫入而回條未能保存，名稱與產品修訂一起回復，查詢該操作為未知。恢復寫入後可用同一操作重試。
 - **為何保留回條**　稍後即使產品已再次改名，重送原操作仍可查回當次結果。要回答「現在叫什麼」，須重新查詢產品。
 - **目錄讀取失敗**　首頁保留失敗產品與錯誤，標明統計只涵蓋成功讀取的產品。沒有關聯卡的工作流也要計入總數。
 
 **規格**　[產品登錄](../specs/local-board.spec.md) · [專案範圍](../specs/collaboration/queries/project-registry-and-scope.spec.md) · [產品總覽](../specs/portfolio/product-board.spec.md)
 
-**驗證**　[共用產品修訂](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs) · [並行改名與重開資料庫](../../src/Tests/BoardPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs) · [目錄操作](../../src/Tests/ProductRegistry/registry.mjs)
+**驗證**　[共用產品修訂](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs) · [並行改名與重開資料庫](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs) · [目錄操作](../../src/Tests/Acceptance/ProductRegistry/registry.mjs)
 
 <a id="backlog"></a>
 
@@ -110,7 +111,7 @@ flowchart TD
 
 **規格**　[階層與節奏](../specs/portfolio/backlog/native-backlog.spec.md) · [階段轉換](../specs/portfolio/backlog/lifecycle-and-delivery.spec.md)
 
-**驗證**　[合法父子型別](../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogHierarchyTests.cs) · [整組建立 Story](../../src/Tests/BoardPlanning.Tests/ProductBacklog/StoryCreationTests.cs) · [跨年與閏年](../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs) · [連續多期](../../src/Tests/BoardPlanning.Tests/ProductBacklog/SprintSeriesTests.cs) · [往返父子卡](../../src/Tests/ProductBacklog/browser.mjs) · [階層操作與排序](../../src/Tests/ProductBacklog/hierarchy.mjs) · [狀態看板](../../src/Tests/ProductBacklog/status-board.mjs)
+**驗證**　[合法父子型別](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogHierarchyTests.cs) · [整組建立 Story](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/StoryCreationTests.cs) · [跨年與閏年](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs) · [連續多期](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/SprintSeriesTests.cs) · [往返父子卡](../../src/Tests/Acceptance/ProductBacklog/browser.mjs) · [階層操作與排序](../../src/Tests/Acceptance/ProductBacklog/hierarchy.mjs) · [狀態看板](../../src/Tests/Acceptance/ProductBacklog/status-board.mjs)
 
 <a id="links"></a>
 
@@ -157,11 +158,11 @@ sequenceDiagram
 - **已知拒絕**　缺卡、重複連結或選取已過時會整批拒絕。原樣重送仍得到當次拒絕。要採用更新過的卡，先重新讀取，再用新的操作識別提交。外部卡以 Board 當下讀到的觀察為準。
 - **結果不明**　回覆遺失、目標不一致或內容無法驗證時，禁止關閉詳情、換卡或另開寫入。保留原網址、識別、版本和請求原文，授權有效才重送。此頁的待確認請求只存在記憶體，重新載入可能遺失。
 
-**Agent 查回條**　從 `/mcp` 呼叫 `board_workflow_create_with_pbis` 或 `board_workflow_link` 後若回覆中斷，用 `board_operation_get` 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。[MCP 驗收](../../src/Tests/Board.Browser/mcp-http.mjs)
+**Agent 查回條**　從 `/mcp` 呼叫 `board_workflow_create_with_pbis` 或 `board_workflow_link` 後若回覆中斷，用 `board_operation_get` 核對原工作流及操作識別。需要重送時保留原身分、目標、修訂與完整內容。過期選取被拒後重新確認版本，以新操作送出。[MCP 驗收](../../src/Tests/Acceptance/Board/mcp-http.mjs)
 
 **規格**　[多卡與解除規則](../specs/portfolio/product-board.spec.md) · [規劃契約](../../src/BC-Contracts/Planning/README.md)
 
-**驗證**　[協作瀏覽器入口](../../src/Tests/WorkflowCollaboration.Tests/browser.mjs) · [截斷回覆與重送比對](../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs) · [交易與回條](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs)
+**驗證**　[協作瀏覽器入口](../../src/Tests/Acceptance/WorkflowCollaboration/browser.mjs) · [截斷回覆與重送比對](../../src/Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs) · [交易與回條](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs)
 
 <a id="review"></a>
 
@@ -202,7 +203,7 @@ flowchart TD
     Read --> Take["B 依最新修訂重新認領"]
 ```
 
-[驗證交接、重送與唯讀重啟](../../src/Tests/Board.Browser/mcp-http.mjs)
+[驗證交接、重送與唯讀重啟](../../src/Tests/Acceptance/Board/mcp-http.mjs)
 
 審閱者打開工作流詳情時，規劃資料仍帶著舊卡，另一人剛好解除關聯。前端須先確認兩份回覆屬於同一個工作流、同一次修訂，才可以把任務、證據和操作放進同一個畫面。
 
@@ -226,7 +227,7 @@ flowchart TD
 
 **規格**　[工作流詳情與草稿](../specs/collaboration/adapters/workflow-review.spec.md) · [上下文與分頁](../specs/collaboration/queries/workflow-context.spec.md)
 
-**驗證**　[工作流詳情入口](../../src/Tests/WorkflowCollaboration.Tests/browser.mjs) · [兩次競爭後停止](../../src/Tests/WorkflowCollaboration.Tests/planning-browser.mjs) · [跨修訂游標失效](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs)
+**驗證**　[工作流詳情入口](../../src/Tests/Acceptance/WorkflowCollaboration/browser.mjs) · [兩次競爭後停止](../../src/Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs) · [跨修訂游標失效](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Queries.cs)
 
 <a id="delivery"></a>
 
@@ -258,7 +259,7 @@ flowchart TD
 
 **設計與規格**　[試用情境與人工判斷](product-evolution/pbi-lifecycle-and-delivery.md) · [交付與讀回條件](../specs/portfolio/backlog/lifecycle-and-delivery.spec.md) · [規劃契約](../../src/BC-Contracts/Planning/README.md)
 
-**驗證**　[產物、範圍與時間](../../src/Tests/Delivery.Tests/DeliveryEvidenceTests.cs) · [重載後恢復草案](../../src/Tests/Delivery.Tests/browser.mjs) · [三種狀態分開呈現](../../src/Tests/Board.Browser/core.mjs)
+**驗證**　[產物、範圍與時間](../../src/Tests/Delivery/Delivery.Tests/DeliveryEvidenceTests.cs) · [重載後恢復草案](../../src/Tests/Acceptance/Delivery/browser.mjs) · [三種狀態分開呈現](../../src/Tests/Acceptance/Board/core.mjs)
 
 <a id="cutover"></a>
 
@@ -300,7 +301,7 @@ sequenceDiagram
 
 **規格**　[匯出與還原](../specs/local-records/portability/export-restore.spec.md) · [FT-X05 至 FT-X07](../specs/tests/local-records/portability.test-spec.md#ft-x05)
 
-**驗證**　[雙主機與交易中斷](../../src/Tests/WorkRecords.Tests/gateway.mjs) · [原文與大整數](../../src/Tests/WorkRecords.Tests/record-forms.mjs) · [篡改與續寫](../../src/Tests/WorkRecords.Tests/WorkRecordScenarios.cs)
+**驗證**　[雙主機與交易中斷](../../src/Tests/Acceptance/WorkRecords/gateway.mjs) · [原文與大整數](../../src/Tests/Acceptance/WorkRecords/record-forms.mjs) · [篡改與續寫](../../src/Tests/WorkRecords/WorkRecords.Tests/WorkRecordScenarios.Archive.cs)
 
 <a id="sources"></a>
 
@@ -330,7 +331,7 @@ flowchart TD
 
 **規格**　[觀察與選卡](../specs/portfolio/product-board.spec.md) · [目錄查詢](../specs/source-catalog/queries/catalog.spec.md) · [副本發布](../specs/source-catalog/replica.spec.md)
 
-**驗證**　[下一步優先序](../../src/Tests/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/SourceArchive.Tests/client.mjs) · [瀏覽器讀回](../../src/Tests/SourceArchive.Tests/browser.mjs)
+**驗證**　[下一步優先序](../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs) · [瀏覽器讀回](../../src/Tests/Acceptance/SourceArchive/browser.mjs)
 
 ## 如何重跑
 

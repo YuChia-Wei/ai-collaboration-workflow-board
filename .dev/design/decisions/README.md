@@ -42,7 +42,7 @@
 
 當時的爭點是專案參考能防住哪一種錯誤。初版把七組責任各做成 Domains 與 Applications，但兩個入口仍可能經共用儲存分別改同一個名稱。審查時發現，專案數與寫入權是否唯一是兩個需要分別驗證的問題。
 
-下表固定六個主機與支援專案、六個測試專案。每一組核心各占兩個專案。只有五組是目前 [Board.slnx](../../../src/Board.slnx) 的配置。其餘數字是用同一計法比較的方案。
+下表保留當時使用共用 SQLite 專案的比較基準。當時固定六個主機與支援專案、六個測試專案，每一組核心各占兩個專案。現行[方案](../../../src/Board.slnx)保留五組核心，拆分儲存後的專案數與責任見[下節](#五組儲存專案如何共用交易)。
 
 | 選項 | 合計 | 何時有利 | 選擇或捨棄的理由 |
 | --- | ---: | --- | --- |
@@ -61,6 +61,21 @@
 
 [模組取捨的結構化紀錄](adr-253025068c8b43c28b4c78ecfcdd1334.adr.json)保留四、五、七組的細部比較。`adr-author` 狀態為 `draft`，表示尚未登錄獨立的正式核決證據。五組的實作現況可從方案檔和[架構圖](../board-architecture.md)核實。
 
+## 五組儲存專案如何共用交易
+
+先前五組核心共用一個 SQLite 專案。從檔名可以猜到負責人，但每個實作都能存取五個 Applications 與其他儲存類別。例如協作改名可以跳過登錄的修訂規則，或在另一次提交後才發現協作回條寫入失敗。只拆資料夾能改善導覽，仍要逐一審查每個新參考。
+
+[現行方案](../../../src/Board.slnx)沿用五組核心，每組在 `Infrastructure` 擁有一個 SQLite 專案。相對先前的 22 個專案，移除共用儲存專案，加入 5 個 adapter、1 個連線支援與 1 個組裝專案，拆分後為 28 個。ProductPlanning 及 ExternalSources 各自以目錄、名稱空間和反例保護同組模組。若進一步讓登錄、待辦、觀察及副本各自編譯，還須評估兩組核心要不要同步拆開，否則同組 Contracts 仍彼此可見。
+
+| 責任 | 實作和限制 |
+| --- | --- |
+| 共用連線 | [SqliteSupport](../../../src/BuildingBlocks/SqliteSupport) 提供連線與交易中的命令，沒有產品 schema 或應用參考。建立 `products` 由登錄儲存者負責，舊產品的待辦與行事曆拆分仍在同一交易完成。 |
+| 組裝 | [BoardStorage](../../../src/Board/Composition/WorkflowBoard.Composition/BoardStorage.cs) 先初始化登錄，將七個儲存介面交給 Web API。組裝層轉換資料和綁定方法，不決定業務規則或執行 SQL。透過 [PrivateAssets](../../../src/Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj) 保留執行期檔案，隔離 Web API 的編譯參考。儲存角色對應在組裝層及各儲存專案。 |
+| 跨組讀寫 | 協作透過 [ICollaborationProducts](../../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/ICollaborationProducts.cs) 取產品或卡片並請登錄處理改名。交付只需待辦項目讀取方法。兩者都傳入自己的交易，接收者不得另開交易提交部分變更。 |
+| 檢查 | [架構驗收](../../specs/tests/architecture/dependencies.test-spec.md)檢查方案位置、還原後的專案參考與執行期資產、命名空間與明文寫入。[改名回復](../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs)驗證產品變更和協作回條能一起回復。 |
+
+代價是多維護六份專案設定與一處組裝。各 adapter 仍共用 SQLite，部分查詢依賴 `products` 的存在性與舊有欄位。這次不變更資料格式、部署單位及 HTTP、CLI、MCP 契約。方案外直接引用舊 SQLite 組件者須依新路徑重新編譯。若組裝層開始替領域做決策、同組反覆越界或出現可重現的寫入爭用，先辨認具體責任與交易再重審分組。
+
 ## 技術選擇如何支撐產品
 
 | 技術與決定 | 當時需要解決的事 | 付出的成本與重審時機 |
@@ -68,7 +83,7 @@
 | .NET 10、ASP.NET Core，單一 API 組裝五組業務 | 同一次請求可核對產品、卡片與工作，運行時不用協調多個遠端寫入。目錄層次參考 MQ Arch Lab，由 Board 的資料責任決定切分。 | 共用程序也共用故障範圍。若要獨立發布或調整容量，先說清楚跨服務失敗時如何查回結果。 |
 | React 獨立建置與服務，YARP 提供同一入口 | 前端和 API 可以分別建置。瀏覽器由同一站台讀頁面及呼叫 `/api/`，CLI 和 MCP 沿用相同入口。React 是在允許的框架中選用，沒有三套框架的效能排名。 | 本機需管理入口、Web 與 API 三個程序。增加轉送與故障定位成本。現在的內部轉送憑證只處理服務間識別，OAuth 2.0 另行設計。 |
 | SQLite、共用交易與操作回條 | 選取版本的最後核對和關聯寫入可以一起提交。發生競爭或回覆遺失仍能查明結果。 | 共用庫讓錯誤的直接寫入成為可能。需核對預期寫入筆數、交易回復和重開後讀取。若要多主機並行寫入，先量測鎖定與延遲。 |
-| Agent 共用 YARP，Board API 以無狀態 Streamable HTTP 提供 [MCP](../../../src/BC-Contracts/Board/mcp.md) | 本機 Agent 經同一入口探索和呼叫工具。身分、業務檢查及回條沿用既有服務。保留 stdio 給需要啟動子程序的 client。[實際轉送與重送](../../../src/Tests/Board.Browser/mcp-http.mjs)可驗證此路徑。 | MCP 讀寫同用 POST，須依工具再授權。匿名與選配 bearer 共用本機信任範圍。若遠端存取需要獨立網路隔離、不同可用性或連線生命週期，再評估獨立入口。若轉送限制可重現且設定無法解決，再比較 Gateway 選型。 |
+| Agent 共用 YARP，Board API 以無狀態 Streamable HTTP 提供 [MCP](../../../src/BC-Contracts/Board/mcp.md) | 本機 Agent 經同一入口探索和呼叫工具。身分、業務檢查及回條沿用既有服務。保留 stdio 給需要啟動子程序的 client。[實際轉送與重送](../../../src/Tests/Acceptance/Board/mcp-http.mjs)可驗證此路徑。 | MCP 讀寫同用 POST，須依工具再授權。匿名與選配 bearer 共用本機信任範圍。若遠端存取需要獨立網路隔離、不同可用性或連線生命週期，再評估獨立入口。若轉送限制可重現且設定無法解決，再比較 Gateway 選型。 |
 | 每項能力維護一份現行契約 | 瀏覽器、CLI 與 MCP 對身分、版本、拒絕與回條有共同判準。協作與來源資料的身分和權限各自定義。 | 欄位變更需同步檢查契約、真實客戶端和拒絕行為。服務端通過型別檢查無法證明畫面提交正確。 |
 | .NET 集中套件管理、ArchPrecept 與專案檢查 | 整套方案共用版本與還原來源。各模組的儲存契約直接映射到同一角色，無須為分析器共享父介面。Board 另查實際專案參考、同組依賴及明文寫入。 | 共用版本升級會影響所有使用者。依[架構驗收](../../specs/tests/architecture/dependencies.test-spec.md)分辨角色、規則適用與方法檢查紀錄，另以正反樣本確認規則生效。動態 SQL 等未涵蓋範圍需用行為驗收。 |
 

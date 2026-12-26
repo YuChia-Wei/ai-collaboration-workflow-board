@@ -28,16 +28,17 @@ footer {display:flex;gap:.5rem 1.1rem;flex-wrap:wrap} @media(max-width:52rem) {.
 .counts {display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin-bottom:1rem}
 .counts span {display:flex;align-items:center;gap:.45rem}
 .counts strong {font-size:1.6rem;color:var(--teal);line-height:1.1}
-.pairs {display:grid;gap:.4rem;margin:.7rem 0}
-.pairs div {display:grid;grid-template-columns:1fr auto 1fr;gap:.7rem;align-items:center}
-.pairs code {padding:.4rem .75rem;border:1px solid var(--line);border-radius:.4rem;background:#eff5f7;min-width:0}
-.pairs code:first-child {text-align:right}
-.pairs span {color:var(--teal)}
+.layers {display:grid;gap:.4rem;margin:.7rem 0}
+.layers div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr) auto) minmax(0,1fr);gap:.7rem;align-items:center}
+.layers code {padding:.4rem .75rem;border:1px solid var(--line);border-radius:.4rem;background:#eff5f7;min-width:0}
+.layers code:first-child {background:#e0f2ee;border-color:#9bc7c0}
+.layers code {overflow-wrap:anywhere}
+.layers span {color:var(--teal)}
 .dependencies {margin:1.1rem 0;padding:1rem 0;border-block:1px solid #d6e3e4}
 .alternatives {margin-top:.6rem}.chosen {background:#e2f5ed}
 article, .node, .steps li {overflow-wrap:anywhere}
-@media(max-width:39rem) {.pairs div{grid-template-columns:minmax(0,1fr);gap:0}.pairs code:first-child{text-align:left}.pairs span{text-align:center;transform:rotate(90deg);line-height:1.1}.pairs{gap:.9rem}}
-@media print {.pairs div, figure, .counts{break-inside:avoid}}
+@media(max-width:59rem) {.layers div{grid-template-columns:minmax(0,1fr);gap:0}.layers code:first-child{text-align:left}.layers span{justify-self:center;transform:rotate(90deg);line-height:1.1}.layers{gap:.9rem}}
+@media print {.layers div, figure, .counts{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -76,29 +77,29 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
-<section id="projects"><h2>22 個 .NET 專案如何組成</h2>
-<div class="counts"><span><strong>10</strong> 核心專案</span><span><strong>6</strong> 主機與支援專案</span><span><strong>6</strong> 測試專案</span></div>
+<section id="projects"><h2>28 個 .NET 專案如何組成</h2>
+<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span></div>
 <figure>
-<div class="node gateway"><strong>WorkflowBoard.WebApi、WorkflowBoard.Sqlite</strong><small>兩者均參考以下五個 Applications。Web API 組裝服務，SQLite 實作儲存介面。</small></div>
-<div class="pairs">
-<div><code>ProductPlanning.Applications</code><span aria-hidden="true">→</span><code>ProductPlanning.Domains</code></div>
-<div><code>WorkflowCollaboration.Applications</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Domains</code></div>
-<div><code>Delivery.Applications</code><span aria-hidden="true">→</span><code>Delivery.Domains</code></div>
-<div><code>WorkRecords.Applications</code><span aria-hidden="true">→</span><code>WorkRecords.Domains</code></div>
-<div><code>ExternalSources.Applications</code><span aria-hidden="true">→</span><code>ExternalSources.Domains</code></div>
+<div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
+<div class="layers">
+<div><code>ProductPlanning.Sqlite</code><span aria-hidden="true">→</span><code>ProductPlanning.Applications</code><span aria-hidden="true">→</span><code>ProductPlanning.Domains</code></div>
+<div><code>WorkflowCollaboration.Sqlite</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Applications</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Domains</code></div>
+<div><code>Delivery.Sqlite</code><span aria-hidden="true">→</span><code>Delivery.Applications</code><span aria-hidden="true">→</span><code>Delivery.Domains</code></div>
+<div><code>WorkRecords.Sqlite</code><span aria-hidden="true">→</span><code>WorkRecords.Applications</code><span aria-hidden="true">→</span><code>WorkRecords.Domains</code></div>
+<div><code>ExternalSources.Sqlite</code><span aria-hidden="true">→</span><code>ExternalSources.Applications</code><span aria-hidden="true">→</span><code>ExternalSources.Domains</code></div>
 </div>
-<figcaption class="note">每列箭頭表示編譯時的專案參考。Applications 只參考同組 Domains。各組放在 <code>src/業務範圍/DomainCore/</code>，組內依各責任保留子目錄與名稱空間。</figcaption>
+<figcaption class="note">每列箭頭表示直接編譯參考。各組 SQLite 另參考 <code>SqliteSupport</code>，彼此不參考。從方案或磁碟開啟任一業務範圍，在 <code>Infrastructure</code> 找儲存專案，在 <code>DomainCore</code> 找兩個核心專案。</figcaption>
 </figure>
 <dl class="dependencies">
-<dt>入口與儲存</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考 <code>WorkflowBoard.Sqlite</code> 與唯讀 <code>SourceArchive.Files</code>。</dd>
+<dt>入口與檔案</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考唯讀 <code>SourceArchive.Files</code>。</dd>
 <dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
-<dt>測試專案</dt><dd><code>BoardPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
+<dt>測試專案</dt><dd><code>ProductPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
 </dl>
 <h3>為何交付獨立、規劃及來源各自收束</h3>
 <div class="split alternatives">
-<article class="read"><h3>四組 · 20 個專案</h3><p>把交付併入產品規劃可少兩個專案。兩者能直接互相引用，需要額外限制，避免用規劃狀態代替交付證據。</p></article>
-<article class="chosen"><h3>五組 · 22 個專案 · 採用</h3><p>讓交付有獨立的編譯邊界。完成 Story、交給受領人、執行部署及確認生效，各需要獨立事實。</p></article>
-<article class="read"><h3>七組 · 26 個專案</h3><p>登錄、待辦、觀察與副本各自獨立，可進一步限制編譯依賴。增加四個專案及設定，共用 API 與 SQLite 仍須整合。</p></article>
+<article class="read"><h3>四組 · 8 個核心</h3><p>把交付併入產品規劃可少兩個專案。兩者能直接互相引用，需要額外限制，避免用規劃狀態代替交付證據。</p></article>
+<article class="chosen"><h3>五組 · 10 個核心 · 採用</h3><p>讓交付有獨立的編譯邊界。完成 Story、交給受領人、執行部署及確認生效，各需要獨立事實。</p></article>
+<article class="read"><h3>七組 · 14 個核心</h3><p>登錄、待辦、觀察與副本各自獨立，可進一步限制編譯依賴。增加四個專案及設定，共用 API 與 SQLite 仍須整合。</p></article>
 </div>
 </section>
 
@@ -107,15 +108,20 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <div class="split">
 <article><h3>SourceObservation · 來源觀察</h3>
 <p>替換一批需求 → <code>IProductCatalog</code> → <code>SqliteProductCatalog</code> 核對 <code>CatalogSnapshot</code> 修訂 → 一起保存 <code>product_catalog</code> 與 <code>catalog_operations</code>。</p>
-<p>WorkflowCollaboration 在建立或補連的交易內透過同一儲存者讀取所選版本。只有協作端決定是否建立關聯。</p></article>
+<p>WorkflowCollaboration 在建立或補連的交易內經 <code>ICollaborationProducts</code> 呼叫 <code>SqliteProductCatalog.ReadPbis</code> 讀取所選版本。只有協作端決定是否建立關聯。</p></article>
 <article class="files"><h3>SourceArchive · 來源存檔</h3>
 <p><code>FixedSourceCatalog</code> → 唯讀選定的固定資料集與原文。</p>
 <p><code>ReplicaService</code> → <code>ISourceReplica</code> → <code>SqliteSourceReplica</code> → <code>source_replica_*</code>。檔案完整且版本符合才發布，版本指標與回條同時生效，失敗保留舊版。</p></article>
 </div>
-<p class="note">兩個上下文共用一對核心程序集，依名稱空間、儲存介面、寫入權與交錯情境檢查隔離。若須強制隔離或獨立發布，再評估增加兩個專案。升降版一併重建相依組件，既有服務契約和資料格式不變。<a href="decisions/external-sources.md">分野與取捨</a></p>
+<p class="note">兩個上下文共用一對核心程序集和一個 SQLite 專案，依名稱空間、儲存介面、寫入權與交錯情境檢查隔離。若須強制隔離或獨立發布，再評估三層各自編譯的成本。升降版一併重建相依組件，既有服務契約和資料格式不變。<a href="decisions/external-sources.md">分野與取捨</a></p>
 </section>
 
 <section id="transaction"><h2>共享交易中的寫入權</h2>
+<p>下圖是執行時路徑。發起操作的儲存者傳入交易，並負責提交與回復。</p>
+<div class="split">
+<article><h3>協作 → ICollaborationProducts</h3><p>改名交給 ProductRegistry。連結時由 ProductBacklog 讀原生卡、SourceObservation 讀來源觀察。依結果保存回條與允許的變更，完整才提交。</p><p>若登錄已改名，協作回條卻未寫入，名稱及修訂一起回復，之後可用原操作重試。</p></article>
+<article><h3>交付 → ReadDeliveryItems</h3><p>由 ProductBacklog 在來自交付的交易中讀取同產品的項目。交付保存選定範圍與當下版本，待辦狀態維持原值。</p></article>
+</div>
 <p><strong>產品登錄只有一個寫入者。</strong>產品頁與協作入口都使用 ProductRegistry 的決策與寫入方法。改名不會變更產品識別、待辦及行事曆修訂。</p>
 <p><strong>同一份排程查詢，兩個聚合根。</strong>建立 Sprint 與選擇性更新預設一起提交，只推進行事曆修訂。為卡片換期只寫入待辦。兩者各自與回條一起提交，操作識別在產品內共用。拆分既有資料時，兩份修訂從原待辦修訂起算，沿用既有排程、指派、卡片版本及回條。</p>
 <ol class="steps">

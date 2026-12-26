@@ -1,5 +1,3 @@
 <ArchPrecept version="1" layer="composition-root">
   <Role name="aggregate" metadataName="ProductBacklog.Domains.Backlog" assembly="ProductPlanning.Domains" />
-  <Role name="repository" metadataName="WorkflowBoard.Sqlite.SqliteRepository" assembly="WorkflowBoard.Sqlite" />
-  <Role name="db-context" metadataName="Microsoft.Data.Sqlite.SqliteConnection" assembly="Microsoft.Data.Sqlite" />
 </ArchPrecept>

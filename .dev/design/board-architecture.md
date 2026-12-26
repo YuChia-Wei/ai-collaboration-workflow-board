@@ -18,26 +18,33 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 [決策說明](decisions/README.md)記錄最初命名、關聯的寫入權、將所有領域共用一對專案的提案，以及四組與五組的分歧。
 
-| 選項 | 核心專案數 | 總數 | 得失 |
-| --- | ---: | ---: | --- |
-| 四組，Delivery 併入 ProductPlanning | 8 | 20 | 少維護兩個專案。規劃與交付可直接互相引用，需額外保護交付修訂、證據與環境讀回。 |
-| **五組，Delivery 獨立** | **10** | **22** | 讓獨立交付事實有編譯邊界。登錄與待辦、觀察與副本各在同組內保留名稱空間和各自的規則。 |
-| 七組，登錄、待辦、觀察與副本各自獨立 | 14 | 26 | 每一項責任都可由專案參考限制。多出四個專案及其設定，同一 API、共用 SQLite 與整合測試仍須一起組裝。 |
-
-三種配置都保留 6 個主機與支援專案以及 6 個測試專案。只有在依賴、發布或隔離需求確實改變時，才需要重估程序集邊界。
+| 核心配置 | 核心專案數 | 得失 |
+| --- | ---: | --- |
+| 四組，Delivery 併入 ProductPlanning | 8 | 規劃與交付可直接互相引用，需額外保護交付修訂、證據與環境讀回。 |
+| **五組，Delivery 獨立** | **10** | 讓獨立交付事實有編譯邊界。登錄與待辦、觀察與副本各在同組內保留名稱空間和各自的規則。 |
+| 七組，登錄、待辦、觀察與副本各自獨立 | 14 | 更多責任可由專案參考限制。同一 API、共用 SQLite 與整合測試仍須一起組裝。 |
 
 ## 專案與依賴方向
 
-下圖箭頭表示編譯時參考。每組 Applications 僅參考同組 Domains。共用 SQLite 專案實作應用介面，Web API 負責組裝。React 靜態主機及 Node.js 用戶端另行建置。
+方案與磁碟依同一業務範圍分組。28 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、7 個主機與支援專案及 6 個 xUnit 測試專案。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
 
 ```mermaid
 flowchart LR
   Gateway["WorkflowBoard.Gateway"] --> Access["WorkflowBoard.GatewayAccess"]
   Api["WorkflowBoard.WebApi"] --> Access
   Api --> Files["SourceArchive.Files · 唯讀"]
-  Api --> Sql["WorkflowBoard.Sqlite"]
+  Api --> Compose["WorkflowBoard.Composition"]
   Api --> Apps
-  Sql --> Apps
+  Compose --> Adapters
+  Compose --> Support["SqliteSupport"]
+  Adapters --> Support
+  subgraph Adapters["5 個 SQLite 專案"]
+    PS["ProductPlanning.Sqlite"]
+    WS["WorkflowCollaboration.Sqlite"]
+    DS["Delivery.Sqlite"]
+    RS["WorkRecords.Sqlite"]
+    SS["ExternalSources.Sqlite"]
+  end
   subgraph Apps["5 個 Applications"]
     P["ProductPlanning.Applications"]
     W["WorkflowCollaboration.Applications"]
@@ -45,19 +52,31 @@ flowchart LR
     R["WorkRecords.Applications"]
     S["ExternalSources.Applications"]
   end
-  P --> PD["ProductPlanning.Domains"]
-  W --> WD["WorkflowCollaboration.Domains"]
-  D --> DD["Delivery.Domains"]
-  R --> RD["WorkRecords.Domains"]
+  PS --> P --> PD["ProductPlanning.Domains"]
+  WS --> W --> WD["WorkflowCollaboration.Domains"]
+  DS --> D --> DD["Delivery.Domains"]
+  RS --> R --> RD["WorkRecords.Domains"]
+  SS --> S --> SD["ExternalSources.Domains"]
   Client["WorkRecords.Client"] --> RD
-  S --> SD["ExternalSources.Domains"]
 ```
+
+每組 `.Sqlite` 只直接參考同組 `.Applications` 及 [SqliteSupport](../../src/BuildingBlocks/SqliteSupport)。後者提供連線和交易中的命令。各組自己管理資料表、回條和狀態。Web API 取得應用介面，跨範圍的讀取和登錄變更由 [Board/Composition](../../src/Board/Composition/WorkflowBoard.Composition) 接到擁有者的方法。五個 SQLite 專案之間沒有編譯參考。
+
+| 實體路徑與方案資料夾 | 在這裡查什麼 |
+| --- | --- |
+| [ProductPlanning/Infrastructure](../../src/ProductPlanning/Infrastructure/ProductPlanning.Sqlite) | 產品登錄、待辦與行事曆。登錄建立產品資料表，待辦僅更新該表的待辦欄位。 |
+| [WorkflowCollaboration/Infrastructure](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite) | 協作命令、版本核對與交易、事件及協作回條。 |
+| [Delivery/Infrastructure](../../src/Delivery/Infrastructure/Delivery.Sqlite) | 交付範圍、嘗試與環境讀回。透過傳入的讀取方法核對待辦。 |
+| [WorkRecords/Infrastructure](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite) | 工作紀錄、文件原文、附件與可攜還原。 |
+| [ExternalSources/Infrastructure](../../src/ExternalSources/Infrastructure) | 來源觀察和副本分別放在同組 SQLite 專案的兩個模組。固定目錄另有唯讀檔案專案。 |
 
 每組的核心位於 `src/<範圍>/DomainCore/<範圍>.Domains` 和同層的 `<範圍>.Applications`。ProductPlanning 下的 ProductRegistry、ProductBacklog，以及 ExternalSources 下的 SourceObservation、SourceArchive，各自有子目錄與獨立名稱空間。例如 [ProductRegistry 的領域程式](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) 和 [SourceArchive 的應用介面](../../src/ExternalSources/DomainCore/ExternalSources.Applications/SourceArchive)。
 
 [SprintCalendar](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) 與 [Backlog](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) 是同一產品規劃語境中的兩個聚合根，共用 ProductBacklog 目錄與 Web API。
 
-圖中 6 個外圍專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 BoardPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
+圖中 7 個主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests。
+
+詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
 
 ## ExternalSources 的邊界與相容性
 
@@ -70,7 +89,7 @@ flowchart TB
     I --> C["SqliteProductCatalog · 檢查 CatalogSnapshot 修訂"]
     C --> ODB[("product_catalog 與 catalog_operations")]
   end
-  W["WorkflowCollaboration · 建立或補連"] -->|"同一交易讀取所選版本"| C
+  W["WorkflowCollaboration · 建立或補連"] -->|"傳入交易"| Link["ICollaborationProducts"] -->|"讀取所選版本"| C
   subgraph A["SourceArchive · 來源存檔"]
     F["FixedSourceCatalog · 唯讀"] --> DS["選定的固定資料集與原文"]
     P["ReplicaService"] --> S["ISourceReplica"]
@@ -79,9 +98,9 @@ flowchart TB
   end
 ```
 
-- **觀察與引用**。Web API 經 `IProductCatalog` 查詢或替換觀察，產品 MCP 的 `planning_read` 只讀取觀察。提供者給定觀察時間與涵蓋程度。替換時先以產品和操作識別查回條，再核對目錄修訂，由 `CatalogSnapshot` 檢查身分與內容。成功時整份替換及回條一起保存。協作端在自己的連結交易中借用 `SqliteProductCatalog.Read`，核對所選項目的版本，無權改寫觀察。
+- **觀察與引用**。Web API 經 `IProductCatalog` 查詢或替換觀察，產品 MCP 的 `planning_read` 只讀取觀察。提供者給定觀察時間與涵蓋程度。替換時先以產品和操作識別查回條，再核對目錄修訂，由 `CatalogSnapshot` 檢查身分與內容。成功時整份替換及回條一起保存。協作端在自己的連結交易中經 `ICollaborationProducts` 呼叫 `SqliteProductCatalog.ReadPbis`，核對所選項目的版本，無權改寫觀察。
 - **固定資料集與專案副本**。`SourceArchive.Files` 只讀主機選定的資料集，沒有對其他 Board 專案的編譯參考。專案副本另經 `ReplicaService` 和 `ISourceReplica`。暫存不推進 head，缺件或競爭落敗保留舊版。發布和回條同時生效，回覆遺失以原操作查證。任務辨識失敗不撤銷原文完整性。兩條讀取路徑不能互相替代。
-- **隔離成本**。沿用一對 ExternalSources 核心程序集。分成兩對可由編譯器限制互引，代價是再加兩個專案與設定。目前以[架構檢查](../specs/tests/architecture/dependencies.test-spec.md)限定子目錄、名稱空間、介面和可見的 SQL 寫入，再以同一產品的交錯操作驗證。文字檢查無法涵蓋動態 SQL 或所有間接依賴。若引入不同發布節奏、須強制的存取隔離，或反覆出現無法攔截的跨界寫入，再拆程序集。
+- **隔離成本**。兩個上下文共用 ExternalSources 的兩個核心專案和一個 SQLite 專案。若三層都獨立編譯，需再維護三個專案與設定。目前以[架構檢查](../specs/tests/architecture/dependencies.test-spec.md)限定子目錄、名稱空間、介面和可見的 SQL 寫入，再以同一產品的交錯操作驗證。文字檢查無法涵蓋動態 SQL 或所有間接依賴。若引入不同發布節奏、須強制的存取隔離，或反覆出現無法攔截的跨界寫入，再拆程序集。
 - **升降版**。一併重建主機、SQLite 與兩層核心組件，不能混用舊名稱的 .NET 組件。若有方案外直接引用者，須改用新組件和名稱空間後重編。保留 `Board:SourceCatalog`、`/catalog`、`/api/local/source-catalog`、`/api/local/source-replica`、`BC-Contracts/SourceReplica`、MCP 名稱與既有 JSON。表名、欄位、回條及來源版本未改，無須轉檔。回退同樣以整組舊版為單位，不撤銷已發布的資料。
 
 ## 請求與資料路徑
@@ -118,7 +137,7 @@ YARP 驗證來源並附加服務間憑證。API 解析本機使用者或服務�
 | 人工與本機可攜紀錄 | `WorkRecords` | 人工工作保存任務、歷次文件原文與交接。本機紀錄另有獨立審閱者、附件、可攜匯出、語意預檢與還原。 | SQLite |
 | 跨產品總覽 | `ProductOverview` | 從產品目錄與各產品的工作讀取活動、阻礙、待決及讀取缺口。各產品的規劃查詢會組合登錄、待辦、來源、協作與交付。 | 讀取投影 |
 
-[規格索引](../specs/README.md) · [前端產品導覽](../../src/Frontend/Web/src/ProductWorkspace.jsx) · [SQLite adapters](../../src/Board/Infrastructure/WorkflowBoard.Sqlite)
+[規格索引](../specs/README.md) · [前端產品導覽](../../src/Frontend/Web/src/ProductWorkspace.jsx) · [儲存組裝](../../src/Board/Composition/WorkflowBoard.Composition/BoardStorage.cs)
 
 ## 從卡片追查到已交付的產物
 
@@ -141,9 +160,23 @@ flowchart TD
 
 ### 共享交易與寫入權
 
+下圖是執行時路徑。[組裝程式](../../src/Board/Composition/WorkflowBoard.Composition/CollaborationProducts.cs)負責把跨組呼叫接到原交易，提交與回復由發起操作的儲存者負責。
+
+```mermaid
+flowchart LR
+  WC["協作 · 開始交易"] --> CP["ICollaborationProducts"]
+  CP -->|"建立或改名"| Registry["ProductRegistry · 寫入登錄"]
+  CP -->|"讀原生卡"| Backlog["ProductBacklog · 讀取指定產品"]
+  CP -->|"讀外部觀察"| Observed["SourceObservation · 讀取指定產品"]
+  Delivery["交付 · 開始交易"] --> Reader["ReadDeliveryItems"] --> Backlog
+  WC -->|"成功或業務拒絕"| Persist["依結果保存協作回條與允許的變更"]
+  Persist -->|"回條寫入失敗"| Rollback["回復整筆交易，原操作可重試"]
+  Persist -->|"寫入完整"| Commit["一起提交"]
+```
+
 - **待辦與行事曆**。一次[排程查詢](../../src/BC-Contracts/Board/product-backlog.md)讀回兩份資料。指定 Sprint 時核對同產品的行事曆。寫入只推進目標聚合的修訂，與回條一起提交。兩類操作共用產品內的操作識別，重試能查回原結果。既有產品分離資料時，從原待辦讀取預設和期間，存入 `sprint_calendars`。兩份修訂皆從原修訂起算，保留卡片的指派、來源版本與已保存的回條。
-- **產品登錄只有一個寫入者**。產品頁與協作命令均由 ProductRegistry 判斷建立或改名，交由同一登錄介面寫入。協作入口在原交易內轉換命令與回條，避免複製產品規則。[協作入口](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Projects.cs) · [登錄寫入](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteProductRegistry.cs)
-- **建立或補連 PBI**。同一個 SQLite 交易內，協作介面透過 ProductBacklog 或 SourceObservation 的讀取方法取得已選項目。比對所有項目的產品、識別與版本後，才保存工作修訂、快照、事件和成功回條。任一選取過期時保留拒絕回條，原工作與關聯不變。查核原操作可復原遺失的回應。[選取核對](../../src/Board/Infrastructure/WorkflowBoard.Sqlite/SqliteCollaboration.Planning.cs)
+- **產品登錄只有一個寫入者**。產品頁與協作命令均由 ProductRegistry 判斷建立或改名，交由同一登錄介面寫入。協作入口在原交易內轉換命令與回條。若名稱已寫入但協作回條未寫入，回復名稱及登錄修訂，原操作可重試。[協作入口](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/SqliteCollaboration.Projects.cs) · [登錄寫入](../../src/ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductRegistry/SqliteProductRegistry.cs)
+- **建立或補連 PBI**。同一個 SQLite 交易內，協作介面透過 ProductBacklog 或 SourceObservation 的讀取方法取得已選項目。比對所有項目的產品、識別與版本後，才保存工作修訂、快照、事件和成功回條。任一選取過期時保留拒絕回條，原工作與關聯不變。查核原操作可復原遺失的回應。[選取核對](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/SqliteCollaboration.Planning.cs)
 - **讀取總覽**。ProductOverview 只組合來源觀察與工作摘要。單一產品查詢失敗時呈現缺口，保留其他產品的可讀結果。[總覽查詢](../../src/Board/Presentation/WorkflowBoard.WebApi/ProductOverviewEndpoints.cs)
 
 ## 匯入、發布與還原

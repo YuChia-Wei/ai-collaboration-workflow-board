@@ -1,7 +1,7 @@
+using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Data.Sqlite;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
 using SourceArchive.Applications;
@@ -165,7 +165,7 @@ internal static class BoardMcp
         {
             return Error(fault.Message == "delivery_item_not_found" ? fault.Message : "product_not_found", "not_found");
         }
-        catch (SqliteException) { return Error("storage_unavailable", "unavailable"); }
+        catch (DbException) { return Error("storage_unavailable", "unavailable"); }
     }
 
     private static CallToolResult Error(string error, string category, JsonObject? details = null) =>

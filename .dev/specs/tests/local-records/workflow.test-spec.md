@@ -150,4 +150,4 @@
 
 **Then**　未授權的範圍顯示拒絕且看不到原標題。清除憑證後標題與編輯欄位均消失。
 
-**測試入口**　[record-forms.mjs](../../../../src/Tests/WorkRecords.Tests/record-forms.mjs) 的 `verifyRecordForms` 涵蓋 FT-L17、FT-L18。可攜模式的遺失回覆情境另需以兩組憑證、兩個 namespace 驗證，其他範圍不得顯示或重送原命令，回原範圍才可依 [FT-U03](../board-web/browser.test-spec.md#ft-u03) 核對。
+**測試入口**　[record-forms.mjs](../../../../src/Tests/Acceptance/WorkRecords/record-forms.mjs) 的 `verifyRecordForms` 涵蓋 FT-L17、FT-L18。可攜模式的遺失回覆情境另需以兩組憑證、兩個 namespace 驗證，其他範圍不得顯示或重送原命令，回原範圍才可依 [FT-U03](../board-web/browser.test-spec.md#ft-u03) 核對。

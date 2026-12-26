@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzer, dependencies, groups, sourceBoundary } from "./rules.mjs";
+import { analyzer, dependencies, groups, solutionFolders, sourceBoundary, webApiStorage } from "./rules.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const configuration = process.argv[2] ?? "Debug";
@@ -29,16 +29,22 @@ function files(folder = "") {
 
 const all = files();
 const projects = all.filter(path => path.endsWith(".csproj"));
-const solution = items(xml("Board.slnx"), "Project").map(item => item.Path.replaceAll("\\", "/"));
-assert.deepEqual(solution.sort(), projects.sort(), "Board.slnx and the physical projects must match");
+const solution = solutionFolders(xml("Board.slnx"));
+assert.deepEqual(solution.projects.sort(), projects.sort(), "Board.slnx and the physical projects must match");
+const testScript = path => path.startsWith("Tests/") && path.endsWith(".mjs");
+assert.deepEqual(solution.files.filter(testScript).sort(), all.filter(testScript).sort(),
+  "Board.slnx and the scripts under Tests must match");
 const names = new Set(projects.map(name));
 assert.equal(names.size, projects.length, "Duplicate project name");
 for (const group of Object.keys(groups)) {
-  for (const layer of ["Domains", "Applications"]) {
+  for (const layer of ["Domains", "Applications", "Sqlite"]) {
     const project = group + "." + layer;
     assert(names.has(project), "Missing " + project);
+    const area = layer === "Sqlite" ? "Infrastructure" : "DomainCore";
+    const folder = group + "/" + area + "/" + project + "/";
+    assert(projects.includes(folder + project + ".csproj"), "Project outside its group: " + project);
     for (const module of groups[group]) {
-      const prefix = group + "/DomainCore/" + project + "/" + (module === group ? "" : module + "/");
+      const prefix = folder + (module === group ? "" : module + "/");
       assert(all.some(file => file.startsWith(prefix) && file.endsWith(".cs")), "Missing sources in " + prefix);
     }
   }
@@ -69,6 +75,7 @@ for (const path of projects) {
   const layer = items(config, "ArchPrecept")[0].layer;
   if (project.endsWith(".Domains")) assert.equal(layer, "domain", project);
   if (project.endsWith(".Applications")) assert.equal(layer, "application", project);
+  if (project.endsWith(".Sqlite")) assert.equal(layer, "persistence", project);
   const expected = items(config, "Expected");
   const mappings = items(config, "Role");
   roles += expected.length;
@@ -80,6 +87,7 @@ for (const path of projects) {
       .map(item => normalize(resolve(root, folder, item.Include.replaceAll("\\", "/"))));
     assert.deepEqual(declared.sort(), refs.sort(), project + ": update restore or check imported references");
     dependencies(project, refs.map(name));
+    if (project === "WorkflowBoard.WebApi") webApiStorage(assets.targets[framework]);
     const dependenciesById = assets.project.frameworks[framework].dependencies;
     assert(dependenciesById["ArchPrecept.Analyzers.Core"], project + ": missing ArchPrecept analyzer");
     for (const [id, dependency] of Object.entries(dependenciesById)) {

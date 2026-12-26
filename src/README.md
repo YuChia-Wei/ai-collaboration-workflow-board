@@ -20,6 +20,8 @@ npm start
 
 ## 專案與契約
 
+從方案或磁碟開啟同一個業務範圍，`DomainCore` 放領域與應用專案，`Infrastructure` 放該範圍的 adapter。兩個同組模組各有子目錄和名稱空間。產品登錄與待辦在 ProductPlanning 內，來源觀察及來源存檔在 ExternalSources 內。測試對應到 `Tests/<業務範圍>/`，跨入口驗收在 [Tests/Acceptance](Tests/Acceptance)。[方案](Board.slnx)也把 `Tests/` 下的 Web 單元測試和驗收腳本列在相同子目錄，執行入口見[驗證](#驗證)。
+
 | 路徑 | 內容 |
 | --- | --- |
 | [Board.slnx](Board.slnx) | Gateway、Web API、各領域、工作紀錄客戶端及 .NET 測試專案 |
@@ -33,7 +35,9 @@ npm start
 | [ExternalSources](../.dev/design/decisions/external-sources.md) · [SourceObservation](ExternalSources/DomainCore/ExternalSources.Domains/SourceObservation) | 依產品替換外部需求觀察，供[來源觀察](Frontend/Web/src/external-sources/observation)與工作關聯核對版本 |
 | ExternalSources · [SourceArchive](ExternalSources/DomainCore/ExternalSources.Domains/SourceArchive) | [固定來源目錄與來源副本](Frontend/Web/src/external-sources/archive)依固定版本閱讀工作、原始文件與任務卡 |
 | [Clients](Clients) | CLI、Windows 憑證 profile 及協作、來源副本、待辦、Sprint、PBI 關聯與交付的 stdio MCP |
-| [Board/Infrastructure](Board/Infrastructure) | SQLite 持久化、修訂、操作回條與交易 |
+| [ProductPlanning.Sqlite](ProductPlanning/Infrastructure/ProductPlanning.Sqlite) · [ExternalSources.Sqlite](ExternalSources/Infrastructure/ExternalSources.Sqlite) | 產品登錄、待辦與行事曆，另由外部來源管理觀察和不可變副本 |
+| [WorkflowCollaboration.Sqlite](WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite) · [Delivery.Sqlite](Delivery/Infrastructure/Delivery.Sqlite) · [WorkRecords.Sqlite](WorkRecords/Infrastructure/WorkRecords.Sqlite) | 工作協作、交付、工作紀錄各自保存狀態與操作結果 |
+| [Board/Composition](Board/Composition/WorkflowBoard.Composition) · [SqliteSupport](BuildingBlocks/SqliteSupport) | 組裝跨範圍操作所需的讀寫方法，共用連線與交易輔助程式 |
 | [Board/Presentation](Board/Presentation) | Board Web API 的 HTTP 入口與組裝 |
 | [Gateway](Gateway) · [BuildingBlocks](BuildingBlocks) | YARP 入口、服務轉送及內部憑證 |
 | [Board HTTP 契約](BC-Contracts/Board/README.md) | 路由、命令、查詢與拒絕結果 |
@@ -68,7 +72,7 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 | --- | --- |
 | `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
 | `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
-| `node --test` 加上右列三個檔案路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)與[交付結案提醒](Tests/Delivery.Tests/closure-reminders.test.mjs) |
+| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs) |
 | `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
 [NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
@@ -87,8 +91,8 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 
 | 指令 | 測試專案 | 實際變異的產品程式 |
 | --- | --- | --- |
-| `npm run test:mutation:backlog` | [BoardPlanning.Tests](Tests/BoardPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs)、[SprintCalendar.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) |
-| `npm run test:mutation:workflow` | [WorkflowCollaboration.Tests](Tests/WorkflowCollaboration.Tests/stryker-config.json) | [CollaborationWorkflow.Rules.cs](WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/CollaborationWorkflow.Rules.cs) |
+| `npm run test:mutation:backlog` | [ProductPlanning.Tests](Tests/ProductPlanning/ProductPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs)、[SprintCalendar.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) |
+| `npm run test:mutation:workflow` | [WorkflowCollaboration.Tests](Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/stryker-config.json) | [CollaborationWorkflow.Rules.cs](WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/CollaborationWorkflow.Rules.cs) |
 
 每個指令會還原[本機工具清單](dotnet-tools.json)，先建置測試專案，再由 Stryker.NET 跑原始測試及變異版本。必須有 .NET 10 執行環境。共用同一份工作目錄時，請等建置、一般測試或另一輪 Stryker 結束再開始。並行分析可能清掉彼此正在使用的參考組件。
 

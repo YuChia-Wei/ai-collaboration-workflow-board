@@ -1,7 +1,7 @@
+using System.Data.Common;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Data.Sqlite;
 using WorkflowCollaboration.Applications;
 using WorkflowCollaboration.Domains;
 
@@ -59,7 +59,7 @@ internal static class CollaborationEndpoints
         catch (CollaborationFault error) { return Fault(error); }
         catch (DecoderFallbackException) { return Fault(new CollaborationFault("invalid_json")); }
         catch (JsonException) { return Fault(new CollaborationFault("invalid_json")); }
-        catch (SqliteException) { return Fault(new CollaborationFault("storage_unavailable", "unavailable")); }
+        catch (DbException) { return Fault(new CollaborationFault("storage_unavailable", "unavailable")); }
     }
 
     private static IResult Fault(CollaborationFault error) => Results.Json(new

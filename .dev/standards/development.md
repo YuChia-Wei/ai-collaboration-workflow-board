@@ -22,6 +22,24 @@
 | 傳入業務時間 | 由應用端傳入時間值。對受檢的聚合方法，傳入 `DateTimeOffset` 可編譯，改傳 `TimeProvider` 應由 `APDDD1031` 擋下。 | [ArchPrecept 指引](../../.ai/core/knowledge/dotnet/references/policy-rationale.md#archprecept-030-domain-integration)列出的預設是 `info`，[Board 設為 `error`](../../src/archprecept.repository.xml)。依[編譯與機械檢查](../specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)核對角色及方法紀錄，僅有 `applicable` 無法證明已執行。 |
 | 設計測試 | 既有 .NET 測試用 xUnit。依[實作案例](../design/engineering-practice.md)選擇測試層級。懷疑某個邊界漏測時，可另做[局部變異測試](../../src/README.md#選用的變異測試)。 | [測試指引](../../.ai/core/knowledge/dotnet/testing/test-standards.md)中的 BDDfy 和模擬函式庫預設各有採用條件。描述前提、動作和結果無須另裝套件。 |
 
+### 專案與交易
+
+同一業務範圍的 `DomainCore` 與 `Infrastructure` 在磁碟與方案使用相同路徑。測試專案放在 `Tests/<業務範圍>/`。新增或移動 `Tests/` 下的 Node 腳本時，依實際子目錄同步更新方案中的檔案位置。
+
+每組 `.Sqlite` 只直接參考自己的 `.Applications` 與 `SqliteSupport`。依[儲存層決策](../design/decisions/README.md#五組儲存專案如何共用交易)，跨組操作由消費者說明需要的資料，`Board/Composition` 接上擁有者提供的讀寫方法，沿用呼叫端傳入的交易。不得把產品資料表移到連線輔助程式或組裝層。
+
+[組裝專案](../../src/Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj)以 `PrivateAssets="compile"` 隔離儲存實作。Web API 取得應用介面，可依 `DbException` 回報儲存錯誤。依[架構驗收](../specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)核對還原結果，五組 adapter、SqliteSupport 和 SQLite 驅動的 DLL 必須能隨主機執行，且不得成為 Web API 的編譯參考。
+
+### 用方法描述測試情境
+
+單元測試使用 Given–When–Then。C# 用 `Given…`、`When…`、`Then…` 方法，Node 測試用對應的小寫開頭函式。不要用 3A、把三段改寫成註解，或把整個情境塞進一個輔助方法。測試名稱說明行為，主體要能讀出角色、前提、動作和可觀察的結果。
+
+- Given 準備能改變判斷的狀態和資料。參數化案例可以由具名的 Given 資料方法提供反例。保留「同一產品」「修訂 1」或「兩個不同來源」這些關鍵差異。
+- When 呼叫被測行為，保留結果或拒絕原因。需要歷史的情境可接續多組 When 與 Then，在下一步可能覆蓋證據前先檢查。
+- Then 核對外部可觀察的結果，期望值來自契約或獨立範例。例外、SQL、JSON、時鐘和並行同步等細節留在相關方法或共用測試資料中。拒絕時也要檢查不該變的事實。
+
+見[來源觀察單元測試](../../src/Tests/ExternalSources/SourceObservation.Tests/ObservationTests.cs)與[交付提醒](../../src/Tests/Delivery/Web/closure-reminders.test.mjs)。要證明交易、重開、競爭或舊格式相容時使用真實 SQLite 整合測試。要驗證使用者提交與恢復流程，從 [Tests/Acceptance](../../src/Tests/Acceptance) 的實際入口執行。分層說明每個結果可支持的判斷。
+
 ## Web 介面設計與審查
 
 先選一段使用者要完成的工作。用 [`ui-ux-designer`](../../.agents/skills/ui-ux-designer/SKILL.md) 的 `design` 規劃流程，或用 `review` 唯讀檢視現有畫面。兩者都要交代從哪裡進入、如何辨認操作對象、什麼能證明成功，以及稍後如何找回結果。

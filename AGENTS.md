@@ -90,4 +90,8 @@ Open `src/Board.slnx` for the .NET projects. Gateway is the
 YARP entry point. Board/Presentation hosts the API. ProductPlanning groups ProductRegistry and ProductBacklog.
 ExternalSources is a supporting subdomain with two bounded contexts. SourceObservation owns replaceable product observations. SourceArchive owns fixed catalog reads and immutable work replicas. Keep their revisions, receipts and write authority independent. See [the decision](.dev/design/decisions/external-sources.md).
 Delivery, WorkflowCollaboration and WorkRecords each own a domain and application pair. Preserve responsibility and independent revisions inside each pair.
-Board/Infrastructure contains the SQLite adapters. See the [product specification index](.dev/specs/README.md). Frontend/Web builds and serves React independently.
+Each group owns its SQLite project under `<group>/Infrastructure/<group>.Sqlite`.
+Board/Composition connects these adapters within the calling operation's transaction.
+BuildingBlocks/SqliteSupport holds connection helpers. See the [product specification index](.dev/specs/README.md).
+Tests are grouped under `src/Tests/<group>`. Use the [Given–When–Then conventions](.dev/standards/development.md#用方法描述測試情境).
+Frontend/Web builds and serves React independently.

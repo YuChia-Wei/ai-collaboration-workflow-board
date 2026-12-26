@@ -1,6 +1,28 @@
 <Solution>
+  <Folder Name="/Board/Composition/">
+    <Project Path="Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
+  </Folder>
+  <Folder Name="/Board/Presentation/">
+    <Project Path="Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj" />
+  </Folder>
   <Folder Name="/BuildingBlocks/">
+    <Project Path="BuildingBlocks/SqliteSupport/SqliteSupport.csproj" />
     <Project Path="BuildingBlocks/WorkflowBoard.GatewayAccess/WorkflowBoard.GatewayAccess.csproj" />
+  </Folder>
+  <Folder Name="/Delivery/DomainCore/">
+    <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
+  </Folder>
+  <Folder Name="/Delivery/Infrastructure/">
+    <Project Path="Delivery/Infrastructure/Delivery.Sqlite/Delivery.Sqlite.csproj" />
+  </Folder>
+  <Folder Name="/ExternalSources/DomainCore/">
+    <Project Path="ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <Project Path="ExternalSources/DomainCore/ExternalSources.Domains/ExternalSources.Domains.csproj" />
+  </Folder>
+  <Folder Name="/ExternalSources/Infrastructure/">
+    <Project Path="ExternalSources/Infrastructure/ExternalSources.Sqlite/ExternalSources.Sqlite.csproj" />
+    <Project Path="ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
   </Folder>
   <Folder Name="/Gateway/">
     <Project Path="Gateway/WorkflowBoard.Gateway/WorkflowBoard.Gateway.csproj" />
@@ -9,40 +31,77 @@
     <Project Path="ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
     <Project Path="ProductPlanning/DomainCore/ProductPlanning.Domains/ProductPlanning.Domains.csproj" />
   </Folder>
-  <Folder Name="/Board/Infrastructure/">
-    <Project Path="Board/Infrastructure/WorkflowBoard.Sqlite/WorkflowBoard.Sqlite.csproj" />
+  <Folder Name="/ProductPlanning/Infrastructure/">
+    <Project Path="ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" />
   </Folder>
-  <Folder Name="/Board/Presentation/">
-    <Project Path="Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj" />
+  <Folder Name="/Tests/Acceptance/Board/">
+    <File Path="Tests/Acceptance/Board/clients.mjs" />
+    <File Path="Tests/Acceptance/Board/core.mjs" />
+    <File Path="Tests/Acceptance/Board/mcp-http.mjs" />
+    <File Path="Tests/Acceptance/Board/smoke.mjs" />
   </Folder>
-  <Folder Name="/Delivery/DomainCore/">
-    <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
-    <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
+  <Folder Name="/Tests/Acceptance/Delivery/">
+    <File Path="Tests/Acceptance/Delivery/browser.mjs" />
   </Folder>
-  <Folder Name="/ExternalSources/DomainCore/">
-    <Project Path="ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
-    <Project Path="ExternalSources/DomainCore/ExternalSources.Domains/ExternalSources.Domains.csproj" />
+  <Folder Name="/Tests/Acceptance/ProductBacklog/">
+    <File Path="Tests/Acceptance/ProductBacklog/backlog.mjs" />
+    <File Path="Tests/Acceptance/ProductBacklog/browser.mjs" />
+    <File Path="Tests/Acceptance/ProductBacklog/calendar-browser.mjs" />
+    <File Path="Tests/Acceptance/ProductBacklog/hierarchy.mjs" />
+    <File Path="Tests/Acceptance/ProductBacklog/status-board.mjs" />
   </Folder>
-  <Folder Name="/ExternalSources/Infrastructure/">
-    <Project Path="ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
+  <Folder Name="/Tests/Acceptance/ProductRegistry/">
+    <File Path="Tests/Acceptance/ProductRegistry/registry.mjs" />
   </Folder>
-  <Folder Name="/Tests/">
-    <Project Path="Tests/BoardPlanning.Tests/BoardPlanning.Tests.csproj" />
-    <Project Path="Tests/Delivery.Tests/Delivery.Tests.csproj" />
-    <Project Path="Tests/SourceObservation.Tests/SourceObservation.Tests.csproj" />
-    <Project Path="Tests/SourceArchive.Tests/SourceArchive.Tests.csproj" />
-    <Project Path="Tests/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj" />
-    <Project Path="Tests/WorkRecords.Tests/WorkRecords.Tests.csproj" />
+  <Folder Name="/Tests/Acceptance/SourceArchive/">
+    <File Path="Tests/Acceptance/SourceArchive/browser.mjs" />
   </Folder>
-  <Folder Name="/WorkflowCollaboration/DomainCore/">
-    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
-    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/WorkflowCollaboration.Domains.csproj" />
+  <Folder Name="/Tests/Acceptance/WorkRecords/">
+    <File Path="Tests/Acceptance/WorkRecords/gateway.mjs" />
+    <File Path="Tests/Acceptance/WorkRecords/record-forms.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Acceptance/WorkflowCollaboration/">
+    <File Path="Tests/Acceptance/WorkflowCollaboration/browser.mjs" />
+    <File Path="Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs" />
+    <File Path="Tests/Acceptance/WorkflowCollaboration/task-moves-browser.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Delivery/">
+    <Project Path="Tests/Delivery/Delivery.Tests/Delivery.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Delivery/Web/">
+    <File Path="Tests/Delivery/Web/closure-reminders.test.mjs" />
+  </Folder>
+  <Folder Name="/Tests/ExternalSources/">
+    <Project Path="Tests/ExternalSources/SourceArchive.Tests/SourceArchive.Tests.csproj" />
+    <Project Path="Tests/ExternalSources/SourceObservation.Tests/SourceObservation.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/ExternalSources/Web/">
+    <File Path="Tests/ExternalSources/Web/source-replica-client.test.mjs" />
+  </Folder>
+  <Folder Name="/Tests/ProductPlanning/">
+    <Project Path="Tests/ProductPlanning/ProductPlanning.Tests/ProductPlanning.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/WorkRecords/">
+    <Project Path="Tests/WorkRecords/WorkRecords.Tests/WorkRecords.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/WorkflowCollaboration/">
+    <Project Path="Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj" />
   </Folder>
   <Folder Name="/WorkRecords/DomainCore/">
     <Project Path="WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <Project Path="WorkRecords/DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />
   </Folder>
+  <Folder Name="/WorkRecords/Infrastructure/">
+    <Project Path="WorkRecords/Infrastructure/WorkRecords.Sqlite/WorkRecords.Sqlite.csproj" />
+  </Folder>
   <Folder Name="/WorkRecords/Presentation/">
     <Project Path="WorkRecords/Presentation/WorkRecords.Client/WorkRecords.Client.csproj" />
+  </Folder>
+  <Folder Name="/WorkflowCollaboration/DomainCore/">
+    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <Project Path="WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/WorkflowCollaboration.Domains.csproj" />
+  </Folder>
+  <Folder Name="/WorkflowCollaboration/Infrastructure/">
+    <Project Path="WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/WorkflowCollaboration.Sqlite.csproj" />
   </Folder>
 </Solution>

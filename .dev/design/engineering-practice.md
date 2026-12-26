@@ -8,7 +8,7 @@
 
 協作端稱為「專案」，規劃端稱為「產品」。各自保存名稱和修訂能讓兩端獨立開發，但同時改名時，兩邊都可能接受同一份舊資料。依[協作專案範圍](../specs/collaboration/queries/project-registry-and-scope.spec.md)與[產品登錄規格](../specs/local-board.spec.md)，兩端共用產品身分、名稱與修訂，各自保留操作回條。代價是兩個入口都要遵守相同的改名規則，調整時也要跨入口驗證。
 
-[ProjectAndRegistryUseOneProductRevisionAndKeepTheirOwnReceipts](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs) 刻意交錯操作。
+[ProjectAndRegistryUseOneProductRevisionAndKeepTheirOwnReceipts](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs) 刻意交錯操作。
 
 1. 協作端建立第 1 版，產品登錄端改名為「門診預約」。此時兩端都應讀到第 2 版。
 2. 協作端拿第 1 版改名，收到 `revision_conflict`。改用第 2 版送出新操作，產品登錄端讀到第 3 版「時段管理」。
@@ -32,9 +32,25 @@
 | 將「選擇日期」這則使用者故事標成完成 | 工作已結束。交付資料不變，畫面顯示「部署結果待環境讀回」及「尚無已交付成果」 |
 | 再補上 QA 觀察到 v1 的紀錄 | 顯示「已部署」，仍顯示「尚無已交付成果」 |
 
-[verifyDeliveryIndependence](../../src/Tests/Board.Browser/core.mjs) 在完成故事前後比對整份交付讀取結果，再檢查畫面用語。只比對資料會漏掉畫面自行推論「已部署」的錯誤。只看畫面則可能漏掉背景誤寫。這個情境使用本機寫入的觀察紀錄，無法證明有外部部署、環境探測或院方簽收。
+[verifyDeliveryIndependence](../../src/Tests/Acceptance/Board/core.mjs) 在完成故事前後比對整份交付讀取結果，再檢查畫面用語。只比對資料會漏掉畫面自行推論「已部署」的錯誤。只看畫面則可能漏掉背景誤寫。這個情境使用本機寫入的觀察紀錄，無法證明有外部部署、環境探測或院方簽收。
 
 討論時保留會改變判斷的前提、動作與結果。按鈕定位和等待方式留在瀏覽器測試中，改版時便不必重寫業務情境。若角色之間對結果仍有分歧，先補一個能讓雙方得出不同答案的反例。
+
+### 把情境寫進方法
+
+[來源觀察的測試](../../src/Tests/ExternalSources/SourceObservation.Tests/ObservationTests.cs)把「同一編號」和「同一議題」分開。兩個儲存庫各有一筆相同編號，第一次觀察必須保留兩筆。同一儲存庫重複提供時應拒絕，修訂也要維持原值。
+
+```csharp
+var issues = GivenSameIssueNumberIn("repo-A", "repo-B");
+
+var observed = WhenObservingBothRepositories(issues);
+ThenBothIssuesAreVisibleInPartialCoverage(observed);
+
+var error = WhenRepeatingAnIssueFromOneRepository(observed, "repo-A");
+ThenDuplicateIsRejectedWithoutAdvancingRevision(error, observed);
+```
+
+建立資料、序列化與例外比對放在步驟內。要驗證不同儲存者共用交易時，另見[協作改名與登錄回復](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs)。該案例讓回條寫入失敗，再由登錄入口核對原名與修訂，最後重試同一操作。
 
 ## 實例化規格用最少的變化釐清規則
 
@@ -48,13 +64,13 @@
 | T1 的定義再次列出已經阻擋它的 Q1 | 接受，仍為 32 個 | 同一關聯從兩個方向表達就算兩次 |
 | 解決一個問題，再用新操作與最新修訂開問題 | 任務有 32 個阻擋，歷史共 33 個決策 | 必須刪除歷史才能騰出名額 |
 
-表中有兩條獨立路徑。可對照 [SQLite 協作測試](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs) 的 `PendingDecisionLimitPreservesAReadableTaskAndResolutionFreesCapacity` 和 `RevisionCountsEachPendingBlockerOnceAndWaiverFreesItsSlot`。前者從新增與解決切入，後者從修訂、去重和豁免切入。兩者都不能替代「同一個新問題同時阻擋已滿的 T1 和未滿的 T2，兩邊都不能部分更新」的獨立斷言。
+表中有兩條獨立路徑。可對照 [SQLite 協作測試](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Decisions.cs) 的 `PendingDecisionLimitPreservesAReadableTaskAndResolutionFreesCapacity` 和 `RevisionCountsEachPendingBlockerOnceAndWaiverFreesItsSlot`。前者從新增與解決切入，後者從修訂、去重和豁免切入。兩者都不能替代「同一個新問題同時阻擋已滿的 T1 和未滿的 T2，兩邊都不能部分更新」的獨立斷言。
 
-單一明確算例可直接寫進規格。例如[衝刺規劃](../specs/portfolio/backlog/native-backlog.spec.md)給定 2026-12-28 起算兩週，含首尾日應於 2027-01-10 結束。[跨年測試](../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs)先用這個固定日期核對測試端的計算，再比對實際排程。若測試呼叫產品自己的日期函式產生期望值，少算一天的錯誤會同時出現在兩邊。
+單一明確算例可直接寫進規格。例如[衝刺規劃](../specs/portfolio/backlog/native-backlog.spec.md)給定 2026-12-28 起算兩週，含首尾日應於 2027-01-10 結束。[跨年測試](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs)先用這個固定日期核對測試端的計算，再比對實際排程。若測試呼叫產品自己的日期函式產生期望值，少算一天的錯誤會同時出現在兩邊。
 
 ## TDD 把能否抓到錯誤和如何提交分開判斷
 
-以[產品改名併發測試](../../src/Tests/BoardPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs)的 `Should_allow_exactly_one_winner_when_renaming_concurrently_on_real_sqlite` 為例。四個獨立的服務實例準備就緒後，同時放行四筆基於第 1 版的改名操作。只能有一筆成功，另外三筆應收到第 2 版的 `revision_conflict` 回條。分別測試改名成功和舊版衝突，仍可能漏掉多筆操作同時通過版本檢查的情況。
+以[產品改名併發測試](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductRegistry/ProductRegistrySqliteTests.cs)的 `Should_allow_exactly_one_winner_when_renaming_concurrently_on_real_sqlite` 為例。四個獨立的服務實例準備就緒後，同時放行四筆基於第 1 版的改名操作。只能有一筆成功，另外三筆應收到第 2 版的 `revision_conflict` 回條。分別測試改名成功和舊版衝突，仍可能漏掉多筆操作同時通過版本檢查的情況。
 
 若採測試先行，先寫下競爭條件與唯一勝者的斷言。記錄修正前實際失敗的原因，例如同一修訂有多筆操作被接受。資料庫建置失敗或測試未被探索，無法支持這個判斷。接著以最小修改讓相同案例通過，重構後再跑相關案例。若原本就通過，可保留有價值的回歸測試，並如實描述當時的結果。一次併發測試通過也無法涵蓋所有執行緒交錯。
 
@@ -64,8 +80,8 @@
 
 | 風險 | 有判別力的安排 | 還不能據此主張的事 |
 | --- | --- | --- |
-| 表單可能把舊草稿套到另一份工作 | [verifySelection](../../src/Tests/WorkRecords.Tests/record-forms.mjs) 讓兩份工作同為第 1 版，切換時延遲第二份讀取再回覆 503。確認舊表單消失，重試後只呈現第二份。版本若不同，後端衝突可能掩蓋選錯目標 | [FT-U04](../specs/tests/board-web/browser.test-spec.md#ft-u04) 還涉及舊清單與文件回應晚到。要另行控制回應順序，在新結果顯示後才放行舊回應 |
-| 還原看似成功，續寫卻仍依賴原來源 | 依 [FT-X05](../specs/tests/local-records/portability.test-spec.md#ft-x05)，[切換測試](../../src/Tests/WorkRecords.Tests/gateway.mjs)在第二個實體資料庫還原，停用原服務並移除原資料庫後，驗證舊憑證被拒及新憑證可續寫 | 同一資料庫換名稱無法證明來源可移除。這個案例也只涵蓋工作紀錄的可攜範圍 |
+| 表單可能把舊草稿套到另一份工作 | [verifySelection](../../src/Tests/Acceptance/WorkRecords/record-forms.mjs) 讓兩份工作同為第 1 版，切換時延遲第二份讀取再回覆 503。確認舊表單消失，重試後只呈現第二份。版本若不同，後端衝突可能掩蓋選錯目標 | [FT-U04](../specs/tests/board-web/browser.test-spec.md#ft-u04) 還涉及舊清單與文件回應晚到。要另行控制回應順序，在新結果顯示後才放行舊回應 |
+| 還原看似成功，續寫卻仍依賴原來源 | 依 [FT-X05](../specs/tests/local-records/portability.test-spec.md#ft-x05)，[切換測試](../../src/Tests/Acceptance/WorkRecords/gateway.mjs)在第二個實體資料庫還原，停用原服務並移除原資料庫後，驗證舊憑證被拒及新憑證可續寫 | 同一資料庫換名稱無法證明來源可移除。這個案例也只涵蓋工作紀錄的可攜範圍 |
 
 ## 給 Board 與 AICF 的流程取捨建議
 

@@ -56,7 +56,7 @@
 
 連結原生卡時，從待辦讀取卡片的 `id` 與 `sourceVersion`，在 `pbis` 中放入 `{"source":"native","item_id":"…","source_version":"…"}`。外部觀察卡使用 `{"repository_id":"…","issue_id":"…","source_version":"…"}`。解除關聯使用原先連結時保存的版本。若出現 `pbi_version_conflict`，重新確認選取內容再以新操作識別送出。
 
-讀取工具結果時先看 `isError` 與 `structuredContent`。若收到拒絕回條，保留其中的錯誤與修訂。若回覆中斷、CLI 退出碼為 5 或回條與目標不符，先查原操作。需要重送時，使用同一身分、目標、操作識別、修訂與原始內容。避免另建一次寫入。[端對端案例](../../Tests/Board.Browser/mcp-http.mjs)涵蓋三組工具、拒絕、重送及跨入口讀回。
+讀取工具結果時先看 `isError` 與 `structuredContent`。若收到拒絕回條，保留其中的錯誤與修訂。若回覆中斷、CLI 退出碼為 5 或回條與目標不符，先查原操作。需要重送時，使用同一身分、目標、操作識別、修訂與原始內容。避免另建一次寫入。[端對端案例](../../Tests/Acceptance/Board/mcp-http.mjs)涵蓋三組工具、拒絕、重送及跨入口讀回。
 
 ## stdio 與 CLI
 
@@ -78,7 +78,7 @@ node Clients/WorkflowBoard.Cli/main.mjs tool --project $product --name board_bac
 - 未帶 `Authorization` 時以 `local-owner` 操作。所有可連線的本機程式都能使用這個預設身分。只在可信任的單機環境使用，請勿將匿名入口公開到網路。
 - 需要區分代理時，依[本機操作者綁定](../Collaboration/README.md)為每位 Agent 分配不同的隨機 token、`SubjectId` 和 `BindingId`，以索引 0、1 分別設定雜湊，`Kind` 用 `agent`。給兩者 `read` 與 `execute` 即可試驗交接。設定後重啟服務。HTTP client 傳 `Authorization: Bearer <token>`，Node CLI 與 stdio client 各自透過 `WORKFLOW_BOARD_TOKEN` 取得自己的 token。
 - A 認領後，B 不能代替 A 回報。A 回報、釋出後，B 可看到 A 的進度並重新認領。錯誤的 bearer 會被拒絕。省略 bearer 仍可使用匿名身分，因此這種設定只適合驗證操作歸屬。`Board__Access=ReadOnly` 重啟後，兩種身分都只能讀取。
-- 快速驗證可從已建置的 `src/` 執行 `node Tests/Board.Browser/mcp-http.mjs`。測試自行建立隔離資料庫和短期測試用憑證，結束後關閉測試服務，不需要修改平常使用的身分設定。
+- 快速驗證可從已建置的 `src/` 執行 `node Tests/Acceptance/Board/mcp-http.mjs`。測試自行建立隔離資料庫和短期測試用憑證，結束後關閉測試服務，不需要修改平常使用的身分設定。
 
 ## 舊版相容範圍
 

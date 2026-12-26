@@ -12,7 +12,7 @@ using WorkRecords.Applications;
 using WorkflowCollaboration.Applications;
 using ProductRegistry.Applications;
 using ProductRegistry.Domains;
-using WorkflowBoard.Sqlite;
+using WorkflowBoard.Composition;
 using WorkflowBoard.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -28,25 +28,17 @@ var canPlan = (builder.Configuration["Board:Access"] ?? "Planner") switch
     "ReadOnly" => false,
     _ => throw new InvalidOperationException("Board:Access must be Planner or ReadOnly.")
 };
-var store = new BoardDatabase(database);
-SqliteProductRegistry.Initialize(store);
-SqliteProductBacklog.Initialize(store);
-SqliteProductCatalog.Initialize(store);
-SqliteDelivery.Initialize(store);
-SqliteCollaboration.Initialize(store);
-SqliteWorkRecords.Initialize(store);
-SqliteSourceReplica.Initialize(store);
-builder.Services.AddSingleton(store);
-builder.Services.AddSingleton<IProductRegistry, SqliteProductRegistry>();
-builder.Services.AddSingleton<IProductBacklog, SqliteProductBacklog>();
+var stores = new BoardStorage(database);
+builder.Services.AddSingleton(stores.Registry);
+builder.Services.AddSingleton(stores.Backlog);
 builder.Services.AddSingleton<ProductRegistryService>();
 builder.Services.AddSingleton<ProductBacklogService>();
-builder.Services.AddSingleton<IProductCatalog, SqliteProductCatalog>();
+builder.Services.AddSingleton(stores.Catalog);
 builder.Services.AddSingleton(new SourceArchive.Files.FixedSourceCatalog(builder.Configuration["Board:SourceCatalog"]));
-builder.Services.AddSingleton<IDelivery, SqliteDelivery>();
-builder.Services.AddSingleton<ICollaborationStore, SqliteCollaboration>();
-builder.Services.AddSingleton<IWorkRecords, SqliteWorkRecords>();
-builder.Services.AddSingleton<SourceArchive.Applications.ISourceReplica, SqliteSourceReplica>();
+builder.Services.AddSingleton(stores.Delivery);
+builder.Services.AddSingleton(stores.Collaboration);
+builder.Services.AddSingleton(stores.Records);
+builder.Services.AddSingleton(stores.Replicas);
 builder.Services.AddSingleton<SourceArchive.Applications.ReplicaService>();
 builder.Services.AddBoardMcp();
 var app = builder.Build();
@@ -135,7 +127,7 @@ products.MapGet("/{id:guid}/planning", (Guid id, HttpContext context, ProductReg
     Results.Ok(new
     {
         product = registry.Get(id),
-        catalog = System.Text.Json.JsonSerializer.SerializeToNode(catalog.Read(id), SqliteProductCatalog.Wire),
+        catalog = System.Text.Json.JsonSerializer.SerializeToNode(catalog.Read(id), CatalogJson.Options),
         backlog = backlog.GetBacklog(id),
         workflows = collaboration.Overview(id)["items"],
         delivery = System.Text.Json.JsonSerializer.SerializeToNode(delivery.Get(id), DeliveryEndpoints.Wire),

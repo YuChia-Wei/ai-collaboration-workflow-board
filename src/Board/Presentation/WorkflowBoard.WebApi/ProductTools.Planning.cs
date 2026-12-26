@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using SourceObservation.Applications;
-using WorkflowBoard.Sqlite;
 using WorkflowCollaboration.Applications;
 
 namespace WorkflowBoard.WebApi;
@@ -16,7 +15,7 @@ internal static partial class ProductTools
 
     private static IEnumerable<Entry> PlanningTools()
     {
-        var wire = new JsonSerializerOptions(SqliteProductCatalog.Wire)
+        var wire = new JsonSerializerOptions(CatalogJson.Options)
             { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
         yield return Define("planning_read", "Read workflow revisions, linked snapshots and observed PBIs. Read native versions with board_backlog_read.",
             true, Schema<Product>(wire), (ctx, json) =>

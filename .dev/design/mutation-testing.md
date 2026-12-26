@@ -30,7 +30,7 @@
 | 12 月 21 日至 27 日 | 成功。重開後有兩期，原期間排在後面，待辦修訂為 3。 |
 | 12 月 22 日至 28 日 | 衝突 409。重開後只保留原期間，待辦修訂仍為 2。 |
 
-將 `s.StartDate <= end` 變成 `s.StartDate < end` 只會漏掉其中一種相等邊界。既有測試從較晚的日期排入，碰觸的是另一端。原始 70 項規劃測試全部通過時，這個錯誤仍能存活。加入[反向排程測試](../../src/Tests/BoardPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs)後，報告將此變異標為 `Killed`，`killedBy` 指向 `Should_allow_an_earlier_sprint_only_when_it_ends_before_the_existing_start`。
+將 `s.StartDate <= end` 變成 `s.StartDate < end` 只會漏掉其中一種相等邊界。既有測試從較晚的日期排入，碰觸的是另一端。原始 70 項規劃測試全部通過時，這個錯誤仍能存活。加入[反向排程測試](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/BacklogSprintBoundaryTests.cs)後，報告將此變異標為 `Killed`，`killedBy` 指向 `Should_allow_an_earlier_sprint_only_when_it_ends_before_the_existing_start`。
 
 第一輪報告也指出重複識別、名稱與最大日期的缺口。依[待辦契約](../../src/BC-Contracts/Board/product-backlog.md)補上空字串、160 與 161 字的對照。重用識別時特別選不重疊的新一期，防止日期檢查代替身分檢查。另以 9999-12-25 起七天核實最後有效日期仍可用。
 
@@ -38,7 +38,7 @@
 
 ## 案例二　同一個人具備身分，不一定具備權限
 
-原有 [WorkflowScenarios](../../src/Tests/WorkflowCollaboration.Tests/WorkflowScenarios.cs) 使用全權限來走完多步操作，能驗證正常歷程。若把命令要求的權限從規劃改成管理，全權限呼叫者仍會成功。這類錯誤在第一輪存活。
+原有 [WorkflowScenarios](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/WorkflowScenarios.cs) 使用全權限來走完多步操作，能驗證正常歷程。若把命令要求的權限從規劃改成管理，全權限呼叫者仍會成功。這類錯誤在第一輪存活。
 
 - 建立及修訂計畫只授予 read、plan。啟動工作改用 read、manage，認領改用 read、execute。每次用不足的權限嘗試，再以正確權限完成操作，核實拒絕不會提前產生工作或承接。
 - 保留相同的有效承接。原承接者若只剩讀取權限，釋出或阻擋都應失敗，原承接仍有效。另一位具有管理權的人能完成操作。釋出回到 pending，阻擋進入 blocked。
@@ -48,7 +48,7 @@
 
 ### 協作結果怎麼讀
 
-比對兩份報告中同位置、同替換內容的變異，共 22 個由存活改為偵測。其中包括把建立工作一律改用管理權、反轉解析決策命令的判斷、把管理者例外條件的 `&&` 換成 `||`，以及移除必要的授權檢查。另將 `result.Count < 32` 改成 `<= 32` 的變異在前後兩輪均由[待決阻擋測試](../../src/Tests/WorkflowCollaboration.Tests/SqliteCollaborationTests.cs)偵測。
+比對兩份報告中同位置、同替換內容的變異，共 22 個由存活改為偵測。其中包括把建立工作一律改用管理權、反轉解析決策命令的判斷、把管理者例外條件的 `&&` 換成 `||`，以及移除必要的授權檢查。另將 `result.Count < 32` 改成 `<= 32` 的變異在前後兩輪均由[待決阻擋測試](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Decisions.cs)偵測。
 
 剩餘 52 個存活變異中有 35 個字串變異，涵蓋命令名稱及欄位等，不能一律歸為文案。下次優先檢查任務相依與輸入、修訂上限及取消和解除阻擋的權限。須先確認變異能透過既有契約觸發，以及是否已有其他層級的測試保護。
 
@@ -75,3 +75,17 @@
 對 Framework 而言，最小可重用單位是能被證偽的測試設計。`test-designer` 指出應該抓到的錯誤與獨立預期，實作者在選定範圍執行原版與變異版，審查者核對拒絕效果及存活原因。工具選擇、輸出位置、成本與品質門檻交由下游。先以日期相等的手工變異做跨技術範例，再以 .NET 選配指引說明如何閱讀報告與補測。
 
 這次調查時，[#592](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/592)、[#684](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/684)及 [#685](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/685) 已涵蓋測試邊界、工具選擇和驗收證據。建議等共用契約整合後再核對缺口，避免對同一組技能平行改版。
+
+## 2026-12-24　儲存專案拆分與測試搬移後的複驗
+
+在 `a6f81bb` 上的本機改動，從 `src/` 執行 `npm run test:mutation`。Windows、.NET SDK 11.0.101、net10.0、Stryker.NET 5.2.0、MTP，兩個平行工作階段。數量從各目標檔的 JSON 逐項統計。
+
+| 目標 | 原始測試數 | Killed | 存活 | 未覆蓋 | 逾時 | 編譯失敗 | 執行錯誤 | 忽略 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sprint 與 SprintCalendar，補第一期前 | 123 | 116 | 22 | 10 | 0 | 8 | 0 | 14 |
+| Sprint 與 SprintCalendar，補第一期後 | 124 | 118 | 20 | 10 | 0 | 8 | 0 | 14 |
+| CollaborationWorkflow.Rules | 84 | 101 | 53 | 40 | 0 | 82 | 1 | 30 |
+
+[只調整第一期](../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/SprintCalendarTests.cs)把原定 1 月 4 日的第一期提前到 12 月 30 日，單獨改為一週，確認至 1 月 5 日結束、第二期和產品預設不動。原有案例會漏掉把第一期判為不存在，或在第一期也檢查前一期的錯誤。兩個變異的 `killedBy` 都指向這個單元測試。另在隔離副本手動套用第一種錯誤，確認同一案例先失敗，復原後通過。
+
+協作規則移除拋出 `CollaborationFault` 的變異使測試主機停止或無法連線。此筆屬於執行錯誤。工具回退的編譯失敗、未覆蓋與存活項目也都不能算作斷言成功。這輪的規劃範圍含兩個檔案，請與下方 12 月 12 日僅含 Sprint 的資料分開判讀。

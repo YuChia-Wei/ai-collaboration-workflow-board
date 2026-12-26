@@ -4,7 +4,7 @@ SourceArchive owns this contract within the ExternalSources supporting subdomain
 
 The .NET Board serves `workflow-board/source-replica/1`, schema version `1.0`, through YARP. Submit commands to `POST /api/local/source-replica/commands` and queries to `POST /api/local/source-replica/queries`. Open the product’s **來源副本** (source replicas) tab to upload a local folder, read a published revision and download its verified files. SQLite logical snapshots and selected Git revisions retain their external write authority. The Board stores the selected immutable metadata and bytes for a registered product. Source tasks and native collaboration tasks have independent identities.
 
-The [SQLite round-trip tests](../../Tests/SourceArchive.Tests/ReplicaRoundTripTests.cs) exercise the commands, queries, operation receipts, activation races and revision isolation. [Client integrity tests](../../Tests/SourceArchive.Tests/client.mjs) check revision, manifest and receipt validation. [YARP browser acceptance](../../Tests/SourceArchive.Tests/browser.mjs) covers upload recovery, verified downloads, Markdown and JSON reading, scoped bearer permissions, and read-back through the CLI and MCP.
+The [SQLite round-trip tests](../../Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) exercise the commands, queries, operation receipts, activation races and revision isolation. [Client integrity tests](../../Tests/ExternalSources/Web/source-replica-client.test.mjs) check revision, manifest and receipt validation. [YARP browser acceptance](../../Tests/Acceptance/SourceArchive/browser.mjs) covers upload recovery, verified downloads, Markdown and JSON reading, scoped bearer permissions, and read-back through the CLI and MCP.
 
 ## Identity and operations
 

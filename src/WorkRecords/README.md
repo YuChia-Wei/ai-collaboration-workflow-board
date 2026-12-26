@@ -33,4 +33,4 @@ dotnet run --project WorkRecords/Presentation/WorkRecords.Client -- context --na
 
 在來源產品匯出單一 namespace。選取另一個產品中尚未寫入的同名 namespace，以該產品的**新 binding** 登入，載入套件後執行預檢。預檢在記憶體核對命令、權限、修訂、回條、作者內容與附件。確認還原時，服務在同一筆 SQLite 交易寫入、讀回並驗證，成功後才提交。每一份歷史角色對應都保存在套件裡，目標產品的目前權限由其主機設定決定。
 
-[可攜契約](../BC-Contracts/WorkflowPortable/README.md) · [本機紀錄測試](../Tests/WorkRecords.Tests/WorkRecordScenarios.cs)
+[可攜契約](../BC-Contracts/WorkflowPortable/README.md) · [本機紀錄測試](../Tests/WorkRecords/WorkRecords.Tests/WorkRecordScenarios.Archive.cs)

@@ -11,10 +11,10 @@
     "start": "node Tooling/Local/run.mjs",
     "check:architecture": "node Tooling/Architecture/check.mjs",
     "test:mutation": "npm run test:mutation:backlog && npm run test:mutation:workflow",
-    "test:mutation:backlog": "dotnet tool restore --configfile NuGet.Config && cd Tests/BoardPlanning.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
-    "test:mutation:workflow": "dotnet tool restore --configfile NuGet.Config && cd Tests/WorkflowCollaboration.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
-    "test": "dotnet test --solution Board.slnx && npm run check:architecture && node --test Tooling/Git/commits.test.mjs Tooling/Architecture/rules.test.mjs Tests/Delivery.Tests/closure-reminders.test.mjs && npm run test:acceptance",
-    "test:acceptance": "node Tests/Board.Browser/smoke.mjs && node Tests/Board.Browser/mcp-http.mjs && node Tests/ProductRegistry/registry.mjs && node Tests/ProductBacklog/backlog.mjs && node Tests/ProductBacklog/browser.mjs && node Tests/ProductBacklog/status-board.mjs && node Tests/ProductBacklog/calendar-browser.mjs && node Tests/Delivery.Tests/browser.mjs && node Tests/WorkflowCollaboration.Tests/browser.mjs && node Tests/WorkRecords.Tests/gateway.mjs && node --test Tests/SourceArchive.Tests/client.mjs && node Tests/SourceArchive.Tests/browser.mjs && node Tests/Board.Browser/clients.mjs && node Tests/Board.Browser/core.mjs"
+    "test:mutation:backlog": "dotnet tool restore --configfile NuGet.Config && cd Tests/ProductPlanning/ProductPlanning.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
+    "test:mutation:workflow": "dotnet tool restore --configfile NuGet.Config && cd Tests/WorkflowCollaboration/WorkflowCollaboration.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
+    "test": "dotnet test --solution Board.slnx && npm run check:architecture && node --test Tooling/Git/commits.test.mjs Tooling/Architecture/rules.test.mjs Tests/Delivery/Web/closure-reminders.test.mjs Tests/ExternalSources/Web/source-replica-client.test.mjs && npm run test:acceptance",
+    "test:acceptance": "node Tests/Acceptance/Board/smoke.mjs && node Tests/Acceptance/Board/mcp-http.mjs && node Tests/Acceptance/ProductRegistry/registry.mjs && node Tests/Acceptance/ProductBacklog/backlog.mjs && node Tests/Acceptance/ProductBacklog/browser.mjs && node Tests/Acceptance/ProductBacklog/status-board.mjs && node Tests/Acceptance/ProductBacklog/calendar-browser.mjs && node Tests/Acceptance/Delivery/browser.mjs && node Tests/Acceptance/WorkflowCollaboration/browser.mjs && node Tests/Acceptance/WorkRecords/gateway.mjs && node Tests/Acceptance/SourceArchive/browser.mjs && node Tests/Acceptance/Board/clients.mjs && node Tests/Acceptance/Board/core.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"

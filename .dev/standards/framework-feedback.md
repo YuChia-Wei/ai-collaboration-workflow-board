@@ -17,9 +17,9 @@
 
 [0.25.0 加入的設計與審查技能](https://github.com/YuChia-Wei/ai-collaboration-framework/pull/695)需要明確選用。Board 首次升級保留既有選配，之後才以 [0.25.1 同版加裝](../../FRAMEWORK-INSTALLATION.md)取得入口。若找不到技能，先比對專案選配、lock 與執行環境的入口。此例沒有發現安裝器漏裝。
 
-依[在地審查方式](development.md#web-介面設計與審查)重看 [FT-U06](../specs/tests/board-web/browser.test-spec.md#ft-u06)，原測試已有取消捨棄與改名復原，仍缺搜尋關閉後的焦點及選字跨界的證據。[產品登錄案例](../../src/Tests/ProductRegistry/registry.mjs)從瀏覽器操作，服務接受改名後才替換第一次回覆。核對原操作時觀察到一次寫入和一次查回，重開後修訂只增加一次。
+依[在地審查方式](development.md#web-介面設計與審查)重看 [FT-U06](../specs/tests/board-web/browser.test-spec.md#ft-u06)，原測試已有取消捨棄與改名復原，仍缺搜尋關閉後的焦點及選字跨界的證據。[產品登錄案例](../../src/Tests/Acceptance/ProductRegistry/registry.mjs)從瀏覽器操作，服務接受改名後才替換第一次回覆。核對原操作時觀察到一次寫入和一次查回，重開後修訂只增加一次。
 
-在隔離副本分別讓搜尋關閉後失焦、遮罩只判斷放開位置、改名略過回條查詢直接重送。從 `src/` 執行 `node Tests/ProductRegistry/registry.mjs`，三次都在對應檢查失敗，還原後通過。只看最終修訂會漏掉已被服務去重的多餘寫入。此例沿用[既有測試設計與實作分工](https://github.com/YuChia-Wei/ai-collaboration-framework/pull/696)，未驗證真實觸控裝置、讀屏提示或使用者是否理解提示。
+在隔離副本分別讓搜尋關閉後失焦、遮罩只判斷放開位置、改名略過回條查詢直接重送。從 `src/` 執行 `node Tests/Acceptance/ProductRegistry/registry.mjs`，三次都在對應檢查失敗，還原後通過。只看最終修訂會漏掉已被服務去重的多餘寫入。此例沿用[既有測試設計與實作分工](https://github.com/YuChia-Wei/ai-collaboration-framework/pull/696)，未驗證真實觸控裝置、讀屏提示或使用者是否理解提示。
 
 ## ArchPrecept 0.2.0
 
