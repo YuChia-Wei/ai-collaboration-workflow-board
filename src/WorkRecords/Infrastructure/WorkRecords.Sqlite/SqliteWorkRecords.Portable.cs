@@ -48,11 +48,11 @@ public sealed partial class SqliteWorkRecords
         var payload = package.Obj("payload");
         return Use(scope,true,tx =>
         {
-            Require(Value(tx,scope,"SELECT 1 FROM record_stores WHERE @scope") is null,"restore_requires_new_store",409);
+            Require(!Exists(tx,scope,"SELECT 1 FROM record_stores WHERE @scope"),"restore_requires_new_store",409);
             Write(tx,scope,"INSERT INTO record_stores VALUES($p,$k,$n)");
             foreach (var w in payload.Arr("workflows").Select(x => x!.AsObject()))
             {
-                Require(Value(tx,scope,"SELECT 1 FROM record_workflows WHERE product=$p AND profile=$k AND id=$id",("id",w.Text("id"))) is null,
+                Require(!Exists(tx,scope,"SELECT 1 FROM record_workflows WHERE product=$p AND profile=$k AND id=$id",("id",w.Text("id"))),
                     "workflow_exists",409);
                 Write(tx,scope,"INSERT INTO record_workflows VALUES($p,$k,$n,$id,$body)",("id",w.Text("id")),("body",w.ToJsonString()));
             }

@@ -70,6 +70,21 @@ public sealed partial class SqliteWorkRecords : SqliteRepository, IWorkRecords
         return command.ExecuteScalar();
     }
 
+    private static bool Exists(SqliteTransaction tx, RecordScope scope, string sql, params (string,object)[] values)
+    {
+        using var command = Command(tx, scope, sql, values);
+        using var reader = command.ExecuteReader();
+        return reader.Read();
+    }
+
+    private static long NextEventSequence(SqliteTransaction tx, RecordScope scope)
+    {
+        using var command = Command(tx, scope, "SELECT coalesce(max(seq),0) FROM record_events WHERE @scope");
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new InvalidDataException("record_sequence_unavailable");
+        return checked(reader.GetInt64(0) + 1);
+    }
+
     private static JsonArray Rows(SqliteTransaction tx, RecordScope scope, string sql, params (string,object)[] values)
     {
         using var cmd = Command(tx,scope,sql,values);
@@ -83,7 +98,7 @@ public sealed partial class SqliteWorkRecords : SqliteRepository, IWorkRecords
     {
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: !write);
-        Require(Value(tx,scope,"SELECT 1 FROM products WHERE id=$p") is not null, "product_not_found",404);
+        Require(Exists(tx,scope,"SELECT 1 FROM products WHERE id=$p"), "product_not_found",404);
         var result = run(tx);
         tx.Commit();
         return result;
@@ -134,17 +149,17 @@ public sealed partial class SqliteWorkRecords : SqliteRepository, IWorkRecords
                 return old;
             }
             if (!scope.Human && type == "create_workflow")
-                Require(Value(tx,scope,"SELECT 1 FROM record_workflows WHERE product=$p AND profile=$k AND id=$id",("id",wid)) is null,
+                Require(!Exists(tx,scope,"SELECT 1 FROM record_workflows WHERE product=$p AND profile=$k AND id=$id",("id",wid)),
                     "already_exists",409);
             var before = ReadObject(tx,scope,ReadWorkflow,wid);
-            var authored = type == "approve" && Value(tx,scope,"""
+            var authored = type == "approve" && Exists(tx,scope,"""
                 SELECT 1 FROM record_events WHERE @scope AND workflow=$id AND
                 json_extract(body,'$.principal')=$actor AND json_extract(body,'$.command.type')='document'
-                """,("id",wid),("actor",principal)) is not null;
+                """,("id",wid),("actor",principal));
             var at = DateTime.UtcNow.ToString("O");
             var blobs = new Dictionary<string,byte[]>();
             var next = WorkRecord.Apply(scope.Human,before,command,principal,at,authored,blobs);
-            var seq = (long)Value(tx,scope,"SELECT coalesce(max(seq),0)+1 FROM record_events WHERE @scope")!;
+            var seq = NextEventSequence(tx, scope);
             var evt = new JsonObject { ["workflow_id"]=wid, ["namespace"]=scope.Namespace, ["operation_id"]=oid, ["principal"]=principal,
                 ["client"]=command.OptionalText("client") ?? "unknown", ["session"]=command.OptionalText("session") ?? "unknown",
                 ["identity_source"]=scope.Human ? "local gateway owner" : "local synthetic bearer binding; client/session self-declared",

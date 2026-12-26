@@ -12,6 +12,39 @@ namespace WorkRecords.Tests;
 public sealed partial class WorkRecordScenarios
 {
     [Fact]
+    public void AppendingAfterTheLast32BitEventPreservesSequenceAndReplayWithinTheNamespace()
+    {
+        var entry = GivenLocalInspectionAtSequence(int.MaxValue);
+
+        var receipt = WhenRecordingTheLog(entry);
+        var replay = WhenRecordingTheLog(entry);
+
+        ThenOneNewEventHasSequence(receipt, replay, 2_147_483_648L);
+    }
+
+    private JsonObject GivenLocalInspectionAtSequence(long last)
+    {
+        Write(local, 0, "create_workflow", LocalCreate);
+        using var db = new BoardDatabase(path).Open();
+        using var update = db.CreateCommand();
+        update.CommandText = "UPDATE record_events SET seq=$last, body=json_set(body, '$.seq', $last)";
+        update.Parameters.AddWithValue("$last", last);
+        Assert.Equal(1, update.ExecuteNonQuery());
+        return Command(local, 1, "log", """{"text":"盤點完成"}""");
+    }
+
+    private JsonObject WhenRecordingTheLog(JsonObject entry) => store.Execute(local, entry, "writer", Writer);
+
+    private void ThenOneNewEventHasSequence(JsonObject receipt, JsonObject replay, long expected)
+    {
+        Assert.Equal(expected, (long)receipt["event_seq"]!);
+        Assert.True(JsonNode.DeepEquals(receipt, replay));
+        var saved = Assert.Single(store.Events(local, expected - 1))!;
+        Assert.Equal(expected, (long)saved["seq"]!);
+        Assert.Equal(2, (int)saved["after_revision"]!);
+    }
+
+    [Fact]
     public void FT_L16_FaultAtReceiptInsertionLeavesNoAttachmentOrEvent()
     {
         var evidence = GivenLocalEvidenceThatCannotSaveItsReceipt();
