@@ -155,6 +155,40 @@ async function cli(...args) {
     {cwd:new URL("../../../",import.meta.url),windowsHide:true,timeout:15000});
   return JSON.parse(stdout);
 }
+function givenTwoReferencesWithDifferentAvailability() {
+  return [
+    { original: "PBI416 週日排班", provider: "clinic", scope: "appointments", work_id: "416",
+      url: "https://example.invalid/416", observed_at: "2026-12-01T00:00:00.000Z",
+      source_version: "v1", availability: "available" },
+    { original: "PBI417 待確認", provider: "clinic", scope: null, work_id: "417",
+      url: null, observed_at: null, source_version: null, availability: "unresolved" },
+  ];
+}
+
+async function whenTwoWorkflowsCiteTheSameReferences(ref, references) {
+  const create = examples.find(example => example.id === "C01").value;
+  const targets = ["check-hours", "check-notice"].map(workflow_id => ({ ...ref, workflow_id }));
+  for (const target of targets) {
+    const receipt = await http("/api/local/collaboration/commands", "POST", {
+      ...create, workflow_ref: target, operation_id: "start-" + target.workflow_id,
+      payload: { ...create.payload, external_work_refs: references },
+    });
+    assert.equal(receipt.accepted, true);
+    assert.deepEqual(receipt.workflow_ref, target);
+  }
+  return targets;
+}
+
+async function thenEachHandoffIdentifiesOnlyTheUnresolvedReference(targets, references) {
+  for (const target of targets) {
+    const { data } = await cli("context", "--workflow", target.workflow_id, "--all");
+    assert.deepEqual(data.workflow_ref, target);
+    assert.equal(data.revision, 1);
+    assert.deepEqual(data.workflow.external_work_refs, references);
+    assert.deepEqual(data.missing.map(({ kind, ref }) => [kind, ref]), [["external", "PBI417 待確認"]]);
+  }
+}
+
 async function checkWindowsProfile() {
   const name = "board-test-" + randomUUID();
   const script = "Clients/WorkflowBoard.Cli/windows-cli.ps1";
@@ -358,6 +392,10 @@ try {
   const bound=await cli("task","--workflow","draft-first","--task","T1","--definition-revision","2","--at-revision","3");
   assert.deepEqual(bound.data.definition.plan_basis,plan.payload.task_changes[0].definition.plan_basis);
   assert.equal(bound.data.summary.ready,true);
+  const references = givenTwoReferencesWithDifferentAvailability();
+  const cited = await whenTwoWorkflowsCiteTheSameReferences(ref, references);
+  await thenEachHandoffIdentifiesOnlyTheUnresolvedReference(cited, references);
+  console.log("PASS FT-Q11 two workflows retain both external references and report only the missing one");
   console.log("PASS YARP, cross-product overview, native PBI link, CLI replay, MCP handoff, pinned catalog and exact document");
 } finally {
   rpc?.stdin.end();

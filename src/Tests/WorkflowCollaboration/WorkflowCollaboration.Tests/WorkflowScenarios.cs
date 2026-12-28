@@ -13,6 +13,16 @@ public sealed class WorkflowScenarios
     private JsonNode? Assignment => FirstTask["assignment"]?["ref"]?.DeepClone();
 
     [Fact]
+    public void CreationPreservesBothObservedAndUnresolvedExternalReferences()
+    {
+        var references = GivenOneObservedAndOneUnresolvedReference();
+
+        WhenCreatingWithExternalReferences(references);
+
+        ThenBothReferencesKeepTheirOriginalMeaning(references);
+    }
+
+    [Fact]
     public void FirstPlanBindsOnlyPendingDraftTasksAndKeepsCancelledWorkUnchanged()
     {
         var draft = GivenPendingAndCancelledTasksWithoutAPlan();
@@ -219,6 +229,25 @@ public sealed class WorkflowScenarios
     private string GivenStoredWorkflow() => Workflow.ToJsonString();
 
     private void GivenDraftWorkflow() => Send("C01");
+
+    private static JsonArray GivenOneObservedAndOneUnresolvedReference() => JsonNode.Parse("""
+        [
+          { "original": "PBI416 週日排班", "provider": "clinic", "scope": "appointments", "work_id": "416",
+            "url": "https://example.invalid/416", "observed_at": "2026-12-01T00:00:00.000Z",
+            "source_version": "v1", "availability": "available" },
+          { "original": "PBI417 待確認", "provider": "clinic", "scope": null, "work_id": "417",
+            "url": null, "observed_at": null, "source_version": null, "availability": "unresolved" }
+        ]
+        """)!.AsArray();
+
+    private void WhenCreatingWithExternalReferences(JsonArray references) =>
+        Send("C01", payload => payload["external_work_refs"] = references.DeepClone());
+
+    private void ThenBothReferencesKeepTheirOriginalMeaning(JsonArray references)
+    {
+        ThenWorkflowStatusIs("draft");
+        Assert.True(JsonNode.DeepEquals(references, Workflow["external_work_refs"]));
+    }
 
     private JsonNode GivenPendingAndCancelledTasksWithoutAPlan()
     {

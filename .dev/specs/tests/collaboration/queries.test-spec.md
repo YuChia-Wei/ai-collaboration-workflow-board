@@ -131,7 +131,7 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q11
 
-來源與狀態：FT-Q11（V01，create＋context 計畫）。
+V01 的建立與讀回情境。以本機服務及獨立用戶端核對。
 
 **Given**：一份 workflow.create payload 的 external_work_refs 有 PBI416/available 與 PBI417/unresolved，兩者保留原始文字、來源及已知／未知欄位。
 
@@ -139,4 +139,4 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 **Then**：aggregate 讀回保留兩個 refs，不捏造 417 內容；另以獨立 query 資料列驗證 context header 忠實保留兩者及解析狀態。同一 PBI 被另個 WF 引用仍合法，不以外部 PBI ID 強制唯一。這是 command／context 的義務，不要求 find_result 增加 external refs 或 missing 欄位。
 
-技術證據缺口：需要 domain 多引用 automation 與 context 真實 client，現有正常 fixture 的空 external_work_refs 不足以證明。
+領域層由 [WorkflowScenarios](../../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/WorkflowScenarios.cs) 的 `CreationPreservesBothObservedAndUnresolvedExternalReferences` 核對兩筆引用。入口層由 [core.mjs](../../../../src/Tests/Acceptance/Board/core.mjs) 透過 HTTP 建立兩份工作流，各由新的 CLI 程序查詢 `context --all`，核對兩份完整引用及唯一缺漏項。此處使用指定觀察，未向外部供應端查詢。
