@@ -1,12 +1,13 @@
 {
   "selection_version": 2,
   "catalog": {
-    "identity": "catalog:1:0.23.1:5616b9236ab15cf41d16e16eca79f9171e039f3d:fc8e6aa4ef496a06587ba748f3da1b309c30c3f33889aaff31bff66f1ff2380d",
-    "catalog_sha256": "bcc2456a4f0655c915b1c09b71730cc8c921bf5181ff3516f715e1e4c7c6cfbd",
-    "files_sha256": "061d8f74998e91800b9a159e1827e94a3943fef058031b99f34eb7bc51b41402"
+    "identity": "catalog:1:0.25.3:1370fe425e88cb5d15d8f25671bd84170a37e85f:1a688d76aa25810c0a50f0e26c3728b9c868cba55d40967db32dcd901cee8be5",
+    "catalog_sha256": "b3424182236af3fc928fe9e9ae1e81fee0e1fe89b9ae582142932d11a2952482",
+    "files_sha256": "5dedaaa4a25437cd66c8161147da8d488ff22b83b78768627d7d55d103c6eaaa"
   },
   "skills": [
     "adr-author",
+    "ai-context-auditor",
     "ai-context-init",
     "code-reviewer",
     "diagnostic-analyst",
@@ -21,9 +22,11 @@
     "software-development-orchestrator",
     "spec-author",
     "spec-compliance-validator",
-    "test-designer"
+    "test-designer",
+    "ui-ux-designer"
   ],
   "knowledge": [
+    "dotnet",
     "engineering-common"
   ],
   "adapters": [

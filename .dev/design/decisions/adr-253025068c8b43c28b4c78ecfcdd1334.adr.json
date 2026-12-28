@@ -1,0 +1,84 @@
+{
+  "content": {
+    "applies_when": [
+      "本地 Board 使用一個 API 並以共享資料庫完成原子更新。"
+    ],
+    "consequences": [
+      "現況採 five。保留同組內身分、修訂、回條與不可變資料的差異。",
+      "若需要獨立部署、不同權限或無法阻止的跨界寫入，重新檢視實體邊界。"
+    ],
+    "context": "一個 Board API 組裝各模組並共用 SQLite。多個專案可以限制參考，卻無法自行防止兩個入口各自寫入同一產品。現有程式採五組，這份比較記錄該實作的依據。",
+    "decision_drivers": [
+      "不同入口改名需競爭同一產品修訂，待辦保有獨立修訂。",
+      "工作完成、交付給指定對象、部署嘗試和環境版本可各自改變。",
+      "編譯限制要能防止具體錯誤，並能以測試或檢查補足同組內的隔離。"
+    ],
+    "does_not_apply_when": [
+      "需分散交易、獨立發布或異地隔離的服務。",
+      "第三方服務的授權與同步設計。"
+    ],
+    "evidence": [
+      {
+        "note": "可寫事實歸屬與關聯時點。",
+        "source": ".dev/specs/domain-map.md"
+      },
+      {
+        "note": "目前五組十個核心專案與十二個主機、支援及測試專案。",
+        "source": "src/Board.slnx"
+      },
+      {
+        "note": "核對專案參考和可辨識的寫入點。",
+        "source": "src/Tooling/Architecture/check.mjs"
+      },
+      {
+        "note": "對照跨入口競爭、交付及來源保真等可執行情境。",
+        "source": ".dev/specs/tests/internal-mvp.md"
+      }
+    ],
+    "options": [
+      {
+        "benefits": [
+          "較五組少兩個專案，規劃與交付畫面容易組裝。"
+        ],
+        "costs": [
+          "同一程序集內容許直接改用規劃狀態推斷交付，需另行約束依賴。"
+        ],
+        "id": "four",
+        "summary": "合併規劃與交付，共四組。"
+      },
+      {
+        "benefits": [
+          "交付維持編譯隔離，同時收束產品規劃和來源資料各自的相鄰責任。"
+        ],
+        "costs": [
+          "需驗證同組內的命名空間依賴及共用儲存的寫入者。"
+        ],
+        "id": "five",
+        "summary": "產品規劃、工作協作、交付、工作紀錄、來源資料各有一對領域與應用專案。"
+      },
+      {
+        "benefits": [
+          "能透過專案參考限制更多組間依賴。"
+        ],
+        "costs": [
+          "多四個核心專案，仍須協調單一主機、共享交易與跨入口驗收。"
+        ],
+        "id": "seven",
+        "summary": "登錄、待辦、來源觀察及來源副本各自獨立，共七組。"
+      }
+    ],
+    "title": "Board 內部 MVP 的模組邊界與交付責任"
+  },
+  "created_at": "2026-12-12T05:30:18.325131+00:00",
+  "decision": null,
+  "history": [],
+  "id": "adr-253025068c8b43c28b4c78ecfcdd1334",
+  "kind": "adr",
+  "owner": "project",
+  "provenance": [],
+  "revision": 1,
+  "schema_version": "1.0.0",
+  "status": "draft",
+  "successor": null,
+  "updated_at": "2026-12-12T05:30:18.325131+00:00"
+}

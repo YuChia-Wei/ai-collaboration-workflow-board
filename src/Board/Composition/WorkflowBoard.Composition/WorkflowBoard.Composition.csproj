@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Keep the storage assemblies available at runtime without exposing them to API code. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../BuildingBlocks/SqliteSupport/SqliteSupport.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/ExternalSources.Sqlite/ExternalSources.Sqlite.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/WorkflowCollaboration.Sqlite.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../Delivery/Infrastructure/Delivery.Sqlite/Delivery.Sqlite.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../WorkRecords/Infrastructure/WorkRecords.Sqlite/WorkRecords.Sqlite.csproj" PrivateAssets="compile" />
+  </ItemGroup>
+</Project>

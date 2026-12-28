@@ -1,6 +1,6 @@
 metadata_version: 4
 id: software-development-orchestrator
-version: 0.5.0
+version: 0.5.8
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:
@@ -32,6 +32,7 @@ artifact_roles: []
 resources:
   references:
   - references/orchestrate.md
+  - references/delegation.md
   - references/issue-control.md
   schemas:
   - id: software-development-orchestrator.settings

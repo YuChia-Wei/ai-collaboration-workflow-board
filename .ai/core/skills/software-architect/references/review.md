@@ -17,6 +17,7 @@ or absence of speculative interfaces are not defects.
 | --- | --- |
 | Requirements and quality | Are choices bound to behavior, accepted model and measurable constraints? Which workload/capacity claims remain assumptions? |
 | Responsibilities | Are software responsibilities coherent and accepted domain owners preserved? Are missing business decisions explicit instead of invented? |
+| Physical boundaries | Can two modules overwrite the same revision independently? If projects merge, what still checks dependency direction? What cost or change warrants a split? |
 | Dependencies and ports | Does direction protect business policies from transport, persistence and vendors? Does each abstraction have a concrete purpose? |
 | Consistency mechanisms | Do transaction/concurrency mechanisms and intermediate states meet sourced invariants? Is an infeasible requirement disclosed to its owner? |
 | Alternatives | Are credible simpler options and their costs considered without treating preference as a requirement? |

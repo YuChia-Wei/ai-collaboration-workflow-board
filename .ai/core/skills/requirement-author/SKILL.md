@@ -44,6 +44,16 @@ model design; a dependency, port or technical mechanism belongs to software
 architecture. Name only the specific missing decision. Observable examples,
 including GWT, remain valid requirement content and do not require test design.
 
+Distinguish examples used to explore a need from Behavior Scenarios intended
+for continuing cross-operation history maintenance. The former remain requirement
+content; the latter are a `spec-author` goal and may be referenced by scenario ID
+from acceptance criteria. Code and execution records are evidence of current
+behavior, not stakeholder requests or accepted intent; retain their revisions,
+method and uncertainty. Carry the requested history goal, existing sources/IDs
+and delivery scope to that owner only when its distinct output is needed. Honor
+explicit skill selection: resolve a conflicting output request before switching,
+and do not add a specification stage to an otherwise complete requirement task.
+
 All public requirement outputs, including exploration summaries selected for an
 Issue, MUST follow the [mandatory public requirement boundary](references/authoring.md#mandatory-public-requirement-boundary).
 Execution authorization and handoff use the workflow mechanism, never Issue fields

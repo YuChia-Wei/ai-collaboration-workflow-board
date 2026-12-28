@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />
+  </ItemGroup>
+</Project>

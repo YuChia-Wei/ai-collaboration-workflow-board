@@ -1,0 +1,5 @@
+<ArchPrecept version="1" layer="application">
+  <Role name="aggregate" metadataName="WorkRecords.Domains.WorkRecord" assembly="WorkRecords.Domains" />
+  <Role name="repository" metadataName="WorkRecords.Applications.IWorkRecords" assembly="WorkRecords.Applications" />
+  <Expected type="WorkRecords.Applications.IWorkRecords" role="repository" />
+</ArchPrecept>

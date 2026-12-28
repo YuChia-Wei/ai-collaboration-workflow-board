@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
+    <ProjectReference Include="../../../ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <None Include="../../../BC-Contracts/Collaboration/examples.json" Link="examples.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

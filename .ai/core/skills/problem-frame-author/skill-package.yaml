@@ -1,6 +1,6 @@
 metadata_version: 3
 id: problem-frame-author
-version: 0.1.0
+version: 0.1.1
 delivery_status: implemented
 entrypoint: SKILL.md
 dependencies:

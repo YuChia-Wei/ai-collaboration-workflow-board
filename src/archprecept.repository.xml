@@ -1,0 +1,3 @@
+<ArchPrecept version="1" profiles="core,ddd,adapters,delivery,web-api,framework,messaging,event-sourcing" namingConventions="false">
+  <Rule id="APDDD1031" severity="error" />
+</ArchPrecept>

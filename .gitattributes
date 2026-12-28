@@ -4,3 +4,5 @@
 .agents/skills/** -text
 # The project-owned selection is a raw-hash input to the installed reader.
 .ai/project/installation.json text eol=lf
+# ADR identities and revisions use the exact bytes emitted by adr-author.
+.dev/design/decisions/*.adr.json -text

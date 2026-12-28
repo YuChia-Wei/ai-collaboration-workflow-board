@@ -1,0 +1,1919 @@
+schema_version: '1.0'
+catalog_id: engineering-rule-catalog-dotnet-backend
+catalog_role: resolver-ready-exact-projection
+catalog_location: engineering-rule-catalog.yaml
+technology_profile: dotnet-backend
+description: Exact resolver-ready projections of adopted .NET profile rules; canonical owners are in the dotnet
+  knowledge package. Package identity does not change rule applicability.
+terminal_lf_convention: normative_text is extracted verbatim from the anchored canonical profile source section
+  after CRLF/CR normalization to LF, whitespace-only line normalization to empty lines, and is stored with
+  exactly one terminal LF.
+ordering:
+  rules: ascending lexical rule_id
+  unpacketized_documents: ascending lexical canonical_source.path
+  array_contents: retain declared source order
+catalog_digest:
+  algorithm: sha256
+  value: e780928f337cfe8cdc56184020291e0e3f0d11791866e03b0a622085878297ac
+  canonicalization: UTF-8 encoding of compact JSON with Unicode preserved, object keys sorted by Unicode code
+    point, array order preserved, and exactly one terminal LF; the complete catalog_digest field is excluded
+    from the input.
+selector_contract:
+  capability_execution_mode_file_type: unconstrained-by-source with an empty values list means no narrower
+    source-backed predicate is declared; a resolver must not invent one or use it as a default fallback.
+  technology_profile: fixed-profile means the catalog is applicable only to the listed technology profile.
+constraints: []
+constraint_policy: No existing constraint IDs are registered for these rules. This catalog fabricates no constraints;
+  a future constraint requires an explicitly allocated stable constraint_id.
+rules:
+- rule_id: AGGREGATE-CLOCK-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/aggregate-standards.md
+    anchor: '### Supplied time values'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: AGGREGATE-CLOCK-001
+  domain: domain-time
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: target adopts the encapsulated domain Aggregate/Entity profile
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: 5bab123334d5d6d3bffb58ca4f79be7a1fdc5f3dbbd26e34760db5e13b659309
+  normative_text_sha256: 6eb91640ebe29cb787d0be3c0c3558295cd51ea80b5f23ab1b6261155f9a3c09
+  normative_text: |
+    ### Supplied time values
+
+    Rule ID: `AGGREGATE-CLOCK-001`.
+
+    Entities do not read ambient clocks (`DateTime.Now`/`UtcNow`/`Today`,
+    `DateTimeOffset.Now`/`UtcNow`, `DateProvider.Now`) or query/store a clock or
+    `TimeProvider`. Pass `DateOnly`, `DateTimeOffset` or a meaningful business-time
+    value instead. An existing clock method parameter is a migration case to
+    replace with a value, not the pattern for a new command.
+
+    When a business fact needs "now", the application observes the clock once at
+    the decision that establishes that fact. Supply the same instant to its state
+    change, domain event and any outbox event representing that occurrence.
+    An effective business date can come from the command, including a rerun for a
+    past date. When deriving a date, use the selected business timezone.
+    Infrastructure may separately stamp a technical write time for audit.
+    Complex calendar logic can use supplied holiday data or a pure domain calendar
+    with already-loaded data; it must not hide clock reads or I/O.
+
+    - **Place an order.** Preserve the requested `OrderDate`. Use `OccurredOn` for
+      the placement event and its integration event. A store's write timestamp
+      describes persistence; replay reads the occurrence time from the saved event.
+    - **Record a supplier outcome.** Persist the initial purchase reservation with
+      its own time. After the remote call, the adapter locks and loads the current
+      row. The application decision then observes the time for the separately
+      persisted outcome and supplies it to the aggregate. A timestamp supplied by
+      the supplier, if required, describes the supplier's own observation.
+    - **Replay a goods receipt.** On first receipt, persist `ReceivedAt` at the
+      precision required by the receipt contract. On redelivery of the same
+      receipt, return its saved time without taking a new observation.
+
+    ```csharp
+    // Application boundary; businessZone and clock are application dependencies.
+    var occurredOn = clock.GetUtcNow(); // the renewal decision
+    var effectiveOn = command.EffectiveOn
+        ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(occurredOn, businessZone).DateTime);
+    subscription.RequestRenewal(effectiveOn, occurredOn);
+
+    // Entity predicates can use time without deciding what "now" means.
+    public bool IsExpiredOn(DateOnly asOf) => ContractEndDate < asOf;
+    ```
+
+    See [policy rationale](../../references/policy-rationale.md#supplied-time-and-rule-ownership)
+    and the [ownership decision guide](../../../engineering-common/ddd/tactical-design.md#place-a-decision-with-its-business-owner)
+    for business calculations, single-value classification and Query-only display.
+- rule_id: AGGREGATE-ES-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/building-blocks-reconstruction.md
+    anchor: '## Optional `EsAggregateRoot<TId>` Behavior Contract'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: AGGREGATE-ES-001
+  migration_provenance:
+    legacy_path: .dev/standards/BUILDING-BLOCKS-RECONSTRUCTION-CONTRACT.md
+  domain: event-sourced-aggregate
+  strength: conditional
+  scope: dotnet-backend
+  applicability:
+    text: target Aggregate selects Event Sourcing
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: not-applicable
+  decision_evidence:
+  - target Aggregate architecture or persistence profile
+  derived_consumers:
+  - architecture/ddd-cqrs/aggregate-standards.md
+  - architecture/ddd-cqrs/building-blocks-reconstruction.md
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: ee7e9b6e901f9bfb8e2453b638a42ae6064f1f81f2d227f5bdf702f039575f99
+  normative_text_sha256: 14ba996a353216f4dbea422f8add25aceb2be1dcec5aeadff6aa48d1866444c3
+  normative_text: |
+    ## Optional `EsAggregateRoot<TId>` Behavior Contract
+
+    Rule ID: `AGGREGATE-ES-001` (`conditional` when Event Sourcing is selected).
+
+    `EsAggregateRoot<TId>` is the only supplied optional base class. A target may
+    render the ES snippet, reimplement this contract, or use another implementation
+    that preserves the behavior.
+
+    ### Required behavior
+
+    1. `Replay(history)` dispatches committed events to `When` in order.
+    2. Replay increments the committed `Version` once per event.
+    3. Replay never adds events to the pending-event collection.
+    4. `Apply(event)` dispatches the event to `When` before recording it as pending.
+    5. If `When` rejects an event, that event is not recorded as pending.
+    6. `Apply` does not advance the committed `Version`.
+    7. `MarkChangesAsCommitted(committedVersion)` accepts only
+       `Version + pending-count`.
+    8. A successful commit advances `Version` and clears pending events exactly
+       once.
+    9. A rejected commit confirmation preserves the committed version and pending
+       events for retry or diagnosis.
+    10. Product state changes occur only in `When`; `When` is deterministic and
+        performs no external I/O.
+
+    Reconstruction failure MUST expose no command-usable partial Aggregate. The
+    caller discards an instance after replay/transition failure; the reference-only
+    snippet does not promise rollback or automatic poisoning. Historical
+    event/schema compatibility and migration are target-owned. New pending events
+    are acknowledged only after durable append/commit; an unknown storage result
+    requires reconciliation, not blind retry or clearing. A generic
+    `ClearDomainEvents` call is not part of this behavior contract. Equivalent custom
+    APIs are valid when their semantics are verified. The published ArchPrecept
+    CT-005 API is a separate optional implementation; see the
+    [contract cases](../../testing/reconstruction-and-projector-cases.md).
+
+    ### Construction rule
+
+    Do not invoke virtual `When` from the base constructor. In C#, a derived type's
+    field initializers have not completed while its base constructor executes.
+    The derived reconstruction constructor calls `Replay(history)` from its own
+    constructor body:
+
+    ```csharp
+    public sealed class Order : EsAggregateRoot<OrderId>
+    {
+        private readonly List<OrderLine> _lines = [];
+
+        public Order(IEnumerable<IDomainEvent> history)
+        {
+            Replay(history);
+        }
+
+        protected override void When(IDomainEvent @event)
+        {
+            // deterministic type dispatch
+        }
+    }
+    ```
+
+    The `domain-contracts` and `es-aggregate` snippets provide the reference mechanics.
+    See the [generation guide](../../tooling/generation/README.md). Generated code is
+    target-owned and requires compilation and behavior verification.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/BUILDING-BLOCKS-RECONSTRUCTION-CONTRACT.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 61281b39e835085587e94bc28ef8a66035aa439d
+      mode: '100644'
+      sha256: 9844e261741fd6fcdf8c0489516c2b4be8ad8bb8074463c7e35942631c2dabd9
+      size: 7279
+    source_normative_text_sha256: 262144bbec5431033e252c4c128025a5563f13f2d6c5610e86d51f7c19b4e4a3
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: AGGREGATE-MUTATION-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/aggregate-standards.md
+    anchor: '### Controlled mutation'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: AGGREGATE-MUTATION-001
+  domain: aggregate-mutation
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: target adopts the encapsulated domain Aggregate/Entity profile
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: 5bab123334d5d6d3bffb58ca4f79be7a1fdc5f3dbbd26e34760db5e13b659309
+  normative_text_sha256: 0c9e079af052cd677bd7513c264532c78541d80921f88e2e6175525555876e7a
+  normative_text: |
+    ### Controlled mutation
+
+    Rule ID: `AGGREGATE-MUTATION-001`.
+
+    External mutation enters through the root's business commands, never public or
+    assembly-wide setters, mutable collection aliases or publicly mutable children.
+    The root protects aggregate-wide invariants and invokes child methods for their
+    local rules; it does not replace a child with an anemic bag of fields. A domain
+    service can call root commands but cannot write root/child fields directly.
+
+    | Property meaning | Permitted shape and obligation |
+    | --- | --- |
+    | Identity or a fact immutable after creation | Get-only, or restricted `init` when every exposed construction path validates completeness and cross-field invariants. `required` only checks assignment at compile time; it does not validate null/default/invalid values. |
+    | Business state that changes during a lifecycle | Private setter or private backing field, changed only by the owning behavior. `init` cannot implement a transition. |
+    | Persisted version or other reconstruction state | Restore through a controlled reconstruction entry, without making setters public or adding an initialization bypass. |
+
+    Use business verbs such as `RequestPause`, not a renamed `SetStatus`. Return a
+    read-only wrapper, immutable values or snapshots for collections; merely typing
+    a mutable `List<T>` as `IReadOnlyCollection<T>` does not prevent a cast back.
+    Likewise, `internal` child commands are assembly-wide access, not root-only
+    enforcement: choose nesting/access boundaries or a verified target convention
+    that prevents bypasses. Child methods enforce their own local constraints.
+    Tests and persistence code do not gain permission to manufacture invalid usable
+    entities through object initializers. An existing initializer-based migration
+    needs explicit target scope and a replacement plan, not a universal exception.
+- rule_id: AGGREGATE-PURITY-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/aggregate-standards.md
+    anchor: '### Domain purity'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: AGGREGATE-PURITY-001
+  domain: domain-purity
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: target adopts the encapsulated domain Aggregate/Entity profile
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: 5bab123334d5d6d3bffb58ca4f79be7a1fdc5f3dbbd26e34760db5e13b659309
+  normative_text_sha256: a89e22f600124c4c5701157ac60695875bee835f70dc6d46df5ebd97fc51308e
+  normative_text: |
+    ### Domain purity
+
+    Rule ID: `AGGREGATE-PURITY-001`.
+
+    Entities and value objects perform no infrastructure I/O and hold no injected
+    repository, DbContext, HTTP client, logger, message bus or service locator.
+    Their constructors accept domain facts, not service dependencies. Do not hide
+    I/O behind an interface or an asynchronous entity method. Pure domain values
+    and already-loaded domain policy inputs are not infrastructure services.
+    The application acquires external facts and coordinates persistence/effects.
+    A cross-aggregate domain service/policy follows the explicit-port boundary in
+    [tactical ownership](../../../engineering-common/ddd/tactical-design.md#place-a-decision-with-its-business-owner).
+- rule_id: ARCH-UOW-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/usecase-standards.md
+    anchor: '### 7. Strong Consistency MUST Be Explicit'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: ARCH-UOW-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/usecase-standards.md
+  domain: aggregate-transaction-boundary
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: command use case coordinates aggregate persistence
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - named all-or-nothing invariant
+  - documented same-bounded-context consistency decision
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: 20fa1ebfef5110bfad5cb840f339f53f9c4bcd8ca823797bc4a1941e284d7524
+  normative_text_sha256: a10b34acfaa58efc09de05dbae83a58b5494c9c2bc734022e07dfc0332d735e3
+  normative_text: |
+    ### 7. Strong Consistency MUST Be Explicit
+
+    One command changes one Aggregate by default. Events and eventual consistency are
+    the default for coordination between Aggregates. A Use Case may inject
+    `IUnitOfWork` for multiple Aggregates only as an exceptional same-bounded-context
+    decision when all of these conditions hold:
+
+    1. The business names an all-or-nothing invariant involving the Aggregates.
+    2. Any eventually consistent intermediate state would be unacceptable and cannot
+       be safely compensated.
+    3. The design rechecks that the Aggregate boundaries are correct instead of using
+       a transaction to hide a misplaced invariant.
+    4. The decision documents the invariant, the involved Aggregates, and why eventual
+       consistency or compensation is insufficient.
+
+    The following Reservation + Capacity example represents such an exceptional
+    business rule; it is not a general Use Case template:
+
+    ```csharp
+    public sealed class CompleteReservationUseCase
+    {
+        private readonly IUnitOfWork unitOfWork;
+
+        public async Task ExecuteAsync(CancellationToken cancellationToken)
+        {
+            // Exceptional case: Reservation and Capacity are in the same bounded
+            // context and the named invariant requires both changes to succeed or
+            // neither to succeed. An intermediate overbooked state is unacceptable
+            // and cannot be safely compensated. Do not copy this as a general template.
+            // Load Reservation and Capacity, invoke Domain behavior, and save through ports.
+            await this.unitOfWork.CommitAsync(cancellationToken);
+        }
+    }
+    ```
+
+    - MUST NOT select a multi-Aggregate transaction because of shared storage, ORM or
+      framework capabilities, fewer I/O round trips, implementation convenience, or a
+      general future need.
+    - MUST NOT make `IUnitOfWork` a default Use Case dependency.
+    - MUST NOT span bounded contexts with one transaction; cross-bounded-context
+      coordination uses integration events and eventual consistency.
+    - A Repository participating in a Unit of Work MUST NOT commit independently.
+    - A Handler MUST NOT introduce a transaction or commit after the Use Case. A
+      selected runtime pipeline or middleware may enroll and complete the processing
+      transaction outside the Handler; it does not make the Handler a transaction owner.
+    - Pending Domain Events may be acknowledged or cleared only after a successful commit.
+
+    For a selected transactional message path, the Use Case declares and
+    orchestrates the required local consistency; the selected Unit of Work or
+    verified runtime pipeline physically completes it. This does not make
+    `IUnitOfWork` a default Use Case dependency and does not weaken the
+    multi-Aggregate, same-bounded-context exception above. See
+    [Transactional Messaging Standards](../../integration/messaging/transactional-messaging-standards.md) for
+    the single completion-owner, inbox/outbox, and adapter contract.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/usecase-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 13016df585fd1329160d3ed424611f20b9c6e280
+      mode: '100644'
+      sha256: 3f69354497aa9c2e875b43788dc1d8c9d418c98122bf1276c9d069bdea1b4030
+      size: 10830
+    source_normative_text_sha256: 0bc2ba0f84e5a4faed68487721b1ac9b501a68e8ad714225da143ef6abaa6ee8
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: CONTRACT-SEMANTICS-001
+  kind: normative-rule
+  semantic_owner:
+    path: core/design-by-contract.md
+    anchor: '## Contract Categories'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: CONTRACT-SEMANTICS-001
+  migration_provenance:
+    legacy_path: .dev/standards/DESIGN-BY-CONTRACT.md
+  domain: design-by-contract
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: Domain or Application behavior declares preconditions, postconditions, or invariants
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - architecture/ddd-cqrs/aggregate-standards.md
+  - references/review-routing.yaml
+  - testing/test-standards.md
+  status: active
+  source_file_sha256: 2bbe59c26ffe02fdaf92648f825234433e41e255f98d64008cd22ab1cd07d33c
+  normative_text_sha256: f8722820847181a8b9379c34e0832a2606f2001cf8b418ccc757e8da99849ccc
+  normative_text: |
+    ## Contract Categories
+
+    - A precondition rejects invalid input or an invalid state before behavior runs.
+    - A postcondition verifies the observable state/result promised by a successful
+      operation.
+    - An invariant must hold for every externally observable valid Aggregate or
+      Entity state.
+
+    Commands enforce their own preconditions on every entry path. A caller may use
+    `Can*`/`Is*`/`Has*` for feedback, but that answer is not authorization to skip the
+    command's checks. Reuse the same domain predicate rather than maintaining a
+    different caller-side rule. A command valid from every state needs an explicit
+    business justification, not an arbitrary guard merely to look validated.
+
+    Validate all inputs, required loaded state, child-local rules and aggregate-wide
+    conditions before committing mutation. A rejected command preserves all root
+    and child state and the entire pending-event collection. Checking after changing
+    one child is insufficient when a later child can reject. Prepare and validate a
+    candidate change, or use another verified atomic mechanism when checks cannot
+    all precede mutation. A postcondition exception does not roll back state/events;
+    do not catch it and continue saving a partially changed aggregate.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/DESIGN-BY-CONTRACT.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: efdda8b77d5945c253d1300a6b1b2dafe8395714
+      mode: '100644'
+      sha256: 3ab132dc92cf0120a488358f23abdbb90731a98556e71cff34a85cae4425eabc
+      size: 2006
+    source_normative_text_sha256: 45292a7bbc1fc9e6d4e845aa660681efda68e0e2394cecf1c6c2c76ebf3814f7
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: DELETE-PURGE-001
+  kind: normative-rule
+  semantic_owner:
+    path: integration/persistence/archive-standards.md
+    anchor: '## 📌 Core Concept'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: DELETE-PURGE-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/archive-standards.md
+  domain: deletion
+  strength: conditional
+  scope: dotnet-backend
+  applicability:
+    text: target repository adopts archive or physical-purge capability
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: not-applicable
+  decision_evidence:
+  - authorization, retention, legal, audit, and cleanup policy
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: c5570c8558f15c7113e82abfea3fb1a2ca84ab355f4bcfef16e15533da4307b2
+  normative_text_sha256: 7d8e43950811aa96c6cfc12f811deb9c8d13739989d4611176e5d0e4754c165e
+  normative_text: |
+    ## 📌 Core Concept
+
+    An **Archive** is a database write pattern dedicated to Query Models in a CQRS architecture:
+
+    - Its interface resembles a Write Model Repository, but an Archive handles database write requirements for a Query Model.
+    - A Repository is limited to writing a single Aggregate in the Command Model.
+    - It may write to one table or across multiple tables.
+    - A Reactor in the Handler layer invokes the Archive after receiving a Domain Event and writes the data to the database.
+
+    ---
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/archive-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: dae8d6137483c8ab10949696bf0cab58653f552d
+      mode: '100644'
+      sha256: dbcb817922af4ff243d8fab09bcdc3d1085dcd88f599ef39e65801b55772f626
+      size: 9014
+    source_normative_text_sha256: 7d8e43950811aa96c6cfc12f811deb9c8d13739989d4611176e5d0e4754c165e
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: DELETE-SOFT-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/aggregate-standards.md
+    anchor: '### 0. Soft-Delete Default Profile'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: DELETE-SOFT-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/aggregate-standards.md
+  domain: deletion
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: dotnet-backend Aggregate Repository profile is adopted unless the target explicitly opts out
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - .dev/project-config.yaml architecture capability selection
+  - target repository requirements or architecture decision
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: 5bab123334d5d6d3bffb58ca4f79be7a1fdc5f3dbbd26e34760db5e13b659309
+  normative_text_sha256: 5e5370bef9fae1d46a6df8518ab380422368a25d7bb0ca00affc1af3f726cfa7
+  normative_text: |
+    ### 0. Soft-Delete Default Profile
+
+    Rule ID: `DELETE-SOFT-001` (`profile-default`).
+
+    The dotnet-backend Aggregate Repository profile defaults to soft deletion.
+    Affected Aggregates support the following field and event-application behavior,
+    and deletion is persisted through `SaveAsync`.
+
+    A target may explicitly opt out for an Aggregate or repository profile when its
+    requirements or architecture decision select another lifecycle. The opt-out
+    must be recorded in target evidence such as `.dev/project-config.yaml`
+    architecture capability selections, requirements, or an ADR. An opted-out
+    Aggregate is not required to add `IsDeleted`.
+
+    #### Adopted Aggregate Root Must Have an `IsDeleted` Field and Handling Logic
+
+    ```csharp
+    // ✅ Correct when soft deletion is adopted
+    public class WorkItem : EsAggregateRoot<WorkItemId>
+    {
+        public bool IsDeleted { get; private set; }  // Required soft-delete marker
+
+        // Set IsDeleted = true when handling the deletion event
+        protected override void When(IDomainEvent @event)
+        {
+            switch (@event)
+            {
+                case WorkItemDeleted e:
+                    IsDeleted = true;  // Mark as deleted
+                    break;
+                // Other event handling...
+            }
+        }
+    }
+    ```
+
+    ---
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/aggregate-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 78e6ee97514b651aa6a7e20f1436e6af6bfe46e0
+      mode: '100644'
+      sha256: 04763da8d53e4a5921c82d216f4143676d7881350d9e87a39ffb950b45859bc0
+      size: 16677
+    source_normative_text_sha256: 5e5370bef9fae1d46a6df8518ab380422368a25d7bb0ca00affc1af3f726cfa7
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: MAP-EVENTS-001
+  kind: normative-rule
+  semantic_owner:
+    path: integration/persistence/mapper-standards.md
+    anchor: '### Pending Domain Events After Reconstruction'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: MAP-EVENTS-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/mapper-standards.md
+  domain: mapper-event-lifecycle
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: a mapper reconstructs an aggregate from persisted state
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  status: active
+  source_file_sha256: b8bea8be6836c3d322a22e6b7ed7be0b8f31b047bfd063861fceca67f7dd39b4
+  normative_text_sha256: 761fc614825ee37a4a1f1328ed479e8d8eab0d2f00a992989af663aac9ec2368
+  normative_text: |
+    ### Pending Domain Events After Reconstruction
+
+    An Aggregate returned by reconstruction MUST contain no events eligible for
+    publication or persistence as new business facts. Restore historical/persisted
+    state through the selected rehydration/replay protocol, not command methods.
+
+    - Successful replay restores state without enqueueing history as new pending
+      events. Current-state reconstruction has the same no-new-facts obligation.
+    - Do not require `ClearDomainEvents()` as a generic fallback. Its legality and
+      meaning depend on the selected contract. Unknown cleanliness is an unresolved
+      contract: fail/stop affected reconstruction until verified; clearing an unknown
+      instance does not prove safe reconstruction.
+    - For ArchPrecept CT-005, successful `LoadFromHistory` leaves pending empty;
+      `ClearDomainEvents()` is prohibited. Replay/transition failure poisons the
+      instance: discard it. Confirm new events through `MarkChangesAsCommitted`
+      only after successful append of the entire pending batch.
+    - For a package-free/custom contract, verify equivalent replay, failure and
+      commit behavior. Use clear/ack only where the selected protocol permits it
+      after the relevant durable success, never to conceal replay failure.
+    - Append failure does not acknowledge pending events. An unknown append outcome
+      requires storage-side reconciliation using the selected operation identity or
+      idempotency/query protocol before retry or local acknowledgement. Do not blindly
+      resend, clear pending or infer durable success from a local method.
+
+    Current-state reconstruction uses a dedicated validated snapshot/rehydration
+    constructor or restoration entry, never creation commands or public setters.
+    Validate supported schema and historical invariant compatibility, nondefault
+    identities, valid statuses, required child state and cross-field completeness.
+    Copy mutable supplied state; no command-usable partial instance escapes failure.
+    Do not rerun today's creation eligibility or produce new effects/events. A
+    static `Rehydrate` belongs to restoration, not the creation-factory restriction.
+    ES replay/snapshot-plus-tail remains a separate selected protocol.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/mapper-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 4d9b529f30f058b2d531efebc437e217e0e36970
+      mode: '100644'
+      sha256: 7cf69343dcaa73f12f2dff85549f1627548301d2c72b3bd6c81d6cf2313225b6
+      size: 12123
+    source_normative_text_sha256: 1a3c010a5f2e863bcf60c7ddc333a23c7d96705e8c758bb4a89fa9cae111c01c
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: MESSAGING-TX-001
+  kind: normative-rule
+  semantic_owner:
+    path: integration/messaging/transactional-messaging-standards.md
+    anchor: '## Transaction Contract'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: MESSAGING-TX-001
+  migration_provenance:
+    legacy_path: null
+  domain: transactional-message-boundary
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: a message consumer requires atomic local business state, durable outgoing intent, and successful
+      incoming-processing completion
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - target architecture decision
+  - selected store/runtime enrollment evidence
+  - deduplication and error-disposition policy
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/messaging/transactional-messaging-standards.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  - testing/profile-based-testing.md
+  - testing/test-standards.md
+  status: active
+  source_file_sha256: 9080ae01999ef17a9aabe719dcd7ed0b851cc68399ee5446dfc03014e2b8bfa3
+  normative_text_sha256: 9d6358ad89a2fadaa9ff2ebba69d2cb9728500751c921609d41a42efe5383b7a
+  normative_text: |
+    ## Transaction Contract
+
+    For a selected transactional message path:
+
+    1. The Application Use Case declares the required local consistency and
+       orchestrates Aggregate behavior and outbound ports.
+    2. Exactly one selected component physically completes the local transaction:
+       an explicit Unit of Work **or** a verified runtime transaction pipeline.
+       Repositories, message adapters, and decorators participate; they do not add
+       an independent commit path.
+    3. When the selected store and runtime contract support enrollment, commit
+       Aggregate state, durable outgoing intent, and successful incoming-processing
+       completion in that one local transaction.
+    4. Persisting an incoming envelope or claiming broker delivery is distinct from
+       successful business processing. Initial durable receipt must not be reported
+       as completed processing.
+
+    The contract is local. It does not make an external broker, HTTP API, file
+    system, or another database part of the transaction, and it does not provide
+    end-to-end exactly-once delivery. External effects are represented by durable
+    intent and remain retryable after the local commit.
+
+    Inbox and outbox records are technical persistence with operational semantics;
+    they are not Domain Aggregates merely to fit a Repository shape. A target may
+    use conditional updates, uniqueness constraints, claimed states, and
+    capability-specific adapters. It must define the relevant concurrency behavior.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/transactional-messaging-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 8736e6972cd0f57473ce3e31574fa6aef8b5ea14
+      mode: '100644'
+      sha256: 2596901c1a7bc94f3f28db00eff2c3d75fb6a27cf0a210d8f6852fd430b1baa7
+      size: 5249
+    source_normative_text_sha256: 9d6358ad89a2fadaa9ff2ebba69d2cb9728500751c921609d41a42efe5383b7a
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: PROJECT-GRAMMAR-001
+  kind: normative-rule
+  semantic_owner:
+    path: architecture/ddd-cqrs/project-structure.md
+    anchor: '### Workload Mapping'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: PROJECT-GRAMMAR-001
+  migration_provenance:
+    legacy_path: .dev/standards/project-structure.md
+  domain: solution-navigation
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: target adopts the conditional .slnx project-structure profile
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - target repository project configuration or architecture decision
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - architecture/ddd-cqrs/overview.md
+  - core/csharp-conventions.md
+  - core/host-configuration.md
+  - integration/messaging/persistence-and-messaging.md
+  - integration/persistence/mapper-standards.md
+  status: active
+  source_file_sha256: 447e9591b259a9715da34c78eecb73236e39379a8722c34bd71068f923957907
+  normative_text_sha256: 128cc7e3a4315baa4ac69fbc944e11297eaaedef745de742350ebe522130f69c
+  normative_text: |
+    ### Workload Mapping
+
+    Rule ID: `PROJECT-GRAMMAR-001` (`profile-default`).
+
+    `workload` is a logical solution-navigation boundary, not a universal physical
+    directory name:
+
+    | Repository profile | `workload` means | Typical count | Example logical folders |
+    | --- | --- | --- | --- |
+    | micro-system / mini-system mono repo | one Bounded Context | one or more | `/Orders/DomainCore/`, `/Orders/Presentation/` |
+    | mono-system repository | the system represented by the repository | normally one | `/Commerce/DomainCore/`, `/Commerce/Presentation/` |
+
+    This mapping gives both profiles the same development navigation:
+
+    - `DomainCore` groups Domain, Application, and Infrastructure projects that
+      realize the workload's business capability;
+    - `Presentation` groups runtime inbound adapters such as Web API, gRPC, worker,
+      and MQ Consumer projects;
+    - tests, analyzers/tooling, BuildingBlocks, Shared Kernel, Published Language,
+      and CrossCutting projects may remain explicit top-level capability groups;
+    - a target may retain a flat physical `src/` layout while using the logical
+      `.slnx` grammar.
+
+    Do not create artificial Bounded Context folders in a mono-system repository
+    only to imitate a micro-system repo. Conversely, do not collapse real Bounded
+    Contexts in a micro-system mono repo into one layer-first solution view.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/project-structure.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: d5e02c9a26cc8f65a9c5f38ae6b3fb481d0cd756
+      mode: '100644'
+      sha256: 3d1af94d97205dd05e3d8e832c9f222a16e29c8660cb7d59e98ed5043664c904
+      size: 16832
+    source_normative_text_sha256: 128cc7e3a4315baa4ac69fbc944e11297eaaedef745de742350ebe522130f69c
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: TEST-BDDFY-001
+  kind: normative-rule
+  semantic_owner:
+    path: testing/test-standards.md
+    anchor: '### 3.2. BDDfy default and explicit opt-out'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: TEST-BDDFY-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/test-standards.md
+  domain: testing
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: dotnet-backend profile is adopted
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - target repository collaboration guidance
+  - target repository package and test configuration
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/messaging/transactional-messaging-standards.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  - testing/profile-based-testing.md
+  - testing/test-scenario-review.md
+  - testing/test-spec-guide.md
+  - testing/test-standards.md
+  status: active
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  normative_text_sha256: 9c6cebd4dda1d4e6f9e0b5b355789f2b5a6df8305c28a5544f10cab847172a19
+  normative_text: |
+    ### 3.2. BDDfy default and explicit opt-out
+
+    `TEST-BDDFY-001` defaults to BDDfy for Use Case and integration scenarios
+    in the adopted profile. Use plain xUnit for those scenarios only when the
+    team explicitly opts out. Check the target's decision and test configuration.
+    Choosing 3A does not opt out of a runner requirement. Either runner retains
+    the applicable `TEST-GWT-001` steps. Inspect the actual assertions even
+    when the test calls `.BDDfy()`.
+
+    These alternative excerpts query a period without a budget. Supply the
+    real steps and fixture for the target.
+
+    #### Default BDDfy form
+
+    ```csharp
+    [Fact]
+    public void Should_return_zero_when_query_month_has_no_budget()
+    {
+        this.Given(x => x.GivenMonthlyBudget("202102", 28m))
+            .When(x => x.WhenQueryingBudget(
+                new DateOnly(2021, 1, 1), new DateOnly(2021, 1, 2)))
+            .Then(x => x.ThenAmountShouldBe(0m))
+            .BDDfy();
+    }
+    ```
+
+    #### Plain xUnit after opt-out
+
+    ```csharp
+    [Fact]
+    public async Task Should_return_zero_when_query_month_has_no_budget()
+    {
+        GivenMonthlyBudget("202102", 28m);
+        var actual = await WhenQueryingBudget(
+            new DateOnly(2021, 1, 1), new DateOnly(2021, 1, 2));
+        ThenAmountShouldBe(actual, 0m);
+    }
+    ```
+
+    ---
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/test-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: d0fb09aad544c62db18217ee02b511a3629ed309
+      mode: '100644'
+      sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      size: 17646
+    source_normative_text_sha256: 81fa3b215c6677225c3fdca9a4aca1a8237bd10558c0d7a1d6bfbc5dddedb199
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: TEST-GWT-001
+  kind: normative-rule
+  semantic_owner:
+    path: testing/test-standards.md
+    anchor: '### 3.1. Given-When-Then semantics'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: TEST-GWT-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/test-standards.md
+  domain: testing
+  strength: invariant
+  scope: dotnet-backend
+  applicability:
+    text: adopted .NET test profile for business decisions and other required GWT scenarios
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: forbidden
+  decision_evidence: null
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/messaging/transactional-messaging-standards.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  - testing/profile-based-testing.md
+  - testing/test-scenario-review.md
+  - testing/test-spec-guide.md
+  - testing/test-standards.md
+  status: active
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  normative_text_sha256: 1ac95addb77ad819ca0552ed462deec6c3882f0fb9ca89a44111e9c992fadd17
+  normative_text: |
+    ### 3.1. Given-When-Then semantics
+
+    Under `TEST-GWT-001`, start with the requirement, acceptance example or
+    contract. What decision would a wrong result change, and for whom?
+
+    - **Business behavior requires GWT.** For Specification by Example (SbE)
+      and BDD, choose a concrete case that explains why the rule matters.
+      Show the relevant party and circumstances, the action and the observable
+      result in domain language. Keep the reason in the example or its source.
+      This includes refusals, calculations and mixed business/technical cases,
+      regardless of test level, method length or a "contract test" label.
+    - **A purely technical check may use Arrange-Act-Assert (3A)** when it
+      verifies only a mechanism or mathematical property and no supplied
+      scenario or target rule requires GWT. Inline setup, one operation and
+      direct assertions can suffice for a compact technical contract. Keep
+      independent expectations, source traceability and all required effects.
+      A helper check cannot replace the business example it supports.
+    - Preserve existing scenario and step obligations. If intent is unclear,
+      inspect the linked examples and callers before choosing. Surface a
+      missing decision or reason instead of inventing one or assuming the
+      technical exception.
+
+    #### Same numbers, different questions
+
+    In this example the warehouse must ship the entire order in the fewest
+    boxes, each holding at most six items. Seven items need two boxes. One
+    would leave an item behind and three would waste a box. Use the target's
+    actual rule, values and API. A single observed result cannot establish capacity.
+
+    ```csharp
+    [Fact]
+    public void Should_reserve_two_boxes_when_seven_items_exceed_one_box()
+    {
+        var shipment = GivenShipment(items: 7, capacityPerBox: 6);
+        var boxes = WhenPlanningDispatch(shipment);
+        ThenBoxesRequired(boxes, expected: 2);
+    }
+
+    private static Shipment GivenShipment(int items, int capacityPerBox) =>
+        new Shipment(items, capacityPerBox);
+    private static int WhenPlanningDispatch(Shipment shipment) => shipment.BoxCount();
+    private static void ThenBoxesRequired(int actual, int expected) => Assert.Equal(expected, actual);
+    ```
+
+    The generic helper must return the smallest integer greater than or equal
+    to the quotient. A technical 3A test can check it directly.
+
+    ```csharp
+    [Fact]
+    public void Should_round_up_when_positive_division_has_a_remainder()
+    {
+        const int dividend = 7, divisor = 6;
+        var quotient = IntegerMath.DivideRoundingUp(dividend, divisor);
+        Assert.Equal(2, quotient);
+    }
+    ```
+
+    The helper can pass while dispatch uses the wrong capacity. Conversely,
+    `boxes >= 0` accepts both one and three even inside a named Then step.
+    Check scenario readability and the ability to detect a wrong answer separately.
+
+    #### Scenario expression
+
+    Create or maintain a `.feature` file when supplied by requirements, explicitly
+    requested or required by the target's Gherkin runner profile. Follow the
+    [Gherkin Feature Storage Guide](gherkin-feature-storage.md) in those cases.
+    Otherwise express the selected GWT scenario directly in C#.
+
+    #### Step Methods And Scenario Readability
+
+    For business and other GWT scenarios, the test method must read as
+    behavior-specific Given/When/Then step calls, directly or through the
+    selected fluent runner. Comments alone or generic `Setup`, `Execute` and
+    `Check` calls cannot express those steps. A plain xUnit choice retains them.
+
+    | Step | Responsibility | Must not substitute for |
+    | --- | --- | --- |
+    | Given | Establish the scenario's data/state and controlled dependency responses. Put reusable construction mechanics in helpers. | The primary action or the scenario's outcome assertions. Fixture guards may fail fast but are not Then coverage. |
+    | When | Execute the real subject's primary behavior once per scenario/data row and capture its result, state or exception. An intentional multi-operation behavior must be explicit in the design. | A mock of the subject, a fabricated result, or a hidden repeat of the action during verification. |
+    | Then / And | Assert each specified observable value, relation, state, event or exception against the result of that When. | Re-executing the subject, calculating the expected answer using its algorithm, or merely checking that no exception occurred when a value is specified. |
+
+    Keep material inputs and expected values visible in the scenario method or its
+    explicitly bound theory row. A business-named builder may encapsulate irrelevant
+    defaults; it must not hide the values that distinguish scenarios. Use fresh
+    per-test state, instance fixtures with isolated scenario state, or explicit
+    arguments/results. Avoid static mutable scenario fields and test-order coupling.
+    A result field must distinguish "not executed" from a legitimate default result
+    (for example, nullable captured data with a Then assertion that it is present).
+
+    For asynchronous behavior, await the step to completion using the selected
+    runner's supported Task API. Do not use `async void`, fire-and-forget actions,
+    `.Wait()` or `.Result`. Capture expected exceptions during When (for example
+    with xUnit `Record.ExceptionAsync`) and assert the required type and relevant
+    details during Then; do not swallow exceptions to make the test green. A bounded
+    eventual assertion may wait for an observable asynchronous outcome, but must not
+    repeat the command/query that caused it.
+
+    Use the [GWT handoff contract](../../engineering-common/references/GWT-TEST-HANDOFF-CONTRACT.md)
+    to preserve scenario/data-row IDs, source/AC bindings and every Then-to-assertion
+    mapping. Parameterized cases are valid when each row remains identifiable and
+    uses the same behavior and assertion responsibilities. A generated report,
+    method-name match, successful build or passing run alone cannot prove that the
+    scenario was implemented faithfully.
+
+    ---
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/test-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: d0fb09aad544c62db18217ee02b511a3629ed309
+      mode: '100644'
+      sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      size: 17646
+    source_normative_text_sha256: 81fa3b215c6677225c3fdca9a4aca1a8237bd10558c0d7a1d6bfbc5dddedb199
+    semantic_change: false
+    target_adoption: not-implied
+- rule_id: TEST-MOCK-001
+  kind: normative-rule
+  semantic_owner:
+    path: testing/test-standards.md
+    anchor: '### 6. Mocking Library Selection'
+  catalog_projection:
+    path: engineering-rule-catalog.yaml
+    selector:
+      rule_id: TEST-MOCK-001
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/test-standards.md
+  domain: testing
+  strength: profile-default
+  scope: dotnet-backend
+  applicability:
+    text: dotnet-backend profile is adopted and tests require a mocking library
+    selectors:
+      capability:
+        state: unconstrained-by-source
+        values: []
+      execution_mode:
+        state: unconstrained-by-source
+        values: []
+      technology_profile:
+        state: fixed-profile
+        values:
+        - dotnet-backend
+      file_type:
+        state: unconstrained-by-source
+        values: []
+  override_policy: explicit-target-decision
+  decision_evidence:
+  - .dev/project-config.yaml technologySelections slot testing.mocking
+  - target repository test packages and configuration
+  - target repository collaboration or technology requirements
+  derived_consumers:
+  - README.md
+  - application-types/web-api/controller-standards.md
+  - core/csharp-conventions.md
+  - integration/messaging/transactional-messaging-standards.md
+  - integration/persistence/mapper-standards.md
+  - references/review-routing.yaml
+  - testing/profile-based-testing.md
+  - testing/test-standards.md
+  status: active
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  normative_text_sha256: 2c19a84c144f1a39b3cd719a6d9cfc2e9ce7a4ac52124d32e6e50a8bf22d6cd8
+  normative_text: |
+    ### 6. Mocking Library Selection
+
+    NSubstitute is the `TEST-MOCK-001` profile default. Before generating or
+    reviewing mocks, resolve `testing.mocking` through the target-selected
+    `technologySelections` record and
+    [Target Technology Selection Policy](../../engineering-common/references/TECHNOLOGY-SELECTION-POLICY.md).
+
+    - When the target has adopted this profile and no explicit target selection
+      exists, use NSubstitute.
+    - When an evidenced target selection exists, use that library consistently.
+    - Do not mix mocking libraries without an explicit migration decision.
+    - Changing the library does not change GWT, test independence, or boundary
+      interaction rules.
+
+    ```csharp
+    // ✅ Correct: NSubstitute
+    var repository = Substitute.For<IAggregateRepository<Product, ProductId>>();
+    repository.FindByIdAsync(Arg.Any<ProductId>(), Arg.Any<CancellationToken>())
+        .Returns(Task.FromResult<Product?>(existingProduct));
+
+    // Verify the call
+    await repository.Received(1).SaveAsync(Arg.Any<Product>(), Arg.Any<CancellationToken>());
+
+    // Valid only when the target explicitly selects Moq
+    var repository = new Mock<IAggregateRepository<Product, ProductId>>();
+    repository.Setup(x => x.FindByIdAsync(...)).ReturnsAsync(existingProduct);
+    repository.Verify(x => x.SaveAsync(...), Times.Once);
+    ```
+
+    ---
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/test-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: d0fb09aad544c62db18217ee02b511a3629ed309
+      mode: '100644'
+      sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      size: 17646
+    source_normative_text_sha256: 8ff4679c135e2de0f7a370317da2da76ee4a5bf7ca6ef076dc85d0aaeed23503
+    semantic_change: false
+    target_adoption: not-implied
+unpacketized_documents:
+- canonical_source:
+    path: README.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards.md
+  source_file_sha256: 55fd7324039c2894c38154fcdd41c920a94f751e78712c04e565aa4e471c8421
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+      mode: '100644'
+      sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+      size: 8686
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards.md
+    source_file_sha256: b068ddabf04f8841a54df2f0311ea8f574621545c9dfbe92362946f34529905e
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+        mode: '100644'
+        sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+        size: 8686
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: application-types/web-api/controller-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+  source_file_sha256: f74cc3a6a25374246a0962edb934645cbddd6b25ad680831efafed081a956dc3
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+      mode: '100644'
+      sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+      size: 9174
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    source_file_sha256: 0c685f7c079e5f63ce0e5b5d6556ccd9fb68026b65d7fc6e89fa26a3802eb678
+    migration_provenance:
+      legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+        mode: '100644'
+        sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+        size: 9174
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+  - path: standards/coding-standards/controller-standards.md
+    source_file_sha256: 873f4ce8ec4c58d6f2d43b27f2147f086b55a8929847832dc606e447553e7315
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/controller-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/controller-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 003631d3c423141bb952c71237187025b97afa4a
+        mode: '100644'
+        sha256: e9c179ec45c01af9eb7c0e84d1c8797432cb1d5ab30202030dd5bb441608125f
+        size: 8833
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: application-types/web-api/setup.md
+  migration_provenance:
+    legacy_path: .dev/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+  source_file_sha256: 2b29ebcea490180d29dc484916db6a26b9e1c5c8c67359da3e89203f1a7fecbc
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 49ea5aa3695836b760fdd73bbae14f0f24263df5
+      mode: '100644'
+      sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+      size: 2170
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+    source_file_sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+    migration_provenance:
+      legacy_path: .dev/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 49ea5aa3695836b760fdd73bbae14f0f24263df5
+        mode: '100644'
+        sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+        size: 2170
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: architecture/ddd-cqrs/overview.md
+  migration_provenance:
+    legacy_path: .dev/standards/best-practices.md
+  source_file_sha256: cf4c36d0954eefed33af9bd15b2260ebcbdc93e1822292ad566f67171d5dcbb1
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/best-practices.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 0e6ae3272fb3bf18be75b7f2c2e85c798045eedb
+      mode: '100644'
+      sha256: 958d8d060f85a43d34cd7295cf00a9def5c839d786051180689aa8d631f43ada
+      size: 6519
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/best-practices.md
+    source_file_sha256: fd5a97c1b8077e90b3782bdfdd0f0bcd48670589664dcff1a204f7ee2972dd20
+    migration_provenance:
+      legacy_path: .dev/standards/best-practices.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/best-practices.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 0e6ae3272fb3bf18be75b7f2c2e85c798045eedb
+        mode: '100644'
+        sha256: 958d8d060f85a43d34cd7295cf00a9def5c839d786051180689aa8d631f43ada
+        size: 6519
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: architecture/ddd-cqrs/project-structure.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards.md
+  source_file_sha256: 447e9591b259a9715da34c78eecb73236e39379a8722c34bd71068f923957907
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+      mode: '100644'
+      sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+      size: 8686
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards.md
+    source_file_sha256: b068ddabf04f8841a54df2f0311ea8f574621545c9dfbe92362946f34529905e
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+        mode: '100644'
+        sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+        size: 8686
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: architecture/ddd-cqrs/reactor-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/reactor-standards.md
+  source_file_sha256: 3321a91b15916cfd573f14c484b99170c4bfa3a592ed1ae93b2a505ffcbf1892
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/reactor-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 67c5f6966130e933f5f09e2f239844e62bbb36cc
+      mode: '100644'
+      sha256: 0d590f2c6dfe6ebc38d1cdcb1625ac59bf79aae06b60cce3eb2f126f31a8c9b3
+      size: 4087
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards/reactor-standards.md
+    source_file_sha256: 7bba57e86370fe76a653906013d297142900244d3ed7f0f65f78c93da3047988
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/reactor-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/reactor-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 67c5f6966130e933f5f09e2f239844e62bbb36cc
+        mode: '100644'
+        sha256: 0d590f2c6dfe6ebc38d1cdcb1625ac59bf79aae06b60cce3eb2f126f31a8c9b3
+        size: 4087
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: architecture/ddd-cqrs/usecase-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+  source_file_sha256: 20fa1ebfef5110bfad5cb840f339f53f9c4bcd8ca823797bc4a1941e284d7524
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+      mode: '100644'
+      sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+      size: 9174
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    source_file_sha256: 0c685f7c079e5f63ce0e5b5d6556ccd9fb68026b65d7fc6e89fa26a3802eb678
+    migration_provenance:
+      legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+        mode: '100644'
+        sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+        size: 9174
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: core/csharp-conventions.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards.md
+  source_file_sha256: 02991395daed384d76b444b5af19339a53e0ca086c06110c04fc9a9f34ef71b2
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+      mode: '100644'
+      sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+      size: 8686
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards.md
+    source_file_sha256: b068ddabf04f8841a54df2f0311ea8f574621545c9dfbe92362946f34529905e
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+        mode: '100644'
+        sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+        size: 8686
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: core/host-configuration.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/profile-configuration-standards.md
+  source_file_sha256: 47c03026e27da0134bde44844c9387a82051d040bea3eaf691363ad597bdc01c
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/profile-configuration-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: ceebb2fa3bd8e1a9f3007a7579beadc041d07de2
+      mode: '100644'
+      sha256: 5fe6fd1bc79c3143622683ac71daf8b1f876b0ac71ad43d9e1817daaf4a632a9
+      size: 5645
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards/profile-configuration-standards.md
+    source_file_sha256: 8e6a90489f18c305bd99518c098edd694039856b026ae2266592bf6e08938729
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/profile-configuration-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/profile-configuration-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: ceebb2fa3bd8e1a9f3007a7579beadc041d07de2
+        mode: '100644'
+        sha256: 5fe6fd1bc79c3143622683ac71daf8b1f876b0ac71ad43d9e1817daaf4a632a9
+        size: 5645
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: integration/messaging/transactional-messaging-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards.md
+  source_file_sha256: 9080ae01999ef17a9aabe719dcd7ed0b851cc68399ee5446dfc03014e2b8bfa3
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+      mode: '100644'
+      sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+      size: 8686
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards.md
+    source_file_sha256: b068ddabf04f8841a54df2f0311ea8f574621545c9dfbe92362946f34529905e
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+        mode: '100644'
+        sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+        size: 8686
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: integration/persistence/configuration.md
+  migration_provenance:
+    legacy_path: .dev/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+  source_file_sha256: c0aa75abc23b090ade625f26b0ce142fa0525efd0c97f264817de7841e50dc28
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 49ea5aa3695836b760fdd73bbae14f0f24263df5
+      mode: '100644'
+      sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+      size: 2170
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+    source_file_sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+    migration_provenance:
+      legacy_path: .dev/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/ASPNET-CORE-CONFIGURATION-CHECKLIST.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 49ea5aa3695836b760fdd73bbae14f0f24263df5
+        mode: '100644'
+        sha256: 2e4b0d969f72c0296b83114fc6f6536e58245ed1f5e09a60cfc304bc1eeecb60
+        size: 2170
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+  - path: standards/coding-standards/profile-configuration-standards.md
+    source_file_sha256: 8e6a90489f18c305bd99518c098edd694039856b026ae2266592bf6e08938729
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/profile-configuration-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/profile-configuration-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: ceebb2fa3bd8e1a9f3007a7579beadc041d07de2
+        mode: '100644'
+        sha256: 5fe6fd1bc79c3143622683ac71daf8b1f876b0ac71ad43d9e1817daaf4a632a9
+        size: 5645
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: integration/persistence/projection-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/projection-standards.md
+  source_file_sha256: 59cd44162a785f896108a8cfc4237da206bb3b0fd73135ce8e4816c40c00013d
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/projection-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: a8bcc352c2ff7243a1e4b04c99ea86080eb31362
+      mode: '100644'
+      sha256: e7016eba7ae63efa4c279f2e4288f12aa26f2d7a377bcd13a9c4a93f62a3d907
+      size: 6193
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards/projection-standards.md
+    source_file_sha256: 9a5081a00a15871bee09a3f1ead4ebb17c092a728216cdff42c7f6cd83f000f1
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/projection-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/projection-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: a8bcc352c2ff7243a1e4b04c99ea86080eb31362
+        mode: '100644'
+        sha256: e7016eba7ae63efa4c279f2e4288f12aa26f2d7a377bcd13a9c4a93f62a3d907
+        size: 6193
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: integration/persistence/repository-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/repository-standards.md
+  source_file_sha256: 7c12b49b46653b87731195de438b6aebba9f388564a7de9e0eb193cc4633f853
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/repository-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: d7cc7193cceb22ddb5cb76943a9981d941bf6bcc
+      mode: '100644'
+      sha256: e728b64ed10658622b66463f1d1f85e38542e6bf9c19c455c83965813a94184b
+      size: 12707
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards/repository-standards.md
+    source_file_sha256: a9cc404103ded8df181b07fe1ea10a6f48889b5affb7844a9b8b23356624932c
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/repository-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/repository-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: d7cc7193cceb22ddb5cb76943a9981d941bf6bcc
+        mode: '100644'
+        sha256: e728b64ed10658622b66463f1d1f85e38542e6bf9c19c455c83965813a94184b
+        size: 12707
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: references/policy-rationale.md
+  migration_provenance:
+    legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+  source_file_sha256: 432eccceab0ad6d3351f8d147b2eaf6eabd13bc9dcf001124082425e24381907
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+      mode: '100644'
+      sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+      size: 9174
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    source_file_sha256: 0c685f7c079e5f63ce0e5b5d6556ccd9fb68026b65d7fc6e89fa26a3802eb678
+    migration_provenance:
+      legacy_path: .dev/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/USECASE-COMMAND-HANDLER-RELATIONSHIP.MD
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: b9979fa5f32a1e3087cc7af8b7a1373c4016b9ca
+        mode: '100644'
+        sha256: 12a263b623c280d16dea2b2b6b58d55470e6ce84ea9d206de79f6b67376806e1
+        size: 9174
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: references/troubleshooting.md
+  migration_provenance:
+    legacy_path: .dev/standards/anti-patterns.md
+  source_file_sha256: 830a1cfb9693734b16e8f37d7d2c87e0d6d2998d9bf310c79a0956757ab9185b
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/anti-patterns.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 455ba78f01c7e8f0c5594d7438ba85aac51dccd8
+      mode: '100644'
+      sha256: 28f547761975c7f3160eac6f7374a870d1ab6cf9d4a2de3a7bc98982f1e2827e
+      size: 8734
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/anti-patterns.md
+    source_file_sha256: 0ac00a99cf47cd4afd732a9ca00193684adf3608dc1fa12cca93d9ac57f7aae7
+    migration_provenance:
+      legacy_path: .dev/standards/anti-patterns.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/anti-patterns.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 455ba78f01c7e8f0c5594d7438ba85aac51dccd8
+        mode: '100644'
+        sha256: 28f547761975c7f3160eac6f7374a870d1ab6cf9d4a2de3a7bc98982f1e2827e
+        size: 8734
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+  - path: standards/best-practices.md
+    source_file_sha256: fd5a97c1b8077e90b3782bdfdd0f0bcd48670589664dcff1a204f7ee2972dd20
+    migration_provenance:
+      legacy_path: .dev/standards/best-practices.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/best-practices.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 0e6ae3272fb3bf18be75b7f2c2e85c798045eedb
+        mode: '100644'
+        sha256: 958d8d060f85a43d34cd7295cf00a9def5c839d786051180689aa8d631f43ada
+        size: 6519
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: testing/profile-based-testing.md
+  migration_provenance:
+    legacy_path: .dev/standards/coding-standards/profile-configuration-standards.md
+  source_file_sha256: 35ffdc06aefd9e41a53b90bc7edfcb918d90b2f5901729188c233b27b8e6f4d7
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/profile-configuration-standards.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: ceebb2fa3bd8e1a9f3007a7579beadc041d07de2
+      mode: '100644'
+      sha256: 5fe6fd1bc79c3143622683ac71daf8b1f876b0ac71ad43d9e1817daaf4a632a9
+      size: 5645
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/coding-standards/profile-configuration-standards.md
+    source_file_sha256: 8e6a90489f18c305bd99518c098edd694039856b026ae2266592bf6e08938729
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards/profile-configuration-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards/profile-configuration-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: ceebb2fa3bd8e1a9f3007a7579beadc041d07de2
+        mode: '100644'
+        sha256: 5fe6fd1bc79c3143622683ac71daf8b1f876b0ac71ad43d9e1817daaf4a632a9
+        size: 5645
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+- canonical_source:
+    path: testing/test-standards.md
+  migration_provenance:
+    legacy_path: .dev/standards/best-practices.md
+  source_file_sha256: bc72358f971df8b6ac0a284c454c3cee13899be1ca09fef07214985a6ff2c24d
+  packet_state: identity-allocation-required
+  resolver_disposition: unpacketized-fail-closed
+  reason: Retained guidance has no separately allocated stable rule_id. Moving or consolidating its source
+    does not allocate an identity or adopt it for a target.
+  relocation_provenance:
+    source_identity:
+      path: .ai/assets/tech-stacks/dotnet-backend/standards/best-practices.md
+      commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+      git_blob: 0e6ae3272fb3bf18be75b7f2c2e85c798045eedb
+      mode: '100644'
+      sha256: 958d8d060f85a43d34cd7295cf00a9def5c839d786051180689aa8d631f43ada
+      size: 6519
+    stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+    recorded_hash_matches_source: false
+  consolidation_sources:
+  - path: standards/best-practices.md
+    source_file_sha256: fd5a97c1b8077e90b3782bdfdd0f0bcd48670589664dcff1a204f7ee2972dd20
+    migration_provenance:
+      legacy_path: .dev/standards/best-practices.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/best-practices.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 0e6ae3272fb3bf18be75b7f2c2e85c798045eedb
+        mode: '100644'
+        sha256: 958d8d060f85a43d34cd7295cf00a9def5c839d786051180689aa8d631f43ada
+        size: 6519
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+  - path: standards/coding-standards.md
+    source_file_sha256: b068ddabf04f8841a54df2f0311ea8f574621545c9dfbe92362946f34529905e
+    migration_provenance:
+      legacy_path: .dev/standards/coding-standards.md
+    relocation_provenance:
+      source_identity:
+        path: .ai/assets/tech-stacks/dotnet-backend/standards/coding-standards.md
+        commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+        git_blob: 272453c9c07355a90acb0714ebf2ed72310a8cec
+        mode: '100644'
+        sha256: 31c5ab7526ebdfe553311441f9879bb1d2448aba94be13dfa9c5ae9fc374537e
+        size: 8686
+      stale_catalog_source_file_sha256: 5a44f7bd3566c6df023e745f7024fc6353299497136aa716399f8ca1e570d16d
+      recorded_hash_matches_source: false
+source_provenance:
+  identity:
+    path: .ai/assets/tech-stacks/dotnet-backend/engineering-rule-catalog.yaml
+    commit: 6f5a13046f1978ba4b8701e4ae772faecde2c2ff
+    git_blob: a153141cbfc852feeaef6758afbde688c1a024dd
+    mode: '100644'
+    sha256: e26dffe17074ccdf33a925d865cf2b24216db1d3d8afb25f678fa828aadc2ef4
+    size: 49682
+  meaning: Inert source identity only; never an installed dependency.

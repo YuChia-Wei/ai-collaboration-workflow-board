@@ -1,0 +1,17 @@
+{
+  "name": "workflow-board-dotnet-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/app.jsx --bundle --minify --outdir=dist --entry-names=app && node -e \"require('node:fs').copyFileSync('index.html','dist/index.html')\"",
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

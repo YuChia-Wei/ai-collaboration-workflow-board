@@ -1,0 +1,11 @@
+.fixed-catalog { min-width: 0; overflow-wrap: anywhere; }
+.fixed-catalog ul { padding-inline-start: 1.3rem; }
+.fixed-catalog li { margin-block: .45rem; }
+.fixed-catalog button { margin: .2rem .45rem .2rem 0; }
+.fixed-summary { display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: .88rem; }
+.fixed-fields { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: .35rem .85rem; }
+.fixed-fields dd { margin: 0; min-width: 0; }
+.fixed-fields dt { font-weight: 600; }
+.fixed-catalog pre { max-width: 100%; overflow: auto; }
+.fixed-catalog nav button[aria-pressed=true] { font-weight: 700; text-decoration: underline; }
+@media (max-width: 640px) { .fixed-fields { display: block; } .fixed-fields dd { margin-bottom: .5rem; } }

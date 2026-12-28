@@ -25,6 +25,18 @@ target-adopted; it does not make .NET, a concrete library or infrastructure mand
    domain services and events only when they clarify responsibility. Explain
    which facts must change consistently together and which intermediate business
    states are permitted. Distinguish invariant ownership from references between objects.
+   Trace who may change each fact, which changes advance its revision, and
+   which conflicts must be rejected atomically. For example, two entry points
+   can share a product name and revision while keeping separate receipts.
+   If both read revision 7 and A renames first, B's stale rename must leave
+   revision 8, A's name and existing success receipts intact. Contrast facts
+   with independent lifecycles such as task completion, delivery, deployment
+   attempts and observed environment state. Pass those distinctions onward.
+   Keep local child/value rules with their owner while the root coordinates its
+   aggregate. Distinguish entity-owned calculations using supplied external facts,
+   cross-owner policy, request-shape validation and display-only Query work. A
+   parameter does not itself move a rule to a domain service. Name who acquires
+   external facts and time, and distinguish effective dates from event occurrence.
 4. Describe relevant states, transitions, refusal conditions and domain events.
    Preserve the difference between a business event and an implementation/message
    delivery mechanism. An aggregate boundary is a model proposal, not an ORM mapping.
@@ -35,6 +47,11 @@ target-adopted; it does not make .NET, a concrete library or infrastructure mand
    examples clarify expected behavior; they do not decide fixtures, runners,
    isolation, execution level or test oracle machinery. Missing outcomes remain
    questions to the source owner, not invented assertions.
+   For finite lifecycles, identify all meaningful source states and accepted,
+   refused or specified no-op outcomes. State what root/child facts and events
+   must remain unchanged on refusal; a caller's eligibility question cannot
+   replace the command's enforcement. Carry these outcomes to test design
+   without selecting a runner or inventing fixture machinery.
 7. Identify feasibility obligations for software architecture: required atomicity,
    tolerated intermediate states and cross-owner effects. Do not choose transport,
    persistence, broker, retry or transaction implementation here. If a proposed

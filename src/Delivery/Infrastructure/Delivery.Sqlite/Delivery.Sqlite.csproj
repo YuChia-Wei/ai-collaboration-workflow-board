@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/SqliteSupport/SqliteSupport.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,24 +1,12 @@
-# 固定來源 Catalog 查詢與唯讀相容性 正式測試規格
+# ExternalSources 來源觀察、固定目錄與副本驗收
 
-## 脈絡、類型與來源
+## 測試資料
 
-- 類型：formal-test；操作：normalize；狀態：草案 v2（2026-10-13），全部 `not_run`。
-- 範圍：固定 source snapshot、未知欄位、分頁與唯讀路徑。
-- 行為規格：[source-catalog/queries/catalog.spec.md](../../source-catalog/queries/catalog.spec.md)；測試環境與整體狀態見[共通規則](../README.md)。
-- 文件初始化基準：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；產品／測試來源仍固定 `3e7ee13cda8de27c8a069a062ffd0d289584722e`，兩者不混為新執行結果。
-- 來源權威：Issue #3（updatedAt `2026-10-12T13:28:04Z`）保留 R01–R06／B01–B14／V01–V21；協作精確 wire 以 collaboration-v1 README／schema／vectors 為準；既有相容性來源為 ARCHITECTURE.md、PLATFORM-CONTRACT.md、各 src README 及現存 test source。code-only 回復項目仍為觀察／計畫，不提升為已核准產品要求。
-
-## 環境、資料與隔離
-
-Snapshot 為固定 Git catalog；不能因來源 unknown 或歷史 done/deferred 而捏造 human lifecycle。來源 import fixture 只存在 tests；線上 import endpoint 已停用。
-
-測試層級與真實／替代邊界：固定 catalog／Node SQLite 測試 fixture；非線上匯入能力。每個情境與負例資料列獨立建立 Given，不以表格列順序共用狀態；清理僅針對執行者自己的 fixture，不自動清除 crash orphan；清理依既有授權。
+固定 Git 資料集由測試環境提供。來源 unknown 或歷史 done/deferred 不得推導為人工工作的生命週期。[固定來源目錄](../../source-catalog/queries/catalog.spec.md) 只供查詢。[產品來源副本](../../source-catalog/replica.spec.md) 另有暫存及發布操作，兩者均不取得原始來源的寫入權。
 
 ## GWT 情境與具體斷言
 
 ### FT-S01
-
-來源標籤：FT-S01。層級：固定 catalog／Node SQLite 測試 fixture；非線上匯入能力。
 
 **Given**：catalog installation workflow 同 ISSUE-354 存在 task canonical 及舊重複來源。
 
@@ -28,17 +16,13 @@ Snapshot 為固定 Git catalog；不能因來源 unknown 或歷史 done/deferred
 
 ### FT-S02
 
-來源標籤：FT-S02。層級：固定 catalog／Node SQLite 測試 fixture；非線上匯入能力。
-
-**Given**：catalog legacy `2026-05-dotnet-script-to-analyzer-transition`缺 lifecycle/status/final/time。
+**Given**：來源紀錄 W缺 lifecycle/status/final/time。
 
 **When**：detail/documentread。
 
 **Then**：statusnull、lifecycle 未宣告；一版 snapshot，created_atnull、final 未宣告；不捏造歷史。
 
 ### FT-S03
-
-來源標籤：FT-S03。層級：固定 catalog／Node SQLite 測試 fixture；非線上匯入能力。
 
 **Given**：固定 catalog201WF／1752docs；20unrecorded。
 
@@ -48,33 +32,48 @@ Snapshot 為固定 Git catalog；不能因來源 unknown 或歷史 done/deferred
 
 ### FT-S04
 
-來源標籤：FT-S04。層級：固定 catalog／Node SQLite 測試 fixture；非線上匯入能力。
+**Given**：固定資料集版本為 40 個 `a`，來源工作 `W1` 有文件 `D1` 第 1 版及已知 SHA-256。產品 P 的原生協作也有同名工作及關聯 PBI，人工紀錄中沒有 `W1`。產品 P、Q 均尚未發布來源副本。
 
-**Given**：source snapshot 只讀；已停用 import endpoint；testfixture 暫存 dataset=40 個 a。
+**When**：經 YARP 嘗試匯入固定目錄，並以來源工作 ID 寫入人工日誌。分別以不符的雜湊查原件、損壞測試資料集的原件及目錄。另在 P 以唯讀及可規劃身分暫存副本，重送相同請求，依序測試錯誤內容、缺件發布、補齊後發布及重送發布。
 
-**When**：線上 source-import 有/無 previously-validkey；或 source ID log。
+**Then**：
 
-**Then**：403、不能改 source；fixture stage 同 hash 可 idempotent、wrong hash 拒絕、partial activate 全 rollback、verified activate 保留 unrelated native 與 exact docs。
+- 本機可規劃使用者及唯讀憑證嘗試匯入均得到 403。人工日誌得到 404 `workflow_not_found` 且無回執。固定工作內容及文件原始位元組不變。
+- 以錯誤雜湊讀文件得到 404 `document_not_found`。原件雜湊不符時讀取失敗，目錄雜湊不符時狀態與工作詳情查詢均失敗，皆為 503 `digest_mismatch`。
+- 唯讀憑證暫存副本得到 403。可規劃使用者重送相同暫存請求得到原回執，head 仍為 0。錯誤內容得到 400 `chunk_hash_mismatch`，缺件發布得到 409 `missing_chunks`。補齊後尚未發布的版本仍不可見。
+- 完整發布只推進一次 head 至 1，重送得到原回執。P 能讀回指定版本及精確位元組，Q 的清單仍為空。既有 PBI、協作及固定資料集維持原狀。
+- 已有發布版本時，失敗批次不保留部分寫入，缺件或競爭落敗不得覆蓋既有版本。同一 head 上並行發布最多一個成功。
 
-## 規則覆蓋與排除
+**本機驗收**　[core.mjs](../../../../src/Tests/Acceptance/Board/core.mjs) 的 `verifyReadOnlyCatalog` 使用 `/api/local/source-catalog` 與產品人工紀錄入口，`verifyReplicaPublication` 使用 `/api/local/source-replica/commands` 和 `/queries`。[ReplicaRoundTripTests](../../../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) 的 `Failed_batch_is_atomic_and_byte_budget_reports_the_exact_remaining_chunk` 與 `Only_one_competing_activation_advances_head_and_staged_versions_do_not_replace_published_data` 驗證既有版本及競爭情境。
 
-本檔唯一正式定義的情境為：FT-S01, FT-S02, FT-S03, FT-S04。其他 IDs 是追溯引用，不重複定義。每項成功／拒絕／邊界斷言沿用原始 v1；「來源存在」僅為靜態來源映射，不能把整個 V criterion 標示通過。Issue #3 完整 R/B/V 矩陣見[索引](../README.md)，技術來源及未覆蓋變體見下節。
+**未驗證範圍**　外部提供端如何產生固定資料集、切換啟用版本及失敗時回滾，由提供端另行驗證。產品副本的交易測試無法證明外部提供端具備相同保證。
 
-## 執行與證據界線
+### FT-S05
 
-本次 `not_run`：未執行產品測試、啟動服務、建立真實 browser／Agent session、建置或部署。normalize 只重組文件、改善可讀性並保留來源狀態。來源 fixture、schema 或 assert 名稱不是執行紀錄；future execution 必須綁不可變 commit、scenario/data row、actual identifier、環境、原始輸出及每個 Then 的證據。自我檢查不代表獨立驗收。
+**Given**　隔離產品尚未發布[來源副本](../../source-catalog/replica.spec.md)。
 
-## 未知、衝突與開放問題
+**When**　在 320 × 780 的瀏覽器開啟「來源副本」。
 
-每個來源欄保留的缺口、部分覆蓋、觀察及未實作界線仍有效；不能因移入新目錄而改為 implemented／passed。需要的未定 oracle／真實邊界由原 Issue owner 收斂；不新增 runner、框架、固定批准、產品權限或部署要求。
+**Then**　看得到尚無已發布副本的提示。整頁內容寬度等於 320 CSS 像素，無須橫向捲動。
 
-## 技術 binding 與既有測試來源
+**另待驗證**　有已發布版本時，展開產品權限及匯入限制，將副本工作區從寬版縮至 780 CSS 像素以下。清單與詳情須由並排改為上下排列，篩選控制可換行，長識別不撐寬整頁，所選版本不變。
 
-以下保留原始 actual test identifier／部分來源／缺口；完整具名清冊見[來源清冊](../test-source-inventory.md)。語言、repository adapter、runner 與錯誤 mapping 是技術 binding，與上面的行為斷言分開。
+### FT-S06
 
-| 情境 ID | 既有來源及限制 |
-| --- | --- |
-| FT-S01 | board canonical task wins duplicate ID… |
-| FT-S02 | board snapshot unknowns stay unknown… |
-| FT-S03 | board paged API filters original statuses…；數量僅基準 fixture，不是永遠產品要求 |
-| FT-S04 | contracts completed import endpoint…staging…partial activation…verified activation…；不能把 fixture 當 productionroute |
+**Given**　可規劃使用者準備一份本機來源，含已完成的任務、格式錯誤的任務檔、報告、空檔及二進位檔。
+
+**When**　在 1280 × 800 從「本地 Manifest 與檔案匯入」選擇目錄並開始暫存與啟用。服務已接受啟用後中斷回覆。
+
+**Then**　網頁自動回到該固定版本的看板。本例的暫存、區塊寫入、啟用各只送一次，版本修訂為 1。看板保留原始 `done` 與結果，並提示投影不完整。完整 Manifest 驗證通過，空檔與二進位檔下載後逐位元組符合來源。
+
+**測試入口**　[SourceArchive/browser.mjs](../../../../src/Tests/Acceptance/SourceArchive/browser.mjs) 涵蓋 FT-S05 空清單及 FT-S06。手動輸入操作編號查詢與載有資料的窄版仍需另驗。
+
+### FT-S07
+
+**Given**　依[兩個上下文的責任](../../domain-map.md#externalsources-的兩個限界上下文)，同一個隔離產品的目錄與副本皆從修訂 0 開始。先以操作識別 A 保存一份 partial 的觀察，含 #12 版本 v5。此時已發布副本清單應為空。
+
+**When**　依[副本契約範例](../../../../src/BC-Contracts/SourceReplica/examples.json)接收 logical-0001，發布使用相同識別 A。讀回目錄後，以另一操作將目錄替換為 complete 且零筆，再查觀察回條並重送副本發布。
+
+**Then**　發布後目錄仍是修訂 1、partial、v5。替換後目錄為修訂 2 且清單空白。兩邊各自取得原來的成功回條，副本清單只有 logical-0001，修訂仍為 1。指定版本的檔案仍是 `sample` 加一個 LF。
+
+**測試入口**　[ReplicaRoundTripTests](../../../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) 的 `Observation_and_archive_keep_independent_revisions_and_receipts_for_the_same_product` 使用同一個真實 SQLite 資料庫。這個情境驗證交錯寫入與回條範圍，競爭發布另見 FT-S04。

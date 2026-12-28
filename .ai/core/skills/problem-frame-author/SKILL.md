@@ -1,9 +1,17 @@
 ---
 name: problem-frame-author
-description: Draft or review one bounded commanded-behavior problem frame from selected intent and observations, preserve uncertainty, and create or read exact versioned CBF snapshots when explicitly requested.
+description: Experimental, explicitly selected at installation. Draft or review one bounded commanded-behavior problem frame from selected intent and observations, preserve uncertainty, and create or read exact versioned CBF snapshots for a selected CBF purpose.
 ---
 
 # Problem frame author
+
+Experimental capability: select `problem-frame-author` explicitly through a full
+installation selection. General presets exclude it. Existing explicit selections
+may retain it; installation does not establish method acceptance or execution.
+Explicit opt-in concerns installation. Once installed, an existing project
+decision or the current task's CBF/problem-frame purpose is sufficient to use
+this skill; do not ask again for the skill name or repeat selection approval.
+Snapshot writes still require the operation's existing target write authority.
 
 Use `draft` or `review-draft` through [authoring](references/authoring.md).
 These instruction operations need only selected evidence and an instruction

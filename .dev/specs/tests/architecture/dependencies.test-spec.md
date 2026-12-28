@@ -1,102 +1,37 @@
-# 架構依賴、執行路徑與生成產物 正式測試規格
+# 架構驗收
 
-## 脈絡、類型與來源
+依[領域地圖](../../domain-map.md)判定資料歸屬。依[程式與領域圖](../../../design/board-architecture.md)核對實體專案。以下為驗收條件。執行證據須另記錄實際版本、命令、失敗與未執行的範圍。
 
-- 類型：formal-test；操作：normalize；狀態：草案 v2（2026-10-13），全部 `not_run`。
-- 範圍：Board／local 向內依賴、frontend/backend 邊界與 runtime artifact 約束。
-- 行為規格：[ARCHITECTURE.md](../../../../ARCHITECTURE.md)；測試環境與整體狀態見[共通規則](../README.md)。
-- 文件初始化基準：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；產品／測試來源仍固定 `3e7ee13cda8de27c8a069a062ffd0d289584722e`，兩者不混為新執行結果。
-- 來源權威：Issue #3（updatedAt `2026-10-12T13:28:04Z`）保留 R01–R06／B01–B14／V01–V21；協作精確 wire 以 collaboration-v1 README／schema／vectors 為準；既有相容性來源為 ARCHITECTURE.md、PLATFORM-CONTRACT.md、各 src README 及現存 test source。code-only 回復項目仍為觀察／計畫，不提升為已核准產品要求。
+## 編譯與機械檢查
 
-## 環境、資料與隔離
-
-以指定 commit 的全部來源 modules 與 tracked-file list 為輸入；AST／regex 為靜態檢查，plain repository／clock 為替代 ports。outbox／HTTP asset 使用獨立 ignored runtime fixture。
-
-測試層級與真實／替代邊界：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。每個情境與負例資料列獨立建立 Given，不以表格列順序共用狀態；清理僅針對執行者自己的 fixture，不自動清除 crash orphan；清理依既有授權。
-
-## GWT 情境與具體斷言
-
-### FT-A01
-
-來源標籤：FT-A01。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：固定 baseline 全部 Board domain/application.mjs。
-
-**When**：檢查 Board domain/application modules 的 imports 與平台 API 使用。
-
-**Then**：domain 只 domain，application 只 domain/application；不 import runtime／adapter，不 Request/Response/URLSearchParams/D1 results/SQL/row JSON decoding/system clock/HTTP status。
-
-### FT-A02
-
-來源標籤：FT-A02。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：frontend/backend 所有 modules。
-
-**When**：檢查 frontend/backend modules 的 static imports 與 literal dynamic imports。
-
-**Then**：各自只本側或 contracts；frontend 不能 import backend，backend 不能 import frontend；build composition 可產一 Worker。
-
-### FT-A03
-
-來源標籤：FT-A03。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：pure Board/legacy reducer 輸入；注入 fixed clock/plain repository/catalog。
-
-**When**：以 fixed clock、plain repository/catalog 執行 Board／legacy reducer 與 replay 的獨立資料例，記錄輸入是否變動及 ports 呼叫。
-
-**Then**：reducer 不改 input；plain DTO/decoded records 可運作；replay 不 load/clock/write；Fault 無 HTTP status。
-
-### FT-A04
-
-來源標籤：FT-A04。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：local domain/application 全部 Python AST。
-
-**When**：解析 local domain/application 的 Python AST 並檢查 imports。
-
-**Then**：domain 不 application；兩層不 sqlite3/http/urllib/adapters；composition root 組裝。
-
-### FT-A05
-
-來源標籤：FT-A05。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：獨立 outbox 資料例：`.runtime/layout-check/` 下 ignored、untracked 檔案及 Git 外 path 為允許例，`src/local/outbox.json` 與 tracked `.gitignore` 為負例。獨立 HTTP 資料例：本機服務與搬移後的 `ui.html` 原始 bytes。
-
-**When**：各資料例獨立執行：outbox 資料例呼叫 validate_outbox；HTTP 資料例向本機服務送出 GET `/`，比對回應與搬移後 ui.html 的 bytes。
-
-**Then**：只容許 ignored、untracked runtime／Git 外 path；source／tracked 拒絕；HTTP `/` 提供搬移後 `ui.html` 的精確 bytes。
-
-### FT-A06
-
-來源標籤：FT-A06。層級：靜態來源／合成 ports／本機路徑測試；未執行 build 或部署。
-
-**Given**：package/build artifact 與 tracked file list。
-
-**When**：依 ARCHITECTURE／PLATFORM 的政策檢查 tracked-file list、package 與 build artifact 的路徑及 runtime imports。
-
-**Then**：驗證 product code 在 src、生成 dist/node_modules/runtime 不 tracked、Worker ESM 無 Node-only runtime imports。
-
-## 規則覆蓋與排除
-
-本檔唯一正式定義的情境為：FT-A01, FT-A02, FT-A03, FT-A04, FT-A05, FT-A06。其他 IDs 是追溯引用，不重複定義。每項成功／拒絕／邊界斷言沿用原始 v1；「來源存在」僅為靜態來源映射，不能把整個 V criterion 標示通過。Issue #3 完整 R/B/V 矩陣見[索引](../README.md)，技術來源及未覆蓋變體見下節。
-
-## 執行與證據界線
-
-本次 `not_run`：未執行產品測試、啟動服務、建立真實 browser／Agent session、建置或部署。normalize 只重組文件、改善可讀性並保留來源狀態。來源 fixture、schema 或 assert 名稱不是執行紀錄；future execution 必須綁不可變 commit、scenario/data row、actual identifier、環境、原始輸出及每個 Then 的證據。自我檢查不代表獨立驗收。
-
-## 未知、衝突與開放問題
-
-每個來源欄保留的缺口、部分覆蓋、觀察及未實作界線仍有效；不能因移入新目錄而改為 implemented／passed。需要的未定 oracle／真實邊界由原 Issue owner 收斂；不新增 runner、框架、固定批准、產品權限或部署要求。
-
-## 技術 binding 與既有測試來源
-
-以下保留原始 actual test identifier／部分來源／缺口；完整具名清冊見[來源清冊](../test-source-inventory.md)。語言、repository adapter、runner 與錯誤 mapping 是技術 binding，與上面的行為斷言分開。
-
-| 情境 ID | 既有來源及限制 |
+| 情境 | 可驗證條件 |
 | --- | --- |
-| FT-A01 | architecture.mjs；靜態 regex 可漏動態技巧，不等全部 runtime 依賴證明 |
-| FT-A02 | architecture.mjs；build bundle 另需 artifact check |
-| FT-A03 | architecture.mjs＋platform-ports.mjs six named tests |
-| FT-A04 | test_layout SourceLayout.test_domain_and_application_depend_inward；portable application/adapter 交易協作仍未全抽象 |
-| FT-A05 | layout outbox…／http_serves_relocated_asset… |
-| FT-A06 | ARCHITECTURE／PLATFORM 與初始化後 README。歷史 GAP13：3e7ee13 基準的 README 曾提 src/tools/check_repository.py，但檔案不存在，CI repository job 沒有 policy run；不得列為可執行 gate 或宣稱 active。aa5ba552 初始化已移除 README／ARCHITECTURE 的過時命令與樹項目，文件矛盾已修正；checker 仍不存在，無權威要求本次還原 checker 或新增 CI gate。原文件不修 code／CI 的邊界保留。 |
+| 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、ExternalSources 各有一組 Domains 與 Applications。方案資料夾須對應實體專案目錄的上層。`Tests/` 下的 Node 腳本須以方案檔案顯示在磁碟上相同的子目錄，不能列為 .NET 專案。10 個核心、5 個 SQLite、7 個主機與支援、6 個 xUnit 專案和 1 個效能工具合計 29 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
+| 量測隔離 | [Board.Performance](../../../../src/Tests/Performance/Board.Performance) 只可直接參考組裝層、ProductPlanning.Applications、WorkflowCollaboration.Applications。直接引用任一 SQLite 專案、正式專案反向引用量測工具均須失敗。正式啟動及發行不需要量測工具。 |
+| 建置各業務範圍 | 每個 Domains 可獨立編譯，不參考其他 Board 專案。每個 Applications 的專案參考僅指向同組 Domains。五組在自身的 `Infrastructure` 各有一個 `.Sqlite`，專案參考僅含同組 Applications 及 SqliteSupport。反向參考主機或儲存層須使檢查失敗。 |
+| 跨組組裝 | `WorkflowBoard.Composition` 必須接上五個 SQLite 專案及 SqliteSupport，少任一個或跨層參考皆須失敗。Web API 透過組裝取得應用介面。檢查還原的編譯與執行資產。五個 SQLite 專案、SqliteSupport 與 Microsoft.Data.Sqlite 只能供主機執行，漏帶 DLL 或成為 API 的編譯參考都須失敗。SqliteSupport 無其他專案參考。兩個支援層皆不得執行業務 SQL。 |
+| 寫入所有權 | 核對專案、模組與實作檔名。登錄建立 `products` 與寫入識別欄位，待辦只可更新其中的 `backlog`，舊庫移轉可在交易內建立行事曆表。行事曆、交付、協作、工作紀錄各自寫入自己的資料與操作結果。把正確檔名複製進別組仍須失敗。 |
+| 同組責任 | ProductRegistry 和 ProductBacklog、SourceObservation 和 SourceArchive 各自保有名稱空間及子目錄。共用組件根目錄不得放置儲存介面標記。同組存取和跨組參考都須檢查。 |
+| 外部來源邊界 | 核心及 SQLite 層各以限定型別與別名反例驗證相互參考會遭拒。`SourceArchive.Files` 不得參考其他 Board 專案或匯入 SourceObservation。明文 SQL 中的 `product_catalog`、`catalog_operations` 只由 SqliteProductCatalog 寫入，`source_replica_*` 只由 SqliteSourceReplica 寫入。跨界寫入必須失敗，合法讀取須通過。[反例](../../../../src/Tooling/Architecture/rules.test.mjs)不涵蓋動態 SQL。 |
+| 載入 ArchPrecept | 比對還原與集中管理的版本，依專案、分層及 `Expected` 檢查當次編譯的 SARIF。Product、Backlog、SprintCalendar、CatalogSnapshot 等預期聚合須被辨識。缺報告、設定錯誤、未評估或漏掉預期角色時檢查失敗。分列載入但未辨識角色的專案。 |
+| 對應儲存介面 | [ProductPlanning](../../../../src/ProductPlanning/DomainCore/ProductPlanning.Applications/archprecept.project.xml) 直接指定 IProductRegistry 和 IProductBacklog，[ExternalSources](../../../../src/ExternalSources/DomainCore/ExternalSources.Applications/archprecept.project.xml) 直接指定 IProductCatalog 和 ISourceReplica。每個介面各有一筆完整型別與組件的 `repository` 映射及一筆 `Expected`，兩個專案各辨識兩個儲存介面。 |
+| 核對 APDDD1031 | 對每個預期聚合和實體，以同一型別、角色及規則比對未抑制的 `APDDD0002`。`applicable` 須有方法層級的 `evaluated`，`not-applicable` 另計為無適用方法。只有適用宣告、停用、遺漏或證據矛盾均須失敗。其他規則未提供執行證據時保留未知。 |
+| 驗證規則生效 | 在隔離的測試專案使用相同分析器及儲存庫設定。對同一聚合，傳入 DateTimeOffset 應成功建置，改傳 TimeProvider 應只由 APDDD1031 阻擋。兩次都須查到該方法已檢查。這項對照只證明該規則及受測角色。 |
+
+## 執行入口及資料歸屬
+
+| 情境 | 操作與預期結果 |
+| --- | --- |
+| 前後端分離 | 從 YARP 載入 React 並送出 API 請求。與獨立前端主機比對靜態內容，直接向前端主機請求 API 無法取得產品資料。 |
+| 保護服務入口 | Gateway 轉送 API 前移除用戶端提供的內部憑證，改用服務端的憑證。直接連至 API 的未驗證請求遭拒。 |
+| 驗證資料 | 同一產品的兩筆變更競爭相同登錄修訂時，至多一筆成功。重送同一請求保留原結果，重啟仍可讀回。 |
+| 登錄單一寫入者 | 由產品入口建立空產品，再由協作入口使用當前修訂改名。兩個入口讀到同一 ID、新名稱與同一登錄修訂。使用舊修訂重試新的改名操作應遭拒，名稱、待辦與行事曆修訂維持不變。 |
+| 跨組回復 | 在[實際協作交易](../../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/SqliteCollaborationTests.Projects.cs)略過改名回條寫入。應得到 `storage_unavailable`，登錄原名與修訂 1 不變，操作結果未知。恢復寫入後同操作只生效一次，重送回條相同，登錄為新名及修訂 2。 |
+| 對外回報資料庫失敗 | 讓協作回條寫入中止。以 HTTP 和 MCP 建立同一產品時，兩邊都回報 `storage_unavailable`，HTTP 為 503，MCP 為工具錯誤。產品清單仍為空。恢復後同操作可建立並重送，兩張回條相同。見[實際入口](../../../../src/Tests/Acceptance/Board/mcp-http.mjs)。 |
+| 待辦與行事曆的寫入權 | 依[行事曆與待辦各自推進](../internal-mvp.md#登錄待辦與交付)檢查跨聚合並行與同聚合衝突。另以[隔離的舊格式資料](../../../../src/Tests/ProductPlanning/ProductPlanning.Tests/ProductBacklog/SprintCalendarMigrationTests.cs)驗證拆分後兩份修訂從原值起算，預設、期間、卡片指派、來源版本與回條可重讀。再次開啟時保留兩邊各自的後續變更。若拆分中途失敗，保留原資料供重試。 |
+| 多卡連結原子性 | 同時選取同一產品的原生卡與外部觀察。送出前改變其中一張的版本，建立或補連整筆遭拒。讀回原工作及關聯，不得只增加其中一張。以新操作及有效版本送出，成功回條與選取快照一起可讀。 |
+| 觀察及存檔各自寫入 | 依 [FT-S07](../source-catalog/catalog.test-spec.md#ft-s07) 在同一產品交錯替換觀察、發布副本、重送及讀回。目錄更新不能推進副本修訂或抹去原文，發布不得覆寫目錄或共用回條。 |
+| 交付事實獨立 | 將一張 Story 移至完成，交付修訂及交付證據不變。記錄部署嘗試後，缺少獨立環境讀回時仍不得顯示已確認生效。 |
+| 總覽唯讀 | 查詢 ProductOverview 前後核對工作、登錄、待辦及交付修訂不變。某產品讀取失敗時仍能查看其他產品，失敗者顯示資料缺口。 |
+
+[ArchPrecept 對照測試](../../../../src/Tooling/Architecture/probe.mjs) · [本機驗收入口](../internal-mvp.md) · [本機建置](../../../../src/README.md)

@@ -1,0 +1,6 @@
+<ArchPrecept version="1" layer="persistence">
+  <Role name="repository" metadataName="SqliteSupport.SqliteRepository" assembly="SqliteSupport" />
+  <Role name="db-context" metadataName="Microsoft.Data.Sqlite.SqliteConnection" assembly="Microsoft.Data.Sqlite" />
+  <Expected type="SourceArchive.Sqlite.SqliteSourceReplica" role="repository" />
+  <Expected type="SourceObservation.Sqlite.SqliteProductCatalog" role="repository" />
+</ArchPrecept>

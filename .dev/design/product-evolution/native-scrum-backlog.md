@@ -1,52 +1,49 @@
-# 沒有外部工作管理系統時，如何使用 Scrum Board
+# 產品原生待辦
 
-2026-11-25。使用者即使沒有串接 Azure DevOps、GitHub Issues 或 GitHub Projects，也能從空的 Scrum Board 開始管理工作。本次範圍包含手動建立 Epic、Feature、User Story、Task 與 Bug。使用者建立的待辦由 Board 保存，這個儲存庫自身的開發排程則由 GitHub Issues／Projects 管理。以下說明本次採用的層級、排序、權限與 Bug 關聯。[產品範圍](product-scope.md) · [實體與使用案例規格](../../specs/portfolio/backlog/native-backlog.spec.md)
+產品可以在未選定外部系統時管理自己的工作。規劃項目為同產品內穩定的 ID 與型別，顯示名稱可修改；同名或同編號不足以合併外部工作。Epic、Feature、User Story 與 Task 組成四層，獨立 Bug 可指向受影響的 Story。順序限同一父項，子工作與父工作各有狀態。
 
-## Scrum 如何影響設計
+## 從第一張 User Story 開始
 
-Product Backlog 是為改善產品而持續調整的有序工作清單，其承諾是 Product Goal。Product Owner 對項目的清晰度、順序和透明度負責，可以委派整理工作。細化（refinement）可逐步補上說明、拆分與估量，實際執行的 Developers 負責估量。在 Sprint Planning 中，Developers 與 Product Owner 討論後挑選工作，再決定如何達成 Sprint Goal。因而團隊可以先收錄想推動的工作，再決定何時執行。首片建立項目時只收該類型所需的資料，估算、Sprint、承接人和 workflow 均可留待規劃。[Scrum Guide 2020，Product Backlog](https://scrumguides.org/scrum-guide.html#product-backlog) · [Product Owner](https://scrumguides.org/scrum-guide.html#product-owner) · [Sprint Planning](https://scrumguides.org/scrum-guide.html#sprint-planning)
+團隊想先記下「顧客能查詢可預約的時段」，手上可能還沒有上層需求。空白頁讓規劃者從 Epic、User Story 或 Bug 開始。選 User Story 時，已有 Feature 就直接選取。缺少 Feature 時，可選擇既有 Epic 或在同一張表單填寫 Epic 名稱，一併建立缺少的上層。
 
-Epic、Feature、User Story、Task 和 Bug 是本產品選用的規劃語言。在 Azure Boards 中，Agile 程序用 User Story 表達需求，Scrum 程序使用 Product Backlog Item，Bug 可依團隊工作方式安排。Scrum Guide 對 Product Backlog 的定義容許各領域使用不同屬性。Board 選擇固定四層拆分，另給缺陷獨立入口，目的是讓團隊換一個 session 後仍能理解同一項工作及其上下文。[Microsoft Learn，Azure Boards 的程序差異](https://learn.microsoft.com/en-us/azure/devops/boards/work-items/guidance/choose-process?view=azure-devops) · [Azure Boards 的待辦結構與 Bug 行為](https://learn.microsoft.com/en-us/azure/devops/boards/backlogs/backlogs-overview?view=azure-devops)
+ProductBacklog 仍要求 Story 隸屬於 Feature、Feature 隸屬於 Epic。分三次送出會讓中途失敗的操作留下半套階層。`createStoryWithParents` 在一次待辦修訂內驗證並建立整組，只有 Story 採用表單指定的 Sprint。若期間不存在或任何一層無效，這次新增的卡一張都不會留下。已有 Feature 時沿用一般的新增項目操作。
 
-## 一個產品如何組織工作
+## 從父項辨認範圍
 
-| 類型 | 用來回答的問題 | 建立位置與關係 |
-| --- | --- | --- |
-| Epic | 產品想達成哪一項較大的成果？ | 根層。可含多個 Feature。 |
-| Feature | 為達成這個成果，需要哪一項可辨認的能力？ | 隸屬一個 Epic。可含多個 User Story。 |
-| User Story | 哪一類使用者能得到什麼結果？ | 隸屬一個 Feature。可含多個 Task。描述可逐步細化。 |
-| Task | 要做哪一件具體的工作以支援這個故事？ | 隸屬一個 User Story。這張卡可供規劃，實際執行及承接另由 workflow 記錄。 |
-| Bug | 原本預期的行為和實際觀察到的行為有什麼差異？ | 根層且無子項。回報時填「預期」和「實際」，知道影響哪個 User Story 時可另行連結。 |
+「待辦階層」提供展開、收合與同層拖曳排序。按 Epic 旁的 ＋，表單會選定這個 Epic 作為父項，建立的類型為 Feature。Feature 與 Story 也各自只能新增下一層。移動同一父項下的列只改變先後，保留其父子關係、排期與階段。
 
-採用固定層級後，一張新 User Story 需要先有 Epic 和 Feature，換來一條能從產品成果查到具體工作的路徑。Bug 則可能先由使用者回報，當時連受影響的故事都不知道。將 Bug 放根層能讓團隊立即登錄及排序。後來發現影響哪張 Story，可以更新關聯，Bug 原有的識別與順序仍可追查。第一片只表達一個受影響的 Story。
-
-每個產品的根層有一個順序，每一個父項也各自擁有其直屬子項的順序。新項目放在同層末端，可移到指定同層項目之前或末端。例如根層可把急需修復的 Bug 排到 Epic 前面。兩個不同 Feature 下的 Story 可能都排第一，這只表示各自在其 Feature 內的先後。團隊另以 Sprint 指定某張卡的規劃期間。跨父項的全產品平面排序及跨產品優先順序留待後續選擇。
+打開 Epic 時，詳情直接列出每張 Feature 的類型、標題、階段與 Sprint。總數和已關閉數只計算直屬子項，依各自狀態的開關分類判斷。Feature 下的 Story 或 Task 不會另計入 Epic 的統計。關閉子項不會自動關閉父項，也無法據此判定交付或部署。
 
 ## Sprint 節奏與工作歸屬
 
-Scrum Guide 規定 Sprint 是固定長度、最長一個月的事件，前一個結束後下一個便開始。在 Sprint Planning，Developers 與 Product Owner 討論並挑選工作，Sprint Backlog 還包括 Sprint Goal 與實現計畫。Azure Boards 也可以在專案定義具名的 iteration 及日期，讓團隊選用，再把工作指派到某一期。這些概念提供了「產品行事曆」與「此期選了哪些工作」的分工依據。[Scrum Guide，The Sprint](https://scrumguides.org/scrum-guide.html#the-sprint) · [Sprint Planning](https://scrumguides.org/scrum-guide.html#sprint-planning) · [Microsoft Learn，Iteration Paths 與團隊 Sprints](https://learn.microsoft.com/en-us/azure/devops/organizations/settings/set-iteration-paths-sprints?view=azure-devops)
+在「需求看板 → 設定 → Sprint 排程」管理行事曆。產品預設提供建立時的起始星期與週數。團隊可能只因假期縮短一期，因此建立時調整的週期預設只用於這次新增的期間。若往後也要採用這個節奏，可勾選「將週數與起始星期設為產品預設」。既有期間保有原日期，每張卡可未排期或分派至該產品的一個具名 Sprint。
 
-Board 將節奏設在產品層。起始預設是每兩週一期、星期一開始，團隊可改成 1 至 4 個整週及任一星期幾起始。這是新建 Sprint 的預設規則。規劃者逐期命名並選定符合設定的開始日，系統算出包含首尾兩天的期間。已建立的期間固定，能讓人事後解讀當時選擇哪一期。漏建幾期時允許留下空白，因此 Board 上僅列使用者實際登記的期間。每個產品的期間不可重疊。
+試用時出現兩個問題。建立一期需要先儲存週期，若期間重疊，預設可能已經變更。合併成一次送出後，修改卡片說明仍會讓另一人的建立請求過期。前者要求兩項變更一起成功，後者反映兩個無關操作共用了修訂。
 
-原生 Epic、Feature、User Story、Task 和 Bug 都有一個可留空的 Sprint 選擇。這讓團隊可以先登記一張未排期的 Bug，也可以將父卡與各子卡分配到不同 Sprint。Sprint 只表達該項目的規劃歸屬。進度、同層順序、交付證據與部署紀錄均有獨立的操作。這個模式將 Azure Boards 的具名期間概念用於 Board 私有產品。設定與配卡直接保存於 Board。[項目及 Sprint 的行為規格](../../specs/portfolio/backlog/native-backlog.spec.md#產品的-sprint-規劃)
+在 ProductPlanning 的產品規劃語境內，行事曆與待辦共用產品和 Sprint 的識別，分別由兩個聚合根控制寫入。
 
-## 誰保存什麼
+| 聚合根 | 擁有的資料與決定 | 成功時推進 |
+| --- | --- | --- |
+| SprintCalendar | 每個具名 Sprint 都是有穩定身分的實體。週期設定和起訖期間是值物件。行事曆檢查同產品的期間不可重疊、識別不可重用。 | 行事曆修訂 |
+| ProductBacklog | 每張 PBI 保存所選的 `SprintId` 值物件或留空。換期時核對本產品的既有期間，更新這張卡的引用，保留兩期內容。卡片階層、排序、流程與轉換也由待辦控制。 | 待辦修訂 |
 
-| 責任 | 權威與可觀察結果 |
+畫面同時讀取兩個聚合，依卡片的引用列出各期工作，無須在 Sprint 再維護一份成員清單。每次成功的行事曆操作只增加一次行事曆修訂、產生一張回條。任一期無效或修訂過時，整批期間與預設都維持原狀。
+
+| 意圖 | 行事曆的決定 |
 | --- | --- |
-| 產品待辦內容 | Board 私有產品範圍保存原生項目的身分、型別、父子與受影響 Story、內容、開關狀態及同層順序。修改先驗證與原始讀取相同的待辦版本。 |
-| 外部工作資料 | 外部 catalog 保留其來源、觀察時間、涵蓋狀態與版本。原生項目在另一組資料下讀回，維護者替換一次外部觀察時仍能找到此前手建的工作。外部來源無法讀取時，介面仍可表達未知或過期。 |
-| 執行與接手 | workflow 可引用任意類型的原生項目、外部項目或兩者。一個項目也能支援多個 workflow。關聯保存所選版本。規劃內容後來修正時，接手者仍可辨認當時選了哪一版。 |
-| 角色與授權 | Scrum 的 Product Owner 是工作責任。產品沿用服務解析的 owner、store、project 與既有 read／plan 能力。read 能看見授權產品的資料，可規劃身分可操作該產品。授權範圍不由畫面角色名稱決定。 |
+| 建立一期或連續多期 | `createSprint` 依首日及同一週期連續建立 1 至 52 期，各有自己的身分和名稱。使用者可同時更新產品預設。 |
+| 只改本期 | `rescheduleSprint` 僅調整所選期間，不能與前後期重疊。其他期和產品預設不變。 |
+| 本期及之後 | 同一調整操作從所選期間起，按原有順序以新週期連續重排，消除這些期間之間的空檔，並將新週期設為產品預設。保留前面各期的日期。 |
+| 僅設定往後建立的預設 | `configureSprints` 只更新預設，沿用所有已建立期間的日期。 |
 
-關閉或重開是針對一張卡的明確決定，例如關閉 Epic 後，團隊仍可看見其下開啟的 User Story。執行 Task 完成、workflow 結案、產品項目關閉、成果符合 Definition of Done 及部署各有自己的證據。這次操作只改變所選項目的開關狀態。[Scrum Guide 2020，Definition of Done](https://scrumguides.org/scrum-guide.html#commitment-definition-of-done) · [Workflow 實體規格](../../specs/collaboration/workflow/entity/workflow.spec.md)
+例如把兩週一期的 Sprint 08 縮短為一週。選「只改本期」會保留 Sprint 09 的開始日，中間空出一週。選「本期及之後」則 Sprint 09 緊接 Sprint 08，後續每期與產品預設都改為一週。兩種調整都保留每期的識別與名稱，原來排在 Sprint 09 的卡仍屬於 Sprint 09，卡片版本不變。若要把其中一張卡改排到 Sprint 08，才由待辦改寫那張卡的 `SprintId`。[行為、邊界與例子](../../specs/portfolio/backlog/native-backlog.spec.md#產品的-sprint-規劃)
 
-## 與既有架構的接點
+目前沒有取消或刪除 Sprint 的操作。若未來允許移除已排工作的 Sprint，須先決定如何處理仍引用該期的卡片，以及哪些變更必須一起生效。若同一份行事曆跨產品共用，或排期有獨立的權限與業務語意，再重審限界上下文。
 
-項目維持 open／closed 粗分類，另保存類型所用的詳細工作狀態。團隊可配置流程、記錄交付給指定對象的成果，以及 QA、使用者驗收與正式環境的部署嘗試與讀回。[PBI 狀態、交付與部署設計](pbi-lifecycle-and-delivery.md) · [生命週期與交付規格](../../specs/portfolio/backlog/lifecycle-and-delivery.spec.md)
+## 卡片拖到不同欄位的含義
 
-Scrum Board 的正常入口使用 Portfolio HTTP 契約。服務先依請求身分及產品範圍授權，再由核心判定類型、層級、排序與關聯。儲存邊界以產品為單位保護待辦修訂。成功寫入的內容、順序、修訂和操作回條需能一致讀回。既有 workflow 寫入沿用自己的 revision 和權限。兩者接合於帶來源與版本的工作項目引用，前端不需代替服務建立一致性或判定誰能寫入。[Portfolio HTTP 契約](../../../src/Contracts/PortfolioV1/README.md) · [專案架構](../../../ARCHITECTURE.md)
+「需求看板 → 設定 → 狀態流程設定」決定每種卡片允許的轉換。狀態看板上的拖放與「移動」共用這些限制。一般階段可直接轉換，特殊的 Bug 結案要先提供原因與處置，重複回報還要指定原始 Bug。待辦只在接受轉換後記錄新階段與歷程。
 
-既有外部卡保留 repository／Issue／來源版本的識別。原生卡由 Board 產品內的穩定識別定位。這使同名工作可以並列、舊工作可以接手，也避免用虛構的 repository 或 Issue 編號換取相容。此次支援原生資料與受控外部觀察同時可讀。將原生卡發佈成外部 Issue、匯入時判斷重複、決定同步方向或衝突時由誰採納內容，要待未來實際整合時各自決定。[GitHub 整合路線圖](board-roadmap.md)
+「已交付」和「已部署」由 Delivery 根據受領人、範圍及環境證據判定。拖入這兩欄只能開啟對應的登錄表單。完成 Story、登記交付草案或新增部署嘗試都不能單獨證明里程碑成立。[交付與環境讀回](../board-journeys.md#delivery)
 
-目前的 D1 adapter 以 owner、store、project、item_id 保存項目。同層位置、項目修訂與內容寫在原生待辦表中，工作關聯則保留所選版本的快照。這讓舊資料庫可以新增待辦表，舊 workflow 的外部參照繼續用原格式解讀。有關實際部署及資料庫遷移的驗證，應查該環境採用的版本。[原生項目規則](../../../src/Core/Workflows/Domain/native-backlog.mjs) · [D1 儲存介面](../../../src/Infrastructure/Persistence/D1/portfolio-repository.mjs)
+執行工作可引用規劃項目的穩定識別和選取時的來源版本。變更工作關聯使用 workflow 修訂；使用者可以從工作回到規劃項目。[工作關聯](../../specs/portfolio/product-board.spec.md)

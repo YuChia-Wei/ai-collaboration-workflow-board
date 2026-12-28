@@ -9,24 +9,20 @@ selection and bounded single-stage request with its owner. AI-context audits,
 context maintenance, installation and release administration retain their own
 owners; their presence does not turn them into product development stages.
 
-Choose direct work or a durable workflow from the project's actual policy and
-handoff needs. Use its existing record format, templates, location and supported
-writer when selected. Do not create a second store, convert old records or impose
-one workflow, branch, Issue or approval per skill invocation. If no project record
-format is selected, a concise plan and progress in the conversation suffice
-unless durable handoff is required. Resolve that handoff format before depending
-on persistence; do not invent a schema or claim a conversation is durable state.
+Use the project's workflow policy and handoff needs. Do not impose a workflow,
+branch, Issue or approval per skill. Preserve existing formats, templates,
+locations and writers. Never create a second store. Without a selected format,
+keep the plan and progress in conversation unless durable handoff is needed.
+Resolve that format first. Never invent a schema, convert old records or treat
+chat as durable storage.
 
-When the project explicitly selects a workflow-record entry, obtain bounded
-context through that entry and retain its complete provider/store/workflow
-reference. Read required documents at their returned revisions; keep missing or
-truncated context visible. Submit a checkpoint only with the expected input
-revision, source identity and a stable operation ID. Reconcile an uncertain
-write through the same provider's operation result before retrying. An unavailable
-provider never authorizes a fallback write or a new writable copy. These are
-conditional consumer instructions, not a requirement to install a store or a
-claim that this instruction package supplies one. Existing project writers and
-formats remain valid when no common entry is selected.
+Only when the project selects a workflow-record entry, use it for bounded
+context. Keep the full provider/store/workflow reference. Read required
+documents at the returned revisions and disclose missing or truncated content.
+Checkpoint with the expected revision, source identity and stable operation ID.
+Resolve uncertain writes through the same provider's operation result before
+retrying. An unavailable provider cannot authorize a fallback write or a
+second writable copy.
 
 Group work that shares one outcome, authorization, review and integration
 boundary. Sequence dependencies; parallelize only independent work with suitable
@@ -35,53 +31,94 @@ the project's writer and review isolation rules.
 
 ## Resolve issue operations
 
-For both `orchestrate` and `resume`, read and validate the current optional
-[issue-operation settings](issue-control.md) before selecting issue tools. Missing
-or empty settings choose no framework route. An explicit experimental or project
-route must be available; never silently fall back. Configuration changes do not
-migrate items, change their provider references or grant permission.
+For each `orchestrate` or `resume`, use only the configuration explicitly
+selected by the caller or target. No selection means package defaults.
+Never search for or create a file. Reread any selected file each time.
+
+- For a selected file, require a JSON object with integer `config_version: 2`
+  and only optional `skills` and `constraints` objects. Reject duplicate keys,
+  nonfinite values, invalid Unicode and non-object namespaces. Validate only
+  `skills.software-development-orchestrator` (absent means `{}`) against its
+  [schema](../schemas/issue-control-settings.schema.json). Ignore other
+  namespaces and local or invocation overrides. Block issue work if the
+  selected file is missing, unreadable or invalid. Never default on error.
+- **No issue read or write needed** — Keep any item references. Skip the
+  routing guide and provider calls. A reference alone requires neither.
+- **Issue work needed**, including a lookup required by project policy —
+  Apply [issue routing](issue-control.md) before selecting tools, even with
+  default settings. Settings select a route and grant no permissions.
+  Verify authority and availability separately. Never substitute an
+  unavailable explicit route. Continue independent authorized work.
 
 ## Resolve capabilities and sequence stages
 
-Plan only the stages needed to reach the accepted outcome. For each, identify
-its goal, inputs, output, owner, dependencies, check and pending decision. Already
-accepted requirements, designs and specs are inputs; do not repeat their authoring
-merely to fill a pipeline. Route an unexplained failure to diagnosis before
-assuming a repair. Implementation may follow an already settled technical design
-without another architecture pass.
+For affected operations resolve team requirements first. If adopted, use
+engineering-policy with the team's explicit decision. Required means stop
+dependent work without an eligible match. Prefer a verified preferred route,
+use optional ones only for a concrete need and never run disabled routes.
+Local preferences can order approved alternatives only. Ignore them in CI.
+Probe the current worktree, revision, solution, operation and permissions anew
+after edits, upgrades or host changes. Stale or empty indexes prove no absence.
+For docs alone, avoid IDE setup. Keep required build and test gates independent.
 
-During task planning, identify each validation's purpose, expected evidence,
-owner, trigger and execution point. Distinguish mandatory target gates and
-accepted acceptance requirements from checks conditional on an anticipated
-impact. Schedule shared cross-task validation at the appropriate integration
-point instead of repeating it for every task, unless changed inputs or required
-gates justify another run. Keep this in the existing plan, not a new test ledger.
-The plan is provisional where impact is not yet known: implementers reconcile
-it with actual changes and return wider impacts or scheduling changes here.
+Start with one capable everyday model and bounded context. Reuse verified
+facts until affected. On quota exhaustion, missing models or restricted
+services, continue deterministic work and explicitly allowed alternatives.
+Retain required independent checks. Escalate only for a named unresolved risk
+within approved cost and data boundaries. Retry after a relevant change only.
 
-Resolve each capability through explicit user selection, then the project's
-selected route, then available skill descriptions and operation contracts. These
-bundled IDs are candidates when installed, not mandatory dependencies:
+Choose stages for the remaining decisions. Use accepted requirements, designs
+and specs directly, retaining their source, scope and status. Reopen only a
+gap or conflict that affects the outcome. Diagnose an unexplained failure
+before choosing a repair.
 
-| Needed capability | Bundled candidate | Boundary |
+In the existing plan, identify the owner, inputs, output and dependencies of
+each needed stage. For each check, state the claim, expected evidence, owner
+and trigger. Preserve required gates and accepted cases. Plan shared checks
+once where their inputs come together. Implementers refine conditional checks
+as the actual impact becomes clear.
+
+## Choose the next work from the unresolved question
+
+Keep the user's selection first, then the project's route. Skip the table for
+a settled handoff. For an unresolved owner, match the output to the available
+skill's description and operation. These defaults apply only when installed.
+
+| Unresolved question | Needed output | Default candidate skill |
 | --- | --- | --- |
-| Requirements | `requirement-author` | PRD, Feature and general requirements; bounded exploration when needed. |
-| User Stories | `user-story-author` | Independent plan/draft/normalize or whole/selected-AC requirement review when available; no required upstream authoring stage. |
-| Specifications | `spec-author` | Production, entity or adapter system specifications grounded in requirements and accepted design. |
-| Problem framing | `problem-frame-author` | Commanded behavior and identified sources. |
-| Domain modeling | `domain-model-designer` | Explore language/model uncertainty; design/review responsibility, state, invariants and business consistency. |
-| Software architecture | `software-architect` | Design/review software structure, dependencies, ports and technical mechanisms against accepted behavior/model. |
-| Test design | `test-designer` | General test designs and formal test specifications; design/review, without implementation or execution. |
-| Slice implementation | `slice-implementer` | One accepted behavior, coordinated refactor or concrete test slice and its immediate checks. |
-| Local change | `local-change-implementer` | One technical target and operation preserving public contracts and the bounded dependency radius. |
-| Diagnosis | `diagnostic-analyst` | Causal investigation of an observed symptom and a repair proposal; grants no repair authority. |
-| Code review | `code-reviewer` | Defect findings in selected executable code, a diff or concrete implementation guidance. |
-| Selected compliance | `spec-compliance-validator` | Complete criterion/evidence coverage or assessment in a fixed scope, when requested or required. |
+| What value, behavior or business policy should the product deliver? | A clarified requirement, PRD or Feature with observable acceptance and any decision still owed by the stakeholder. | `requirement-author` |
+| How should this user outcome be split, expressed or reviewed as a Story? | A Story plan, draft, normalized Story or review of the whole Story or selected acceptance criteria. | `user-story-author` |
+| Who owns a business rule, state change or consistency requirement? | Clarified domain language, a model or a review of its responsibilities and invariants. | `domain-model-designer` |
+| How can someone find an action on a website, understand its result and recover from a mistake? | A proposed journey, responsive layout and observable states, or a critique of the supplied interface. Leave implementation and test design with their owners. | `ui-ux-designer` |
+| Which structure or mechanism can meet the accepted behavior and quality constraints? | A design or review of dependencies, ports and integration mechanisms. Refer any required business-rule change to its owner. | `software-architect` |
+| How should general contracts or representative product histories be expressed? | A scoped System Specification or directly authored Behavior Scenarios, embedded or standalone, using existing sources, IDs and confirmation states. The product behavior manual links both for human reading. | `spec-author` |
+| Is a proposed mechanism feasible? | Evidence from an authorized lookup or bounded experiment with success and refutation signals and a stopping condition. | Direct investigation under project policy |
+| Where and how can the behavior be verified? | A test design, formal test specification or design review identifying the boundary, data and independent source of expected results. | `test-designer` |
+| Why does observed behavior differ from the expected result? | Causal evidence, remaining uncertainty and a repair proposal. | `diagnostic-analyst` |
+| Can one technical operation and its direct callers preserve the accepted contracts and responsibility boundaries? | A bounded implementation and immediate checks, including any necessary direct call-site edits. | `local-change-implementer` |
+| Must implementation coordinate responsibilities for one behavior or refactor, change a public contract, or deliver a concrete test slice? | One coherent increment with its internal edits and verification across the affected boundaries. | `slice-implementer` |
+| What defects are present in this code, diff or concrete implementation guidance? | Review findings against intended behavior and target rules. | `code-reviewer` |
+| How will every selected criterion be checked, or does a fixed subject satisfy it? | A coverage plan, specification review or evidence-based assessment when requested or required. | `spec-compliance-validator` |
+| What happened when a selected check ran? | Actual results from the target's commands and prerequisites. | Direct test execution under target policy |
 
-Test execution uses target-owned commands and prerequisites; no dedicated test
-skill is required. Domain-model, software-architecture and test-design artifact
-reviews stay with their respective owners. Do not route every review to the code reviewer or introduce
-compliance solely because this skill was selected.
+The experimental `problem-frame-author` requires explicit installation selection.
+When it is installed and an existing project decision or current task selects a
+problem frame/CBF purpose, use it directly without requiring the caller to name
+the skill or repeat approval. Preserve existing snapshot write authority.
+Do not install it as an ordinary default stage. Ordinary
+requirements, specifications and compliance work remain independently usable.
+If selected CBF structural evidence is required, use a genuine supplied owner
+result or the explicitly selected author; without either, report that structural
+coverage unavailable and continue only unaffected work.
+
+Reassess scope before the first edit that would exceed a local operation.
+Several direct callers can stay local. A single file can require a slice if it
+changes a public contract or coordinates responsibilities. Identify the behavior,
+affected boundaries and checks that must move together. When the wider slice
+fits accepted decisions and existing authorization, select it and carry the
+local findings forward. If a compatibility, business or scope decision is open,
+return that decision to its owner before dependent edits. The slice owns its
+internal local operations without a handoff per method.
 
 Read the selected owner's entry and applicable operation before applying it.
 If no matching skill exists, direct execution of a bounded capability may remain
@@ -90,23 +127,9 @@ required capability, permission or evidence is unavailable, mark that stage
 blocked and continue independent authorized work. A similarly named skill is not
 proof of equivalent scope, availability or output.
 
-## Choose the next work from the unresolved question
-
-| What blocks the selected outcome? | Needed judgment |
-| --- | --- |
-| Value, expected behavior, business policy or acceptance | Requirement/Story authoring and the actual stakeholder decision owner. |
-| Language, state, consistency requirement or model responsibility | Domain-model exploration/design; do not choose storage to resolve business ambiguity. |
-| Dependencies, integration, quality or a mechanism/model conflict | Software architecture; return any required business-rule change to its owner. |
-| Accepted decisions need a precise contract | Specification authoring; reuse the existing sources and IDs. |
-| Technical feasibility lacks evidence | A bounded authorized lookup or experiment with a question, scope, success/refutation signals and stopping condition. |
-| Verification boundary, data or independent oracle is unclear | Test design; unresolved expected business behavior returns to its source owner. |
-| Observed failure has no established cause | Diagnosis before assuming a repair. |
-| Accepted behavior and implementation authority are sufficient | Direct local/slice implementation and necessary checks. |
-
-Select one observable increment and solve only its blocking unknowns. Existing
-requirements/models/designs/specs can be reused without a fresh authoring pass.
-An experiment reports actual observations and limitations; a prototype does not
-become production and an AI-generated hypothesis is not stakeholder agreement.
+Resolve the blocking unknowns of one increment at a time. Keep experimental
+observations and limitations separate from production acceptance and
+stakeholder decisions.
 
 Use feedback to select the next work: an example contradicting a rule returns
 to requirements; unclear invariant ownership to domain modeling; an infeasible
@@ -124,97 +147,88 @@ record family or per-skill task/agent is required.
 
 ## Public requirements and workflow records
 
-Public Issues, Epics, Features and Stories MUST contain understandable requirements,
-functional discussion, dependencies and feature completion summaries. Execution authorization
-and its approval/revision history, agent handoff and resume checkpoints MUST use the selected
-workflow mechanism; never publish them in an Issue body or comment. If the workflow
-is unavailable, report the missing persistence or blocked handoff instead of falling
-back to the Issue system. Do not force a particular provider or storage product.
-Product decisions, supported requirement revisions/status and product
-permission/approval behavior remain valid requirement content. Before
-any public work-item update, check this semantic boundary and keep execution
-context separate; a requirement link does not itself authorize execution.
+Public Issues, Epics, Features and Stories must explain requirements,
+functional decisions, revisions, status, dependencies and completion.
+Product permissions belong there too. Before each public update, exclude
+execution approval and its history, agent handoffs and resume checkpoints.
+Those must use the selected workflow. If unavailable, report the gap.
+Never use an Issue body or comment as a fallback, impose a provider or
+treat a requirement link as authorization.
 
 ## Execute and hand off
 
-Carry existing approval and the user's constraints into every stage. Resolve a
-pending requirement, design or specification decision before dependent
-implementation. Do not ask again when current authorization already covers the
-action. A plan, diagnosis, review or installed capability supplies no additional
-permission. Push, PR, merge, release, provider writes, credentials and adoption
-use their actual owners and separately applicable authorization.
+Carry forward the accepted sources, resolved decisions, constraints,
+authorization and relevant results. Give the next owner the remaining
+question and affected scope. A stage change alone needs no fresh approval,
+specification or test run. Analysis and review grant no new authority.
+Resolve a new conflict before dependent work.
+Push, PR, merge, release, provider writes, credentials and adoption each
+require applicable authority.
 
-Before delegation, select the least costly model and supported reasoning effort
-sufficient for the concrete task under the target's adopted model policy. Prefer
-deterministic tools for mechanical work. Include task category, model, effort,
-selection reason and existing authority in the handoff. Never substitute parent
-inheritance for missing selection. Reconcile runtime profile/environment overrides
-and confirm actual invocation identity; static selection is not availability or
-billing evidence. Use fresh bounded context when full-history forks cannot change
-model. Missing policy or unavailable choice stops that delegation. Escalation
-outside the approved model/effort range needs explicit authority. Keep rapid model
-preferences project-owned, separate from managed skill/role bytes; package updates
-do not adopt or replace them. Reuse an existing approved choice without asking again.
+Apply the selected specialist skill in the current session when it can complete
+the stage with the context and authority already available. Prefer deterministic
+tools for mechanical work. Honor explicit executor choices and the target's
+writer and independent-review rules.
 
-When the target has selected a sub-agent resource registry, resolve the purpose
-and adapter through its explicit route before selecting the model. Verify the
-project package and runtime projection or the selected installed framework entry.
-Keep custom authoring outside managed core. An overlapping upstream capability
-is a comparison candidate, not automatic replacement authority. Use the selected
-resource manager for project-entry adoption/rebinding and the installation owner
-for managed drift; preserve baseline, local intent and unknown entries. Coverage,
-owner adoption, file readback and runtime discovery are distinct observations.
+For example, one executor can change a behavior, its callers and its tests as
+one slice. If the user assigns that slice to a worker, keep it together there.
+When the target requires independent review, give the reviewer the fixed change
+and acceptance criteria separately from the author's work.
 
-Give each specialist or delegated worker a bounded handoff: goal and non-goals,
-source/artifact identities, accepted decisions and current approval, owned
-paths/operations, expected output and check, dependencies, stop conditions and
-the integration owner. Include workflow/task IDs only when the project selected
-them. Load any applicable target delegation or role contract. Do not fabricate
-an invocation, model identity, independence or result from a dispatch description.
+Delegate when required or when an isolated assignment offers a concrete benefit,
+such as investigating two independent upgrade paths in parallel. For a delegated
+assignment, follow the [worker selection and handoff instructions](delegation.md).
 
-Apply the selected specialist instructions directly or genuinely delegate when
-supported and useful. Review its actual result against the stage criteria before
-dependent work. Preserve domain findings and uncertainty; an aggregate summary
-must not replace the specialist's evidence with the orchestrator's assertion.
-Reconcile conflicting outputs with their owner rather than silently choosing
-one or widening the change.
+Before splitting, assign one integrator and owners for shared solutions,
+packages, assembly wiring, contracts, acceptance scripts, CI and Git. Isolate
+writers. Agree on handoff checks and integration order. Check each proposed
+commit against its own tree for references, projects and runnable test entries.
+Review each stage against its criteria before dependent work. Resolve
+conflicting results with their owners and retain their original evidence.
+At milestones, perform required clean restores, builds and affected tests.
+Verify the integrated tip against its own gates. A worker's result alone
+cannot establish a commit, integrated build or hosted check.
 
-During implementation, reconcile the planned checks with the actual diff,
-semantics and direct dependencies; confirm necessity before each selected test
-execution. Add or narrow conditional checks as actual impact becomes known,
-without silently dropping mandatory target gates or accepted acceptance
-requirements. Resolve a change to those requirements with their owner. After
-implementation, confirm that the required acceptance evidence is complete.
-Bug reproduction, TDD and incremental checks may run before or during edits
-when they have a concrete purpose; this is not a wait-until-the-end rule. Ordinary prose or whitespace without parsing, schema,
-output or behavior effects needs no test solely because an edit, file extension
-or path exists. Whitespace affecting those contracts needs relevant checks;
-investigate unclear impact before selecting a check. Use the affected existing
-cases and supported project commands, preserving mandatory target gates,
-security and release obligations.
+## Reuse evidence by claim
 
-Large integration, E2E, usability, full installation/upgrade and high-cost AI checks
-require a clearly affected behavior/boundary or an explicit user request or accepted
-acceptance criterion. Do not expand to full model, installation, upgrade or
-E2E matrices by default. A report, handoff, changed SHA or historical example
-alone does not select a test. A concise reason in the existing result is enough;
-add no reuse receipt, ledger, complete hash inventory or classification platform.
+Compare each conclusion with the original subject, check, inputs and
+dependencies. Use the actual diff and relevant environment. Retain failures
+and observe any mandatory freshness rule before accepting earlier results.
+
+| What changed? | Action |
+| --- | --- |
+| Only the stage, executor or commit identity | Verify relevant content and rules are equivalent. Cite the original result and why it applies. Never relabel it as a new run. |
+| Behavior, data, fixtures, assertions, dependency or relevant environment | Identify which claim lost support and why. Recheck that part and keep independent results. |
+| Impact or original evidence is unclear | Inspect the specific gap. Leave the claim unverified until supported. |
+| The user or target requires a fresh check or independent review | Obtain it on the required subject, even if local results still apply. Read live provider state when the decision depends on it. |
+
+Confirm necessity before execution and coverage afterward. Preserve security,
+release and acceptance obligations. Only their owner may change requirements.
+Use the target's supported checks, including reproduction, TDD or incremental
+runs when useful. Prose or whitespace needs testing when it affects parsing,
+schema, output or behavior. Large integrations, end-to-end, usability,
+installation, upgrade or costly AI checks need an affected boundary or an
+explicit request or accepted criterion. Explain reuse and omissions briefly
+in the existing result. No separate receipt or exhaustive inventory is needed.
 
 Record prerequisites, environment and actual outcomes. Unit,
 fixture or static evidence cannot satisfy a criterion requiring integration,
 native, hosted or product execution. Keep failed attempts and distinguish
 `passed`, `failed`, `blocked-by-environment`, `not-run`, `not-applicable` and
 owner-authorized deferrals. Never turn an environment blocker or deferral into a
-pass. Use the target's long-running validation and retry contract when applicable;
-do not manufacture an unavailable external execution route.
+pass. Follow the target's long-running validation and retry contract when applicable.
+Do not manufacture an unavailable external execution route.
 
 ## Resume and close out
 
 For `resume`, read the checkpoint and current artifacts, repository identity,
 uncommitted changes, permissions and selected capabilities. Reconcile completed
 work, dependencies, evidence freshness, outstanding approvals and next actions.
-Do not restart completed stages or reuse stale evidence without the project's
-required proof. Preserve stable IDs/history through the selected record owner.
+Keep IDs and history with the selected record owner. Check
+[issue needs](#resolve-issue-operations) and [reuse by claim](#reuse-evidence-by-claim).
+For example, a verified parser fixture can still cover unchanged parsing
+after an export change. Check the new output separately. Revisit parsing
+if its inputs change.
 Unknown authority or conflicting state blocks only the affected continuation.
 
 Before closeout, compare the actual results with acceptance and retain every

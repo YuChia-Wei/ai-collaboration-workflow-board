@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <ArchPreceptVersion>0.3.0</ArchPreceptVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="ArchPrecept.Analyzers.Core" Version="[$(ArchPreceptVersion)]" />
+    <PackageVersion Include="ArchPrecept.Contracts.Domain" Version="[$(ArchPreceptVersion)]" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <!-- Keep native SQLite security fixes ahead of the SQLitePCLRaw bundle minimum. -->
+    <PackageVersion Include="SQLite" Version="3.55.0" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+</Project>

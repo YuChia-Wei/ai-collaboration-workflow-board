@@ -1,0 +1,11 @@
+{
+  "config_version": 2,
+  "skills": {
+    "adr-author": {
+      "store": {
+        "root": ".dev/design/decisions",
+        "tracking": "tracked"
+      }
+    }
+  }
+}

@@ -20,11 +20,11 @@ remains usable independently, and neither candidate is a package prerequisite.
 
 Read [the initialization method](references/initialize.md) for either operation.
 Read [project structure guidance](references/project-structure.md) when selecting
-document destinations or initializing an empty repository. The
-[AGENTS seed](templates/public-root/AGENTS.md) evolves the former init baseline:
-retain its collaboration intent, resolve navigation from the actual target and
-derive repository facts from evidence. These are authoring resources, not files
-to copy indiscriminately or schema-bound records.
+document destinations or initializing an empty repository. Adapt the
+[AGENTS seed](templates/public-root/AGENTS.md) for a missing root. Start with
+verified project facts and essential safeguards. Use the method's
+[task-specific routes](references/initialize.md#add-routes-only-where-applicable)
+only for applicable capabilities. Leave unused procedures out of the entry.
 
 The [product context seed](templates/project-context.md),
 [collaboration baseline](templates/ai-collaboration.md) and

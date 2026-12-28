@@ -2,29 +2,18 @@
 
 ## Read and validate at each operation
 
-The caller or target rules explicitly select the project configuration file.
-Do not infer it from the current directory, search ancestors or write a default
-file. No selected file means package defaults. An explicitly selected missing,
-unreadable or malformed file is unavailable, not an empty selection. Read it
-again for every `orchestrate` or `resume`; installation does not cache the choice.
+Use the [current project selection](orchestrate.md#resolve-issue-operations)
+from this `orchestrate` or `resume` operation. Revalidate if it changes.
+Installation does not cache this choice. This package adds no settings
+writer, discovery process or store.
 
-The project JSON envelope has exact integer `config_version: 2`, optional `skills`
-and optional `constraints` objects, with no other top-level keys. Reject duplicate
-keys, non-JSON/nonfinite values, invalid Unicode and non-object namespaces. Foreign
-namespace objects remain inert. Select only
-`skills.software-development-orchestrator`; absent namespace means `{}`. Do not
-apply local/invocation overrides or constraints from other packages to this choice.
-This instruction package adds no settings writer, discovery process or store.
-
-Before any issue operation, validate the selected namespace using the complete
-[settings schema](../schemas/issue-control-settings.schema.json). Its exact rules
-are: the namespace is an object with only optional `issue_control`; that value is
-an empty string or one of the two exact objects below. Reject null, whitespace-only
-strings, unknown modes, unknown fields, incomplete objects and implicit route
-coercions. Project routes have 1–4096 characters, no newlines and no leading or
-trailing whitespace. Validate before checking route availability; invalid settings
-must not become the empty/default mode. If validation cannot be completed, stop
-issue operations and report the missing validation rather than invent a choice.
+Before any issue operation, require a valid selection under the complete
+[settings schema](../schemas/issue-control-settings.schema.json). Only
+`issue_control` is allowed in this namespace. Accept omission, the empty string
+or one of the exact objects below. Project routes have 1–4096 characters,
+no newlines and no surrounding whitespace. Reject coercion and unknown fields.
+If validation failed or is incomplete, report the gap and stop issue operations
+before probing any provider.
 
 | Setting | Selected behavior |
 | --- | --- |

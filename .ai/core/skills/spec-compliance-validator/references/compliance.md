@@ -33,11 +33,23 @@ unavailable runtime coverage together. Report all real failures/skips unchanged.
 
 ## Consume the actual CBF owner result
 
-For `problem-frame.cbf@1.0.0`, select `problem-frame-author@0.1.0` and its public
-`problem-frame-author.fs` inspect/validate result, with exact operation provenance.
+Ordinary specifications and behavior examples need no CBF conversion or author
+installation; use their selected format and source evidence independently.
+For explicitly selected `problem-frame.cbf@1.0.0`, consume a genuine supplied
+owner result or explicitly select the experimental `problem-frame-author` package
+and obtain its public `problem-frame-author.fs` inspect/validate result, with exact
+operation provenance. Bind the actual selected package version and its support
+for this exact schema/structural-result contract; do not assume availability from
+a preset or silently install the author.
+An already installed author may be used directly for an established project CBF
+decision or current CBF purpose; no repeated skill-name or opt-in confirmation
+is required. Preserve the existing operation authority for snapshot writes.
 Use the selected owner's `references/operations.md` as the interface authority;
 never copy its parser/schema or privately broaden version support. Missing owner
-reader means structural stage unavailable; ordinary text reading is not a substitute.
+reader and no genuine supplied owner result means structural stage unavailable;
+ordinary text reading is not a substitute. Continue unaffected semantic planning
+with that limit visible, and never claim compliant-within-scope when required
+structural evidence is unavailable.
 For another format, the caller names its actual owner/reader/version and limits.
 
 The response must have outcome ok, mutation_state none for read operations,
@@ -97,6 +109,14 @@ A unit/mock observation cannot satisfy a criterion requiring real transaction,
 database, broker or external-system execution. Preserve required evidence levels.
 
 ## Subject and evidence bindings
+
+Keep specification, design, implementation, discovery, execution, selected
+compliance, integration, hosted checks and user acceptance distinct in the
+existing record. Bind each claim to revision, entry, environment, actual result
+and limits. Counts, commit order, analyzer loading and local success cannot
+establish later stages. For claimed TDD require observed behavioral Red,
+same-case Green and verification after refactoring. Keep an already passing
+case as regression evidence. Never infer Red from a broken runner or zero tests.
 
 Bind artifact family/version/logical ID/raw SHA-256; each normative source's
 revision/digest/authority; exact target commit or explicit file/content identities

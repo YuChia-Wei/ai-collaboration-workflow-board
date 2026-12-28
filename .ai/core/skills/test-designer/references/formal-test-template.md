@@ -3,8 +3,11 @@
 Read this only when the requested output is a formal test specification and the
 target has not supplied a preferred template. It is ordinary prose guidance,
 not a schema, runner or prerequisite for implementing complete supplied designs.
-Test-designer owns the test reasoning and artifact; production, entity and
-adapter specifications retain their own sources and authoring responsibility.
+Test-designer owns engineering verification reasoning and this artifact.
+Product-facing System Specifications and Behavior Scenarios, including standalone
+histories, belong to `spec-author`. Reuse their sources and IDs; select formal
+documentation for a concrete project/handoff need. Cases follow requested scope,
+without mandatory normal/rejection quotas.
 
 Preserve the target's format, accepted design IDs and every important expected
 outcome. GWT, decision tables, state transitions and property descriptions are
@@ -50,6 +53,17 @@ sourced relation, domain/preconditions and counterexample interpretation.>
 | Design/case/row ID | Source criterion/invariant and status | Selected level | Expected outcomes or property and oracle | Gap/owner |
 | --- | --- | --- | --- | --- |
 | <stable ID> | <source/revision/status> | <bounded claim> | <independent source> | <actual unresolved input> |
+
+## Histories and traceability, when relevant
+
+| Rule / scenario / step IDs | Setup or actual operation | Independent expected values and source | Observation / assertion | Coverage limit |
+| --- | --- | --- | --- | --- |
+| <preserve IDs> | <injected state or real sequence on same identity> | <before/after, quantities, effects, refusal preservation> | <designed check; actual code mapping when available> | <transitions skipped, substituted dependencies, unknowns> |
+
+<Compare terminal fixture and real sequence when history is the claim. Identify
+acceptance, bounded waiting and confirmed completion for asynchronous behavior.
+Keep existing test data, environment, risks, failure assertions and deferred cases
+when replacing duplicate product rules with authoritative links.>
 
 ## Coverage, feasibility and exclusions
 

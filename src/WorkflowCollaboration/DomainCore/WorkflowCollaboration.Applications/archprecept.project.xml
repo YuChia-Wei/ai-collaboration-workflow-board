@@ -1,0 +1,4 @@
+<ArchPrecept version="1" layer="application">
+  <Role name="repository" metadataName="WorkflowCollaboration.Applications.ICollaborationStore" assembly="WorkflowCollaboration.Applications" />
+  <Expected type="WorkflowCollaboration.Applications.ICollaborationStore" role="repository" />
+</ArchPrecept>

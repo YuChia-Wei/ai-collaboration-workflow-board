@@ -1,0 +1,251 @@
+[
+  {
+    "id": "replica.begin",
+    "schema": "command",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "command": "replica.begin",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "manifest_hash": "sha256:1aa7fbe21b168007b76606ac36a4c1c839d018b809996290d0b0d1690312afb8",
+        "manifest": {
+          "source": {
+            "id": "framework-sqlite"
+          },
+          "workflow": {
+            "id": "WF-001",
+            "title": "Sample workflow",
+            "status": "active"
+          },
+          "files": [
+            {
+              "path": "tasks/task.md",
+              "mode": "100644",
+              "size": 7,
+              "sha256": "sha256:aaf9ff488e0767da5ea1d56118e6f65a16c5633b0cefc1fa089bd3ab1810613d"
+            }
+          ]
+        }
+      },
+      "operation_id": "begin",
+      "expected_revision": 0
+    }
+  },
+  {
+    "id": "replica.chunk.put",
+    "schema": "command",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "command": "replica.chunk.put",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "chunks": [
+          {
+            "path": "tasks/task.md",
+            "index": 0,
+            "content_base64": "c2FtcGxlCg==",
+            "chunk_hash": "sha256:aaf9ff488e0767da5ea1d56118e6f65a16c5633b0cefc1fa089bd3ab1810613d"
+          }
+        ]
+      },
+      "operation_id": "chunk.put",
+      "expected_revision": 0
+    }
+  },
+  {
+    "id": "replica.activate",
+    "schema": "command",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "command": "replica.activate",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "manifest_hash": "sha256:1aa7fbe21b168007b76606ac36a4c1c839d018b809996290d0b0d1690312afb8"
+      },
+      "operation_id": "activate",
+      "expected_revision": 0
+    }
+  },
+  {
+    "id": "replica.capabilities",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.capabilities",
+      "payload": {}
+    }
+  },
+  {
+    "id": "replica.list",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.list",
+      "payload": {
+        "limit": 20,
+        "cursor": null
+      }
+    }
+  },
+  {
+    "id": "replica.read",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.read",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001"
+      }
+    }
+  },
+  {
+    "id": "replica.manifest",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.manifest",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "offset": 0,
+        "limit": 20
+      }
+    }
+  },
+  {
+    "id": "replica.board",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.board",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "offset": 0,
+        "limit": 20
+      }
+    }
+  },
+  {
+    "id": "replica.file.chunk",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.file.chunk",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "path": "tasks/task.md",
+        "index": 0
+      }
+    }
+  },
+  {
+    "id": "replica.chunks.read",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.chunks.read",
+      "payload": {
+        "source_id": "framework-sqlite",
+        "workflow_id": "WF-001",
+        "source_revision": "logical-0001",
+        "refs": [
+          {
+            "path": "tasks/task.md",
+            "index": 0
+          }
+        ],
+        "max_response_bytes": 200000
+      }
+    }
+  },
+  {
+    "id": "replica.operation.get",
+    "schema": "query",
+    "value": {
+      "service_contract_version": "workflow-board/source-replica/1",
+      "schema_version": "1.0",
+      "project_ref": {
+        "store_id": "board-store",
+        "namespace": "personal",
+        "project_id": "framework"
+      },
+      "query": "replica.operation.get",
+      "payload": {
+        "operation_id": "activate"
+      }
+    }
+  }
+]

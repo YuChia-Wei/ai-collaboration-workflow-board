@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <EmbeddedResource Include="../../../BC-Contracts/Collaboration/schema.json" LogicalName="Collaboration.json" />
+    <EmbeddedResource Include="../../../BC-Contracts/SourceReplica/schema.json" LogicalName="SourceReplica.json" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
+    <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
+    <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <ProjectReference Include="../../Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
+    <ProjectReference Include="../../../ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/WorkflowBoard.GatewayAccess/WorkflowBoard.GatewayAccess.csproj" />
+  </ItemGroup>
+</Project>

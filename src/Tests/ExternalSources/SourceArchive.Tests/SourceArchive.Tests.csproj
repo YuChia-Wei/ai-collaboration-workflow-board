@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../../BC-Contracts/SourceReplica/schema.json" Link="contract/schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../BC-Contracts/SourceReplica/examples.json" Link="contract/examples.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/ExternalSources.Sqlite/ExternalSources.Sqlite.csproj" />
+    <ProjectReference Include="../../../ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
+    <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Domains/ExternalSources.Domains.csproj" />
+  </ItemGroup>
+
+</Project>

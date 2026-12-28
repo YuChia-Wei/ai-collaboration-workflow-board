@@ -1,23 +1,5 @@
 # Workflow 聚合實體規格
 
-## 文件定位與來源
-
-本文件是 `spec-author/normalize` 的 entity 規格，涵蓋 `workflow-board/collaboration/1`、訊息 schema `1.0`。CD 編號是本文件新增的草稿標籤，不取代 Issue 原有 B01–B14、R01–R06 或 V01–V21。文件整理已存在的產品契約及程式觀察，不代表新增架構已核准、服務已部署或測試已執行。
-
-固定來源 commit：`3e7ee13cda8de27c8a069a062ffd0d289584722e`。以下連結皆綁定該版本：
-
-- [ARCHITECTURE.md](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/ARCHITECTURE.md)：Workflow 聚合及 profile 邊界。
-- [協作契約 README](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/README.md)：版本、容量、命令、查詢及接受協定。
-- [schema.json](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/contracts/collaboration-v1/schema.json)：所有 wire 欄位、required、nullable、enum 及長度的精確來源。
-- [domain reducer](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/domain/collaboration-workflow.mjs)、[值編碼](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/domain/collaboration-values.mjs)：觀察到的記憶體模型與規則。
-- [協作 ports](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/blob/3e7ee13cda8de27c8a069a062ffd0d289584722e/src/board/backend/application/collaboration-ports.mjs)：完整命令狀態與不可變歷史要求。
-- 工作權威：[Issue #2](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/2)、[#3](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/3)、[#4](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/issues/4)。Issue 是可變來源，讀取證據及原 ID 對照見專案規格索引；程式不能自行取代 owner 的需求決定。
-
-新協作 domain reducers 與命令 application 已存在。可信 Agent 身分、production repository、query snapshots、HTTP/MCP transport 與 Web UI 尚未接入。人工 `framework-board/1`、legacy、source snapshot、Python local 使用自己的模型；本規格不把它們的同名 task、revision 或 receipt 當成此 domain 的實作。
-
-
-類型：entity；模型種類：Workflow aggregate root；所屬：Workflow 協作 context；草案 v1。此次 normalize 使用專案選定目錄與 prose template，沒有新增獨立 aggregate 或持久化決策。
-
 ## 身分與結構
 
 ### CD-01 聚合、識別及值
@@ -26,7 +8,7 @@ Workflow 是聚合根，Task、Decision、目前 assignment、必要交付及 pl
 
 | 值／身分 | 精確結構及語意 | 約束 |
 | --- | --- | --- |
-| WorkflowRef | `store_id, namespace, record_kind, workflow_id` | namespace=`personal`、record_kind=`collaboration`；store_id 為穩定邏輯 store，不能以任意 URL 替換；owner 身分由可信邊界提供 |
+| WorkflowRef | `store_id, namespace, project_id, record_kind, workflow_id` | namespace=`personal`、record_kind=`collaboration`；store_id 為穩定邏輯 store，不能以任意 URL 替換；owner 身分由可信邊界提供 |
 | ActorRef | `subject_id, kind, binding_id` | kind=`human\|agent`；binding 是穩定委派關係，不是 token；完整值比較識別承接者 |
 | SessionRef | `label, client, skill_id` | 描述性資訊；assignment session 可 null；不建立 actor 身分 |
 | DocumentRevisionRef | `document_id, revision, content_hash` | revision>0；hash=`sha256:` 加 64 位小寫 hex；其完整身分還含外層 WorkflowRef |
@@ -58,18 +40,22 @@ create 成功從不存在建立 draft，接受後 revision=1。draft→active �
 
 ### CD-03 Task 與定義版本
 
+工作計畫說明整份工作的實作方式與順序。任務說明只界定該任務要做的事，任務的完成條件界定如何驗證。可先在草稿建立任務。定義的 `plan_basis` 必填，尚無計畫時填 null。這種任務可查閱、仍不可認領，`ready` 與 `claimable` 均為 false。已取消任務與歷史定義可保留當時的 null。有效承接與完成成果一律有明確的計畫版本。
+
 Task 身分是外層 workflow 加 task ID。TaskDefinition 的 required 欄位是 `id,title,description,scope,completion_criteria,dependencies,plan_basis,inputs,expected_artifacts,decision_ids,workstream`。title≤160、description≤8000；completion criteria 1–32 個，每項≤1000；dependencies 最多32 且去重，inputs/expected_artifacts/decision_ids 最多32，decision_ids 去重；workstream 為 null 或≤160 字串。非空文字須符合 schema 的非空白條件。
 
 內部 Task 包含 `id,definition,definition_revision,status,generation,assignment,result,progress`，以及命令寫入的 block_reason、unblock_resolution、cancel_reason。新 task definition_revision=1、generation=0、status=pending、assignment/result/progress=null。replace 遞增定義版本；保留原 status/generation/progress、assignment=null/result=null；completed/cancelled 不可 replace，有 active assignment 不可 replace。每版定義以 fact 留存。
 
 | 目前狀態 | 允許變化 | 必要條件 |
 | --- | --- | --- |
-| pending | claim→in_progress、cancel→cancelled、plan replace 保留 pending | claim 要 CD-04 的 ready 及 active workflow |
+| pending | claim→in_progress、cancel→cancelled、plan replace 保留 pending | claim 要 ready、active workflow 及符合 CD-04 的承接身分與版次 |
 | in_progress | progress 保留、release→pending、block→blocked、complete→completed、cancel→cancelled | 有效 AssignmentRef；actor/能力符合命令；釋出／阻擋／取消保存 handoff |
 | blocked | unblock→pending、cancel→cancelled、plan replace 保留 blocked | unblock 要 resolution 且無 assignment；不自動 claim |
 | completed/cancelled | 無 task 狀態變更 | terminal_task 拒絕 |
 
-task status=in_progress 當且僅當有效 assignment 非 null。cancelled dependency 不等於 completed。所有 task 的 dependencies 必須同 workflow 存在、不可自指、整張 DAG 無循環；單 task 最多32 dependencies。ready 不依賴 workflow active；claimable=ready 且 workflow active。這使 draft 可判斷 ready 以啟動，又使 paused 明確不可認領。
+任務處於 `in_progress` 當且僅當有有效承接。已取消的前置任務不算完成。每項任務最多指定 32 個前置任務，必須存在於同一工作流，不可指向自己，所有相依關係不得形成循環。
+
+任務為 pending 且無承接，已有計畫依據，所有前置任務均已完成，每個外部輸入均為 available 且有觀察時間，並且沒有阻擋該任務的待決事項（CD-06）時，才算就緒（`ready`）。草稿可用就緒任務判斷能否啟動。只有工作流為 active 且任務就緒時才可認領（`claimable`）。暫停期間不能新認領任務。
 
 ### CD-04 Assignment 與並行
 
@@ -83,13 +69,19 @@ claim 與終止都追加 immutable assignment fact，包含 task_id、status（a
 
 Document 是不可變 revision 原文：`workflow_ref,ref,content,created_at,actor`。DocumentWrite=`document_id,expected_document_revision,content`；不存在要 expected_document_revision=0，存在要匹配 head，產生 revision+1。content_hash 由原文 UTF-8 bytes 算出，非 client 自填；CRLF/LF 得不同 hash。purpose=`plan|supporting|result` 首次建立後不可改。
 
-plan.revise 的新 plan 本身也是新增文件版次，與 tasks/decisions/requirements 同次接受；新／replace task 的 plan_basis 必須精確等於這份新 ref。unaffected task 保留舊 plan basis。所有未終態 task 必須在 task_changes 或 unaffected_task_ids 恰好出現一次，兩者不可交集。不可刪除 task 歷史；取消走 task.cancel。
+所有未終態任務必須在 `task_changes` 或 `unaffected_task_ids` 恰好出現一次，兩者不可交集。取消走 `task.cancel` 並保留歷史。
 
-execution_impact=none 要 task_changes、decision_dispositions 皆空，completion_requirements 與 requirement_dispositions 完全相同。declared 表示呼叫者明示影響；服務驗證版本、引用與授權，不宣稱理解自然語言 diff。replace 改掉既有 decision 所依據的 task 文件時，須明示該 decision disposition；移除 task.decision_ids 中關聯則須 waive，不可透過移除引用解除阻擋。
+- 僅新增任務時，`plan.revise` 的 `plan` 為 null。任務與新增的必要交付同次接受，工作計畫、既有定義、承接及決策保持原狀。新定義沿用該工作目前的計畫引用，沒有計畫時為 null。
+- 提供工作計畫時，新增一個文件版本，與任務、決策及交付清單同次接受。新建與替換任務的 `plan_basis` 精確等於這份新引用。
+- 首次補上工作計畫會為尚無計畫依據且列為 unaffected 的未終態任務建立新定義版本。只補入計畫引用，保留任務內容與舊版歷史。若已有計畫，後續修改計畫時 unaffected 任務保留原定義與計畫依據。
+
+execution_impact=none 要 task_changes、decision_dispositions 皆空，completion_requirements 與 requirement_dispositions 完全相同，且沒有要補入首版計畫依據的任務。declared 表示呼叫者明示影響。服務驗證版本、引用與授權，不宣稱理解自然語言 diff。replace 改掉既有 decision 所依據的 task 文件時，須明示該 decision disposition。移除 task.decision_ids 中關聯則須 waive，不可透過移除引用解除阻擋。
 
 ### CD-06 Decision 與版本沿用
 
 Decision 的 `id,revision,question,options,required_decider,blocks,basis,status,resolution` 中，blocks=`{task_ids[],workflow_closure}`，basis 是指定文件 refs，required_decider=`{kind:human}` 或 `{kind:subject,subject_id}`。open 建 revision=1/status=pending/resolution=null；引用 task 與文件須存在。pending 且 blocks.task_ids 包含 task 或 task.decision_ids 引用 decision，皆阻擋該 task；新增同名或其他問題不能消除原 pending decision。
+
+每項任務最多同時受 32 個待決事項阻擋（CD-09）。按 decision ID 計算上述兩條關聯的聯集，雙向指出同一問題只計一次。只阻擋工作結案且未關聯此任務的決策不占用名額。提出問題或修訂計畫時，檢查整筆變更後每項任務的聯集。任何一項超過上限，整筆拒絕並回報 `limit_exceeded`，先前的工作修訂與關聯仍可讀。決策成為 decided 或 waived 後釋出該名額，保留其歷史與工作內的決策總數。
 
 resolve 要 decision revision 及 basis 陣列完全相等（包含順序），pending 及 decide 能力；human 要可信 human actor，subject 要指定 subject_id。decided 要非空 value，waived value=null；記 reason、actor、decided_at，新 revision+1。options 是上下文提示，現行 schema/reducer 不限制 value 必須是 options 成員。
 
@@ -115,15 +107,6 @@ request≤300000 UTF-8 bytes；文件≤256000；單筆 metadata≤64000；完�
 
 Workflow revision、TaskDefinitionRevision、DecisionRevision、DocumentRevision、Assignment generation 是不同軸，不可用單一 revision 代替。重建需保存目前完整 invariant state 與上列 immutable facts、event、accepted/rejected receipt；query projections 不可代替命令狀態，缺少歷史也不能拿 latest 填指定版次。
 
-## 驗證期待、差異及待決
-
-正式測試規格應逐項覆蓋身分隔離、DAG、ready/claimable、有效承接、plan 完整處置、決策版本、範圍排除、結案、原文 hash 及 metadata limits；所有通過結論須另附真實執行證據。本文件只做來源對照及文字檢查。
-
-已知邊界：owner/actor credential lifecycle、持久儲存及 cursor/snapshot 保留策略由 #5/#6/#7 承接；目前只有 ports 契約。自然語言 scope 細化是否仍在授權內、成果品質、外部 ref 是否真實可讀、每項 expected artifact 對應均需 owner 或更完整驗證規則，不能假設 reducer 已判斷。
-
-來源衝突不得藉重建解決：Issue 決策優先由 owner 核對，schema 決定 wire 形狀，README 決定接受語意，程式描述目前實作；若各者不同，保持差異，修規格與修程式各自取得授權。命令前後條件及原子接受詳見 [共通命令接受規格](../behaviors/command-acceptance.spec.md)。
-
-
 ## 不變條件追溯
 
 | 原標籤 | 不變條件所在段落 | 無效狀態的結果 |
@@ -136,12 +119,8 @@ Workflow revision、TaskDefinitionRevision、DecisionRevision、DocumentRevision
 | CD-06 | decision basis／修訂 | decision_revision_conflict／decision_actor_mismatch |
 | CD-07 | 不可改寫成果與證據 | evidence_exists／incomplete_criteria |
 | CD-08 | 必要交付及結案 | incomplete_requirements／decision_required |
-| CD-09 | 容量及完整命令狀態 | limit_exceeded 或目前 schema 路徑 invalid_command（GAP-17） |
+| CD-09 | 容量及完整命令狀態 | limit_exceeded 或目前 schema 路徑 invalid_command |
 
 ## 生命週期與操作定位
 
 各命令的輸入、前後條件與錯誤位於 behaviors/ 下的 UC-01–UC-19 production 規格；CD-02–CD-08 保留允許轉移及歷史語意。共通接受條件見 [OP-01](../behaviors/command-acceptance.spec.md)。
-
-## 技術 binding 及驗證定位
-
-目前 JavaScript ESM 使用完整記憶體 command state 與不可變 facts；SQL table、API DTO 與記憶體表示不要求相同。[不變條件正式測試規格](../../../tests/collaboration/workflow/invariants.test-spec.md) 和 [命令正式測試規格](../../../tests/collaboration/workflow/commands.test-spec.md) 保留原 R／B／V 及 FT 情境。未執行測試，也不以文件搬移證明 compliance。

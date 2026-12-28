@@ -1,131 +1,58 @@
 # AGENTS.md
 
-This is the canonical collaboration guide for AI agents and humans in
-this repository. Keep repository-specific facts concise and backed by current
-repository evidence. Respect any explicitly selected target language ownership.
-
-## Scope And Precedence
-
-- Follow user instructions and explicit approvals before repository guidance.
-- A deeper AGENTS file takes precedence for its subtree within higher-level authority.
-- Do not invent project truth, authorization, execution or validation. State
-  material assumptions, conflicts and unresolved decisions.
-- Make the smallest coherent change that satisfies accepted scope and observable
-  completion criteria. Preserve unrelated changes and custom content.
-
-## Progressive Context Loading
-
-1. Start with the request, current Git/worktree state when available, this file and
-   explicitly named artifacts.
-2. When a skill applies and is available, select one owning route from the actual
-   target runtime entries. Load only its entry and applicable references. Reload
-   full source only for metadata, maintenance or discrepancy resolution.
-3. Expand context only for the current task, phase or finding. Follow existing
-   target workflow policy when applicable; a missing policy is not an invented gate.
-4. Use the verified project index for navigation when needed. Load README,
-   architecture, configuration and detailed rules only when relevant.
-5. Keep project-specific facts outside reusable framework assets and verify
-   material conclusions against current source and accepted project decisions.
-
-## Execution And Validation
-
-- Touch only required files and follow the target's branch/workflow rules.
-- Continue reversible implementation and repair within authorized scope. Reuse
-  existing approvals; ask for missing authority or material owner decisions.
-- Implementation, push, PR, merge, Issue/Project updates, tags, release and
-  publication are separate states unless authorized together.
-- Resolve target commands, working directories and prerequisites before execution.
-  Run required gates and the narrowest meaningful checks; broaden or repeat only
-  for new changes, failures or unresolved concerns.
-- Report failed, skipped, blocked and unrun checks truthfully. A discovered
-  command or successful document parse is not evidence of product execution.
-- Follow an existing target commit policy before committing. Do not manufacture
-  policy paths, required services or approval records.
-- Delegate only when authorized and available. Bound the task, ownership and
-  evidence; retain one tracked writer per worktree and report actual invocations.
-- Select the least costly sufficient model and supported effort for each delegated
-  task using the target's adopted policy; prefer deterministic tools for mechanical
-  work. Specify the choice explicitly rather than inheriting the parent model.
-  Missing policy, unavailable choices or conflicting runtime overrides stop the
-  affected delegation. Confirm actual invocation identity separately from configuration.
-- Keep model preferences and custom agent instructions project-owned and separate
-  from managed framework resources. Updates preserve local choices and unknown
-  entries; compare baseline/local/candidate before adopting a changed default.
-  When the project selects sub-agent resource management, author custom packages
-  under `.ai/project/sub-agents/` and use its `.ai/project/sub-agent-registry.json`
-  for provenance and explicit role routes. Check the chosen package and runtime
-  entry before delegation. Capability overlap proposes a comparison; it does not
-  switch a route, confer installer ownership or prove runtime activation.
-  A role name or available model grants no spending permission. Reuse approved
-  choices; escalation beyond the accepted model/effort boundary needs explicit authority.
-
-## Mandatory public requirement boundary
-
-For public Epic, Feature, User Story and Issue/ticket descriptions and comments,
-MUST describe the product need independently: problem, beneficiary or outcome,
-scope, relevant scenarios, observable acceptance and real dependencies. Readers
-must not need a private conversation to reconstruct the requirement.
-
-The same boundary applies to public PR descriptions, comments and review
-discussions. Describe the concrete problem, resulting behavior, scope, validation
-and defect-review evidence, limitations and related requirements. PRs are part of
-the public Issue channel, not a workflow exception.
-
-MUST NOT publish execution authorization or its approval/revision history, agent handoff,
-agent assignments, integration or resume instructions, or execution checkpoints
-in these public channels. Record
-and retrieve authorization and handoff through the target's workflow mechanism.
-An Issue system is not a substitute workflow store. If that mechanism is unavailable,
-report the missing record or blocked handoff; do not silently fall back to an Issue,
-PR, comment, or another store, and do not claim a transfer occurred.
-
-Feature inventories, requirement/design discussion, product decisions and supported
-requirement revisions/status, linked
-Issues, and concise completed/pending/deferred feature summaries MAY remain.
-Explain dependencies such as "requires #123's API" and link relevant result evidence
-without copying execution logs. Product approval/permission behavior is valid
-requirement content; permission for an agent to push or merge is execution authority.
-Classify by purpose and meaning, not forbidden words or headings.
-
-Include material coverage limits with public verification results. Apply the
-same public-content boundary when filling a template.
-
-Before creating or updating content, check this boundary and correct violations
-within the authorized scope. In a read-only review, report the selected violation
-and a bounded correction; do not edit it. Keep valid requirements, IDs, decisions,
-uncertainty and acceptance meaning. Do not mandate one wording, heading order,
-provider, Workflow Board deployment or new storage product. Unselected historical
-records remain unchanged. Drafting or reviewing requirements never grants execution
-permission or proves implementation, adoption or acceptance.
-
-## CLI Execution Routing
-
-Follow actual target policy when execution crosses shell, sandbox, host or
-container boundaries. Do not silently substitute execution surfaces, credentials
-or permissions, or persist local routing preferences without authorization.
+Follow the user's instructions and explicit approvals within runtime limits.
+Resolve the project's applicable rules before work. A deeper AGENTS file
+takes precedence for its subtree within that authority.
 
 ## Repository-Specific Context
 
-Initialization author: replace this paragraph with verified project identity,
-essential source/test/document paths, selected runtime navigation, stack constraints
-and commands with working directories, prerequisites and evidence status. Mark
-unresolved facts explicitly. Include only existing links and adopted target rules.
+Replace this paragraph with the project's purpose, verified source and test
+locations, constraints and essential commands. Give each command's working
+directory, prerequisites, source and verification status. Mark relevant
+unknowns. Link each task to its actual guidance here. Omit unused routes.
 
-When present, identify the actual project-owned installation selection, framework
-configuration and adopted model policy, with their purpose and reading triggers.
-Use `.ai/project/` for this framework's selected project resources and the
-verified target-owned paths for other arrangements. Include resource registries
-only when selected. Direct delegation to the adopted policy before choosing model/effort;
-keep its model mappings in that policy rather than copying them into this entry.
-Keep installation ownership evidence distinct from project policy adoption.
+## Start with the task
 
-Add a concise reading map using the target's actual document paths. Point product
-or behavior work to the authoritative background and requirements; point changes
-to applicable collaboration rules and check commands; point a selected first task
-to the actual starter guide. Reuse equivalent existing documents. Keep essential
-authorization and reporting rules in this entry; links do not prove runtime loading.
+- Check the request, named sources and current worktree when available.
+  Verify material facts against current files and accepted decisions.
+  Distinguish observed behavior from requirements and assumptions. Report
+  conflicts and unresolved decisions.
+- Follow the relevant project links as needed. For a selected skill, use
+  its actual runtime entry and only the references needed for this task.
+  Read full sources for metadata, maintenance or discrepancies.
+- Preserve team decisions, opt-outs, project-owned rules and unrelated edits.
+  Keep project facts out of managed framework files. Installation alone
+  grants no authority to adopt policy or use a tool.
 
-For future refresh, this section is the primary fact update zone. Preserve custom
-sections and collaboration rules elsewhere; make only authorized, minimal
-evidence-backed navigation corrections outside this section. Detailed product
-requirements, architecture and decisions belong in their selected project files.
+## Work within scope
+
+- Make the smallest coherent change that meets the accepted outcome. Reuse
+  approvals for routine reversible choices and repairs. Ask only about new
+  scope, missing authority, conflicting rules or unresolved owner decisions.
+  Pause affected work while continuing independent authorized steps.
+- Follow adopted branch, commit and workflow rules. Treat implementation,
+  commit, push, PR, merge, Issue or Project updates, deployment, tags,
+  release and publication separately unless authorized together.
+- Keep secrets, sensitive data and private settings out of prompts, shared
+  files and reports. Public tickets, PRs, comments and reviews must stand
+  on their own. Exclude execution approvals and their history, agent
+  assignments, handoffs, integration or resume instructions and checkpoints.
+  Never substitute public posts for work records.
+- Before delegating, verify the adopted policy, capability, ownership,
+  permissions and cost limits. Missing controls block that delegation.
+  Get explicit approval before escalating cost or effort or changing provider.
+- Before crossing a shell, sandbox, host or container boundary, check the
+  applicable execution policy. Never silently change surfaces, providers,
+  credentials or permissions, or save a route without consent.
+
+## Verify and finish
+
+- For high-impact edits check tool support, workspace, permissions and fresh
+  references first. Prefer supported semantic edits. Compare references and
+  diagnostics afterward and run the required builds and tests.
+- Confirm commands and prerequisites. Run required gates and the narrowest
+  meaningful checks. Reuse valid results and expand or repeat checks only
+  for changed inputs, failures, unresolved risks or an explicit requirement.
+- Finish when the agreed outcome and required checks are satisfied. Report
+  actual changes, evidence, failed or unrun checks, reasons and remaining
+  gaps. A discovered command or parsed file cannot establish product behavior.

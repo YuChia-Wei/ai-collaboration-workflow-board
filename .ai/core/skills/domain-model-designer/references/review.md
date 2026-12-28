@@ -15,11 +15,21 @@ acceptance, and an unadopted pattern or different valid style is not a defect.
 | Criterion | Review questions |
 | --- | --- |
 | Sources and language | Are terms, contexts, rules and examples traceable, with accepted versus proposed status preserved? Is observed code being mistaken for business intent? |
-| Boundaries and ownership | Does each important decision/invariant have one coherent model owner? Are competing meanings and cross-context translations explicit? |
+| Boundaries and ownership | Does each decision/invariant have one coherent owner? Do competing entry points share the right revision and retain independent receipts? Are translations explicit? |
 | Behavior and consistency | Do states, transitions, refusal outcomes and allowed intermediate states satisfy sourced rules? Which business facts must be consistent together? |
 | Model choices | Are tactical patterns justified and simpler valid alternatives considered? Are references mistaken for ownership, or contexts for deployments? |
 | Examples and uncertainty | Do relevant examples/counterexamples exercise the proposed model without inventing business outcomes? Are unknowns and their impact explicit? |
 | Evolution and feasibility | Are consumer/model consequences and required architectural guarantees clear? Does the proposal hide a conflict by silently relaxing a business invariant? |
+
+For behavior ownership, follow local child/value rules, root coordination,
+entity-owned calculations with supplied facts, cross-owner policy, input shape
+and display-only Query responsibilities. Check every meaningful finite source
+state and accepted/refused/no-op outcome against sourced rules. A refused
+command preserves root/child facts and events; an advisory `Can*` cannot replace
+enforcement. Identify who obtains time/external facts and whether effective dates
+and event occurrence are distinct. For a requested reconstruction model, separate
+historical compatibility and complete restored facts from new-creation policy;
+do not turn ORM mechanics or an initialization syntax into business acceptance.
 
 Each finding identifies location, source criterion, evidence, triggering condition,
 impact, severity rationale, uncertainty and a bounded correction. Separate defects,

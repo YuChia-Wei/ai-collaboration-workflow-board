@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/WorkflowCollaboration.Domains.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite/WorkflowCollaboration.Sqlite.csproj" />
+    <ProjectReference Include="../../../ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" />
+    <ProjectReference Include="../../../Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
+    <None Include="../../../BC-Contracts/Collaboration/examples.json;../../../BC-Contracts/Collaboration/vectors.json" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

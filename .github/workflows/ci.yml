@@ -1,73 +1,45 @@
-name: Build and test
+name: Build and test .NET Board
 
 on:
   push:
-  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '!src/**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  repository:
-    name: Source and artifact policy
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-
-  local:
-    name: Local contracts (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    env:
-      P1_EVIDENCE: ${{ github.workspace }}/.runtime/ci-evidence
-      PYTHONDONTWRITEBYTECODE: '1'
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - run: python -B -m src.Prototypes.WorkflowRecords.Tests.test_layout
-      - run: python -B -m src.Prototypes.WorkflowRecords.Tests.test_review_regressions
-      - run: python -B -m src.Prototypes.WorkflowRecords.Tests.test_acceptance
-
   board:
-    name: Board contracts and Worker build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
         with:
-          python-version: '3.13'
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Product boards and cross-session browser handoff
-        run: npm run test:portfolio-browser
-      - run: npm run test:tooling
-      - run: npm run validate
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          name: board-worker-${{ github.sha }}
-          path: dist/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
+          dotnet-version: '10.0.x'
+      - name: Check new commit messages
+        env:
+          BASE: ${{ github.event.before }}
+          TIP: ${{ github.sha }}
+        run: |
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}"; then
+            BASE=$(git log --diff-filter=A --format=%H "$TIP" -- Tooling/Git/commits.mjs | tail -1)
+            BASE="$BASE^"
+          fi
+          node Tooling/Git/commits.mjs --range "$BASE..$TIP"
+      - run: npm ci
+      - run: npm --prefix Frontend/Web ci
+      - run: npm run build
+      - run: npm test
+      - run: node Tooling/Architecture/probe.mjs "$RUNNER_TEMP"

@@ -8,9 +8,6 @@ dist/
 build/
 coverage/
 .preview/
-.sites-runtime/
-.sites-checkout/
-.wrangler/
 .env
 .env.*
 !.env.example

@@ -1,15 +1,5 @@
 # Local 九種受控紀錄命令
 
-## Context and sources
-
-- Type：`production`；operation：`spec-author normalize`。
-- Status/version：2026-10-13 正規化草案 v2；整理既有內容，沒有新增產品政策或核准。
-- Owner/context：Local workflow-record application。
-- Scope：九種明列子契約；共用授權/receipt/CAS/完整aggregate驗證。
-- 文件搬移基線：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；行為來源基線：`3e7ee13cda8de27c8a069a062ffd0d289584722e`（src 未變）。
-- Source authority：GitHub Issues／Projects、ARCHITECTURE.md、PLATFORM-CONTRACT.md 與 relevant src README 保持各自權威。程式推導屬來源觀察，不等於產品意圖已核准。
-- IDs：保留舊 EB／BA／LP 規則 ID；BH/LR 是本次編輯的命令子契約標號，不是新來源需求或測試 ID。本次不改正式測試 ID，不執行產品測試或宣稱 hosted capabilities。
-
 ## Behavior contract
 
 `LP-01`：bindings 為 token→`{principal,namespaces:{namespace:[roles]}}`。ROLES=`read/write/approve/export`，各 permission 必須個別存在；write 不自動 imply read/export/approve。Token 缺 binding→401 unauthenticated；namespace 沒有該 role→403 forbidden。Read/context/document/event/blob/operation 需 read，command 除 approve 都需 write，approve 需 approve，export 需 export。Binding 檔與 token 不寫 tracked source、browser storage 或 export。這是 local synthetic bearer binding，不是生產 login。
@@ -22,12 +12,11 @@ Command envelope：`namespace/workflow_id/operation_id/expected_revision/type/pa
 
 ### 共同接受契約
 
-
 ### LR-01：create_workflow
 
 - Type：production 子契約；同一 profile 的命令家族，共用 envelope、授權、CAS 與候選驗證。
 - Actor/trigger：有權呼叫者提交 `create_workflow`。
-- Inputs / preconditions：title,goal,authorized_scope,source,policy_version,template_version,next_step,next_owner 必須在 payload；optional required_documents/legacy_mapping/external_links/limitations
+- Inputs / preconditions：title,goal,authorized_scope,source,policy_version,template_version,next_step,next_owner 必須在 payload；optional required_documents/external_links/limitations
 - Main behavior / outputs / postconditions / failures：建立 planned、空子集合，revision1；missing_field/invalid_workflow_field/invalid_source_provenance；exists→409 already_exists
 - State effects：按該命令更新 Workflow candidate；共同驗證或交易失敗不部分接受。
 
@@ -101,18 +90,6 @@ Command envelope：`namespace/workflow_id/operation_id/expected_revision/type/pa
 
 `LP-05`：獨立 approval 採保守 workflow-wide authorship：曾為該 workflow authored document event 的 principal 都不能 approve，即使不是當前文件作者。Approval 指向精確 final revision；後續 successor 不改原 approval 指向。歷史 approval 在 preflight 檢查其 final reference、principal/role 與 replay admission；當前 token 不從歷史角色授權。
 
-## Technical binding
-
-Python canonical command digest、SQLite BEGIN IMMEDIATE acceptance 與事件序號見 [Local adapter](../../adapters/clients-and-storage.spec.md)；狀態／文件不變量見 [Workflow entity](../entity/workflow.spec.md)；HTTP status 是 adapter mapping。
-
 ## Verification expectations
 
-LP-01/02/05：same ID/hash/principal、permission-before-replay、CAS、完整candidate、rollback、不變身份。每個子契約均有輸入/前置/輸出/失敗。 本次僅文件正規化與來源/內容核對；不是 scenario 執行結果。
-
-## Assumptions, conflicts and open decisions
-
-不是所有payload都closed schema；保留來源acceptedfields，不能因normalize增加policy。
-
-## Source bindings and coverage limits
-
-src/local/application/workflows.py；src/local/domain/{workflow,validation,serialization}.py；src/local/application/ports.py。 Source path 以 repository root 或該段明示的 src/board/backend、src/local 基底解析；全部綁定行為來源 commit。歷史測試與 provider 證據仍只適用各自 immutable subject；本次沒有重新認證。
+LP-01/02/05：same ID/hash/principal、permission-before-replay、CAS、完整candidate、rollback、不變身份。每個子契約均有輸入/前置/輸出/失敗。

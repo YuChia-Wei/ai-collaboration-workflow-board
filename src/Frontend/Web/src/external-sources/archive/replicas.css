@@ -1,0 +1,23 @@
+.replicas {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.replicas > div, .replica-browser > div { min-width: 0; }
+.replicas summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.replicas details { margin: 8px 0; }
+.replica-limits { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
+.replica-browser {
+  display: grid;
+  grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.replica-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@container (max-width: 780px) {
+  .replica-browser { grid-template-columns: minmax(0, 1fr); }
+}

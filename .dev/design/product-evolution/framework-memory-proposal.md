@@ -1,8 +1,6 @@
-# Framework：同專案可追溯的 AI 工作記憶與按需召回
+# 專案協作記憶與按需召回
 
-日期：2026-10-22。狀態：提案與設計交接；尚未選型或實作。此文件是 Board 對話形成的初期設計快照，後續 Framework 工作狀態以其 GitHub 提案及正式工作為準。
-
-已建立 [Framework Proposal #486：建立同專案可追溯的 AI 工作記憶與按需召回契約](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/486)。Issue 內含可獨立接手的完整內容與公開研究來源，不以取得本地設計文件為接手的必要前置。
+Framework 負責通用召回契約，Board 供應可追溯的工作紀錄與人類介面，實際 Agent client 決定情境載入並提供使用證據。此項為待設計能力。[Framework 工作提案](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/486)
 
 ## 問題與期望成果
 
@@ -13,12 +11,6 @@
 作為專案維護者與接手工作的 AI，我希望開始、接續或調整工作時，取得與當前任務相關、具有來源及適用範圍的決策與經驗，並能把新觀察整理為適當候選紀錄，以減少重複探索、延續有效決策，同時保留衝突、未知與實際授權。
 
 「保存來源 → 選為召回候選 → 交給實際 client → Agent 引用／使用／拒絕 → 新經驗形成候選 → 接受或採納規則」是不同成果與證據，不能以前一步冒充後一步。這是改善上下文與工作方法，不是訓練模型權重或保證模型遵循。
-
-## 已接受方向及授權
-
-使用者已接受 Framework 主責通用方法與契約、Board 提供工作來源與人類介面、實際 Agent runtime／client 負責上下文載入的分工，並在 2026-10-22 授權將設計留存 Board `.dev` 與建立 Framework 提案。
-
-本次交付為設計與提案。下列研究交付與候選工作不表示已授權產品實作、安裝、store 初始化、資料搬遷、push、PR、merge 或部署。提案尚有選型與接入未決，先作 Proposal；接受後的正式工作沿 Framework 現行政策另建，不提前宣告為核准實作的 Epic。
 
 ## 記憶分層
 
@@ -33,42 +25,6 @@
 這個時間／用途軸與 semantic（事實）、episodic（事件經驗）、procedural（做法）內容軸不同。同一 ADR 可同時是當前短期工作依據與長期決策紀錄。整理記憶不應複製出第二份決策權威。
 
 Workflow 保存工作過程與接手狀態；ADR 保存選擇、理由、替代方案與決策狀態；Lesson 保存證據限定的觀察、信心與適用／不適用範圍。Lesson 候選、owner 接受、規則採納各有不同意義；已被正確接受的 ADR 不因被召回而需要重新接受。召回舊授權也不產生新的執行權限。
-
-## 責任分工及既有相鄰工作
-
-| 主責 | 內容 |
-| --- | --- |
-| Framework | 選取、形成、引用及失效的方法；provider-neutral 消費契約；沿用 ADR／Lesson／Workflow lifecycle，必要時提供 adapter |
-| 專案 owner | 內容、有效決策、適用範圍、採納、來源存取與保留政策 |
-| Agent client／runtime adapter | 在實際掌握的事件呼叫契約、交付上下文並回報可觀察的結果 |
-| Board | 工作 API、身分、revision、來源查看及人類介面；可選提供來源，不接管通用記憶語意 |
-| 各自 GitHub Issues／Projects | 開發工作權威；本提案不改寫 Framework source repo 的治理 |
-
-2026-10-22 讀回的 Framework 相鄰工作：
-
-| 工作 | 狀態與關係 |
-| --- | --- |
-| [#441](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/441) | Closed／completed；既有 SQLite 本機紀錄能力，沿用原驗收邊界 |
-| [#448](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/448) | Closed／completed；可選 workflow-records 套件；安裝不代表自動記憶召回 |
-| [#481](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/481)／[#483](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/483) | Open、設計階段；擁有本機 work item／task／workflow 及 Files／SQLite 整合設計。本提案重用其結果，不重做 provider／資料整合，不擅自退役 local-backlog |
-| [#445](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/445) | Open、延後；可選線上 Board adapter，未指定後續版本；不是記憶首版的必要前置 |
-| [#416](https://github.com/YuChia-Wei/ai-collaboration-framework/issues/416) | 現行入口，引用上述工作；本提案不改其既有狀態或排程 |
-
-Board 目前沒有選配 workflow-records 或 ai-context-governance；其開發用 ADR／Lesson skills 也不等於 Board runtime 已提供完整知識服務。Framework source 的既有查詢能力與規劃可重用，但不據此宣稱自動注入上下文已完成。
-
-## Framework 候選 Roadmap
-
-以下是提案內的 Epic／Feature／Story 分組，尚未建立原生 Feature 或實作 Issue。
-
-| Epic／階段 | Feature | User Story／PBI 摘要 |
-| --- | --- | --- |
-| F0：專案記憶契約 | 來源與效力 | 作為接手 Agent，我希望辨別紀錄原文、摘要、索引、決策狀態與適用限制，避免把候選當成規則 |
-| F1：相關記憶召回 | 有界檢索 | 作為新 Agent，我希望從明確專案與任務取得相關來源、版本、理由、衝突及未知，並按需讀原文 |
-| F1 | Client 載入證據 | 作為維護者，我希望知道哪些結果已交給實際 client，以及哪些使用行為可觀察，而不以工具存在當成自動載入 |
-| F2：經驗形成與 lifecycle | 候選形成與查重 | 作為 Agent，我希望判斷新觀察應保留為 Workflow 證據、Lesson 候選或交由 ADR 記錄決策，避免反覆複製 |
-| F2 | 取代、失效與保留 | 作為 owner，我希望更正或退役內容後，召回能反映目前效力，並按選定政策處理摘要及索引 |
-| F3：本機及可選整合 | 本機接手 | 作為無網路的使用者，我希望使用已選本機來源，明確知道缺少哪些遠端資料 |
-| F3 | Board 來源 adapter | 作為 Board 使用者，我希望沿同一契約查看並取用版本化工作來源；離開 Board 的專案仍可獨立使用 |
 
 ## 最小契約與品質要求
 
@@ -105,14 +61,6 @@ codebase knowledge graph 能支持程式結構探索，不等於已保存專案�
 
 後續評估品質應包含：相關來源是否正確、決策更新是否生效、時間與多 session 證據能否調和、資料不足時是否保持未知、權限是否隔離。若要主張成本或 token 改善，需對照基線、任務成功、來源品質、實際載入與 provider 使用量；目前沒有這些量測結論。
 
-## 未決與範圍外
+## 尚待決定
 
-未決包括：方法放在現有能力或新增 capability、最小記憶單位及輸出預算、第一個 client／事件、可觀察證據、摘要與索引存放／版本、保留與自動形成政策，以及 #481／#483 的銜接。自動保存哪些候選依既有專案政策與實際授權處理，不預設每筆都重新問人，也不預設全部自動寫入。
-
-首版不做跨專案個人記憶、私人聊天自動匯入、模型訓練、通用 Agent runtime 或完整知識圖譜平台；不自動刪改歷史紀錄或採納規則。不因「本機」推定完全不需 Git、跨 clone／跨機同步已支援，亦不以 Board 為必要前置。
-
-Mem0、LangGraph／LangMem、Microsoft Agent Framework、Letta 只是公開候選，精確定位與授權見 [研究紀錄](research-and-discussion.md)。保留最小自有契約＋現有查詢的比較基準；不為採用工具而先建立另一套平台。
-
-## 接手方式
-
-先讀此提案與上述 live Issues，確認最新有效決策及現行契約，再選一個可驗收切片。研究只收斂影響下一個交付的未決，不重新取得已有的提案建立授權，也不把提案、候選工具或 Issue 狀態當成實作授權。文件沒有秘密或私人憑證。
+選定第一個 client、觸發事件與可觀察的載入證據；定義來源有效性、輸出預算、索引新鮮度及摘要更正／退役的處理。比較文字與結構化查詢後，再決定是否採全文、向量或圖索引。自動形成候選仍受專案授權與來源存取限制。

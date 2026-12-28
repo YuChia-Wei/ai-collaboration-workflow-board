@@ -1,0 +1,117 @@
+# 本機開發與執行
+
+在儲存庫的 `src/` 執行以下命令。需要 .NET 10 SDK 或可建置 net10.0 的較新 SDK、ASP.NET Core 10 runtime、Node.js 22.13 以上，以及 npm。
+
+```powershell
+npm ci
+npm --prefix Frontend/Web ci
+npm run build
+npm test
+npm start
+```
+
+開啟 <http://127.0.0.1:5180>。本機啟動器管理三個程序，Ctrl+C 可一起停止。YARP 將 `/api/` 和 `/mcp` 轉送到 Board API，頁面與靜態資源轉送到獨立的 React 前端。每次啟動會產生服務間金鑰。
+
+## 使用工作首頁
+
+有規劃權限時，選「建立私人產品」，再選「規劃需求」或「直接建立工作流」。已有產品時，從工作首頁開啟執行中的工作流，或選擇產品的「需求看板」或「工作流」。Ctrl+K 可搜尋產品、工作流、原生需求及外部觀察。窄螢幕從左上角開啟導覽。
+
+「需求看板」提供待辦階層、同層拖曳排序與狀態看板。從「設定」安排 Sprint 或編輯狀態流程。「工作流」提供執行任務、決策、交接和審閱草稿。在「交付追蹤」的「交付清單」新增草案、確認交付。「環境部署」記錄部署結果與查核版本。「設定」管理環境和交付規則。登錄只保存證據，不會執行部署。產品改名、工作紀錄、來源觀察、副本及固定來源目錄都在「管理與資料」。工作紀錄另行保存步驟、文件與證據，與工作流的任務各自獨立。詳見[操作設計](../.dev/design/product-evolution/web-ui.md)。
+
+## 專案與契約
+
+從方案或磁碟開啟同一個業務範圍，`DomainCore` 放領域與應用專案，`Infrastructure` 放該範圍的 adapter。兩個同組模組各有子目錄和名稱空間。產品登錄與待辦在 ProductPlanning 內，來源觀察及來源存檔在 ExternalSources 內。測試對應到 `Tests/<業務範圍>/`，跨入口驗收在 [Tests/Acceptance](Tests/Acceptance)。[方案](Board.slnx)也把 `Tests/` 下的 Web 單元測試、驗收和[效能腳本](Tests/Performance)列在相同子目錄，執行入口見[驗證](#驗證)。
+
+| 路徑 | 內容 |
+| --- | --- |
+| [Board.slnx](Board.slnx) | Gateway、Web API、各領域、工作紀錄客戶端及 .NET 測試專案 |
+| [Frontend/Web](Frontend/Web) | React 產品總覽、Scrum Board、Workflow Board、交付、工作紀錄與來源閱讀 |
+| [ProductRegistry](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry) | 產品身分、目錄、建立與改名 |
+| [ProductBacklog](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) | 待辦階層與排序、Bug、每張卡的 Sprint 指派、狀態轉換與歷史 |
+| [SprintCalendar](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) | 同一規劃模組內的獨立聚合，管理每個產品的預設週期、具名期間與重疊檢查 |
+| [WorkflowCollaboration](WorkflowCollaboration) | 協作計畫、執行任務、版本文件、審閱、交接與 PBI 關聯 |
+| [Delivery](Delivery) | 政策、交付對象與產物、嘗試與環境觀察 |
+| [WorkRecords](WorkRecords/README.md) | 人工紀錄、本機可攜工作、匯出與完整性檢查 |
+| [ExternalSources](../.dev/design/decisions/external-sources.md) · [SourceObservation](ExternalSources/DomainCore/ExternalSources.Domains/SourceObservation) | 依產品替換外部需求觀察，供[來源觀察](Frontend/Web/src/external-sources/observation)與工作關聯核對版本 |
+| ExternalSources · [SourceArchive](ExternalSources/DomainCore/ExternalSources.Domains/SourceArchive) | [固定來源目錄與來源副本](Frontend/Web/src/external-sources/archive)依固定版本閱讀工作、原始文件與任務卡 |
+| [Clients](Clients) | CLI、Windows 憑證 profile 及協作、來源副本、待辦、Sprint、PBI 關聯與交付的 stdio MCP |
+| [ProductPlanning.Sqlite](ProductPlanning/Infrastructure/ProductPlanning.Sqlite) · [ExternalSources.Sqlite](ExternalSources/Infrastructure/ExternalSources.Sqlite) | 產品登錄、待辦與行事曆，另由外部來源管理觀察和不可變副本 |
+| [WorkflowCollaboration.Sqlite](WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite) · [Delivery.Sqlite](Delivery/Infrastructure/Delivery.Sqlite) · [WorkRecords.Sqlite](WorkRecords/Infrastructure/WorkRecords.Sqlite) | 工作協作、交付、工作紀錄各自保存狀態與操作結果 |
+| [Board/Composition](Board/Composition/WorkflowBoard.Composition) · [SqliteSupport](BuildingBlocks/SqliteSupport) | 組裝跨範圍操作所需的讀寫方法，共用連線與交易輔助程式 |
+| [Board/Presentation](Board/Presentation) | Board Web API 的 HTTP 入口與組裝 |
+| [Gateway](Gateway) · [BuildingBlocks](BuildingBlocks) | YARP 入口、服務轉送及內部憑證 |
+| [Board HTTP 契約](BC-Contracts/Board/README.md) | 路由、命令、查詢與拒絕結果 |
+| [架構圖](../.dev/design/board-architecture.md) · [離線 HTML](../.dev/design/board-architecture.html) | 執行路徑與程式依賴 |
+
+## 存取與資料
+
+每個部署提供一個本機單人資料空間。預設 `Board__Access=Planner` 可讀寫；設為 `ReadOnly` 後重啟即可唯讀瀏覽。API 依伺服器設定執行權限檢查。瀏覽器以 `GET /api/local/access` 讀取可用操作。使用者切換產品時，每個產品各自維護登錄修訂、待辦修訂與操作回條。
+
+本機 SQLite 預設位置為 `Board/Presentation/WorkflowBoard.WebApi/App_Data/workflow-board.sqlite`。`Board__Database` 可指定資料檔絕對路徑。容器設定與持久化空間見[Compose 使用方式](../container-compose/README.md)。
+
+首次升級時，Board 在一筆交易中將舊待辦的期間與預設移入 `sprint_calendars`。兩個聚合沿用原修訂為起點，之後各自遞增。既有回條仍以產品與操作識別查詢。升級前應保存一致的資料庫備份。同步更新 Web 與 Board，重新載入舊分頁。舊版 Board 無法讀取拆分後的期間，資料庫會拒絕將行事曆寫回待辦。若需降版，應先處理升級後的新增資料，再搭配升級前的備份還原。
+
+在本機啟動 Board 後，另開終端機，在 `src/` 列出產品。將輸出的產品 ID 與畫面上的 workflow ID 帶入下一個命令。
+
+```powershell
+node Clients/WorkflowBoard.Cli/main.mjs projects --json
+node Clients/WorkflowBoard.Cli/main.mjs context --project <product-id> --workflow <workflow-id> --all --json
+```
+
+支援 MCP Streamable HTTP 的本機 Agent 可直接連到 `http://127.0.0.1:5180/mcp`。只使用部分功能時，可指定群組，例如 `/mcp?group=delivery`。服務預設匿名可讀寫，請勿對外公開。HTTP client 可選配 bearer 標頭。[首次連線、工具輸入及回條範例](BC-Contracts/Board/mcp.md)
+
+stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作目錄設為 `src/`，以 `BOARD_PROJECT_ID` 選產品、`BOARD_ENDPOINT` 指定 YARP 根網址。CLI 及 stdio 接受程序環境的 `WORKFLOW_BOARD_TOKEN`。伺服器依 token 綁定的操作者與能力決定可用命令。[協作契約與身分設定](BC-Contracts/Collaboration/README.md) · [工作紀錄 CLI 與 MCP](WorkRecords/README.md)
+
+固定來源目錄可用 `Board__SourceCatalog` 指定目錄。根目錄的 `active.json` 提供 40 碼的 dataset 識別及 `sha256:` 開頭的 manifest_hash，對應 `datasets/<dataset>/catalog.json` 的原始檔案位元組。原檔放在 `datasets/<dataset>/blobs/<sha256-hex>`。未提供資料集時，畫面顯示來源不可用。產品中的「來源觀察」可另外載入一份已有的 PBI 觀察。[固定來源讀取規格](../.dev/specs/source-catalog/queries/catalog.spec.md)
+
+## 驗證
+
+整合變更時，從 `src/` 依序執行 `npm run build` 和 `npm test`。前者建置前端和完整方案，後者依 [package.json](package.json) 執行下列四步。單獨執行時只回報該步的結果。
+
+| 步驟 | 驗證範圍 |
+| --- | --- |
+| `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
+| `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
+| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[協作契約必填欄位](Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
+| `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
+
+要單獨核對兩個同名產品的關聯、重啟與回條，在建置後執行 `npm run test:integration`。這會啟動獨立的本機服務與資料庫，經 HTTP 建立工作，再由 CLI 經 MCP 重送及解除。見[案例與失敗判定](../.dev/specs/tests/service-integration.test-spec.md)。上述 `test:acceptance` 已包含這組案例。
+
+[NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
+
+[CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行這項隔離的 `APDDD1031` 正反例。
+
+驗收使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。
+
+## 本機效能量測
+
+完成 `npm run build` 與 `npm test` 後，在 `src/` 選一個模式執行。npm 先建置 Release，再以獨立的服務與空白資料庫各跑一次計時與記憶體量測，最後另開程序檢查裝箱、名稱驗證及兩種清單查詢。結束後停止服務並移除測試資料。可用 `BOARD_TEST_SCRATCH` 指定暫存根目錄，省略時依序使用 `BOARD_BROWSER_SCRATCH` 與系統暫存目錄。
+
+| 指令 | 判讀 |
+| --- | --- |
+| `npm run test:performance` | 回報七個操作的延遲、回覆量、每秒操作數、受控配置量、GC 與工作集。超過[提案上限](../.dev/specs/performance.spec.md)的項目列在 `exceeded`。 |
+| `npm run --silent test:performance -- --enforce` | 標準輸出僅列 JSON 報告，任何項目超標也會回傳非零退出碼。 |
+| `npm run --silent test:performance -- --enforce --retention` | 另起服務執行 2,000 次固定資料的唯讀操作。從 `retention.baseline` 與 `retention.checkpoints` 比較回收後的存活量與工作集。 |
+
+結果或回條不符、取樣缺失、逾時、服務失敗時，兩個模式都會失敗。一般 `npm test` 檢查功能、統計與超標判定。實際[量測](Tests/Performance/run.mjs)經 YARP 呼叫 HTTP，排除資料準備、畫面繪製與暖身。同一個 Release 建置可直接用 `node Tests/Performance/run.mjs --enforce` 重跑。
+
+查看 `results.<情境>.memory` 中的 `api` 與 `gateway`，可分辨每次操作平均配置量、三代 GC 次數、暫停時間、回收後存活量及工作集。`allocations` 列出同步檢查的 B/op 與指定組件的 IL 位置。計數器僅在記憶體輪透過 `DOTNET_STARTUP_HOOKS` 載入測試子程序，不需自行設定環境變數或開放診斷連接埠。判讀限制見[效能測試](../.dev/specs/tests/performance.test-spec.md)。
+
+## 選用的變異測試
+
+在 `src/` 執行 `npm run test:mutation`。這個指令依序驗證 ProductBacklog 與 WorkflowCollaboration。若只改一個領域，選用下表的單項指令。一般 `npm test` 與 CI 保持原有範圍。
+
+兩個 Stryker 設定都指定 `test-runner` 為 `mtp`。搭配 xUnit v3 時，VSTest 曾將一般測試能偵測的變異判為存活。Stryker 的 MTP 執行器仍在預覽階段。升級測試工具後，請用已知會讓測試失敗的變異確認報告列為 `Killed`。
+
+兩個指令都明確指定 `stryker-config.json`，缺檔時會停止，避免自動改讀 YAML。Stryker.NET 5.2.0 內附的 YamlDotNet 18.1.0 在 [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) 的影響範圍內。方案的集中套件版本不會更新工具內附的 DLL。升級工具時請另查 `Stryker.CLI.deps.json`。
+
+| 指令 | 測試專案 | 實際變異的產品程式 |
+| --- | --- | --- |
+| `npm run test:mutation:backlog` | [ProductPlanning.Tests](Tests/ProductPlanning/ProductPlanning.Tests/stryker-config.json) | [Sprint.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Sprint.cs)、[SprintCalendar.cs](ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) |
+| `npm run test:mutation:workflow` | [WorkflowCollaboration.Tests](Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/stryker-config.json) | [CollaborationWorkflow.Rules.cs](WorkflowCollaboration/DomainCore/WorkflowCollaboration.Domains/CollaborationWorkflow.Rules.cs) |
+
+每個指令會還原[本機工具清單](dotnet-tools.json)，先建置測試專案，再由 Stryker.NET 跑原始測試及變異版本。必須有 .NET 10 執行環境。共用同一份工作目錄時，請等建置、一般測試或另一輪 Stryker 結束再開始。並行分析可能清掉彼此正在使用的參考組件。
+
+依終端機列出的路徑開啟 `mutation-report.html`，用同目錄的 `mutation-report.json` 查驗變異位置、狀態和偵測到該錯誤的測試。若要自行指定報告目錄，PowerShell 可在 `src/` 執行 `npm.cmd run test:mutation:backlog '--' '--output' <絕對目錄>`，協作則改用 `test:mutation:workflow`。請在不同輪次使用不同目錄。報告含原始碼及本機路徑，限本機檢視。
+
+本次試行以具體變異的判別力為準，沒有最低分數門檻。原始測試失敗時停止。工具結束後請確認目標檔確實有變異執行，分別核對存活、未覆蓋、逾時與編譯失敗。[試行紀錄與判讀](../.dev/design/mutation-testing.md)

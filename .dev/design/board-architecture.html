@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow Board MVP 架構</title>
+<style>
+:root {color-scheme:light;--ink:#1b3341;--muted:#486273;--line:#b5cbd2;--blue:#215a73;--teal:#17615f}
+* {box-sizing:border-box} body {margin:0;background:#f2f5f4;color:var(--ink);font:1rem/1.65 "Source Sans 3","Microsoft JhengHei",system-ui,sans-serif}
+a {color:#17627d;text-underline-offset:.2em} a:focus-visible {outline:3px solid #b55717;outline-offset:.15rem}
+header {background:#183745;color:white} .inside,main {max-width:76rem;margin:auto;padding:1.8rem clamp(.9rem,4vw,3.5rem)}
+header p {max-width:52rem;color:#d4e8ed} h1 {margin:0;font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.04em} h2,h3,p,figure,dl,dd {margin:0}
+h2 {font-size:clamp(1.45rem,2.5vw,2.1rem);line-height:1.35;margin-bottom:.8rem} h3 {font-size:1.05rem}
+nav {display:flex;gap:.5rem 1.2rem;flex-wrap:wrap;margin-bottom:1rem} section {background:white;border:1px solid #cfdddf;border-radius:.8rem;padding:clamp(1rem,2.4vw,1.8rem);margin-bottom:1.1rem}
+.route {display:grid;grid-template-columns:minmax(8rem,1fr) auto minmax(7rem,.8fr) auto minmax(11rem,1.4fr) auto minmax(9rem,1fr);gap:.55rem;align-items:center;margin:1rem 0}
+.stack {display:grid;gap:.45rem} .node {padding:.7rem .85rem;border:1px solid var(--line);border-radius:.45rem;background:#eff5f7;line-height:1.4}
+.node strong,.node small {display:block}.node small {margin-top:.2rem;color:var(--muted)} .gateway {background:#e9f4ef;border-color:#84aea6}
+.arrow {color:var(--teal);font-size:1.35rem} .split {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
+article {padding:.85rem;border-top:3px solid var(--teal);background:#f4f9f7;min-width:0} article h3 + code {display:block;margin:.1rem 0 .4rem}
+article.files {border-color:#8b6039;background:#fcf7f2} article.read {border-color:var(--blue);background:#f0f5fb} code {font: .87em/1.5 "IBM Plex Mono",Consolas,monospace;overflow-wrap:anywhere}
+.note {color:var(--muted);margin:.65rem 0 0}.source {font-size:.85rem;font-weight:600;color:var(--teal);margin-top:.5rem}
+.steps {padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+.steps li {border-left:3px solid var(--blue);padding:.65rem;background:#f1f6fa}.steps strong {display:block}
+dl {display:grid;grid-template-columns:minmax(8rem,14rem) 1fr;gap:.6rem 1.2rem} dt {font-weight:bold} dd {overflow-wrap:anywhere}
+footer {display:flex;gap:.5rem 1.1rem;flex-wrap:wrap} @media(max-width:52rem) {.route{grid-template-columns:1fr;gap:.2rem}.arrow{text-align:center;transform:rotate(90deg);line-height:1.2}.stack{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))}.steps{grid-template-columns:1fr 1fr} }
+@media(max-width:35rem) {dl,.steps{grid-template-columns:1fr}dd{margin-bottom:.7rem}}
+@media print {body,header{background:white;color:black} header p{color:black}section{border:0;padding:0}article,.node,li,dt,dd{break-inside:avoid}nav{display:none}main,.inside{padding:0}.route,.steps{display:flex;flex-wrap:wrap}.route>*{flex:1}.route>.arrow{display:none}}
+.counts {display:flex;flex-wrap:wrap;gap:.5rem 1.4rem;margin-bottom:1rem}
+.counts span {display:flex;align-items:center;gap:.45rem}
+.counts strong {font-size:1.6rem;color:var(--teal);line-height:1.1}
+.layers {display:grid;gap:.4rem;margin:.7rem 0}
+.layers div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr) auto) minmax(0,1fr);gap:.7rem;align-items:center}
+.layers code {padding:.4rem .75rem;border:1px solid var(--line);border-radius:.4rem;background:#eff5f7;min-width:0}
+.layers code:first-child {background:#e0f2ee;border-color:#9bc7c0}
+.layers code {overflow-wrap:anywhere}
+.layers span {color:var(--teal)}
+.dependencies {margin:1.1rem 0;padding:1rem 0;border-block:1px solid #d6e3e4}
+.alternatives {margin-top:.6rem}.chosen {background:#e2f5ed}
+article, .node, .steps li {overflow-wrap:anywhere}
+@media(max-width:59rem) {.layers div{grid-template-columns:minmax(0,1fr);gap:0}.layers code:first-child{text-align:left}.layers span{justify-self:center;transform:rotate(90deg);line-height:1.1}.layers{gap:.9rem}}
+@media print {.layers div, figure, .counts{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>使用者從 YARP 開啟 Board。單一 Web API 組裝五個業務範圍，每項事實由自己的擁有者管理，跨範圍操作透過共享交易維持一致。</p></div></header>
+<main>
+<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
+
+<section id="request"><h2>請求路徑</h2>
+<figure>
+<div class="route">
+<div class="stack">
+<div class="node"><strong>瀏覽器</strong><small>執行 React</small></div>
+<div class="node"><strong>CLI</strong><small>HTTP 命令與讀取</small></div>
+<div class="node"><strong>MCP client</strong><small>直連 /mcp（Streamable HTTP）<br>或經 stdio adapter 轉 HTTP</small></div>
+</div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="node gateway"><strong>YARP</strong><small>核對來源<br>依路徑轉送</small></div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="stack">
+<div class="node"><strong>前端靜態檔主機</strong><small>回傳網頁、JS 與 CSS 給瀏覽器</small></div>
+<div class="node gateway"><strong>Board Web API</strong><small>處理 /api/ 與 /mcp。逐次核對身分、操作能力及資料範圍</small></div>
+</div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="stack"><div class="node"><strong>API 存取 SQLite</strong><small>各能力依權責讀寫</small></div><div class="node"><strong>API 讀取固定檔案</strong><small>唯讀 manifest 與資料集</small></div></div>
+</div>
+<figcaption class="note">YARP 轉送 /api/ 與 /mcp 時附上服務間憑證。前端主機只供應靜態檔。Board Web API 在探索與執行工具時都檢查能力。匿名 Planner 仍可操作，只適用可信任的本機環境。<br>Node stdio 與 CLI 透過 /mcp?group=product 使用原生工具，透過 /api/ 使用協作和來源契約。群組只縮小工具範圍。工作紀錄另有 .NET stdio client。<a href="../../src/BC-Contracts/Board/mcp.md">Agent 操作指南</a></figcaption>
+</figure></section>
+
+<section id="domains"><h2>五個業務範圍</h2>
+<div class="split">
+<article><h3>產品規劃</h3><code>ProductPlanning</code><p><strong>ProductRegistry</strong> 登錄產品及管理名稱。<strong>SprintCalendar</strong> 管理預設週期和具名期間。<strong>ProductBacklog</strong> 管理原生卡、排期指派、流程及轉換歷史。</p><p class="source">登錄、行事曆與待辦各自推進修訂</p></article>
+<article><h3>工作協作</h3><code>WorkflowCollaboration</code><p>管理任務承接、計畫、決策、文件版本、證據、交接與 PBI 選取快照。規劃任務與可認領的協作任務各有生命週期。</p><p class="source">每一份 workflow 有自己的修訂</p></article>
+<article><h3>交付與環境</h3><code>Delivery</code><p>保存政策、受領人、成果範圍與確切產物。分開記錄部署嘗試和環境中實際讀到的版本。</p><p class="source">交付有獨立的修訂與證據</p></article>
+<article><h3>人工與本機可攜紀錄</h3><code>WorkRecords</code><p>人工紀錄保留步驟、原文及交接。可攜紀錄另有審閱者、附件、匯出、預檢與還原。</p><p class="source">命令與權限依紀錄種類區分</p></article>
+<article class="files"><h3>外部來源管理 · 支援子領域</h3><code>ExternalSources</code><p><strong>SourceObservation</strong> 依產品替換外部需求觀察。<strong>SourceArchive</strong> 提供唯讀固定目錄，另核對原文並發布不可變的工作副本。</p><p class="source">外部來源保有原始工作的寫入權</p></article>
+<article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
+</div></section>
+
+<section id="projects"><h2>29 個 .NET 專案如何組成</h2>
+<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span><span><strong>1</strong> 效能量測工具</span></div>
+<figure>
+<div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
+<div class="layers">
+<div><code>ProductPlanning.Sqlite</code><span aria-hidden="true">→</span><code>ProductPlanning.Applications</code><span aria-hidden="true">→</span><code>ProductPlanning.Domains</code></div>
+<div><code>WorkflowCollaboration.Sqlite</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Applications</code><span aria-hidden="true">→</span><code>WorkflowCollaboration.Domains</code></div>
+<div><code>Delivery.Sqlite</code><span aria-hidden="true">→</span><code>Delivery.Applications</code><span aria-hidden="true">→</span><code>Delivery.Domains</code></div>
+<div><code>WorkRecords.Sqlite</code><span aria-hidden="true">→</span><code>WorkRecords.Applications</code><span aria-hidden="true">→</span><code>WorkRecords.Domains</code></div>
+<div><code>ExternalSources.Sqlite</code><span aria-hidden="true">→</span><code>ExternalSources.Applications</code><span aria-hidden="true">→</span><code>ExternalSources.Domains</code></div>
+</div>
+<figcaption class="note">每列箭頭表示直接編譯參考。各組 SQLite 另參考 <code>SqliteSupport</code>，彼此不參考。從方案或磁碟開啟任一業務範圍，在 <code>Infrastructure</code> 找儲存專案，在 <code>DomainCore</code> 找兩個核心專案。</figcaption>
+</figure>
+<dl class="dependencies">
+<dt>入口與檔案</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考唯讀 <code>SourceArchive.Files</code>。</dd>
+<dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
+<dt>測試專案</dt><dd><code>ProductPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
+<dt>效能量測</dt><dd><code>Board.Performance</code> 透過 Composition 取得登錄與協作的應用介面。只有記憶體測試在 Web API 與 Gateway 子程序載入計數器，正式服務不參考或發行此工具。</dd>
+</dl>
+<h3>為何交付獨立、規劃及來源各自收束</h3>
+<div class="split alternatives">
+<article class="read"><h3>四組 · 8 個核心</h3><p>把交付併入產品規劃可少兩個專案。兩者能直接互相引用，需要額外限制，避免用規劃狀態代替交付證據。</p></article>
+<article class="chosen"><h3>五組 · 10 個核心 · 採用</h3><p>讓交付有獨立的編譯邊界。完成 Story、交給受領人、執行部署及確認生效，各需要獨立事實。</p></article>
+<article class="read"><h3>七組 · 14 個核心</h3><p>登錄、待辦、觀察與副本各自獨立，可進一步限制編譯依賴。增加四個專案及設定，共用 API 與 SQLite 仍須整合。</p></article>
+</div>
+</section>
+
+<section id="external-sources"><h2>ExternalSources 的兩個限界上下文</h2>
+<p>外部來源管理是獨立的支援子領域。以下是執行時的讀寫路徑，兩邊各自解讀原始資料，不會互相發布或推進修訂。</p>
+<div class="split">
+<article><h3>SourceObservation · 來源觀察</h3>
+<p>替換一批需求 → <code>IProductCatalog</code> → <code>SqliteProductCatalog</code> 核對 <code>CatalogSnapshot</code> 修訂 → 一起保存 <code>product_catalog</code> 與 <code>catalog_operations</code>。</p>
+<p>WorkflowCollaboration 在建立或補連的交易內經 <code>ICollaborationProducts</code> 呼叫 <code>SqliteProductCatalog.ReadPbis</code> 讀取所選版本。只有協作端決定是否建立關聯。</p></article>
+<article class="files"><h3>SourceArchive · 來源存檔</h3>
+<p><code>FixedSourceCatalog</code> → 唯讀選定的固定資料集與原文。</p>
+<p><code>ReplicaService</code> → <code>ISourceReplica</code> → <code>SqliteSourceReplica</code> → <code>source_replica_*</code>。檔案完整且版本符合才發布，版本指標與回條同時生效，失敗保留舊版。</p></article>
+</div>
+<p class="note">兩個上下文共用一對核心程序集和一個 SQLite 專案，依名稱空間、儲存介面、寫入權與交錯情境檢查隔離。若須強制隔離或獨立發布，再評估三層各自編譯的成本。升降版一併重建相依組件，既有服務契約和資料格式不變。<a href="decisions/external-sources.md">分野與取捨</a></p>
+</section>
+
+<section id="transaction"><h2>共享交易中的寫入權</h2>
+<p>下圖是執行時路徑。發起操作的儲存者傳入交易，並負責提交與回復。</p>
+<div class="split">
+<article><h3>協作 → ICollaborationProducts</h3><p>改名交給 ProductRegistry。連結時由 ProductBacklog 讀原生卡、SourceObservation 讀來源觀察。依結果保存回條與允許的變更，完整才提交。</p><p>若登錄已改名，協作回條卻未寫入，名稱及修訂一起回復，之後可用原操作重試。</p></article>
+<article><h3>交付 → ReadDeliveryItems</h3><p>由 ProductBacklog 在來自交付的交易中讀取同產品的項目。交付保存選定範圍與當下版本，待辦狀態維持原值。</p></article>
+</div>
+<p><strong>產品登錄只有一個寫入者。</strong>產品頁與協作入口都使用 ProductRegistry 的決策與寫入方法。改名不會變更產品識別、待辦及行事曆修訂。</p>
+<p><strong>同一份排程查詢，兩個聚合根。</strong>建立 Sprint 與選擇性更新預設一起提交，只推進行事曆修訂。為卡片換期只寫入待辦。兩者各自與回條一起提交，操作識別在產品內共用。拆分既有資料時，兩份修訂從原待辦修訂起算，沿用既有排程、指派、卡片版本及回條。</p>
+<ol class="steps">
+<li><strong>開始交易</strong>先查原操作的回條，避免重送時建立重複工作。</li>
+<li><strong>向擁有者讀取</strong>ProductBacklog 讀取原生卡，SourceObservation 讀取外部觀察。</li>
+<li><strong>核對全部選取</strong>協作端核對產品、身分與版本。任一張過期便拒絕整筆操作。</li>
+<li><strong>一起提交</strong>工作修訂、關聯快照、事件及成功回條在同一筆 SQLite 交易生效。</li>
+</ol>
+<p class="note">被拒絕的選取保留拒絕回條，原工作、事件與關聯維持不變。回應遺失時可用原操作核對結果。</p>
+</section>
+<section id="trace"><h2>從卡片追查到交付</h2><ol class="steps"><li><strong>Story 排入 Sprint</strong>選定產品的行事曆提供期間供待辦核對。待辦修訂從 8 推進到 9，行事曆仍為 2。</li><li><strong>選取卡片建立工作</strong>協作端確認所選版本，保存標題、來源及連結歷史。</li><li><strong>登記一次交付</strong>交付端保存確切產物、受領人，以及這次包含或延期的成果。</li><li><strong>核對環境</strong>將環境中的部署嘗試與該環境實際觀察到的版本核對。</li></ol>
+<p>之後對 Story 改名，仍可讀到 workflow 建立當時選取的標題。跨產品總覽依可讀產品彙整活動、受阻任務和待決事項；單一產品讀取失敗時顯示涵蓋缺口。</p></section>
+<section id="access"><h2>權限與可攜資料</h2><dl>
+<dt>協作與產品規劃</dt><dd>API 解析本機身分或主機配置的 bearer 綁定，依 read、plan、execute、manage、decide、change_scope 判定。部署的唯讀設定阻止寫入。</dd>
+<dt>工作紀錄</dt><dd>人工紀錄依產品與 owner 隔離。本機可攜紀錄依產品、namespace 與 read／write／approve／export 綁定。核准者須獨立於該工作的文件作者。</dd>
+<dt>固定來源目錄</dt><dd>主機設定 <code>Board:SourceCatalog</code> 指向資料目錄。檔案 adapter 核對 active.json 指定的資料集與雜湊，提供定版工作及文件。</dd>
+<dt>副本發布</dt><dd>先登記 manifest，送入原文區塊並檢驗完整性，啟用後才能讀取該來源修訂。</dd>
+<dt>可攜還原</dt><dd>匯出、預檢後，在新的資料空間用新 binding 還原同名 namespace。交易內讀回證實工作、原文、附件與回條相符後才提交。</dd>
+</dl><p class="note">OAuth 2.0 與 GitHub 即時讀寫留待 MVP 驗收後整合。</p></section>
+<footer><a href="../../src/Board.slnx">.NET 方案</a><a href="../specs/domain-map.md">領域地圖</a><a href="../specs/README.md">產品規格</a><a href="../../src/README.md">建置與驗收</a></footer>
+</main></body></html>

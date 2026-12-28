@@ -1,84 +1,11 @@
 # Design tests from sources and verification goals
 
-## Selected installed knowledge for design
-
-For requested knowledge coverage, take the caller's explicit canonical
-`project_root`, externally observed raw `expected_lock_sha256` for
-`.ai/framework.lock`, installed selection/lock, capability `test-design`,
-operation `design`, execution mode, affected paths/file types, technology,
-requested coverage and permitted target authority inputs. Supply `authorities`
-as the exact deduplicated closed `{path, sha256, selector}` allowlist from
-selected bindings; duplicate (path, selector) or a raw-hash mismatch is invalid.
-Do not infer technology from a file suffix or select a package implicitly.
-
-Use the read-only
-`distribution.catalog.read_installed_resources(project_root, expected_lock_sha256, authorities)`
-through the verified engine-2 source closure in an isolated `-I -B` host, or
-follow that same installed-file reader protocol without introducing a second
-lock/metadata parser or ambient source-checkout import. The reader verifies the
-complete installed lock-2 identity and member closure, managed state and raw
-authority hashes. An absent/legacy lock, stale identity, drift, unsafe path or
-undeclared authority raises `InstallationError` or `DistributionError`;
-there is no partial index. Without a verified index, continue only unaffected
-common work and report requested specialist coverage unavailable or blocked.
-Never fall back to source-tree package links or save configuration implicitly.
-
-The successful reader returns exactly `lock_sha256`, `candidate_identity`,
-`desired_sha256`, `resources`, `bindings`, `authorities` and
-`semantic_applicability: target-owned`. Each resource row gives package,
-version, resource_id, installed member path, raw SHA-256 and the closed Resource
-(kind, rule_ids, capabilities, operations, technology_profile). Bindings are
-the exact saved selection rows. Returned authorities have
-`status: raw-hash-matched`; semantic applicability remains target-owned.
-
-Treat metadata-4 `knowledge_consumption` resources as an allowed set, not an
-instruction to load all of them. Intersect it with the verified selected
-packages/resources, saved bindings, matching capability/operation/execution-mode,
-path-prefix, technology-profile and file-type selectors, and this task. Read
-only needed installed `.ai/core/knowledge/<id>/<member>` bytes with bounded
-direct reads matching the returned raw SHA-256. Re-observe the exact lock,
-markers and authority hashes around those reads; discard the result on drift.
-
-Knowledge explains and examples illustrate. Normative rules require adopted
-binding and the existing target-owned resolver/gate; an index or source catalog
-grants neither applicability nor approval. A selected resource without a
-matching binding supplies no adopted normative coverage. Preserve conditional
-rules as conditional, and let the named target owner interpret authority
-selectors and predicates. Stale, ambiguous or conflicting target authority
-blocks the affected normative judgment. Do not re-request adoption for an
-unchanged saved binding.
-
-Return a transient result with `status` (available, unavailable or blocked),
-`loaded_resources` (package, version, resource_id, member, sha256, use_as),
-`applicable_rule_ids`, `conditional_rule_ids`, `authorities` (path, sha256,
-selector), `coverage` (capability, operation, technology_profile, status,
-missing) and `diagnostics` (code, relative_path_or_null, reason,
-next_action). Name each missing package, resource, authority, rule or target
-predicate required for requested coverage. Optional absence is unavailable;
-required specialist gaps cannot be reported as covered. Continue unaffected
-common work with that limit disclosed. Persist only when the actual task
-authorizes a destination; no new record family or implicit config write.
-
-## Select only relevant optional knowledge
-
-Within the verified task-selected allowlist, use `member:bdd/README.md` when
-help selecting BDD guidance is needed. Select `member:bdd/discovery.md` for
-rules, examples, counterexamples and unknowns; `member:bdd/formulation.md` for
-precise examples and their oracles; `member:bdd/automation.md` for connecting
-design to implementation and actual execution evidence. Use
-`member:bdd/gherkin.md` only for requested Gherkin expression or syntax judgment.
-`member:bdd/examples/library-renewal.md` is optional illustration, never target policy.
-Do not load every BDD topic because a task mentions tests, or require BDD first.
-A technical test request with complete sources can proceed directly without
-reading the BDD index or any BDD resource.
-
-For an implementation handoff, select the declared
-`member:references/TEST-DESIGN-HANDOFF-CONTRACT.md` when general design guidance
-is needed, and `member:references/GWT-TEST-HANDOFF-CONTRACT.md` when retaining
-GWT-specific step and Then mapping is relevant. Do not require both merely
-because both are allowed. No resource choice permits source fallback.
-Missing optional knowledge does not prevent common work supported by these
-instructions and the caller's sources; disclose the exact unavailable coverage.
+Use the target's own sources and rules for test design.
+Skip the optional reader unless the caller requests installed knowledge or
+the target requires it. In that case, follow [the knowledge protocol](knowledge.md)
+for capability `test-design` and operation `design` before reading
+selected resources. Consult the [topic map](knowledge-topics.md) only for
+the relevant question.
 
 ## Establish sources and the verification goal
 
@@ -90,9 +17,9 @@ requirement merely to obtain a convenient expected result.
 
 Distinguish agreed behavior, proposals, assumptions and observed implementation.
 For characterization work, explicitly label observed behavior and its capture
-basis; observation does not prove stakeholder approval. Report conflicts and
-leave dependent expectations provisional. Unknown expected values are gaps,
-not permission to infer the oracle from the implementation being tested.
+basis. An observation cannot establish stakeholder approval. Report conflicts
+and leave unsupported expectations unresolved. Do not copy the production
+calculation or its current output into an independent expectation.
 Discovery-only work can return rules, examples and questions without a test set.
 For a combined task, reuse the same source IDs and carry unresolved decisions.
 
@@ -113,6 +40,10 @@ what meaning was retained, and unresolved gaps; do not claim new execution.
    cases or gaps. Retain source/case IDs; local IDs must not impersonate ACs.
 2. Identify the subject, observable outcomes and concrete failure each case
    detects. Distinct failures, including boundary errors on shared paths, justify cases.
+   For a risky guard, name a plausible wrong change and the assertion that
+   should fail. Check that the data distinguish it: equality at a cutoff, or
+   nonempty state before a refusal that could erase it. Hand off the
+   prediction and limits. A mutation run is optional unless required by the target.
 3. Bind each assertion to an independent source. Missing or conflicting oracles
    stay unresolved. Cover all contract-required fields, not inferred guarantees.
 4. Select sourced partitions, boundaries and failures; reuse adequate checks.
@@ -144,11 +75,65 @@ leaves required claims blocked/not executable; isolated checks can establish
 only their own claims, not replace required integration. Use the smallest credible
 fixture, and never mock the subject being verified.
 
+For a larger boundary name the necessary real interaction and what the smaller
+one misses. Prefer target-native discovery and assertions for components.
+Justify custom or cross-language harnesses by a concrete facility gap.
+Shell invocation of a native runner and purpose-built browser or load tools
+are ordinary choices for those jobs. Avoid repeating a partition at every layer.
+
+Use short examples unless a table, executable Gherkin or separate spec helps
+expose the risk. For each important case hand off the fault it can catch,
+the actual entry and sequence, an independent expectation, what must remain
+unchanged after refusal and what the case cannot prove.
+
+For an illustration, choose only the relevant question. Example limits,
+identities and infrastructure impose no requirements or permission to run.
+
+- Do the data expose a [boundary or replay error](examples.md#boundary-and-replay)
+  or [lost state after rejection](examples.md#state-after-rejection)?
+- Does the test exercise the [real form and delayed response](examples.md#form-and-delayed-response)?
+- Does the claim require [isolated recovery](examples.md#isolated-recovery),
+  [competing writers](examples.md#concurrent-first-publication) or
+  [interruption](examples.md#interrupted-first-publication)? Each needs different evidence.
+
+## State fixtures and operation histories
+
+Set up a known state for a guard. To verify how that state arises, exercise
+the necessary operations on the same identity and observe intermediate
+effects. For order, shared records or partial failures, use the
+[history method](history.md) and, if helpful, the
+[fixture comparison](examples.md#fixture-or-history).
+
+## Preserve existing design during migration
+
+Reuse the existing general or GWT handoff; no new pipeline or record family is
+needed. Preserve real failures, environment, risks, deferred cases and original
+IDs during formal-spec migration. Replace duplicated rules with source references
+only after identifying authoritative equivalent content; keep valuable fixture,
+oracle, observation and failure design. A migration must not silently replace
+the source business model with a different example model. For a closed schema, put traceability
+in an authorized companion rather than adding fields.
+
+Design and semantic review establish planned coverage/consistency, not execution.
+Use `spec-compliance-validator plan-validation` for complete criterion/evidence
+planning, `review-semantics` for fixed-source semantic assessment, and
+`assess-runtime` for authentic target evidence when requested. If CBF is selected,
+its structural result comes from `problem-frame-author`'s actual owner operation;
+ordinary behavior examples need no CBF conversion. Missing evidence stays missing.
+
 ## Express the design in the selected form
 
 Use an explicit target template or adopted format when provided. Otherwise,
 choose concise notes or the form that best exposes the rule and uncertainty.
 Do not translate a complete supplied design solely to impose BDD or GWT.
+
+Choose a consequential example a stakeholder can confirm. What changes
+the outcome, and why does it matter? In Specification by Example (SbE)
+or BDD, prefer Given/When/Then to show that decision. Even a one-line
+calculation can decide whether an order ships in full. Preserve that
+scenario when adding a technical check. Where the target permits it,
+Arrange/Act/Assert (3A) alone can cover a purely technical property with
+no scenario obligation. Check the source and leave unknown reasons open.
 
 | Form | Preserve |
 | --- | --- |

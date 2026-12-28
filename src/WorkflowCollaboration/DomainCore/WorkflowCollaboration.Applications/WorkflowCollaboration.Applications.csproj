@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../WorkflowCollaboration.Domains/WorkflowCollaboration.Domains.csproj" />
+  </ItemGroup>
+</Project>

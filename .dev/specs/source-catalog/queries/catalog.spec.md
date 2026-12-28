@@ -1,45 +1,16 @@
-# 來源 catalog 與跨模式紀錄查詢
+# 唯讀來源目錄
 
-## Context and sources
+這是 ExternalSources 中 SourceArchive 的固定資料集查閱能力。資料集由提供者選定，使用者不經此目錄建立或編輯工作。相同的工作識別可以同時存在於固定資料集、專案副本及原生協作中。各自依所選範圍與版本查詢，不得互相補缺或改寫。外部 PBI 的可替換觀察另由 [SourceObservation](../../portfolio/product-board.spec.md#外部觀察與工作關聯) 負責。
 
-- Type：`production`；operation：`spec-author normalize`。
-- Status/version：2026-10-13 正規化草案 v2；整理既有內容，沒有新增產品政策或核准。
-- Owner/context：Board query/source catalog。
-- Scope：list、summary、source status、workflow detail/document reads；來源不可寫。
-- 文件搬移基線：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；行為來源基線：`3e7ee13cda8de27c8a069a062ffd0d289584722e`（src 未變）。
-- Source authority：GitHub Issues／Projects、ARCHITECTURE.md、PLATFORM-CONTRACT.md 與 relevant src README 保持各自權威。程式推導屬來源觀察，不等於產品意圖已核准。
-- IDs：保留舊 EB／BA／LP 規則 ID；本次不改正式測試 ID，不執行產品測試或宣稱 hosted capabilities。
+來源目錄以固定資料集與版本提供 workflow 與文件投影。取得狀態時須回傳可見的來源識別、commit／版本、manifest hash、文件與工作數，以及是否可查詢投影。資料集缺漏與已確認零筆是不同結果，查詢不會改來源工作或觸發匯入。
 
-## Behavior contract
+列表支援文字搜尋、原始及對應狀態、工作種類、負責 skill、來源篩選與分頁，回傳符合筆數、總數、facets、offset、limit 和是否有下一頁。保留來源工作 ID、原始狀態、未解析工作及來源定位。只有實際辨認的任務可計入任務數；已完成來源卡也不代表外部工作已完成驗收。
 
-`EB-08`：list 合併 owner Board、固定 active dataset 的 source projection、owner legacy，回 `items/total/all_total/offset/limit/has_more/facets/source_commit/source_projection_available`。順序保留 repository/projection 順序；本文不新增全域 sort。q 最多 200 字元轉小寫，在 id/title/goal/owner_skill/workflow_kind/work_items URLs/referenced_work_items URLs 搜尋；status/kind/owner_skill/mode 使用精確 equality。Application DTO 要 offset≥0、limit=1..50；HTTP 先以 parse/default/clamp 轉換，預設 limit=30，負數／過大／無法解析值不必然拒絕，精確映射見 [BA-01](../../board-web/adapters/http.spec.md)。facets 為未篩選全部 records 的 distinct sorted kinds/owners/statuses；缺 status 視為 unrecorded。task/document counts 來源可為 repository 聚合；tombstone 文件計數不自動當未完成工作。
+以來源及完整工作識別查詳情，以文件 ID、修訂與雜湊讀取原文。讀者可從原始路徑、entrypoint 或明確來源連結找到證據。投影只替資料補上可共同顯示的欄位，保留未辨認 metadata。不存在、缺少原始內容、只有外部附件索引及服務故障各自回報。[來源副本規格](../replica.spec.md)
 
-摘要至少保留 id,title,goal,record_mode,namespace,status,workflow_kind,owner_skill,current_phase,updated_at,revision,task_count,task_counts,document_count,unparsed_task_count,work_items,referenced_work_items,source(repo/commit),lifecycle_contract。缺失資訊保留 null/未記錄，不合成執行結果。
 
-`EB-09`：source-status 回 active dataset、workflow_count、document_count、row_hash_manifest_sha256（records/documents manifest 的 canonical hash）與 projection_available。只有 active dataset 與固定 projection.dataset 相等才宣告投影可用。Source detail 有 row 而無對應投影時，提供來源 workflow 與「尚未建立共通欄位投影」note，status 從 source_status 保留，documents={}；不得補出結構化 tasks 或假裝解析完整。Source document 只有 revision=0/latest 或 1，其他 revision→`revision_not_found`；回 snapshot=true、created_at/final=null，原 repo 更早歷史未匯入。Binary source 附件只有固定版本連結/大小/hash，不保證本服務持有 bytes。
+## 可驗收的來源內容
 
-## Rules and state effects
+固定投影須與 active 資料集的 commit 一致。切換資料集時仍可取得實際筆數與 manifest hash；投影不符時不混入其他版本。若有原始 workflow 可以閱讀原文並顯示投影缺漏，找不到文件時回 document_not_found。
 
-| 模式 | 可觀察意義 | 所有權及可變性 | lifecycle |
-| --- | --- | --- | --- |
-| `board` | 本人線上人工紀錄；`framework-board/1` | trusted owner 的 Workflow 持有 tasks、documents、文字 evidence、logs、handoffs；可用 commands 寫入 | `pending/in_progress/completed/deferred` |
-| `legacy` | 舊版線上合成紀錄；命令沒有 `service_contract_version` | trusted owner 隔離；既有紀錄可用舊 commands 更新；HTTP 禁止建立新 legacy | `planned/active/blocked/completed` |
-| `source_snapshot` | 固定 repository commit 的來源原文及共通欄位投影 | 唯讀固定 dataset；不是某 owner 的執行紀錄 | 保留原值，包括 `done`、未記錄；不自動映射到新 lifecycle |
-
-`EB-01`：同名 ID 可以存在於不同模式，選取及文件讀取必須攜帶 mode。`auto` 詳情查詢的優先順序為 Board → source snapshot → legacy。新 Board 不讀寫來源 snapshot；legacy command 若 workflow ID 存在於來源 snapshot，拒絕 `source_snapshot_readonly`。
-
-## Technical binding
-
-Static source-catalog/projection 與 D1 source repository 提供資料；HTTP pagination parse/default/clamp 詳見 board-web/adapters/http.spec.md。固定 commit 原文不是更早 Git 歷史；binary metadata 不意味 bytes 已移入服務。
-
-## Verification expectations
-
-EB-01/08/09：mode priority、pagination/search/facets、unknown/缺 projection、不捏造原文或歷史。 本次僅文件正規化與來源/內容核對；不是 scenario 執行結果。
-
-## Assumptions, conflicts and open decisions
-
-來源投影完整性及更早 Git 歷史匯入待決策；沒有 source-import 線上寫入。
-
-## Source bindings and coverage limits
-
-src/board/backend/application/queries.mjs；domain/summary.mjs；adapters/outbound/{static/source-projection,d1/source-repository}.mjs；backend/data/source-catalog.json。 Source path 以 repository root 或該段明示的 src/board/backend、src/local 基底解析；全部綁定行為來源 commit。歷史測試與 provider 證據仍只適用各自 immutable subject；本次沒有重新認證。
+依 manifest 逐檔核對 SHA-256，區別來源明列的 work items 與文件只提到的 Issue／PR URL。下一步優先採用交接，再採用進行中任務、其他文件及任務的候選值，保留原始定位及未解析任務。

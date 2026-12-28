@@ -1,36 +1,22 @@
 # 協作 查詢、指定版本與接手 正式測試規格
 
-## 脈絡、類型與來源
+## 測試資料
 
-- 類型：formal-test；操作：normalize；狀態：草案 v2（2026-10-13），全部 `not_run`。
-- 範圍：八種查詢與 resume／unknown 協調；B05／B14 的唯一正式定義。
-- 行為規格：[collaboration/queries/workflow-context.spec.md](../../collaboration/queries/workflow-context.spec.md)；測試環境與整體狀態見[共通規則](../README.md)。
-- 文件初始化基準：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；產品／測試來源仍固定 `3e7ee13cda8de27c8a069a062ffd0d289584722e`，兩者不混為新執行結果。
-- 來源權威：Issue #3（updatedAt `2026-10-12T13:28:04Z`）保留 R01–R06／B01–B14／V01–V21；協作精確 wire 以 collaboration-v1 README／schema／vectors 為準；既有相容性來源為 ARCHITECTURE.md、PLATFORM-CONTRACT.md、各 src README 及現存 test source。code-only 回復項目仍為觀察／計畫，不提升為已核准產品要求。
+純編碼測試不需 DB；必須使用固定向量 expected canonical/digest，不從被測編碼器生成預期值。JSON Schema 需 2020-12 及真正 date-time assertion（如 `2026-02-30` 拒絕），不能只用 regex。以獨立編碼器驗證相同向量。
 
-## 環境、資料與隔離
-
-純編碼測試不需 DB；必須使用固定向量 expected canonical/digest，不從被測編碼器生成預期值。JSON Schema 需 2020-12 及真正 date-time assertion（如 `2026-02-30` 拒絕），不能只用 regex。`portable-vectors.py` 是 Python 獨立向量實作，與 JS 對相同固定 oracle。
-
-Query／transport integration 使用 owner=owner、store=local、namespace=personal、WF；A/H 可信身分同協作規格。context revision=20；P1 含完整 goal/scope/skill/external refs/必要交付；tasks 共 25 個、每頁最多 20；缺文件 F2 明列 missing。新 profile query handlers、production storage、HTTP/MCP routes 與可信身分尚未提供，FT-Q 情境全部為待實作規格，不把 DTO 存在當成執行能力。
-
-最小層級為純 domain reducer＋application／合成 atomic repository，足以檢查狀態、授權分支、receipt 及版本；V04／V08 的真正 storage 競爭／rollback 另需 hosted integration。時間固定 `2026-10-12T00:00:00.000Z`。WorkflowRef 固定 `{store_id:local,namespace:personal,record_kind:collaboration,workflow_id:WF}`。
+Query／transport integration 使用 owner=owner、store=local、namespace=personal、WF；A/H 可信身分同協作規格。context revision=20；P1 含完整 goal/scope/skill/external refs/必要交付；tasks 共 25 個、每頁最多 20；缺文件 F2 明列 missing。
 
 可信 A=`{owner_id:owner,actor:{subject_id:A,kind:agent,binding_id:grant-A},capabilities:[read,plan,execute,manage]}`；B 同 owner、subject B／binding grant-B；H 為 human／interactive-H，另具 decide／change_scope。每列重新建立資料，沒有列間相依。
 
 P1 原文 `# Plan 1\n`；revision=1、hash 由原文的獨立 SHA-256 oracle 固定。T1 工作定義 D1：scope included=合成領域驗證、excluded=部署；description=完成 T1；completion_criteria=[交付結果]；dependencies=[]；plan_basis=P1；inputs=[]；expected_artifacts=[]；decision_ids=[]。必要交付 R-T1 引用 T1。正常 result summary=完成、criterion_results=[{criterion_index:0,outcome:satisfied,explanation:依定義交付,evidence_ids:[]}]、artifacts/evidence/limitations=[]。空 evidence 合法性以完成條件為準，不增設固定最少筆數。
 
-H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step=依原定義接手、artifact_refs/blockers/limitations=[]、next_actor_hint=B。正常命令具 profile=`workflow-board/collaboration/1`、schema=`1.0`、完整 ref、新 operation ID 及 Given 的 workflow revision。
+H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step=依原定義接手、artifact_refs/blockers/limitations=[]、next_actor_hint=B。測試以 Collaboration 契約宣告的 profile 與 schema 建立命令，包含完整 ref、新 operation ID 及 Given 的 workflow revision。
 
-除 replay 以外，每次 accepted 應增加 workflow revision 一次，並使 state／child facts／event／accepted receipt 原子可見。可持久保存的 domain／CAS rejection 應保存 rejected receipt，但 state、文件、事件與 workflow revision 不變；此規則只適用新 collaboration profile。確切事件 schema 依既有契約／domain 輸出，本文不創造未固定的公開事件 API。
-
-測試層級與真實／替代邊界：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。每個情境與負例資料列獨立建立 Given，不以表格列順序共用狀態；清理僅針對執行者自己的 fixture，不自動清除 crash orphan；清理依既有授權。
+除 replay 以外，每次 accepted 應增加 workflow revision 一次，並使 state／child facts／event／accepted receipt 原子可見。可持久保存的 domain／CAS rejection 應保存 rejected receipt，但 state、文件、事件與 workflow revision 不變。確切事件 schema 依既有契約／domain 輸出，本文不創造未固定的公開事件 API。
 
 ## GWT 情境與具體斷言
 
 ### B05
-
-來源標籤：B05／R02,V02,V11,V14。層級：query/client。
 
 **Given**：H1、P1、T1 均在 snapshot revision=23；新 session 沒有私人聊天及本機 workflow 檔。
 
@@ -40,8 +26,6 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### B14
 
-來源標籤：B14／R06,V11。層級：query/integration。
-
 **Given**：F revision 3 可讀；revision 2 不存在；所請 ref 明列 2 及 hash。
 
 **When**：`document.read` revision 2。
@@ -50,9 +34,7 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q01
 
-來源標籤：FT-Q01 capabilities／V12。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
-
-**Given**：現行 runtime 只有 human+legacy；新 profile 尚無 query/persistence/identity/transport。
+**Given**：部分協作查詢未啟用，服務能列出已啟用能力。
 
 **When**：查 capabilities。
 
@@ -60,17 +42,13 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q02
 
-來源標籤：FT-Q02 workflow.find／V13。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
-
 **Given**：authenticated owner，指定 store=local／namespace=personal；有兩個獨立 workflow，limit=20。
 
 **When**：workflow.find 取得有界摘要。
 
-**Then**：每項只有契約列明的 workflow_ref/title/status/revision；不跨 source／legacy fallback；find 最多 50 筆；cursor 綁 owner/store/query/baseline；過期重取。
+**Then**：每項只有契約列明的 workflow_ref/title/status/revision；僅讀指定的產品與工作種類；find 最多 50 筆；cursor 綁 owner/store/project/query/baseline；過期重取。
 
 ### FT-Q03
-
-來源標籤：FT-Q03 workflow.context／B05,V02,V11,V21。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
 
 **Given**：WFrev20，P1 完整 header、25tasks、Q1、H1，F2missing。
 
@@ -80,8 +58,6 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q04
 
-來源標籤：FT-Q04 context.page／V21。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
-
 **Given**：Q03cursor 綁 owner/local/WF/tasks/rev20/position20；當下 WF 已 rev21。
 
 **When**：context.page 原 cursor。
@@ -90,17 +66,22 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q05
 
-來源標籤：FT-Q05 task.read／V11,V17。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
+**Given**　工作流快照 20 中，任務 T1 的定義為 D1。快照 21 已將同一任務更新為 D2。
 
-**Given**：snapshot 20 T1/D1；current21 已改 T2/D2。
+**When**　以 `task.read` 查 T1，指定 `at_revision=20` 和 `definition_revision=1`。
 
-**When**：task.read at_revision20 definition_revision1。
+**Then**　若仍保留快照 20，讀回 T1 完整 D1 及當時的 status、assignment、progress、result，不混用快照 21。定義不存在或快照已過期時明確失敗。查詢不改工作流狀態。
 
-**Then**：T1 完整 D1、當時 status/assignment/result；不混 current21；不存在 definition／expired snapshot 明確 failure；taskread 不改 lifecycle。
+依 [CQ-03](../../collaboration/queries/workflow-context.spec.md) 與 [CQ-05](../../collaboration/queries/read-task.spec.md) 分別準備以下快照。每次先讀摘要，再以同一工作流快照和摘要內的定義版次點讀 T1。
+
+| 快照 | 判定依據 |
+| --- | --- |
+| 尚無計畫，T1/D1 在首頁或後續頁，無缺漏引用 | 摘要與定義的 `plan_basis` 均為 null，`ready`、`claimable` 均為 false，`missing` 為空，`progress` 與 `result` 均為 null |
+| 首次補上 P1，仍為草稿，T1 無其他阻擋 | 讀到 D2，兩處均指向 P1，`ready` 為 true，`claimable` 仍為 false |
+| A 先回報「等待公告」，再回報「已找到公告」並附 E1，隨後釋出，由 B 重新認領 | 承接人為 B，`progress` 僅含第二次摘要、`evidence_ids: ["E1"]`、原回報人 A 與第二次回報時間，`result` 仍為 null |
+| B 未再回報進度就提交成果 | `progress` 仍為 A 的第二次回報，`result` 另有 B 提交的成果與逐條判定 |
 
 ### FT-Q06
-
-來源標籤：FT-Q06 decision.read／V09,V18。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
 
 **Given**：Q1rev2=H/P1decidedA；currentQ1rev3=P2pending。
 
@@ -110,8 +91,6 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q07
 
-來源標籤：FT-Q07 document.read／B14,V02,V11。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
-
 **Given**：F revision 3 存在，revision2missing；另外正例 P1 原文/hash 存在。
 
 **When**：document.read 精確 DocumentRevisionRef。
@@ -119,8 +98,6 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 **Then**：正例原文及 hash 相等；missing2→not_found，不能改 3；同名 WF2.F 不能讀代替；revision0 不可 latest；hashmismatch 不能冒完整原文。
 
 ### FT-Q08
-
-來源標籤：FT-Q08 operation.get／R04,V07,V13。層級：query／client／storage integration 的待實作計畫；DTO 不是 query 執行證據。
 
 **Given**：O1accepted/rejected/無記錄三列；每列 owner/store/ref 固定且 read 授權。
 
@@ -154,7 +131,7 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 ### FT-Q11
 
-來源與狀態：FT-Q11（V01，create＋context 計畫）。
+V01 的建立與讀回情境。以本機服務及獨立用戶端核對。
 
 **Given**：一份 workflow.create payload 的 external_work_refs 有 PBI416/available 與 PBI417/unresolved，兩者保留原始文字、來源及已知／未知欄位。
 
@@ -162,38 +139,4 @@ H1 handoff 固定 completed=已保存進度、remaining=尚待完成、next_step
 
 **Then**：aggregate 讀回保留兩個 refs，不捏造 417 內容；另以獨立 query 資料列驗證 context header 忠實保留兩者及解析狀態。同一 PBI 被另個 WF 引用仍合法，不以外部 PBI ID 強制唯一。這是 command／context 的義務，不要求 find_result 增加 external refs 或 missing 欄位。
 
-技術證據缺口：需要 domain 多引用 automation 與 context 真實 client，現有正常 fixture 的空 external_work_refs 不足以證明。
-
-## 規則覆蓋與排除
-
-本檔唯一正式定義的情境為：B05, B14, FT-Q01, FT-Q02, FT-Q03, FT-Q04, FT-Q05, FT-Q06, FT-Q07, FT-Q08, FT-Q09, FT-Q10, FT-Q11。其他 IDs 是追溯引用，不重複定義。每項成功／拒絕／邊界斷言沿用原始 v1；「來源存在」僅為靜態來源映射，不能把整個 V criterion 標示通過。Issue #3 完整 R/B/V 矩陣見[索引](../README.md)，技術來源及未覆蓋變體見下節。
-
-## 執行與證據界線
-
-本次 `not_run`：未執行產品測試、啟動服務、建立真實 browser／Agent session、建置或部署。normalize 只重組文件、改善可讀性並保留來源狀態。來源 fixture、schema 或 assert 名稱不是執行紀錄；future execution 必須綁不可變 commit、scenario/data row、actual identifier、環境、原始輸出及每個 Then 的證據。自我檢查不代表獨立驗收。
-
-## 未知、衝突與開放問題
-
-每個來源欄保留的缺口、部分覆蓋、觀察及未實作界線仍有效；不能因移入新目錄而改為 implemented／passed。需要的未定 oracle／真實邊界由原 Issue owner 收斂；不新增 runner、框架、固定批准、產品權限或部署要求。
-
-新 collaboration profile 的可信 identity、production persistence、query snapshots、HTTP／MCP transport 尚未接入；domain／application 或 DTO 存在不證明 hosted capability。
-
-## 技術 binding 與既有測試來源
-
-以下保留原始 actual test identifier／部分來源／缺口；完整具名清冊見[來源清冊](../test-source-inventory.md)。語言、repository adapter、runner 與錯誤 mapping 是技術 binding，與上面的行為斷言分開。
-
-| 情境 ID | 既有來源及限制 |
-| --- | --- |
-| B05 | **缺口**：現存同名 handoff/checkpoint 測試只證明寫入不 release/claim，不能證明 query／真實 sessions |
-| B14 | **缺口**：collaboration query 未接入；舊 profile 的指定文件版本測試不能替代 |
-| FT-Q01 | 新 capabilities query 未實作；需 runtimeintegration |
-| FT-Q02 | 新 query 缺口；外部 ref 搜尋条件未由現行契約固定，不作本情境 oracle |
-| FT-Q03 | schema context 存在；handler/storage 完整缺口 |
-| FT-Q04 | productionquery/storage 缺口；cursor 簽章/不透明機制由 adapter 決定 |
-| FT-Q05 | DTO 僅 schema，實作缺口 |
-| FT-Q06 | DTO 僅 schema，實作缺口 |
-| FT-Q07 | schema document-query revision0negative；新 query/storage 缺口 |
-| FT-Q08 | collaboration fixture operation unknown 為替代；applicationquery/client／storage 缺口 |
-| FT-Q09 | 現有 automation 尚缺；原情境列明實際 client／storage 證據需要。 |
-| FT-Q10 | 現有 automation 尚缺；原情境列明實際 client／storage 證據需要。 |
-| FT-Q11 | 現有 automation 尚缺；原情境列明實際 client／storage 證據需要。 |
+領域層由 [WorkflowScenarios](../../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/WorkflowScenarios.cs) 的 `CreationPreservesBothObservedAndUnresolvedExternalReferences` 核對兩筆引用。入口層由 [core.mjs](../../../../src/Tests/Acceptance/Board/core.mjs) 透過 HTTP 建立兩份工作流，各由新的 CLI 程序查詢 `context --all`，核對兩份完整引用及唯一缺漏項。此處使用指定觀察，未向外部供應端查詢。

@@ -1,80 +1,121 @@
-# Board Web 瀏覽器呈現與寫入協調 正式測試規格
+# Web 介面與操作回饋驗收
 
-## 脈絡、類型與來源
+依[Web 操作規格](../../board-web/adapters/browser.spec.md)驗收。使用隔離產品、固定來源目錄、可控制回覆先後的服務及獨立瀏覽器工作階段。記下操作前後的選取、畫面、請求與服務讀回結果。不得以使用者的驗收資料試寫。
 
-- 類型：formal-test；操作：normalize；狀態：草案 v2（2026-10-13），全部 `not_run`。
-- 範圍：畫面誠實呈現、Markdown、安全連結、pending operation 與非同步 selection。
-- 行為規格：[board-web/adapters/browser.spec.md](../../board-web/adapters/browser.spec.md)；測試環境與整體狀態見[共通規則](../README.md)。
-- 文件初始化基準：`aa5ba552d29dfb3525c89a7dc8e4f45234f55f10`；產品／測試來源仍固定 `3e7ee13cda8de27c8a069a062ffd0d289584722e`，兩者不混為新執行結果。
-- 來源權威：Issue #3（updatedAt `2026-10-12T13:28:04Z`）保留 R01–R06／B01–B14／V01–V21；協作精確 wire 以 collaboration-v1 README／schema／vectors 為準；既有相容性來源為 ARCHITECTURE.md、PLATFORM-CONTRACT.md、各 src README 及現存 test source。code-only 回復項目仍為觀察／計畫，不提升為已核准產品要求。
+下列情境定義預期結果。文末列出現有腳本涵蓋的操作與尚需另驗的變體，執行結果以實際測試輸出為準。
 
-## 環境、資料與隔離
-
-受控 HTTP responses、固定 source catalog、可觀測 DOM／network；每情境隔離 browser sessionStorage 與 pending body。使用者的實際網站／資料不可作 fixture。
-
-測試層級與真實／替代邊界：目前為 frontend source 恢復的計畫；真正 browser journey 尚缺。每個情境與負例資料列獨立建立 Given，不以表格列順序共用狀態；清理僅針對執行者自己的 fixture，不自動清除 crash orphan；清理依既有授權。
-
-## GWT 情境與具體斷言
+## 工作紀錄及固定來源
 
 ### FT-U01
 
-來源標籤：FT-U01。層級：目前為 frontend source 恢復的計畫；真正 browser journey 尚缺。
+**Given**　固定來源快照含未知狀態、原始時間、外部引用、歷史 `done`、未解析任務及僅有索引的二進位附件。
 
-**Given**：source detail 含 unknown status、原 timestamps、external refs、binary attachment metadata。
+**When**　開啟詳情與文件，再回清單變更篩選。
 
-**When**：browser 載 detail/doc。
-
-**Then**：顯示未記錄／來源限定、原 timestamp；binary 只描述固定 link/size/hash 及實體在 repo，不假裝 bytes 已遷入；人工 model 不適用；無 source 編輯 controls。
+**Then**　保留原始狀態與時間，區分來源限定及未記錄。完成數計入歷史完成且標明僅計已辨識任務。附件只顯示來源位置、大小與雜湊，明示實體仍在儲存庫。人工操作的模型欄位不適用，來源不能編輯。篩選後回第一頁。
 
 ### FT-U02
 
-來源標籤：FT-U02。層級：目前為 frontend source 恢復的計畫；真正 browser journey 尚缺。
+**Given**　固定目錄的 Markdown 含 script、iframe、圖片、危險網址、已保存及未保存的相對連結。
 
-**Given**：Markdown 含 script/iframe/img、javascriptlink、relative saved doc、relative 未保存 file。
+**When**　切換閱讀與原文，分別使用有可信固定提交及缺少來源的資料。
 
-**When**：browser renderMarkdown。
-
-**Then**：危險 tags/attributes 被清理；savedrelative 指本地 document；未保存 relative 僅在 HTTPS 無 credentialrepo/commit 可構造固定 Gitlink；外部 targetblank+noopener noreferrer；rawview 保留 escaped 原文。
+**Then**　不執行腳本或自動載入圖片，原文按文字顯示。已保存文件指向本地內容。其餘相對位置只能連至無內嵌憑證的可信 HTTPS 儲存庫固定提交，無法安全建立時不提供連結。另開外部頁面時使用 `noopener noreferrer`。
 
 ### FT-U03
 
-來源標籤：FT-U03。層級：目前為 frontend source 恢復的計畫；真正 browser journey 尚缺。
+**Given**　同一工作紀錄範圍中，命令 O1 送出後斷線或取得無效回覆，分頁內保留原命令。
 
-**Given**：commandO1 已提交但 fetcherror 或無效 json；sessionStorage 存 pendingbody；使用者保留 input。
+**When**　重新載入並確認原操作。分別模擬成功回條、查無回條、服務錯誤、回條不符及確定修訂衝突。
 
-**When**：點確認／重試原操作。
-
-**Then**：先 GEToperationO1，404 才重送相同 body/ID；accepted 清 pending/refetch；5xx 維持 pending；不同 payload 不能提交直到協調；409 保留可核對輸入且不自動新 ID 重播。
+**Then**　先查 O1，只有查無回條才重送相同識別與內容。接受結果須能核對原紀錄、操作、修訂及命令雜湊，才清除待確認狀態並重讀。服務錯誤或回條不符時保留 O1 且禁止其他命令取代。修訂衝突時保留可核對的輸入，不以新識別自動重播。
 
 ### FT-U04
 
-來源標籤：FT-U04。層級：目前為 frontend source 恢復的計畫；真正 browser journey 尚缺。
+**Given**　先後要求列表 A、B，選取紀錄 W1、W2，及文件 F1、F2。各組的第一個回覆延遲。
 
-**Given**：list/requestA 慢於 B；先選 WF1 後 WF2；docF1 慢於 F2。
+**When**　B、W2、F2 先回覆，再送達 A、W1、F1。
 
-**When**：舊 A/F1response 遲到。
+**Then**　畫面保持第二次選取，沒有其他紀錄的表單或文件。列表不預載文件原文。另以 W2 讀取失敗重做，應清除 W1 表單，重試只顯示 W2。
 
-**Then**：serialguard 使畫面維持 B/WF2/F2；不顯示錯 workflow 文件；document 按需讀而非列表帶原文。
+## 從首頁到看板
 
-## 規則覆蓋與排除
+### FT-U05
 
-本檔唯一正式定義的情境為：FT-U01, FT-U02, FT-U03, FT-U04。其他 IDs 是追溯引用，不重複定義。每項成功／拒絕／邊界斷言沿用原始 v1；「來源存在」僅為靜態來源映射，不能把整個 V criterion 標示通過。Issue #3 完整 R/B/V 矩陣見[索引](../README.md)，技術來源及未覆蓋變體見下節。
+**Given**　同名產品甲、乙，甲有一份執行中且有待決的工作流與一張需求，乙讀取工作流失敗。
 
-## 執行與證據界線
+**When**　在首頁切換「有阻礙或待決」，按 Ctrl+K 依標題搜尋需求及工作流。另從窄版導覽切換產品，建立新產品並選「直接建立工作流」。
 
-本次 `not_run`：未執行產品測試、啟動服務、建立真實 browser／Agent session、建置或部署。normalize 只重組文件、改善可讀性並保留來源狀態。來源 fixture、schema 或 assert 名稱不是執行紀錄；future execution 必須綁不可變 commit、scenario/data row、actual identifier、環境、原始輸出及每個 Then 的證據。自我檢查不代表獨立驗收。
+**Then**　可辨識同名產品，統計僅計已讀的工作流並列出失敗提示。兩種搜尋結果各自直達甲的正確項目。新產品可以建立沒有關聯需求的草稿，返回首頁可從該產品「最近開啟」回到同一份草稿。
 
-## 未知、衝突與開放問題
+### FT-U06
 
-每個來源欄保留的缺口、部分覆蓋、觀察及未實作界線仍有效；不能因移入新目錄而改為 implemented／passed。需要的未定 oracle／真實邊界由原 Issue owner 收斂；不新增 runner、框架、固定批准、產品權限或部署要求。
+**Given**　從可建立私人產品的工作首頁開始。建立後可改名。第一次改名已由服務接受，但瀏覽器收到另一個操作的回覆。
 
-## 技術 binding 與既有測試來源
+**When**　焦點在「建立私人產品」時按 Ctrl+K 開啟搜尋，點遮罩關閉。接著在建立產品表單內輸入名稱並選字，拖到遮罩才放開，再點遮罩並選擇保留修改。建立產品後改名，待核對時點遮罩再按 Esc。選「確認並重送相同請求」，再從原網址開啟產品。
 
-以下保留原始 actual test identifier／部分來源／缺口；完整具名清冊見[來源清冊](../test-source-inventory.md)。語言、repository adapter、runner 與錯誤 mapping 是技術 binding，與上面的行為斷言分開。
+**Then**　搜尋時焦點進入搜尋欄，關閉後回到原入口。跨界拖放不關閉表單或觸發捨棄確認。單獨點遮罩才要求確認，選擇保留後名稱不變。待核對時鎖定並保留新名稱，遮罩與 Esc 都不能捨棄操作。查到原產品及操作的回條後不再寫入。重開同一產品，名稱已更新且修訂只增加一次。
 
-| 情境 ID | 既有來源及限制 |
+### FT-U07
+
+**Given**　可規劃的空產品，行事曆預設每兩週、週一開始。
+
+**When**　從待辦新增 User Story，同次填寫新 Epic 和 Feature。到「設定 → Sprint 排程」，將「年度 08」從 2026-12-14 起預覽三期並一次建立。把 Story 排到第三期。先只縮短第二期至一週，再將第二期起日改成 2026-12-29、週期三週，選「本期及之後」。服務接受後中斷回覆，再查回。
+
+**Then**　首次開單得到正確三層關係。預覽不寫入，三期一次建立，第三期原為 2027-01-11 至 01-24。只改本期時後期與預設不動。重排後第三期變為 2027-01-19 至 02-08，預設為週二、三週，原 Story 仍在同一個 Sprint。行事曆修訂共增加三次，待辦修訂只因開單和排期各增加一次。重疊或輸入 53 期時不可送出。
+
+**單期變體**　另用空行事曆，先輸入名稱，再選 2027-01-10，起始星期應為週日。改為週三、一週，日期移到 01-13，預覽至 01-19，名稱不變。按建立前沒有任何寫入。未勾選更新預設時，只建立這一期，下期仍建議 01-25、兩週。另以 01-20 勾選更新預設，確認新增和變更預設只送一筆操作，下期建議 01-27、一週。
+
+### FT-U08
+
+**Given**　Epic 有兩張同名 Feature，其中一張已關閉。另有一張待分流 Bug。
+
+**When**　展開 Epic，從直屬子卡開啟符合建立時間的 Feature，調整同層順序。到狀態看板拖到允許的普通階段，再用鍵盤操作「移動」。將已分流的 Bug 拖至結案並選擇重複處置。另把需求拖入「已交付」後取消。
+
+**Then**　直屬計數為 1 / 2，同名卡可分辨，跨層排序無效。一般合法拖曳只轉換一次。重複結案需指定另一張 Bug 及原因。拖入交付欄只開始登錄，取消後無交付、無階段變更。唯讀時可看詳情，無法改動。
+
+## 工作流與交付
+
+### FT-U09
+
+**Given**　從需求建立一份尚無計畫的工作流。
+
+**When**　由成功訊息旁的工作流名稱進入，從「待開始」的 ＋ 建立第一張任務，留空選填識別。打開任務再補上工作計畫。另在新增任務時進入「進階 JSON」，嘗試夾帶替代計畫、輸入無效 JSON，再返回表單。
+
+**Then**　預設回饋可辨認工作流，完整技術識別收在可展開區域。新增任務無須重填工作計畫。首張卡顯示等待計畫，補上後可讀到第一版依據，還須啟動工作流才能認領。兩次無效提交都不新增計畫或任務，返回保留原輸入及捲動位置。關閉詳情回原卡，「返回工作流」回同產品清單。
+
+### FT-U10
+
+**Given**　執行中的工作流有可認領的任務，完成條件為「核對週末時段」。
+
+**When**　將卡拖入「進行中」，依序嘗試交接釋出、重新認領、填寫阻礙與交接、解除受阻、再認領並提交成果。分別在需補資料時取消、用舊修訂送出、成功儲存後重開。
+
+**Then**　可直接認領。其餘轉換完成必要輸入並儲存後才換欄。取消或拒絕不留下錯誤位置。交接後可查下一步，完成後重開可見該條件的成果。另以其他承接者或仍有阻擋決策的卡嘗試完成，不能由拖曳繞過限制。
+
+### FT-U11
+
+**Given**　兩張需求 A、B，尚無部署環境。從 A 進入交付追蹤。
+
+**When**　新增交付給甲，A 選整項，B 延期並填理由。草案保存後中斷回覆，重載查回，再以版本 V2 和收件證據確認。從原交付卡記錄部署，先加 QA 再登記成功。之後為乙建立同版本、同需求的部分交付並篩選乙。
+
+**Then**　原操作只有一份草案，確認前仍無交付成果。A 的入口可回到原卡。QA 部署沿用 V2 與限定範圍，B 仍延期。成功後仍需核對實際版本，欄位不預填。篩選乙只看到部分成果，甲的部署不歸到乙。
+
+**設定變體**　將 QA 設為主要環境，為甲、乙各建立名為 UAT 的環境，用途分別填入兩個對象。記錄部署時可依序號和用途選到正確環境。把 B 標成不需要部署，從 B 單獨開啟部署登錄時應顯示設定提示，不能提交部署結果。
+
+### FT-U12
+
+**Given**　A 仍開啟且適用部署，已確認整項交付。QA 由該交付整項部署 V2 成功，正式環境嘗試失敗。
+
+**When**　在 QA 核對 V2，依序查看交付清單、兩個環境和「已部署」欄。循提醒開啟 A，手動關閉後重讀，再重開並重新讀取。另交換確認交付與核對版本的順序。
+
+**Then**　兩項事實都齊備時，清單只提醒 A 一次，列出目前階段、QA 與 V2。正式環境不顯示這筆提醒。唯讀者也能查看原單。查閱不改修訂，關閉後提醒消失，重開後重現，交付紀錄保持相同。另驗部分、延期、獨立部署、回復及較新嘗試未核對時，均不得以該筆資料提醒關單。
+
+## 測試入口與尚待核對的變體
+
+| 情境 | 現有測試與邊界 |
 | --- | --- |
-| FT-U01 | frontend app.mjs renderOverview/renderTasks/renderDocumentPane；無 browserautomation 來源，計畫 |
-| FT-U02 | frontend markdown 函數；sourceURL 測試只涵蓋 backend 拒絕，DOMjourney 缺口 |
-| FT-U03 | frontend api/commit/renderPending；Web 真實 networkfailure 測試缺口；舊 404 策略不代表新 profileunknown 可改 body |
-| FT-U04 | frontend loadList/choose/loadDocument；browserautomation 缺口 |
+| FT-U01 至 FT-U04 | [固定目錄](../../../../src/Tests/Acceptance/Board/core.mjs)涵蓋分頁、來源詳情與文件。[人工紀錄](../board-human/workflow/commands.test-spec.md#ft-h11)涵蓋中斷復原與另開工作流。部分讀取失敗與重選見[MVP 對照](../internal-mvp.md#工作紀錄與還原)。仍須分別核對危險內容、各種遲到回覆與[跨範圍復原](../local-records/workflow.test-spec.md#ft-l18)。 |
+| FT-U05、FT-U06 | [產品登錄](../../../../src/Tests/Acceptance/ProductRegistry/registry.mjs)涵蓋同名切換、窄版、最近開啟、搜尋焦點與遮罩關閉、跨界拖放、取消捨棄及改名鎖定。[跨產品案例](../../../../src/Tests/Acceptance/Board/core.mjs)核對部分讀取、篩選、搜尋連結與 Esc。另驗搜尋分批顯示、觸控取消、多層視窗及讀屏提示。 |
+| FT-U07、FT-U08 | [建立期間](../../../../src/Tests/Acceptance/ProductBacklog/browser.mjs)、[多期排程](../../../../src/Tests/Acceptance/ProductBacklog/calendar-browser.mjs)、[階層](../../../../src/Tests/Acceptance/ProductBacklog/hierarchy.mjs)及[狀態卡](../../../../src/Tests/Acceptance/ProductBacklog/status-board.mjs)分別核對。另驗同一輪操作中跨頁返回原選取、用觸控操作移動選項。 |
+| FT-U09、FT-U10 | [工作流](../../../../src/Tests/Acceptance/WorkflowCollaboration/browser.mjs)帶入[任務拖曳](../../../../src/Tests/Acceptance/WorkflowCollaboration/task-moves-browser.mjs)，涵蓋分次儲存、JSON 退回、五種轉換、取消、舊修訂及成果讀回。另驗承接者不同、有阻擋決策時的拖曳限制。 |
+| FT-U11、FT-U12 | [交付操作](../../../../src/Tests/Acceptance/Delivery/browser.mjs)涵蓋中斷查回、跨環境、不同對象、唯讀與關閉後重開。[提醒判定](../../../../src/Tests/Delivery/Web/closure-reminders.test.mjs)另驗反向順序、排除條件與去重。反向順序的畫面操作和新增環境時中斷後返回原交付卡仍須另驗。 |

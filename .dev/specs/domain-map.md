@@ -1,82 +1,66 @@
-# 領域地圖與共同語言
+# 領域與資料歸屬
 
-類型：領域規格導覽。狀態：2026-10-13 正規化版；來源基線見 [索引](README.md)。主要依據為 [Issue #3 快照](sources/issue-3.json) 的 DDD 節與一至八節，以及 [ARCHITECTURE](../../ARCHITECTURE.md)。本文件整理既有選擇，不另行核准架構。
+五個業務範圍依使用者要完成的工作分組。每項可變事實都有一個決定其規則與變更結果的擁有者。兩項能力同組，仍依各自的身分、修訂與拒絕條件運作。
 
-## 系統目的與語意邊界
-
-Workflow Board 保存一次目標明確工作的計畫、任務、成果、指定決策與接手資訊。新建協作 workflow 的服務紀錄是其執行狀態權威；外部 Issue／PBI 仍由原系統管理，Agent session 是執行環境，兩者都不能替代 Workflow。
-
-| Context | 擁有的資訊與決策 | 提供給 Board 的內容 | 邊界限制 |
-| --- | --- | --- | --- |
-| Workflow 協作 | Workflow、Task、Assignment、Document、Decision、必要交付、Handoff | 受授權命令與有界讀取 | 一個 Workflow 的一致性由 aggregate root 維護 |
-| 外部工作管理 | Epic／Feature／Story／Task、需求內容與外部狀態 | ExternalWorkRef、觀察時間、解析結果 | 不建 PM connector、不自動關閉或雙寫 PBI |
-| 身分與存取 | principal／delegation binding 驗證及撤銷 | 可信 owner、ActorRef、capabilities | Client 自填 owner／human／session 不能建立權限 |
-| Agent／skill 執行 | 程序、工具呼叫、session、worktree、實際成果產生 | SessionRef／SkillRef、報告與證據 | Board 不啟動程序、不保證檔案鎖定、不因 pause 宣稱程序已停止 |
-| Framework consumer | provider/store/ref、checkpoint、context／resume 能力協商 | 版本化 adapter 映射 | checkpoint 不能暗中變成 claim／complete／approval |
-
-這些是語意責任，不要求建立五個服務。現行選擇是單一 Board package、CI 與 Worker 部署；frontend、backend、contracts 保持明確來源邊界。Local 原型是另一個獨立模型，不共用名稱相似的 aggregate。
-
-```mermaid
-flowchart LR
-  Human[人類使用者] --> Web[Web adapter]
-  Agent[Agent client] --> API[協作 HTTP／MCP adapter：待實作]
-  Web --> App[Application 用例]
-  API --> App
-  Identity[可信身分來源] --> App
-  App --> W[Workflow aggregate]
-  App --> Port[原子接受／快照 ports]
-  Port --> Store[新協作 persistence：待實作]
-  PM[外部 PBI] -.引用.-> W
-  FW[Framework consumer] -.獨立 adapter.-> API
-```
-
-圖中的新協作 adapters 是已定義責任、待實作路徑；既有人工 Board 的 HTTP／D1 已有自己的實作，不因圖示而被視為已接通新 profile。
-
-## 共同語言
-
-| 詞彙 | 精確意義 | 容易混淆但必須分開的概念 |
+| 業務範圍 | 責任 | 擁有的事實及一致性範圍 |
 | --- | --- | --- |
-| Workflow | 一次有目標、範圍、必要交付與歷史的執行紀錄 | PBI、Sprint、chat／session |
-| Task | Workflow 內可承接及提交結果的工作定義 | 外部 Issue Task、單次工具呼叫 |
-| Plan | 被指定為目前計畫的不可變 DocumentRevision 原文 | 從 Markdown checkbox 推導的執行狀態 |
-| TaskDefinitionRevision | 某 Task 的內容、scope、完成條件、依賴與 basis 的版本 | Workflow 的整體 CAS revision |
-| Assignment | 可信 actor 對目前 task definition 的有效承接 | owner 相同、session label 相同、猜中 assignment ID |
-| Generation | 每次重新承接的世代，fence 失效承接者 | lease 到期、自動搶回、工作定義版本 |
-| Ready | pending、前置完成、輸入條件滿足、無阻擋或有效承接 | 不要求 Workflow active |
-| Claimable | ready 加上 Workflow active 與呼叫者有權承接 | ready 不保證有權 claim |
-| Workstream | 呈現／範圍標籤 | 無獨立 lifecycle；不自動決定先後或檔案隔離 |
-| Decision | 明列問題、basis、required decider、阻擋範圍的決定 | 每個 task 的固定人工批准、任意文字建議 |
-| Handoff | 已完成／未完成／成果／限制／下一步等資訊 | 單独記錄不等於 release、claim 或程序啟動 |
-| Resume | context 加上必要的指定版本點讀 | 不自動 claim，不擴張允許範圍 |
-| Checkpoint | 已觀察進度與下一步的追加紀錄 | 不自動改 lifecycle 或人的決定 |
-| Result／Evidence | 完成條件對照、實際觀察、來源、限制與產物引用 | 實際品質、部署、正式採用的推定證明 |
-| Receipt | application 的一次命令持久接受／拒絕結果 | 人的核准、domain event、工作完成本身 |
-| Unknown | 尚未取得可信的持久 operation 結果 | 不能當 rejected 或安全另開新操作的證明 |
+| ProductPlanning 產品規劃 | ProductRegistry | 產品 ID、名稱、登錄修訂及操作結果。空產品可存在。所有產品建立與改名都套用同一套登錄規則。 |
+| ProductPlanning 產品規劃 | SprintCalendar | 每產品的預設週期、具名 Sprint 與不重疊的期間。建立期間與選擇性更新預設共用一次行事曆修訂。 |
+| ProductPlanning 產品規劃 | ProductBacklog | 每產品的原生項目、同層次序、Bug 關聯、各卡選擇的 Sprint 識別、階段配置與轉換紀錄。共用待辦修訂，保留每張卡片的來源版本。 |
+| WorkflowCollaboration 工作協作 | 每個 workflow | 任務承接、計畫與文件版本、證據、決策、交接、PBI 選取快照及關聯歷史。規劃 Task 與可認領的協作 Task 各有生命週期。 |
+| Delivery 交付與環境 | 每產品的交付紀錄 | 交付對象、範圍、確切產物、部署嘗試及環境讀回。用交付修訂保護這些紀錄，分別核對各項事實的證據。 |
+| WorkRecords 工作紀錄 | 人工及本機可攜紀錄 | 人工工作的步驟、文件原文、證據與交接。可攜紀錄另依產品及 namespace 保存審閱權、回條、附件位元組與匯入來源。 |
+| ExternalSources 外部來源管理 | SourceObservation 來源觀察 | 每產品已觀察的外部 PBI、來源版本、時間與涵蓋程度。整份觀察可依目錄修訂替換。 |
+| ExternalSources 外部來源管理 | SourceArchive 來源存檔 | 唯讀固定目錄依選定資料集呈現工作與原文。專案副本核對完整才發布，已發布內容不可變，目前版本指標有自己的修訂。 |
 
-## Aggregate 與一致性
+**ProductOverview 只讀取。** 總覽依可見產品與工作顯示統計、阻礙、待決及資料缺口。讀取失敗時保留缺口，只有確認讀取成功且為空時才能顯示零筆。異動需送回上表列出的擁有者。
 
-Workflow 是新協作唯一 aggregate root。Task、TaskAssignment、Document 與 Decision 是其內部成員；可使用 child ref 點讀，不提供繞過 root 不變條件的獨立 child CRUD。DocumentRevision、結果、交接、證據與已發生事件是追加事實；更正保留歷史關聯。事件不被選為唯一狀態來源，也沒有跨服務事件派工的承諾。
+## ExternalSources 的兩個限界上下文
 
-一次接受同時約束整張 DAG、目前 assignment、工作定義及決策版本、plan 原文與必要交付。命令不得使用已截斷的 context 頁面當成完整 command state。不同 tasks 的變更仍會競爭 Workflow CAS；協調 revision 後可以分別執行，無關 task 變更不能使原有效 assignment 失效。
+ExternalSources 是獨立的支援子領域（Supporting Subdomain）。[決策與反例](../design/decisions/external-sources.md)說明何時重審。兩個上下文都保留出處與原始語意，原始資料仍由來源決定。
 
-原子提交包括 domain state、children、文件原文、事件、accepted receipt 及 revision；確定性拒絕的 durable receipt 只記錄拒絕，不推進領域狀態。這是對 repository 的行為要求，不限定一個概念一張表，也不從 SQLite fixture 推定 D1 保證。
+| 使用者要確認 | 有權判定的上下文 | 不可推導的結果 |
+| --- | --- | --- |
+| 指定範圍內是否沒有需求？ | [SourceObservation](portfolio/product-board.spec.md#外部觀察與工作關聯) 只有在完整取得且清單為空時才確認零筆。 | 目前觀察缺少某張卡，不能證明原始 Issue 已刪除。 |
+| 這個版本的原文是否齊全？ | [SourceArchive](source-catalog/replica.spec.md) 依該版本聲明的檔案範圍逐一驗證。 | 檔案齊全不保證所有任務都能辨識，也不代表取得來源的全部歷史。 |
+| 當時有哪些任務？ | SourceArchive 依[固定目錄](source-catalog/queries/catalog.spec.md)或指定副本辨識，保留未解析資料和來源位置。 | 來源寫著 done 不構成原生任務完成、產品驗收或交付。 |
 
-## 四種紀錄必須分流
+兩者各自解讀收到的資料。替換觀察不會發布副本，發布副本也不會新增需求、修改觀察或建立工作關聯。同一產品中兩邊的操作識別、回條及修訂各自有效，即使識別文字相同也不可互相抵銷。固定目錄的切換由資料提供者管理，不會推進專案副本修訂。
 
-| 紀錄 | 識別／權威 | 執行規則 | 相容策略 |
-| --- | --- | --- | --- |
-| 新協作 | `workflow-board/collaboration/1`；完整 store／personal namespace／collaboration kind／workflow ref | DAG、多 task 可並行、唯一有效 assignment、指定決策 | 新命令核心；新 queries／transport／store 待實作 |
-| 人工 Board | `framework-board/1`；owner 內的 Board workflow | human execution；進行中 workflow 恰有一個 active task | 保留既有欄位、hash、receipt 與 migrations |
-| Legacy | 明確 legacy 入口與既有命令／資料格式 | 保留既有 reducer 的狀態與驗證 | 不把未知 profile 當 legacy fallback |
-| Source snapshot | 固定來源 catalog 及來源 revision | 唯讀，提供 workflow／document 原文與來源資訊 | 不轉成協作寫入；不自動接管 Framework Git 權威 |
+## 使用者看到的名稱
 
-Python local prototype 另有 namespace、角色、文件批准及 portable 格式；既不是上表任一 profile 的 production repository，也不是新協作離線 failover。四類 Board 紀錄與 local 間沒有隱含的資料移轉或雙寫。
+| 入口或用詞 | 使用者要做的事 | 事實由誰決定 |
+| --- | --- | --- |
+| 需求看板（Scrum Board） | 規劃產品需求、逐層分解、排序與排期。 | ProductBacklog 維護父子與同層順序，SprintCalendar 管理日期。 |
+| 來源觀察 | 核對外部需求的來源、觀察時間與涵蓋程度。 | SourceObservation 保存觀察，WorkflowCollaboration 保存連結時的快照。 |
+| 固定來源目錄、來源副本 | 閱讀指定資料集，或保存及核對一份外部工作。 | SourceArchive 依所選範圍呈現原文與任務。只有專案副本能在 Board 暫存與發布。 |
+| 狀態流程設定 | 定義某種需求可以經過哪些階段、如何轉換。 | ProductBacklog 依需求類型驗證轉換。調整規則不會建立工作流。 |
+| 工作流（Workflow） | 為一份工作訂定目標與計畫，分派、認領任務或交接，按需連結需求。 | WorkflowCollaboration 保存各工作流的修訂、任務與決策。 |
+| 交付追蹤 | 核對交付範圍、收件證據與各環境實際版本。 | Delivery 保存交付、部署及查核。畫面結合需求目前階段顯示[未關單提醒](portfolio/backlog/lifecycle-and-delivery.spec.md#完整交付後提醒未關閉的需求)，關單仍由 ProductBacklog 的階段轉換決定。 |
+| 工作紀錄 | 記下執行步驟、文件、證據與交接，另可管理本機可攜紀錄。 | WorkRecords 持有自己的紀錄與步驟。紀錄契約中的 workflow 指一份紀錄。紀錄與工作流各自保存，建立或編輯一方都不會在另一方自動開單或同步狀態。 |
 
-## 跨 context 的最小驗收例子
+描述產品操作時，以「工作流」指可承接任務的協作對象，以「工作紀錄」和「步驟」描述人工與可攜紀錄。兩者可以使用相同標題，識別與生命週期仍各自獨立。
 
-- Given 同一外部 PBI 被 W1、W2 引用，When 分別取得 context，Then 保留兩個 workflow 身分及相同來源引用，不因 PBI 相同而合併。
-- Given Agent 提交 task 結果，When 結果被接受，Then 保存結果／相關 revisions；外部 Issue、部署或產品採用狀態不因而改變。
-- Given 有權人類暫停 workflow，When 既有 Agent 再提交有效完成，Then 依 paused 契約處理，但另一個 ready task 不可新 claim；不能把「暫停」呈現成已停止外部程序。
-- Given 舊人工 workflow 已有 active task，When 以新協作 payload 向不支援的新入口提交，Then 明確拒絕，不將原資料轉為多 Agent 模型。
+## 領域分類規則
 
-上述為本次整理的導覽例子；完整可自動化前提、斷言及既有 B／V 編號映射見 [正式測試規格](tests/README.md)。
+從操作前後哪些事實必須一致來判斷責任。產品分頁可以合併多個來源的查詢，也可以把同一領域的日常操作與低頻設定分開呈現。
+
+| 分類 | 判斷依據 | 在 Board 上可驗證的例子 |
+| --- | --- | --- |
+| 限界上下文（Bounded Context） | 同一名稱在不同工作中若有不同含義、狀態或決策權，分別明定語意與交換的事實。 | 待辦 Task 表達需求分解，協作任務另有承接人與執行結果。關閉前者不會完成後者。 |
+| 聚合與聚合根（Aggregate Root） | 必須一起成立或一起拒絕的規則由一個根維護。只需引用對方身分的變更，分開檢查各自的修訂。 | 行事曆保證期間不重疊。一次重排多期時任一期失敗就全部維持原狀。另一人改 PBI 說明仍能成功。 |
+| 實體（Entity） | 用穩定身分追蹤同一對象，即使資料改變仍需保有關聯。實體可以由其他聚合根管理。 | 具名 Sprint 調整日期後保有原身分，已指派的 PBI 仍指向同一期。 |
+| 值物件（Value Object） | 相同語意與內容可互換，變更時以完整的新值替換。 | 週數與起始星期組成週期，起訖日組成期間。卡片持有 Sprint 識別值，換期時只替換此引用。 |
+| 讀取模型與歷史快照 | 查詢可組合多方資料。要保留當時事實的場合另存選取時的內容與版本。 | 狀態看板顯示目前階段，歷史保留當時的階段名稱。工作關聯保留選取時的 PBI 版本。 |
+
+遇到同一意圖需多次儲存、無關編輯互相阻擋、或跨入口的狀態含義不一致時，以成功、拒絕及同時操作的例子重審上述分類。若未來允許取消已配卡的 Sprint，須先定義引用如何處理。目前不提供取消或刪除期間。
+
+## 跨範圍行為
+
+- **同一個產品**。從產品頁或協作入口改名都須核對同一個登錄修訂。競爭者使用過期修訂時不能覆寫已接受的名稱。改名保留產品 ID、待辦與行事曆修訂及工作引用。
+- **同一張排程畫面**。查詢組合兩個聚合的資料。建立 Sprint 只推進行事曆修訂。替卡片換期時核對本產品的行事曆，僅變更該卡的 Sprint 識別、版本與更新時間，並推進待辦修訂。[排程與換期規則](portfolio/backlog/native-backlog.spec.md#產品的-sprint-規劃)
+- **一次連結多張卡片**。協作端核對同一產品的所有選取。原生卡以 ProductBacklog 的版本為準，外部卡以 SourceObservation 已觀察的版本為準。任一卡片找不到或版本不符，整次建立或補連皆拒絕，工作、事件及關聯不變。成功後保留當時的標題與版本，後續改名不回寫快照。
+- **完成、交付與生效**。Story 完成時可以尚未交付。交給指定受領人後可以尚未部署。部署嘗試即使成功，仍要用該環境的獨立讀回判斷實際版本。這三個判斷都不能單靠規劃階段推導。
+- **保留來源原意**。匯入一份標記為 done 的來源副本只保存當時的觀察。它不會使原生卡結案、代替人類驗收或建立新的協作工作。
+
+[產品與工作關聯](portfolio/product-board.spec.md) · [交付與環境](portfolio/backlog/lifecycle-and-delivery.spec.md) · [來源副本](source-catalog/replica.spec.md) · [程式與領域圖](../design/board-architecture.md)

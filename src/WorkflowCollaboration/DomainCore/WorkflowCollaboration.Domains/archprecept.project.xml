@@ -1,0 +1,4 @@
+<ArchPrecept version="1" layer="domain">
+  <Role name="aggregate" metadataName="WorkflowCollaboration.Domains.CollaborationWorkflow" assembly="WorkflowCollaboration.Domains" />
+  <Expected type="WorkflowCollaboration.Domains.CollaborationWorkflow" role="aggregate" />
+</ArchPrecept>

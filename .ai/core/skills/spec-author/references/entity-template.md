@@ -36,15 +36,24 @@ persistence decision merely to populate this outline.
 | --- | --- | --- | --- | --- |
 | <accepted operation> | <contract> | <contract> | <contract> | <reference> |
 
+## Linked behavior examples, when useful
+
+<Reference or inline stable scenario/step IDs with the same entity identity,
+before/after values, operation guards, preserved records and rejection effects.
+Link each decision to an invariant/rule and its status; distinguish a display
+label from the data deciding the next operation. See the authoring method's
+cross-operation guidance. Keep observations and execution evidence separate.>
+
 ## Relevant boundary constraints
 
 <Only supported immutability, concurrency, persistence or serialization
 constraints. Leave unspecified choices open.>
 
-## Verification expectations
+## Observable acceptance and existing references
 
 <Invariant and transition criteria, edge cases, expected observations and
-source links; distinguish plans from execution.>
+source links; distinguish plans from execution. Link existing test-design/evidence
+IDs and actual status when available.>
 
 ## Assumptions, conflicts and open decisions
 

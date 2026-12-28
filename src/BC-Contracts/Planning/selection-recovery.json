@@ -1,0 +1,35 @@
+{
+  "product": "00000000-0000-4000-8000-000000000001",
+  "other_product": "00000000-0000-4000-8000-000000000002",
+  "product_name": "預約服務",
+  "workflow_id": "appointments",
+  "operation_id": "create-appointments",
+  "title": "核對週日預約",
+  "goal": "比對排班與院方公告",
+  "native": {
+    "item_id": "00000000-0000-4000-8000-000000000003",
+    "title": "週日排班"
+  },
+  "observation": {
+    "repository_id": "clinic",
+    "issue_id": "sunday",
+    "number": 7,
+    "versions": [
+      { "source_version": "v1", "title": "舊公告", "observed_at": "2026-12-01T01:00:00.000Z" },
+      { "source_version": "v2", "title": "調整門診", "observed_at": "2026-12-02T01:00:00.000Z" },
+      { "source_version": "v3", "title": "最新公告", "observed_at": "2026-12-03T01:00:00.000Z" }
+    ]
+  },
+  "expected": {
+    "stale": { "error": "pbi_version_conflict", "workflows": 0 },
+    "recovered": {
+      "revision": 1,
+      "linked": [
+        { "title": "週日排班", "source_version": "1" },
+        { "title": "調整門診", "source_version": "v2" }
+      ]
+    },
+    "unlinked": { "revision": 2, "actions": ["created", "unlinked"], "linked": [] },
+    "unchanged": { "registration": 1, "backlog": 1, "calendar": 0, "catalog": 3, "delivery": 1, "human": 1 }
+  }
+}

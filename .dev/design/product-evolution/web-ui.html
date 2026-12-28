@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>Workflow Board · Web 互動提案</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1f2638;--muted:#626e84;--line:#e3e6ed;--wash:#f5f6f9;--accent:#494ace;--tint:#edeeff;--rail:222px;--gap:clamp(24px,3vw,58px)}
+body{margin:0;font:15px/1.6 "Segoe UI","Microsoft JhengHei UI","PingFang TC",sans-serif;color:var(--ink);background:#fff}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}h1{font-size:26px;line-height:1.4;letter-spacing:-.4px}h2{font-size:18px}h3{font-size:15px}p{line-height:1.75}a,button{color:inherit;text-decoration:none;cursor:pointer;touch-action:manipulation}
+button,input,select,textarea{font:inherit}button{border:none;background:none;padding:0;text-align:left}
+h1:focus{outline:none}:focus-visible{outline:3px solid #8184f4;outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;vertical-align:-4px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+.row,.between,.btn,.link,.nav,.tag,.tab,.badge,.icon,.brand,.avatar,.trail,.tools,.pill{display:flex;gap:9px;align-items:center;min-width:0}
+.between{justify-content:space-between}.wrap{flex-wrap:wrap}.fill{flex:1;min-width:0}.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow{display:grid;gap:16px;min-width:0;align-content:start}.tight{gap:6px}.space{margin-top:22px}.muted,small{color:var(--muted)}small,.sm{font-size:12.5px}.mono,kbd{font:12px/1.5 Consolas,monospace;letter-spacing:.25px}
+.btn,.icon{justify-content:center;border-radius:8px;min-height:36px;white-space:nowrap;font-weight:600;font-size:13px;flex:none}
+.btn{display:inline-flex;background:white;padding:7px 13px;border:1px solid #d9dde7;box-shadow:0 1px 2px #1821400a;gap:7px}
+.icon{width:34px;color:var(--muted)}.btn:hover,.icon:hover,.nav:hover,.pick:hover{background:var(--wash);color:var(--ink)}
+.btn.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{background:#3537b3}
+.link{display:inline-flex;color:var(--accent);font-weight:600;gap:5px;font-size:13px}.link:hover{text-decoration:underline}
+.tag,.pill,.badge{display:inline-flex;white-space:nowrap;gap:6px;font-size:12px;font-weight:600}
+.tag,.pill{background:var(--wash);color:var(--muted);padding:3px 9px;border-radius:6px}.pill{border-radius:20px}
+.pill:before{content:"";background:currentColor;width:7px;height:7px;border-radius:10px}
+.green{color:#14755a;background:#e5f6ee}.blue{color:#3557ba;background:#eaf0ff}.orange{color:#a44c12;background:#fff0dd}.rose{color:#b33a51;background:#ffecf0}.purple{color:#6846b7;background:#f2ebff}
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);background:#f8f9fc;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:3;overflow:auto;padding:0 13px 15px}
+.brand{font-size:17px;font-weight:700;letter-spacing:-.45px;height:72px;padding-left:9px;flex:none;gap:10px}
+.nav{width:100%;color:#4e596e;border-radius:7px;gap:11px;font-weight:500;min-height:40px;padding:9px 12px;margin:1px 0;flex:none}
+.nav:hover,.switch:hover{background:#eceef4}.nav.on{background:#e8eaff;color:#4244bb;font-weight:700}
+.nav small{font-size:11px;margin-left:auto;opacity:.88}.nav.on small{color:inherit}
+kbd{border:1px solid #dce0e8;border-radius:4px;margin-left:auto;padding:0 4px;background:#fff;color:#777f91;font-size:11px}
+.cut{border:0;border-top:1px solid var(--line);margin:18px 6px}
+.caption{font-weight:600;font-size:12px;color:var(--muted);margin:0 12px 9px}
+.switch{width:100%;background:white;border:1px solid #dfe2ec;padding:9px 10px;border-radius:9px;font-weight:650;margin-bottom:11px;box-shadow:0 2px 3px #15255204}
+.badge,.avatar{width:28px;height:28px;border-radius:8px;justify-content:center;flex:none}
+.badge{background:#156e68;color:white}.badge.p2{background:#955139}.badge.p3{background:#6672a6}.badge .i{width:19px;height:19px}
+.recent{font-size:13px;min-height:34px;padding:7px 10px}.recent .i{width:16px;color:#75809a}
+.foot{margin-top:auto;padding:33px 8px 0}.avatar{border-radius:50%;width:23px;height:23px;font-size:11px;font-weight:650}.foot .avatar{height:31px;width:31px;font-size:13px}
+main{margin-left:var(--rail);min-width:0}header{display:flex;align-items:center;justify-content:space-between;height:62px;padding:0 var(--gap);border-bottom:1px solid var(--line);gap:16px}
+.trail{font-size:13px;color:var(--muted)}.trail .i{width:14px}.trail a:hover{color:var(--accent)}.trail b{color:var(--ink)}
+.tools{border-radius:20px;font-size:12px;color:#575e78;font-weight:600;background:#f5f5fb;padding:6px 11px;white-space:nowrap;flex:none;gap:6px}.tools:hover{background:#e8e9fa}.tools .i{width:15px}
+.content{max-width:1550px;padding:32px var(--gap) 60px;margin:0 auto}
+.lead{margin:7px 0 0;color:var(--muted);font-size:14px}.trail .menu,.mobile,#shade{display:none}
+.topline{margin-bottom:9px;color:#69728b;gap:12px}
+.banner{isolation:isolate;overflow:hidden;position:relative;border-radius:13px;padding:21px 26px;margin:25px 0 18px;display:flex;align-items:center;gap:22px;min-height:127px;background:linear-gradient(108deg,#f2f2ff,#e9edff);border:1px solid #e2e3ff}
+.banner h2{margin-top:4px;font-size:19px;color:#252f62}.banner p{font-size:13px;color:#546080;margin-top:3px}
+.banner .hint{color:#4c50c0;font-weight:700;font-size:13px;gap:7px}
+.banner .copy{flex:1;max-width:57%}.art{position:absolute;right:0;top:0;height:100%;width:32%;z-index:-1}
+.tabbar{display:flex;gap:26px;border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:thin;margin:15px 0 21px}
+.tab{border-bottom:2px solid transparent;padding:10px 1px 12px;white-space:nowrap;color:var(--muted);font-weight:600}
+.tab.active{color:var(--accent);border-color:var(--accent)}.tab:hover{color:var(--accent)}
+.num{font:600 12px/20px "Segoe UI",sans-serif;text-align:center;min-width:20px;border-radius:6px;padding:0 5px;color:#5d6981;background:#eef0f5}
+.active .num{background:var(--tint);color:var(--accent)}
+.lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;align-items:stretch}
+.lane{background:#f5f6f9;border-radius:11px;padding:10px 10px 13px;min-height:310px}
+.lane h3{font-size:14px;padding:4px 4px 13px;gap:8px}.lane h3 .num{background:#e7eaf1}
+.state{display:inline-flex;flex:none}.state .i{width:17px;height:17px}
+.lane .flow{gap:10px}.task,.box{border:1px solid var(--line);background:white;border-radius:10px}
+.task{width:100%;padding:14px;display:flex;flex-direction:column;gap:9px;box-shadow:0 1px 3px #1b254508;transition:border-color .15s,box-shadow .15s}
+.task:hover{border-color:#abaee9;box-shadow:0 3px 10px #24298210}
+.task h3{font-size:15px;line-height:1.55}.task .between,.task .row{width:100%}.task .meta{font-size:12px;color:var(--muted);margin-top:5px;gap:7px;min-height:23px}.task .meta .i,.link .i,.btn .i{width:16px;height:16px}
+.task .tag{padding:1px 6px;font-size:11px}.notice{padding:11px 14px;border-radius:8px;line-height:1.65;font-size:13px;overflow-wrap:anywhere}.task .notice{font-size:12px;padding:7px 9px;width:100%}
+.meter{display:flex;gap:3px}.meter i{width:14px;height:6px;border-radius:2px;background:#e6e9f1}.meter i.done{background:#20a77e}
+.box{padding:22px;min-width:0;overflow-wrap:anywhere}.empty{text-align:center;padding:54px 18px;border:1px dashed #d6dae6;border-radius:12px;background:#fafbfe;display:grid;justify-items:center;gap:12px}
+.empty>.i{width:32px;height:32px;color:var(--accent)}.empty p{color:var(--muted);max-width:440px}
+.split{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr);gap:24px;align-items:start}
+.pick{display:flex;width:100%;align-items:center;gap:10px;padding:15px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pick:last-child{border:none}.pick b{display:block}.pick small{display:block;margin-top:3px}
+.pick>.i:last-child{color:#8590a5;width:15px}.pick.current{background:#ededff;color:#3d3db3}
+.tree .row .i{width:14px}.tree .pick{padding:13px 9px 13px calc(8px + var(--d)*19px);font-size:13px}
+.type{display:inline-block;font:700 11px/20px "Segoe UI",sans-serif;text-align:center;width:20px;flex:none;border-radius:5px}
+.section{border-top:1px solid var(--line);padding-top:15px;margin-top:16px}
+.pad{padding:16px}.nobr{white-space:nowrap}.subhead{margin:24px 0 8px}.subhead h2{font-size:16px}
+dialog{border:none;color:inherit;box-shadow:0 18px 80px #14193435;border-radius:16px;width:min(490px,94vw);max-height:90dvh;padding:24px;overflow-wrap:anywhere}
+dialog::backdrop,#shade{background:#18214450}dialog h2{font-size:19px}dialog .flow{gap:14px}
+label,legend{font-weight:600;font-size:13px}input,select,textarea{background:#fff;border:1px solid #cdd3e2;padding:9px 11px;border-radius:7px;min-width:0;width:100%;display:block;margin-top:5px;font-weight:400;color:var(--ink);font-size:14px}
+textarea{resize:vertical}input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:0;flex:none}
+fieldset{margin:0;border-radius:9px;border:1px solid var(--line);min-width:0;padding:7px 12px 12px;max-height:210px;overflow:auto}
+.check{padding:6px 0;cursor:pointer;font-weight:500}.end{display:flex;gap:10px;justify-content:flex-end}
+#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);border-radius:10px;background:#242a43;color:white;padding:12px 18px;max-width:94vw;z-index:4;width:max-content;box-shadow:0 3px 25px #3332}#toast:empty{display:none}
+@media(min-width:1600px){:root{--rail:242px}.task h3{font-size:15px}.task{padding:18px}}
+@media(max-width:1190px){:root{--rail:202px;--gap:23px}.nav small{display:none}.lanes{gap:10px}.task{padding:11px}.lane{padding:8px}.art{width:25%}.banner{padding:17px}.banner .copy{max-width:52%}.task .mono{font-size:11px}}
+@media(max-width:1023px){aside{display:none;width:234px}body.show aside{display:flex}body.show #shade{display:block;position:fixed;inset:0;z-index:2;width:100%}main{margin:0}.trail .menu{display:flex}.banner .copy{max-width:51%}.art{width:23%}.nav small{display:block}}
+@media(max-width:800px){.jumps{justify-content:space-between;gap:2px;margin-bottom:8px}.jumps button{padding:7px 4px;min-height:38px;font-size:12px;font-weight:600;background:var(--wash);border-radius:6px}.jumps button .i{width:12px;margin-right:4px}.lanes{grid-template-columns:repeat(4,226px);overflow-x:auto;padding-bottom:11px;scroll-snap-type:x proximity}.lane{scroll-snap-align:start}.split{grid-template-columns:minmax(0,1fr)}.split .selected{grid-row:1}.mobile{display:flex}.art{display:none}.banner .copy{max-width:none}.box{padding:16px}.banner h2{font-size:17px}.tabbar{gap:19px}.desktop{display:none}}
+@media(max-width:600px){:root{--gap:16px}header{height:54px;gap:6px;padding-left:9px}.trail{gap:4px;font-size:12px}.trail .menu .i{width:19px}.tools{padding:6px 9px}.trail .crumbroot{min-width:0}.trail .mono{display:none}.trail .detailArrow{display:none}.content{padding-top:20px}h1{font-size:22px}.lead{font-size:13px}.banner{display:block;margin:18px 0 8px}.banner .btn{margin-top:12px}.tabbar{margin:8px 0 15px;gap:18px}.tab{font-size:13px;gap:6px}.lanes{grid-template-columns:repeat(4,min(78vw,268px))}.task{padding:14px}.tree .pick{padding-left:calc(4px + var(--d)*11px)}.pick{gap:7px}.box{padding:14px}.pick .tag{font-size:11px}.flow{gap:12px}.between.wrap{row-gap:12px}.btn{min-height:39px}.space{margin-top:17px}dialog{padding:18px}.tools .i:last-child{display:none}}
+</style>
+<body>
+<button id="shade" aria-label="收起導覽" data-act="hide" tabindex="-1"></button>
+<aside id="side" aria-label="主導覽"></aside>
+<main id="screen"></main>
+<dialog id="popup" aria-labelledby="dlgTitle"></dialog>
+<div role="status" id="toast"></div>
+<script>
+'use strict';
+const paths={
+home:'M3 10 12 3l9 7v10H15v-7H9v7H3Z',search:'M17 17l4 4M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+tree:'M3 4h6v6H3zM15 14h6v6h-6zM6 10v5q0 2 2 2h7M13 6h8M13 9h5',
+board:'M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM8 7v9m4-9v5m4-5v7',
+cube:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+plant:'M12 21C12 10 8 6 3 6c0 6 3 9 8 9m1-2C12 6 16 3 21 3c0 6-3 10-9 10',
+book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+switch:'M8 9l4-4 4 4m0 6-4 4-4-4',right:'m9 6 6 6-6 6',go:'M4 12h16m-7-7 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',down:'m6 9 6 6 6-6',
+plus:'M5 12h14M12 5v14',close:'m6 6 12 12M6 18 18 6',menu:'M3 5h18M3 12h18M3 19h18',
+link:'M9 15l6-6m-5-2 2-2a5 5 0 1 1 7 7l-2 2m-3 3-2 2a5 5 0 1 1-7-7l2-2',
+clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
+flag:'M5 21V4q3-2 7 0t8 0v10q-4 2-8 0t-7 0',
+calendar:'M4 5h16q1 0 1 1v14H3V6q0-1 1-1M8 3v4m8-4v4M3 10h18M7 15h4',
+layers:'m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5',
+pending:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',doing:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6a6 6 0 0 1 0 12Z',
+block:'M8 3h8l5 5v8l-5 5H8l-5-5V8ZM8 12h8',done:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12l3.5 3.5 6-7',
+note:'M6 3h9l4 4v14H5V3ZM9 11h6m-6 4h5M14 3v5h5',
+branch:'M8 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 7v10m0 0c0-6 12-1 12-8',
+user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 20q0-6 8-6t8 6',check:'m5 12 5 5L20 7'
+};
+const ic=k=>`<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`;
+const logo=`<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#4b4dce"/><path fill="#fff" d="M4 8h4.7l3.8 9.4-2.3 5zM10.3 5.8H15l5.1 11.6-2.3 5.1Z"/><path fill="#bfc6ff" d="M16.7 6H24l-3.6 8.3Z"/></svg>`;
+const art=`<svg class="art" aria-hidden="true" viewBox="0 0 325 132" preserveAspectRatio="xMaxYMid meet">
+<path d="M2 106c59-1 103-70 128-46 24 23-48 43-32 19s71-14 99-29" fill="none" stroke="#979bee" stroke-width="1.8" stroke-dasharray="4 5"/>
+<path fill="#d9dfff" d="M174 111l49-42 19 13 83-65v115H168Z" opacity=".5"/>
+<path d="M144 132c8-20 26-22 38-17 3-19 21-24 30-20 19-40 57-34 65-18 16-8 29-4 33 11l15-2v46Z" fill="#d0d7ff"/>
+<path d="M201 132c13-19 29-24 46-19 8-14 19-18 30-13 7-17 35-21 48-10v42Z" fill="#f4f6ff"/>
+<path fill="#a6b1ff" d="M165 43l103-22-71 42-3 23-7-29Z"/><path fill="#4246bb" d="M194 86l3-23 71-42Z"/>
+<path fill="#6c71ed" d="M197 63l71-42-43 62Z"/><path fill="#fff" d="M165 43l103-22-80 36Z"/>
+<path d="M126 26h10m-5-5v10m138 22h12m-6-6v12M77 48h6m-3-3v6" stroke="#a7aeef" stroke-width="2" stroke-linecap="round"/>
+<g fill="#fff"><circle cx="147" cy="85" r="3"/><circle cx="295" cy="34" r="3"/><circle cx="189" cy="20" r="2.5"/></g></svg>`;
+const $=s=>document.querySelector(s), popup=$('#popup');
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const kinds=['Epic','Feature','User Story','Task','Bug'],tone=['purple','blue','green','orange','rose'];
+const rounds=['未排期','Sprint 12','Sprint 13'];
+const stages=['待開始','進行中','受阻','已完成'],states=['pending','doing','block','done'];
+const demoTasks=[
+ [0,'補上週末邊界測試','測試','等待 T-04 完成'],
+ [0,'驗證行動版日期選擇器','前端',''],
+ [1,'隱藏週日的可預約時段','前端','思妤'],
+ [2,'套用例外開診日設定','規則','等候確認補班日規則'],
+ [3,'重現週日可預約的情境','測試','已附重現步驟'],
+ [3,'整理門診行事曆規則','規則','已附規則清單']
+];
+let products,cards,works,current,readonly=false,recent=[],serial=100,noticeTimer;
+function seed(blank=false){
+ products=blank?[]:[{id:'p1',name:'稻禾預約'},{id:'p2',name:'拾頁書店'}];
+ cards=blank?[]:[
+ ['E-01','線上預約',0,'','進行中',0,'讓病人自行預約門診。'],
+ ['F-08','挑選門診時段',1,'E-01','進行中',0,'依門診行事曆提供可選時段。'],
+ ['US-21','只顯示可預約的時段',2,'F-08','測試中',1,'病人選擇看診日期時，只會看到仍開放預約的時段。'],
+ ['T-28','列出週末邊界',3,'US-21','完成',1,'列出週六、週日及例外開診日。'],
+ ['US-22','切換看診日期',2,'F-08','新增',0,'在月曆上快速切換日期。'],
+ ['F-09','預約通知',1,'E-01','進行中',2,'讓病人收到預約提醒。'],
+ ['B-37','週日仍可預約',4,'','重驗中',1,'一般週日已設定為停診，手機版仍顯示部分可選時段。','週日不可選取','可選取週日上午門診'],
+ ['B-38','通知顯示錯誤時區',4,'','新增',0,'','顯示台北時間','顯示 UTC']
+ ].map(([id,name,k,parent,state,sprint,desc,expect,actual])=>({id,name,k,parent,state,sprint,desc,expect,actual,p:'p1'}));
+ works=blank?[]:[
+ {p:'p1',id:'WF-42',name:'修正週日仍可預約的問題',goal:'依門診行事曆排除停診時段，讓手機與電腦顯示相同的可預約日期。',status:'執行中',links:['B-37','US-21'],tasks:demoTasks,when:'12 分鐘前',next:'確認補班日是否開放預約',why:'例外開診規則尚未確認，影響 1 項執行任務。',question:true},
+ {p:'p1',id:'WF-39',name:'調整預約通知時間',goal:'讓預約提醒依診所時區發送。',status:'執行中',links:['F-09','B-38'],tasks:[[1,'核對診所時區','規則','柏翰'],[0,'檢查提醒時間','測試','']],when:'38 分鐘前',next:'核對診所時區與提醒時間'},
+ {p:'p2',id:'WF-15',name:'調查書目匯入失敗原因',goal:'找出含多位作者的書目無法匯入的原因。',status:'執行中',links:[],tasks:[[1,'比對兩份書目','測試','柏翰']],when:'1 小時前',next:'先比對兩份書目中的作者欄位'},
+ {p:'p1',id:'WF-36',name:'改善跨月切換體驗',goal:'切到下一個月後保留選取焦點。',status:'草稿',links:['US-22'],tasks:[],when:'昨天'},
+ {p:'p1',id:'WF-31',name:'整理門診預約流程',goal:'記錄門診預約步驟與限制。',status:'已完成',links:['E-01'],tasks:[[3,'記錄現行流程','規則','已附流程說明']],when:'上週'}
+ ];
+ current=products[0]?.id;recent=blank?[]:['WF-42','B-37','WF-39'];
+}
+seed();
+const project=p=>products.find(x=>x.id===p), card=id=>cards.find(x=>x.id===id), work=id=>works.find(x=>x.id===id);
+const mine=(rows,p=current)=>rows.filter(x=>x.p===p);
+const act=(id,label,cls='btn')=>`<button type="button" data-act="${id}" class="${cls}">${label}</button>`;
+const a=(url,label,cls='link')=>`<a href="#${url}" class="${cls}">${label}</a>`;
+const badge=p=>`<span class="badge ${p}">${ic(p==='p1'?'plant':p==='p2'?'book':'cube')}</span>`;
+const pill=s=>`<span class="pill ${s==='執行中'?'green':s==='已完成'?'blue':''}">${s}</span>`;
+const type=c=>`<span class="type ${tone[c.k]}" title="${kinds[c.k]}">${['E','F','US','T','B'][c.k]}</span>`;
+const num=n=>`<span class="num">${n}</span>`;
+const empty=(icon,title,desc,cta='')=>`<div class="empty">${ic(icon)}<h2>${title}</h2><p>${desc}</p>${cta}</div>`;
+const tabs=(entries,key)=>`<nav class="tabbar">${entries.map(([url,t,id])=>a(url,t,'tab'+(key===id?' active':''))).join('')}</nav>`;
+const heading=(title,txt,action='')=>`<div class="between wrap"><h1 tabindex="-1">${title}</h1>${action}</div>${txt?`<p class="lead">${txt}</p>`:''}`;
+const info=(title,body)=>`<div class="flow tight"><h3>${title}</h3><p class="muted">${body}</p></div>`;
+const readMsg='目前為唯讀模式，可查看內容。';
+const create=(cmd,t)=>readonly?'':act(cmd,ic('plus')+t,'btn primary');
+function menu(page){
+ const p=project(current);
+ const nav=(id,k,t,sub='')=>a(id,ic(k)+t+(sub?`<small>${sub}</small>`:''),'nav'+(page===id.split('/')[0]?' on':''));
+ return a('home',logo+'Workflow Board','brand')+nav('home','home','工作首頁')+
+ act('search',ic('search')+'搜尋<kbd>Ctrl K</kbd>','nav')+(p?`<hr class="cut"><div class="caption">目前產品</div>
+ ${act('products',badge(p.id)+`<span class="fill clip">${esc(p.name)}</span>`+ic('switch'),'switch row')}
+ ${nav('plan/'+p.id,'tree','需求規劃','Scrum')}${nav('work/'+p.id,'board','工作協作','Workflow')}${nav('delivery/'+p.id,'cube','交付追蹤')}
+ ${recent.some(id=>(work(id)||card(id)).p===current)?'<hr class="cut"><div class="caption">最近開啟</div>':''}
+ ${recent.map(id=>{const x=work(id)||card(id);return x.p===current?a((work(id)?'work/':'plan/')+current+'/'+id,(work(id)?ic('branch'):type(x))+`<span class="clip">${esc(x.name)}</span>`,'nav recent'):''}).join('')}`:'')+
+ `<div class="foot"><div class="row"><span class="avatar purple">林</span><div class="fill"><b>林予安</b><br><small>${readonly?'唯讀':'規劃者'} · 示範身分</small></div></div></div>`;
+}
+function home(filter){
+ const active=works.filter(w=>w.status==='執行中'), attention=active.filter(w=>w.question||w.tasks.some(t=>t[0]===2));
+ if(!products.length)return heading('工作首頁','')+`<div class="space">${empty('layers','建立你的第一個產品','先取個名字，就可以規劃需求或直接建立工作。無須先設定 Sprint 或外部來源。',create('product','建立私人產品'))}</div>`;
+ const items=filter==='attention'?attention:active;
+ return heading('工作首頁','從最近更新的工作繼續，或選擇產品進入看板。',create('product','建立私人產品'))+
+ `<div class="split space"><section>${tabs([['home','執行中'+num(active.length),'all'],['home/attention','有阻礙或待決'+num(attention.length),'attention']],filter||'all')}
+ ${items.map(w=>workRow(w,true)).join('')||empty('done','目前沒有符合的工作','可從產品的工作協作看板查看草稿。')}</section>
+ <section class="flow"><h2>產品目錄</h2>${products.map(p=>{
+ const list=mine(works,p.id);return `<div class="box flow"><h3 class="row">${badge(p.id)}${esc(p.name)}</h3><small>所有工作 ${list.length}　執行中 ${mine(active,p.id).length}</small>
+ <div class="row wrap">${a('plan/'+p.id,ic('tree')+'需求規劃','btn')}${a('work/'+p.id,ic('board')+'工作協作','btn')}</div></div>`}).join('')}</section></div>`;
+}
+function workRow(w,product=false){
+ const blocked=w.tasks.filter(t=>t[0]===2).length;
+ return a('work/'+w.p+'/'+w.id,`<div class="fill"><small>${product?esc(project(w.p).name)+'　':''}${w.id} · ${w.when}</small><b>${esc(w.name)}</b>
+ <small>關聯 ${w.links.length}　受阻 ${blocked}　待決 ${+!!w.question}</small></div>${w.question?'<span class="tag orange">待決</span>':''}${ic('right')}`,'pick');
+}
+function list(){
+ const rows=mine(works);
+ return heading('工作協作','依工作生命週期查看進度、任務與交接。',create('newWork','建立工作'))+(rows.length?
+ ['執行中','草稿','已暫停','已完成','已取消'].map(s=>{const group=rows.filter(w=>w.status===s);return group.length?`<div class="subhead row"><h2>${s}</h2>${num(group.length)}</div><div class="box pad">${group.map(w=>workRow(w)).join('')}</div>`:''}).join(''):
+ `<div class="space">${empty('board','還沒有工作',readonly?readMsg:'可以直接從目標開始，之後再關聯需求。',a('plan/'+current,'前往需求規劃 '+ic('go')))}</div>`);
+}
+function taskView(t,i){
+ const [s,name,area,detail]=t;
+ const meta=[ic('clock')+(detail||'尚未承接'),`<span class="avatar blue">${detail[0]||''}</span>${detail} · 承接中`,`<span class="notice orange">${detail}</span>`,ic('note')+detail][s];
+ return act('task:'+i,`<span class="between"><span class="mono muted">T-0${i+1}</span><span class="tag ${area==='測試'?'purple':area==='前端'?'blue':'green'}">${area}</span></span><h3>${name}</h3><span class="row meta">${meta}</span>`,'task');
+}
+function detail(w,key='tasks'){
+ const tasks=w.tasks,n=tasks.filter(t=>t[0]===3).length;
+ const head=`<div class="row topline"><span class="mono">${w.id}</span>${pill(w.status)}<small>${w.when} 更新</small></div>`+heading(esc(w.name),esc(w.goal))+
+ (w.next?`<section class="banner">${art}<div class="copy"><div class="hint row">${ic('flag')}下一步 · 最近交接</div><h2>${w.next}</h2><p>${w.why||'交接內容可在下方查閱。'}</p></div>
+ ${w.question?act('decision','檢視待決事項'+ic('go'),'btn primary'):a('work/'+current+'/'+w.id+'/handoff','查看交接'+ic('go'),'btn')}</section>`:'')+
+ tabs([['work/'+current+'/'+w.id,'執行任務'+num(tasks.length),'tasks'],['work/'+current+'/'+w.id+'/links','關聯需求'+num(w.links.length),'links'],['work/'+current+'/'+w.id+'/handoff','交接紀錄','handoff']],key);
+ if(key==='links')return head+`<section class="box"><div class="between wrap"><h2>目前關聯</h2>${readonly?'':act('links','管理關聯')}</div>${w.links.map(id=>cardRow(card(id))).join('')||'<p class="lead">尚未關聯需求。</p>'}
+ <div class="section flow">${info('建立時選取',w.original?.join('、')||(!w.original&&w.links.join('、'))||'無')}${info('關聯異動',w.changes?.join(' → ')||'建立後未變更')}</div></section>`;
+ if(key==='handoff')return head+(w.next?`<div class="box flow"><h2>最近一次交接</h2>${info('已完成',tasks.filter(t=>t[0]===3).map(t=>t[1]).join('、')||'尚未記錄')}${info('阻礙',w.why||'未記錄阻礙')}${info('下一步',w.next)}${info('範圍',esc(w.goal))}</div>`:empty('note','尚無交接紀錄','交接會保留當時的進度、阻礙與下一步。'));
+ if(!tasks.length)return head+empty('note','工作草稿已建立','啟動前還需要計畫和至少一項可承接的任務。本原型只示範建立草稿與需求關聯。',a('work/'+current+'/'+w.id+'/links','檢查關聯需求 '+ic('go')));
+ return head+`<div class="between" style="margin-bottom:14px"><h3>任務看板</h3><div class="row"><span class="meter" aria-hidden="true">${tasks.map((_,i)=>`<i class="${i<n?'done':''}"></i>`).join('')}</span><small>完成 ${n} / ${tasks.length}</small></div></div>
+ <div class="mobile jumps">${stages.map((t,i)=>act('jump:'+i,ic(states[i])+t,'')).join('')}</div><div class="lanes" tabindex="0" role="region" aria-label="執行任務，窄螢幕可左右捲動">${stages.map((s,j)=>`<section class="lane"><h3 class="row"><span class="state" style="color:${['#8791a5','#5056d7','#d27320','#139672'][j]}">${ic(states[j])}</span>${s}${num(tasks.filter(t=>t[0]===j).length)}</h3><div class="flow">
+ ${tasks.map((t,i)=>t[0]===j?taskView(t,i):'').join('')||'<small style="padding:6px">沒有任務</small>'}</div></section>`).join('')}</div>`;
+}
+function cardRow(c,selected='',tree=false){
+ return a('plan/'+c.p+'/'+c.id,`${type(c)}<span class="fill">${tree?'':`<small>${kinds[c.k]} · ${c.id}</small>`}${esc(c.name)}</span>${tree?`<span class="desktop muted sm">${rounds[c.sprint]}</span><span class="row sm muted" aria-label="關聯工作數">${ic('link')}${works.filter(w=>w.links.includes(c.id)).length}</span>`:''}<span class="tag">${c.state}</span>${ic('right')}`,'pick'+(c.id===selected?' current':'')).replace('<a ',`<a style="--d:${c.k%4}" `);
+}
+function planning(c){
+ const rows=mine(cards);
+ const head=heading('需求規劃','',create('newCard','新增需求'))+tabs([['plan/'+current,'待辦階層'+num(rows.length),'tree'],['sprint/'+current,'Sprint 排程','sprint']],'tree');
+ if(!rows.length)return head+empty('tree','還沒有需求',readonly?readMsg:'從一項產品成果（Epic）或一個問題（Bug）開始。也可以先建立獨立工作。',a('work/'+current,'前往工作協作 '+ic('go')));
+ const children=(parent='')=>rows.filter(x=>x.parent===parent).map(x=>cardRow(x,c?.id,true)+children(x.id)).join('');
+ const tree=`<div class="tree"><div class="row wrap muted sm">${kinds.map((k,i)=>`<span>${type({k:i})} ${k}</span>`).join('')}</div><div class="space">${children()}</div></div>`;
+ const linked=c?mine(works).filter(w=>w.links.includes(c.id)):[];
+ const panel=c?`<section class="box selected">
+ <div class="between"><small>${kinds[c.k]} · ${c.id}</small>${a('plan/'+current,ic('close')+' 收起')}</div>
+ <h2 style="margin:6px 0 10px">${esc(c.name)}</h2><div class="row wrap"><span class="tag blue">${c.state}</span>${readonly||c.p!=='p1'?rounds[c.sprint]:act('schedule:'+c.id,ic('calendar')+rounds[c.sprint]+ic('down'),'btn')}</div>
+ <p class="lead">${esc(c.desc||'尚無說明')}</p>
+ ${c.k===4?`<div class="section flow">${info('預期',esc(c.expect))}${info('實際',esc(c.actual))}${c.id==='B-37'?a('plan/p1/US-21','影響 US-21 · 只顯示可預約的時段'):''}</div>`:''}
+ ${c.parent?`<div class="section">${a('plan/'+current+'/'+c.parent,'上層 · '+esc(card(c.parent).name))}</div>`:''}
+ ${c.k<3?`<div class="section"><div class="between wrap"><h3>子項目</h3>${create('newCard:'+c.id,'新增 '+kinds[c.k+1])}</div>${rows.filter(x=>x.parent===c.id).map(x=>cardRow(x)).join('')}</div>`:''}
+ <div class="section"><div class="between wrap"><h3>關聯工作 · ${linked.length}</h3>${create('newWork:'+c.id,'建立工作')}</div>${linked.map(w=>a('work/'+current+'/'+w.id,`<span class="fill">${esc(w.name)}</span>${pill(w.status)}${ic('right')}`,'pick')).join('')||'<p class="lead">尚未關聯工作。</p>'}</div>
+ <div class="section">${a('delivery/'+current+'/'+c.id,'查看交付與環境 '+ic('go'))}</div></section>`:empty('tree','選取一張需求卡','查看說明與關聯工作，或調整這張卡的 Sprint。');
+ return head+`<div class="split">${tree}${panel}</div>`;
+}
+function sprint(){
+ const rows=mine(cards);
+ return heading('需求規劃','')+tabs([['plan/'+current,'待辦階層'+num(rows.length),'tree'],['sprint/'+current,'Sprint 排程','sprint']],'sprint')+
+ (current!=='p1'?empty('calendar','尚未設定 Sprint','目前可先規劃需求。示範期間請切換至稻禾預約。',a('plan/'+current,'回到待辦階層')):
+ `<p class="muted">只調整選取卡片的排期，保留父子卡原有的 Sprint 與工作階段。</p>${rounds.map((s,i)=>`<div class="box space"><h3>${s}　<small>${['','12/07 – 12/20','12/21 – 01/03'][i]}</small></h3>${rows.filter(c=>c.sprint===i).map(c=>`<div class="row">${cardRow(c)}${readonly?'':act('schedule:'+c.id,'調整排期')}</div>`).join('')||'<small>目前沒有需求</small>'}</div>`).join('')}`);
+}
+function delivery(c){
+ const rows=mine(cards);c=c||rows.find(x=>x.id==='B-37')||rows[0];
+ const head=heading('交付追蹤','分開核對工作階段、受領對象和環境中的版本。');
+ if(!c)return head+`<div class="space">${empty('cube','還沒有可追蹤的需求','先從需求規劃新增項目。',a('plan/'+current,'需求規劃'))}</div>`;
+ const known=c.id==='B-37';
+ return head+`<div class="split space"><div class="box selected flow"><div>${a('plan/'+current+'/'+c.id,c.id+' · 返回需求 '+ic('go'))}<h2>${esc(c.name)}</h2></div>
+ ${info('工作階段',c.state)}${info('交付給稻禾診所',known?'部分交付 · 只交付網頁版日期修正，例外開診規則仍待確認。':'沒有交付紀錄')}
+ ${known?`<div class="notice green">QA · 已確認 2.4.1<br>12/11 16:20 讀回，與包含 B-37 的成功部署產物一致。</div><div class="notice orange">正式環境 · 目前版本未知<br>12/12 09:00 記錄 2.4.1 部署成功，尚未讀回。最後確認為 2.4.0（12/10 14:35）。</div>`:'<small>沒有環境讀回紀錄</small>'}</div>
+ <section><h3>選擇需求</h3>${rows.map(x=>a('delivery/'+current+'/'+x.id,type(x)+`<span class="fill">${esc(x.name)}</span>`+ic('right'),'pick'+(c.id===x.id?' current':''))).join('')}</section></div>`;
+}
+let selected, pending=null, lastUrl='', thenShow;
+const start='work/p1/WF-42';
+function render(){
+ if(pending){history.replaceState(null,'',lastUrl);return}
+ popup.close();hideMenu();lastUrl=location.href;
+ let [page,p,id,key]=(location.hash.slice(1)||start).split('/');
+ if(!['home','plan','work','sprint','delivery'].includes(page))page='missing';
+ if(page!=='home'&&!project(p))page='missing';
+ if(page!=='home'&&page!=='missing')current=p;
+ selected=page==='work'?work(id):card(id);
+ if(id&&(!selected||selected.p!==p))page='missing';
+ if(selected&&['plan','work'].includes(page))recent=[id,...recent.filter(x=>x!==id)].slice(0,6);
+ const nav=page==='sprint'?'plan':page,labels={plan:'需求規劃',work:'工作協作',delivery:'交付追蹤'};
+ const crumb=labels[nav]?`<span class="crumbroot clip">${esc(project(p).name)}</span><span class="crumbroot">${ic('right')}</span>${a(nav+'/'+p,labels[nav],'nobr')}${id?`<span class="detailArrow">${ic('right')}</span><b class="mono">${id}</b>`:''}`:a('home','工作首頁','nobr');
+ const body=page==='work'?(selected?detail(selected,key):list()):page==='plan'?planning(selected):page==='sprint'?sprint():page==='delivery'?delivery(selected):page==='home'?home(p):empty('search','找不到示範項目','新增的示範資料只保留到此次頁面關閉或重新載入。',a('home','返回首頁'));
+ $('#side').innerHTML=menu(nav);
+ $('#screen').innerHTML=`<header><div class="trail">${act('menu',ic('menu')+'<span hidden>導覽</span>','menu icon').replace('<button','<button aria-label="開啟導覽"')}${crumb}</div>${act('demo',ic('layers')+(readonly?'唯讀示範':'離線原型')+ic('down'),'tools')}</header><div class="content">${readonly?`<div class="notice blue" style="margin-bottom:18px">${readMsg}</div>`:''}${body}</div>`;
+ document.title=($('#screen h1')?.textContent||'首頁')+' · Workflow Board 原型';
+ $('#screen h1')?.focus({preventScroll:true});const openNext=thenShow;thenShow=null;openNext?.();
+}
+function go(url,after){popup.close();thenShow=after;if(location.hash==='#'+url)render();else location.hash=url}
+function hideMenu(){document.body.classList.remove('show')}
+function toast(t){clearTimeout(noticeTimer);$('#toast').textContent=t;noticeTimer=setTimeout(()=>$('#toast').textContent='',3600)}
+function show(title,body,lock=false){
+ delete popup.dataset.recheck;popup.innerHTML=`<div class="flow"><div class="between"><h2 id="dlgTitle">${title}</h2>${lock?'':act('close',ic('close'),'icon').replace('<button','<button aria-label="關閉"')}</div>${body}</div>`;
+ if(!popup.open)popup.showModal();
+ popup.scrollTop=0;(popup.querySelector('[autofocus]')||popup.querySelector('button'))?.focus();
+}
+function form(title,fields,label,save){
+ show(title,`<form class="flow">${fields}<div role="alert" class="sm" style="color:#a44c12" id="error"></div><div class="end">${act('close','取消')}<button class="btn primary" type="submit">${label}</button></div></form>`);
+ const f=popup.querySelector('form');
+ f.onsubmit=e=>{e.preventDefault();const data=new FormData(f);for(const el of f.querySelectorAll('[required]:enabled'))if(!el.value.trim()){el.focus();$('#error').textContent='請填寫內容，不能只輸入空白。';return}save(data)};
+}
+const input=(label,name,hint='',focus=false)=>`<label>${label}<input name="${name}" placeholder="${hint}" maxlength="100" ${focus?'autofocus':''} required></label>`;
+const choice=(cmd,title,desc,icon)=>act(cmd,ic(icon)+`<span class="fill"><b>${title}</b><small>${desc}</small></span>`+ic('right'),'pick');
+function search(){
+ show('搜尋',`<input id="query" type="search" autofocus aria-label="搜尋工作與需求" placeholder="輸入標題或編號"><div id="results"></div>`);
+ const update=()=>{$('#results').innerHTML=[...works,...cards].filter(x=>(x.id+x.name).toLowerCase().includes($('#query').value.trim().toLowerCase())).map(x=>a((work(x.id)?'work/':'plan/')+x.p+'/'+x.id,(work(x.id)?ic('board'):type(x))+`<div class="fill"><b>${esc(x.name)}</b><small>${esc(project(x.p).name)} · ${x.id}</small></div>`+ic('right'),'pick')).join('')||'<p>沒有符合的工作或需求。</p>'};update();$('#query').oninput=update;
+}
+function cardForm(parent){
+ const add=parent?card(parent):null;
+ form(add?'新增 '+kinds[add.k+1]:'新增需求',(add?`<p>上層 · ${esc(add.name)}</p>`:`<label>需求類型<select name="kind"><option value="0">Epic · 產品成果</option><option value="4">Bug · 回報問題</option></select></label>`)+input('標題','name','',true)+
+ `<div id="bug" hidden>${input('預期行為','expect')}${input('實際行為','actual')}</div><label>說明（選填）<textarea name="desc"></textarea></label>`,'建立需求',d=>{
+ const id='P-'+(++serial);
+ cards.push({id,p:current,k:add?add.k+1:+d.get('kind'),parent:parent||'',state:'新增',name:d.get('name'),sprint:0,desc:d.get('desc'),expect:d.get('expect'),actual:d.get('actual')});go('plan/'+current+'/'+id);toast('已新增示範需求');
+ });
+ const update=()=>{const bug=$('[name=kind]')?.value==='4';$('#bug').hidden=!bug;$('#bug').querySelectorAll('input').forEach(el=>el.disabled=!bug)};
+ if(!add)$('[name=kind]').onchange=update;update();
+}
+function workForm(id,edit){
+ const w=edit?selected:null;
+ const rows=mine(cards);
+ form(edit?'管理關聯':'建立工作',(edit?`<b>${esc(w.name)}</b>`:input('工作名稱','name','例如，確認跨月預約規則',true)+`<label>工作目標<textarea name="goal" rows="2" required></textarea></label>`)+
+ (rows.length?`<fieldset><legend>關聯需求 · 可多選或留空</legend>${rows.map(c=>`<label class="row check"><input type="checkbox" name="links" value="${c.id}" ${(edit?w.links.includes(c.id):id===c.id)?'checked':''}>${type(c)}${esc(c.name)}</label>`).join('')}</fieldset>`:'')+
+ (edit?'<small>取消勾選只會解除目前關聯，保留建立時的選取與歷史。每次限新增或解除其中一種。</small>':`<details><summary>原型測試 · 模擬送出結果</summary><select aria-label="模擬送出結果" name="outcome"><option value="ok">成功</option><option value="unknown">遺失回覆</option><option value="conflict">所選需求已更新</option></select></details>`),
+ edit?'儲存關聯':'建立工作草稿',d=>{
+ const links=d.getAll('links');if(popup.dataset.recheck==='true'&&!links.length){$('#error').textContent='請重新勾選要關聯的需求，或取消此次建立。';return}
+ if(edit){
+ const add=links.filter(x=>!w.links.includes(x)),remove=w.links.filter(x=>!links.includes(x));
+ if(!!add.length===!!remove.length){$('#error').textContent='請選擇要新增或解除的關聯，兩種操作分開儲存。';return}
+ w.original??=w.links.slice();w.changes??=[];w.changes.push(add.length?'新增 '+add.join('、'):'解除 '+remove.join('、'));w.links=links;render();toast('已更新示範關聯');return;
+ }
+ if(d.get('outcome')==='conflict'){
+ if(!links.length){$('#error').textContent='請先選取需求以模擬版本衝突。';return}
+ $('#error').textContent='需求 '+links[0]+' 的版本已改變。未建立工作或任何關聯，請重新核對選取。';
+ popup.querySelectorAll('input[type=checkbox]').forEach(el=>el.checked=false);
+ popup.dataset.recheck='true';$('[name=outcome]').value='ok';return;
+ }
+ const item={p:current,id:'WF-'+(++serial),name:d.get('name'),goal:d.get('goal'),links,tasks:[],status:'草稿',when:'剛才'};
+ if(d.get('outcome')==='unknown'){
+ pending=item;show('尚未確認建立結果',`<b>${esc(item.name)}</b><p>回覆中斷，這份工作可能已建立。請留在此頁，重新整理會失去待確認的請求。</p><p class="muted">${item.id}　·　${links.join('、')||'無關聯需求'}</p>${act('retry','重送原請求並確認結果','btn primary')}`,true);return;
+ }
+ finish(item);
+ });
+}
+function finish(item){pending=null;works.unshift(item);go('work/'+item.p+'/'+item.id);toast('已建立示範工作草稿 · '+item.id)}
+function action(cmd){
+ const [op,id]=cmd.split(':');
+ if(pending&&op!=='retry')return;
+ switch(op){
+ case 'menu':document.body.classList.add('show');$('#side a').focus();break;
+ case 'hide':hideMenu();break;
+ case 'close':popup.close();break;
+ case 'demo':show('試用情境',`<p class="muted">只使用虛構資料。切換情境或重新整理會清除試填內容。此頁不連接驗收環境。</p><div>${choice('reset:work','接手工作','查看交接、待決與相關需求','board')}${choice('reset:home','工作首頁','跨產品接續工作','home')}${choice('reset:blank','第一次使用','從建立私人產品開始','plus')}${choice('reset:read','唯讀檢視','查看相同資料，隱藏寫入入口','book')}</div>`);break;
+ case 'reset':clearTimeout(noticeTimer);$('#toast').textContent='';readonly=id==='read';seed(id==='blank');go(id==='work'||id==='read'?start:'home');break;
+ case 'search':search();break;
+ case 'products':show('切換產品',`<div>${products.map(p=>a((location.hash.startsWith('#plan')||location.hash.startsWith('#sprint')?'plan/':location.hash.startsWith('#delivery')?'delivery/':'work/')+p.id,badge(p.id)+`<span class="fill">${esc(p.name)}</span>`+(current===p.id?ic('check'):''),'pick')).join('')}</div>${create('product','建立私人產品')}`);break;
+ case 'product':form('建立私人產品',input('產品名稱','name','例如，診間報到',true),'建立產品',d=>{
+ const p={id:'p'+(++serial),name:d.get('name')};products.push(p);current=p.id;go('home',()=>show('從哪裡開始？',`<p>已建立「${esc(p.name)}」。之後可隨時切換看板。</p><div>${choice('first:plan','規劃需求','建立第一項產品成果或回報問題','tree')}${choice('first:work','直接建立工作','從工作目標開始，稍後再連結需求','board')}</div>`));
+ });break;
+ case 'first':go(id+'/'+current,()=>id==='work'?workForm():cardForm());break;
+ case 'newCard':cardForm(id);break;
+ case 'newWork':workForm(id);break;
+ case 'links':workForm(null,true);break;
+ case 'retry':if(pending)finish(pending);break;
+ case 'schedule':{
+ const c=card(id);
+ form('調整排期',`<b>${esc(c.name)}</b><label>排入 Sprint<select name="round">${rounds.slice(0,c.p==='p1'?3:1).map((s,i)=>`<option value="${i}" ${c.sprint===i?'selected':''}>${s}</option>`).join('')}</select></label><small>${c.p==='p1'?'只更動這張卡，父子卡的排期維持原狀。':'這個產品尚未建立 Sprint。'}</small>`,'確認排期',d=>{c.sprint=+d.get('round');render();toast(c.id+' · '+rounds[c.sprint])});break;
+ }
+ case 'jump':{const lane=document.querySelectorAll('.lane')[id];lane.scrollIntoView({inline:'start',block:'nearest'});lane.tabIndex=-1;lane.focus({preventScroll:true});break} case 'task':{
+ const [s,t,area,detail]=selected.tasks[+id];
+ show(t,`<div class="row"><span class="mono">T-0${+id+1}</span><span class="tag">${area}</span><b>${stages[s]}</b></div>${info(['前置條件','目前承接者','受阻原因','成果紀錄'][s],detail||'沒有已知的前置條件')}${s===2?act('decision','檢視待決事項 '+ic('go'),'btn primary'):''}${s===3?'<small>完成任務不代表成果已經過人工審閱。</small>':''}`);break;
+ }
+ case 'decision':show('補班日是否開放預約？',`<span><span class="tag orange">待決 · D-03</span></span>${info('影響範圍','T-04 套用例外開診日設定。目前診所只確認一般週日停診。')}${info('方案 A','依補班日自動開放預約。')}${info('方案 B','僅開放診所明確登記的例外開診日。')}<div class="notice blue">需要診所確認例外開診規則。此處僅供查閱，尚未作成決定。</div>${selected.links.includes('B-37')?a('plan/p1/B-37','查看相關需求 B-37 '+ic('go'),'btn primary'):a('work/p1/WF-42/links','查看目前關聯 '+ic('go'),'btn primary')}`);break;
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]'),link=e.target.closest('a');
+ if(b)action(b.dataset.act);
+ if(link){hideMenu();popup.close();if(link.hash===location.hash)render()}
+});
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!popup.open)search()}
+ if(e.key==='Escape'&&!popup.open){hideMenu();$('.menu')?.focus()}
+});
+popup.oncancel=e=>{if(pending)e.preventDefault()};
+window.onhashchange=()=>{render();window.scrollTo(0,0)};
+render();
+</script>
+</body>
+</html>
