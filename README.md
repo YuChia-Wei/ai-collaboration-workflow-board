@@ -2,6 +2,10 @@
 
 從 YARP 開啟 Board，可以建立產品與 Sprint、把待辦連到工作流程、認領任務、審閱文件與保存交接。在「交付與環境」可分別追查交付給誰、嘗試部署的產物，以及環境實際讀到的版本。人工工作紀錄、可攜套件及固定版本的來源副本都能在本機使用。
 
+[系統說明書](Docs/system.md) · [七個使用情境](Docs/scenarios.md) · [系統規格](.dev/specs/system.spec.md) · [服務整合驗收](.dev/specs/tests/service-integration.test-spec.md)
+
+本機版以 SQLite 保存資料。從舊版網站轉來時，請先看[相容範圍與備份](Docs/system.md#資料相容範圍)。舊 TypeScript／D1 程式保留在 Git 歷史，本機啟動不會接管舊站資料。
+
 ## 本機啟動
 
 需要 .NET 10 SDK、ASP.NET Core 10 runtime 及 Node.js 22.13 以上。從儲存庫根目錄執行：

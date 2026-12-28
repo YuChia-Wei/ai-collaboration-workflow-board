@@ -6,6 +6,8 @@
 
 [產品規格索引](specs/README.md) 收錄產品規劃、工作協作、交付、來源閱讀及可攜資料的行為契約。實際測試路徑見 [MVP 驗收對照](specs/tests/internal-mvp.md)。
 
+[本機系統規格](specs/system.spec.md) · [系統說明書](../Docs/system.md) · [七個使用情境](../Docs/scenarios.md) · [服務整合測試](specs/tests/service-integration.test-spec.md)
+
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
 - [五個領域的分工與 ExternalSources 兩個限界上下文](design/decisions/external-sources.md)
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
