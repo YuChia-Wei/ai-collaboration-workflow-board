@@ -90,6 +90,7 @@ dotnet test --project Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/Wo
 
 | 操作 | 獨立判定與入口 |
 | --- | --- |
+| [SI-01 至 SI-03](service-integration.test-spec.md) 同名產品的回條與關聯 | [service-integration.mjs](../../../src/Tests/Acceptance/Board/service-integration.mjs) 以過期選取驗證整批拒絕。成功建立後放棄接收回條本文，更新來源、重啟服務並從 CLI 經 MCP 重送。解除舊版關聯後，另查同名產品、人工紀錄和交付。 |
 | 完成 Story、讀取交付與環境 | [core.mjs](../../../src/Tests/Acceptance/Board/core.mjs) 的 `verifyDeliveryIndependence` 核對待辦狀態與交付、環境證據分開。 |
 | 查詢總覽時部分產品無法讀取 | [core.mjs](../../../src/Tests/Acceptance/Board/core.mjs) 以 `beforeOverview` 比較查詢前後的規劃快照，並核對產品的錯誤提示。 |
 | 同時建立或補連原生與觀察卡片 | [planning-browser.mjs](../../../src/Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs) 的 `verifyPlanningLinks` 驗證同批卡片必須一起成功或一起拒絕。 |

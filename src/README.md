@@ -75,6 +75,8 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 | `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[協作契約必填欄位](Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
 | `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
+要單獨核對兩個同名產品的關聯、重啟與回條，在建置後執行 `npm run test:integration`。這會啟動獨立的本機服務與資料庫，經 HTTP 建立工作，再由 CLI 經 MCP 重送及解除。見[案例與失敗判定](../.dev/specs/tests/service-integration.test-spec.md)。上述 `test:acceptance` 已包含這組案例。
+
 [NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
 
 [CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行這項隔離的 `APDDD1031` 正反例。

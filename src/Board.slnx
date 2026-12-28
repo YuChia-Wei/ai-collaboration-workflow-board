@@ -38,6 +38,7 @@
     <File Path="Tests/Acceptance/Board/clients.mjs" />
     <File Path="Tests/Acceptance/Board/core.mjs" />
     <File Path="Tests/Acceptance/Board/mcp-http.mjs" />
+    <File Path="Tests/Acceptance/Board/service-integration.mjs" />
     <File Path="Tests/Acceptance/Board/smoke.mjs" />
   </Folder>
   <Folder Name="/Tests/Acceptance/Delivery/">

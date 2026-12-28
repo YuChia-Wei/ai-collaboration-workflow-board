@@ -29,6 +29,8 @@
 
 建立或補連時在同一產品核對所選版本。原生卡被並行修訂時，選取必須在工作提交時仍有效。過期選取回 pbi_version_conflict，整筆建立或補連失敗。原樣重送按已保存的回條處理。解除使用工作上保存的關聯版本，即使來源項目之後改名或移除也可解除。已確定拒絕後，如要採用新的版本，須重新讀取並送新的操作。
 
+[雙來源選取範例](selection-recovery.json)保存兩個產品、三版外部公告和各階段預期結果。輸入的 `observation.versions` 表示依序提供的三份觀察，每次僅提交其中一版。`expected` 供[整合案例 SI-01 至 SI-03](../../../.dev/specs/tests/service-integration.test-spec.md)核對，傳送時只組合該操作需要的欄位。
+
 ## 交付與環境
 
 完整查詢回傳 `delivery:{revision,policy,environments,handoffs,attempts,observations,applicability}`。新產品的交付修訂為 0，各集合為空。預設政策的 recipient 為空字串、evidence_kind 為「交付紀錄」、primary_environment_id 為 null。以下命令使用各自的操作識別與回條，expected_revision 使用 delivery.revision。所有時間欄位 occurred_at 傳含三位毫秒的 UTC 時戳，例如 `2026-11-25T09:30:00.000Z`。
