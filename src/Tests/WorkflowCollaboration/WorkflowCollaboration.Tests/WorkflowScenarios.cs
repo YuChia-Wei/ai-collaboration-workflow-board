@@ -13,9 +13,9 @@ public sealed class WorkflowScenarios
     private JsonNode? Assignment => FirstTask["assignment"]?["ref"]?.DeepClone();
 
     [Fact]
-    public void FirstPlanBindsAnExistingDraftTaskAndKeepsItsUnboundHistory()
+    public void FirstPlanBindsOnlyPendingDraftTasksAndKeepsCancelledWorkUnchanged()
     {
-        GivenDraftTaskWithoutAPlan();
+        var draft = GivenPendingAndCancelledTasksWithoutAPlan();
 
         var earlyStart = WhenStartingWithoutAPlan();
         ThenTaskHasNoBasisAndCannotStart();
@@ -23,10 +23,10 @@ public sealed class WorkflowScenarios
 
         var undeclaredBinding = WhenBindingWithoutDeclaringImpact();
         ThenRejected(undeclaredBinding, "undeclared_execution_change");
-        ThenPlanIsStillMissing();
+        ThenWorkflowIsUnchanged(draft);
 
         WhenFirstPlanBindsTheDraft();
-        ThenPreviousDefinitionRemainsUnboundAndCurrentDefinitionIsReady();
+        ThenOnlyThePendingTaskGainsAPlan(draft);
 
         WhenStartingWorkflow();
         var staleClaim = WhenClaimingOriginalDefinition();
@@ -47,6 +47,14 @@ public sealed class WorkflowScenarios
 
         var emptyChange = WhenSubmittingAnEmptyTaskChange();
         ThenRejected(emptyChange, "invalid_task_changes");
+        ThenWorkflowIsUnchanged(before);
+
+        var existingTask = WhenNewRequirementAlsoIncludesTheClaimedTask();
+        ThenRejected(existingTask, "invalid_requirements");
+        ThenWorkflowIsUnchanged(before);
+
+        var existingPlan = WhenNewRequirementAlsoIncludesTheExistingPlan();
+        ThenRejected(existingPlan, "invalid_requirements");
         ThenWorkflowIsUnchanged(before);
 
         WhenAddingTaskToCurrentPlan();
@@ -212,14 +220,21 @@ public sealed class WorkflowScenarios
 
     private void GivenDraftWorkflow() => Send("C01");
 
-    private void GivenDraftTaskWithoutAPlan()
+    private JsonNode GivenPendingAndCancelledTasksWithoutAPlan()
     {
         GivenDraftWorkflow();
         Send("C07", payload =>
         {
             payload["plan"] = null;
-            payload["task_changes"]![0]!["definition"]!["plan_basis"] = null;
+            var changes = payload["task_changes"]!.AsArray();
+            changes[0]!["definition"]!["plan_basis"] = null;
+            var obsolete = changes[0]!.DeepClone();
+            obsolete["definition"]!["id"] = "T0";
+            obsolete["definition"]!["title"] = "已撤回的分析";
+            changes.Add(obsolete);
         });
+        Send("C15", payload => payload["task_id"] = "T0");
+        return GivenCurrentWorkflowSnapshot();
     }
 
     private void GivenStartedWorkflow()
@@ -247,6 +262,11 @@ public sealed class WorkflowScenarios
         payload["plan"] = null;
         payload["task_changes"]![0]!["definition"]!["id"] = "T2";
         payload["unaffected_task_ids"] = new JsonArray("T1");
+        payload["completion_requirements"]!.AsArray().Add(new JsonObject
+        {
+            ["id"] = "REQ-2", ["description"] = "補充分析",
+            ["task_ids"] = new JsonArray("T2"), ["document_refs"] = new JsonArray()
+        });
     }
 
     private Exception? WhenBindingWithoutDeclaringImpact() => Record.Exception(() =>
@@ -265,6 +285,18 @@ public sealed class WorkflowScenarios
     {
         AddSecondTask(payload);
         payload["task_changes"] = new JsonArray();
+    }));
+
+    private Exception? WhenNewRequirementAlsoIncludesTheClaimedTask() => Record.Exception(() => Send("C07", payload =>
+    {
+        AddSecondTask(payload);
+        payload["completion_requirements"]![1]!["task_ids"]!.AsArray().Add("T1");
+    }));
+
+    private Exception? WhenNewRequirementAlsoIncludesTheExistingPlan() => Record.Exception(() => Send("C07", payload =>
+    {
+        AddSecondTask(payload);
+        payload["completion_requirements"]![1]!["document_refs"]!.AsArray().Add(Workflow["plan"]!.DeepClone());
     }));
 
     private void WhenAddingTaskToCurrentPlan() => Send("C07", AddSecondTask);
@@ -390,15 +422,23 @@ public sealed class WorkflowScenarios
 
     private void ThenPlanIsStillMissing() => Assert.Null(Workflow["plan"]);
 
-    private void ThenPreviousDefinitionRemainsUnboundAndCurrentDefinitionIsReady()
+    private void ThenOnlyThePendingTaskGainsAPlan(JsonNode draft)
     {
+        ThenPublishedPlanMatchesContract();
         Assert.True(CollaborationWorkflow.Ready(Workflow, FirstTask));
         Assert.Equal(2L, (long)FirstTask["definition_revision"]!);
-        Assert.True(JsonNode.DeepEquals(Workflow["plan"], FirstTask["definition"]!["plan_basis"]));
+        var expected = draft["tasks"]!["T1"]!["definition"]!.DeepClone();
+        expected["plan_basis"] = Workflow["plan"]!.DeepClone();
+        Assert.True(JsonNode.DeepEquals(expected, FirstTask["definition"]));
+        var cancelled = Workflow["tasks"]!["T0"]!;
+        Assert.Equal("cancelled", (string?)cancelled["status"]);
+        Assert.True(JsonNode.DeepEquals(draft["tasks"]!["T0"], cancelled));
         var history = Workflow["facts"]!["task_definitions"]!.AsArray();
-        Assert.Equal(2, history.Count);
-        Assert.Null(history[0]!["definition"]!["plan_basis"]);
-        Assert.True(JsonNode.DeepEquals(history[1]!["definition"], FirstTask["definition"]));
+        Assert.Equal(3, history.Count);
+        var originalHistory = draft["facts"]!["task_definitions"]!;
+        Assert.True(JsonNode.DeepEquals(originalHistory[0], history[0]));
+        Assert.True(JsonNode.DeepEquals(originalHistory[1], history[1]));
+        Assert.True(JsonNode.DeepEquals(expected, history[2]!["definition"]));
     }
 
     private void ThenAssignmentUsesCurrentPlan() =>
@@ -410,6 +450,10 @@ public sealed class WorkflowScenarios
         Assert.True(JsonNode.DeepEquals(before["facts"]!["documents"], Workflow["facts"]!["documents"]));
         Assert.True(JsonNode.DeepEquals(before["tasks"]!["T1"], FirstTask));
         Assert.True(JsonNode.DeepEquals(before["plan"], Workflow["tasks"]!["T2"]!["definition"]!["plan_basis"]));
+        var requirements = Workflow["completion_requirements"]!.AsArray();
+        Assert.Equal(2, requirements.Count);
+        Assert.True(JsonNode.DeepEquals(before["completion_requirements"]![0], requirements[0]));
+        Assert.True(JsonNode.DeepEquals(new JsonArray("T2"), requirements[1]!["task_ids"]));
     }
 
     private static void ThenStartIsRefused(Exception? error) => Assert.IsType<CollaborationFault>(error);

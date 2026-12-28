@@ -322,39 +322,107 @@ try{
   assert.ok(executeTools.some(t=>t.name==="board_task_claim"));
   assert.ok(!executeTools.some(t=>["board_delivery_record","board_plan_revise","board_decision_resolve"].includes(t.name)));
   const command=(id,expected_revision)=>({...sample(id),workflow_ref,expected_revision});
-  await success("board_plan_revise",command("C07",3));
-  await success("board_workflow_start",command("C02",4));
-  const claim=await success("board_task_claim",command("C09",5),alice);
-  assert.equal(claim.actor.subject_id,"agent-A");
-  const task=sample("Q07");
-  Object.assign(task.payload,{workflow_ref,at_revision:6});
-  const assignment=(await success("board_task_read",task,alice)).summary.assignment.ref;
-  const progress=command("C10",6);
-  progress.payload.assignment=assignment;
-  assert.equal((await call("board_task_progress",{...progress,operation_id:"other-actor"},bob)).isError,true);
-  const logged=await success("board_task_progress",progress,alice);
-  assert.deepEqual(await success("board_task_progress",progress,alice),logged);
-  const release=command("C11",7);
-  release.payload.assignment=assignment;
-  await success("board_task_release",release,alice);
-  task.payload.at_revision=8;
-  const after=await success("board_task_read",task,bob);
-  assert.equal(after.progress.actor.subject_id,"agent-A");
-  assert.equal(after.summary.assignment,null);
-  const second=await success("board_task_claim",{...command("C09",8),operation_id:"second-claim"},bob);
-  assert.equal(second.actor.subject_id,"agent-B");
-  assert.equal(second.revision,9);
-  console.log("PASS A claims, B cannot report as A, release preserves attribution and B takes over");
+  async function readTaskFromSummary(revision, token) {
+    const snapshot = await success("board_workflow_context", context, token);
+    assert.equal(snapshot.revision, revision);
+    const summary = snapshot.tasks.items.find(t => t.id === "T1");
+    const read = sample("Q07");
+    Object.assign(read.payload, { workflow_ref, at_revision: revision, definition_revision: summary.definition_revision });
+    const task = await success("board_task_read", read, token);
+    assert.equal(task.snapshot_revision, revision);
+    assert.deepEqual(task.summary, summary);
+    return task;
+  }
 
-  await board.stop();
-  process.env.Board__Access="ReadOnly";
-  board=await startBoard({port:0,database:join(directory,"board.sqlite")});
-  assert.ok((await list()).every(t=>t.annotations.readOnlyHint));
-  assert.ok((await list(bob)).every(t=>t.annotations.readOnlyHint));
-  assert.equal((await call("board_backlog_create",card)).isError,true);
-  assert.equal((await call("board_task_claim",command("C09",9),bob)).isError,true);
-  assert.equal((await success("board_workflow_context",context)).revision,9);
-  console.log("PASS ReadOnly deployment constrains anonymous and bearer MCP writes after restart");
+  async function givenAliceReportsTwiceAndReleases() {
+    await success("board_plan_revise", command("C07", 3));
+    await success("board_workflow_start", command("C02", 4));
+    const claim = await success("board_task_claim", command("C09", 5), alice);
+    assert.equal(claim.actor.subject_id, "agent-A");
+    const assignment = (await readTaskFromSummary(6, alice)).summary.assignment.ref;
+    const first = command("C10", 6);
+    Object.assign(first.payload, { assignment, summary: "等待公告" });
+    const impostor = { ...first, operation_id: "other-actor" };
+    assert.equal((await call("board_task_progress", impostor, bob)).isError, true);
+    const logged = await success("board_task_progress", first, alice);
+    assert.deepEqual(await success("board_task_progress", first, alice), logged);
+
+    const next = { ...command("C10", 7), operation_id: "announcement-found" };
+    Object.assign(next.payload, { assignment, summary: "已找到公告", evidence: [{
+      id: "E1", summary: "確認公告內容", outcome: "passed", observed_at: null, artifact_refs: [], limitations: [],
+    }] });
+    const reported = await success("board_task_progress", next, alice);
+    const release = command("C11", 8);
+    release.payload.assignment = assignment;
+    await success("board_task_release", release, alice);
+    const released = await readTaskFromSummary(9, bob);
+    assert.equal(released.summary.assignment, null);
+    const expected = {
+      summary: "已找到公告", evidence_ids: ["E1"], at: reported.accepted_at,
+      actor: { subject_id: "agent-A", binding_id: "grant-agent-A", kind: "agent" },
+    };
+    assert.deepEqual(released.progress, expected);
+    return expected;
+  }
+
+  async function whenBobTakesOver() {
+    const claim = await success("board_task_claim", { ...command("C09", 9), operation_id: "second-claim" }, bob);
+    assert.equal(claim.actor.subject_id, "agent-B");
+    return readTaskFromSummary(10, bob);
+  }
+
+  function thenBobHoldsTheTaskWithAlicesLatestProgress(task, reported) {
+    assert.equal(task.summary.assignment.actor.subject_id, "agent-B");
+    assert.equal(task.summary.assignment.ref.generation, 2);
+    assert.deepEqual(task.progress, reported);
+    assert.equal(task.result, null);
+  }
+
+  async function restartWithAccess(access) {
+    await board.stop();
+    process.env.Board__Access = access;
+    board = await startBoard({ port: 0, database: join(directory, "board.sqlite") });
+  }
+
+  async function whenBobCompletesWithoutReportingProgress(assignment) {
+    await success("board_document_append", command("C08", 10));
+    const finish = command("C14", 11);
+    finish.payload.assignment = assignment;
+    const receipt = await success("board_task_complete", finish, bob);
+    assert.equal(receipt.actor.subject_id, "agent-B");
+    return readTaskFromSummary(12, reader);
+  }
+
+  function thenCompletionAndProgressKeepTheirAuthors(task, reported) {
+    assert.deepEqual(task.progress, reported);
+    assert.equal(task.summary.assignment, null);
+    assert.equal(task.summary.status, "completed");
+    assert.equal(task.result.actor.subject_id, "agent-B");
+    assert.equal(task.result.summary, "分析完成");
+    assert.deepEqual(task.result.criterion_results, [
+      { criterion_index: 0, outcome: "satisfied", explanation: "結果文件可讀", evidence_ids: [] },
+    ]);
+  }
+
+  const reported = await givenAliceReportsTwiceAndReleases();
+  const takeover = await whenBobTakesOver();
+  thenBobHoldsTheTaskWithAlicesLatestProgress(takeover, reported);
+
+  await restartWithAccess("ReadOnly");
+  assert.ok((await list()).every(t => t.annotations.readOnlyHint));
+  assert.ok((await list(bob)).every(t => t.annotations.readOnlyHint));
+  assert.equal((await call("board_backlog_create", card)).isError, true);
+  assert.equal((await call("board_document_append", command("C08", 10))).isError, true);
+  const denied = { ...command("C10", 10), operation_id: "blocked-progress" };
+  denied.payload.assignment = takeover.summary.assignment.ref;
+  assert.equal((await call("board_task_progress", denied, bob)).isError, true);
+  assert.deepEqual(await readTaskFromSummary(10, bob), takeover);
+  console.log("PASS ReadOnly restart preserves the assignment and prevents anonymous and bearer writes");
+
+  await restartWithAccess("Planner");
+  const completed = await whenBobCompletesWithoutReportingProgress(takeover.summary.assignment.ref);
+  thenCompletionAndProgressKeepTheirAuthors(completed, reported);
+  console.log("PASS FT-Q05 the latest evidence stays with A after B takes over and submits the result");
 }finally{
   await board?.stop();
   await rm(directory,{recursive:true,force:true});

@@ -96,6 +96,9 @@
   <Folder Name="/Tests/WorkflowCollaboration/">
     <Project Path="Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/WorkflowCollaboration.Tests.csproj" />
   </Folder>
+  <Folder Name="/Tests/WorkflowCollaboration/Contracts/">
+    <File Path="Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs" />
+  </Folder>
   <Folder Name="/WorkRecords/DomainCore/">
     <Project Path="WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
     <Project Path="WorkRecords/DomainCore/WorkRecords.Domains/WorkRecords.Domains.csproj" />

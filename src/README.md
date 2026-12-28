@@ -72,7 +72,7 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 | --- | --- |
 | `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
 | `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
-| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
+| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[協作契約必填欄位](Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
 | `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
 [NuGet.Config](NuGet.Config) 將還原來源限定為 nuget.org。[Directory.Packages.props](Directory.Packages.props) 統一管理 `ArchPrecept.Analyzers.Core` 和 `ArchPrecept.Contracts.Domain` 的版本。每個 C# 專案依[編譯設定](Directory.Build.props)載入分析器，將警告視為錯誤，並在 `obj/` 輸出 SARIF。規則與範例的適用範圍見 [.NET 開發與審查](../.dev/standards/development.md#net-開發與審查)。
