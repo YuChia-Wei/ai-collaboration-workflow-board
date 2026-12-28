@@ -18,31 +18,73 @@ function example(id) {
 const at = "2026-12-01T04:05:06.000Z";
 const actor = { subject_id: "A", kind: "agent", binding_id: "grant-A" };
 
-function whenValidating(type, value) {
-  const validate = ajv.getSchema(schema.$id + "#/$defs/" + type);
-  return { valid: validate(value), errors: validate.errors };
+test("FT-P03 creation alone accepts revision zero and the caller cannot appoint an assignee", () => {
+  const messages = givenNewWorkflowAndTaskClaim();
+
+  const results = whenValidatingTheContract(messages);
+
+  thenOriginalMessagesPassAndEachViolationIsRejected(results);
+});
+
+test("FT-P03 a draft names each absent plan, basis and progress explicitly", () => {
+  const messages = givenDraftWithoutPlan();
+
+  const results = whenValidatingTheContract(messages);
+
+  thenOriginalMessagesPassAndEachViolationIsRejected(results);
+});
+
+test("FT-P03 progress identifies the author, time and evidence even after handoff", () => {
+  const messages = givenProgressWithEvidence();
+
+  const results = whenValidatingTheContract(messages);
+
+  thenOriginalMessagesPassAndEachViolationIsRejected(results);
+});
+
+test("FT-P03 assignment and completion each require a concrete plan basis", () => {
+  const messages = givenAssignmentAndResultWithPlan();
+
+  const results = whenValidatingTheContract(messages);
+
+  thenOriginalMessagesPassAndEachViolationIsRejected(results);
+});
+
+function variants(type, original, changes) {
+  const invalid = Object.entries(changes).map(([name, change]) => {
+    const message = structuredClone(original);
+    change(message);
+    return { name, message };
+  });
+  return { type, original, invalid };
 }
 
-function thenAccepted(result) {
-  assert.equal(result.valid, true, JSON.stringify(result.errors));
+function whenValidatingTheContract(messages) {
+  return messages.map(({ type, original, invalid }) => {
+    const validate = ajv.getSchema(schema.$id + "#/$defs/" + type);
+    const accepted = validate(original);
+    const errors = validate.errors;
+    const changed = invalid.map(({ name, message }) => ({ name, accepted: validate(message) }));
+    return { type, accepted, errors, changed };
+  });
 }
 
-function thenRejectsEachChange(type, valid, changes) {
-  thenAccepted(whenValidating(type, valid));
-  for (const [name, change] of Object.entries(changes)) {
-    const variant = structuredClone(valid);
-    change(variant);
-    assert.equal(whenValidating(type, variant).valid, false, name);
+function thenOriginalMessagesPassAndEachViolationIsRejected(results) {
+  for (const { type, accepted, errors, changed } of results) {
+    assert.equal(accepted, true, JSON.stringify(errors));
+    for (const variant of changed) {
+      assert.equal(variant.accepted, false, type + " accepted " + variant.name);
+    }
   }
 }
 
-test("FT-P03 creation alone accepts revision zero and the caller cannot appoint an assignee", () => {
+function givenNewWorkflowAndTaskClaim() {
   const create = example("C01");
   const claim = example("C09");
-  thenRejectsEachChange("command", create, {
+  const creation = variants("command", create, {
     nonzero: c => { c.expected_revision = 1; },
   });
-  thenRejectsEachChange("command", claim, {
+  const claiming = variants("command", claim, {
     owner: c => { c.workflow_ref.owner = "A"; },
     actor: c => { c.actor = actor; },
     profile: c => { c.service_contract_version = "workflow-board/collaboration/1"; },
@@ -60,7 +102,8 @@ test("FT-P03 creation alone accepts revision zero and the caller cannot appoint 
     reserved: c => { c.operation_id = "constructor"; },
     nonAscii: c => { c.operation_id = "任務"; },
   });
-});
+  return [creation, claiming];
+}
 
 function givenDraftWithoutPlan() {
   const addition = example("C07");
@@ -69,39 +112,37 @@ function givenDraftWithoutPlan() {
   const record = example("O06");
   record.definition.plan_basis = record.summary.plan_basis = null;
   record.summary.ready = record.summary.claimable = false;
-  return { addition, record };
-}
-
-test("FT-P03 a draft names each absent plan, basis and progress explicitly", () => {
-  const { addition, record } = givenDraftWithoutPlan();
-  thenRejectsEachChange("command", addition, {
+  const draft = variants("command", addition, {
     plan: c => { delete c.payload.plan; },
     addedBasis: c => { delete c.payload.task_changes[0].definition.plan_basis; },
   });
-  thenRejectsEachChange("task_record", record, {
+  const unbound = variants("task_record", record, {
     definitionBasis: r => { delete r.definition.plan_basis; },
     summaryBasis: r => { delete r.summary.plan_basis; },
     progress: r => { delete r.progress; },
   });
-});
+  return [draft, unbound];
+}
 
-test("FT-P03 progress identifies the author, time and evidence even after handoff", () => {
+function givenProgressWithEvidence() {
   const record = example("O06");
   record.progress = { summary: "已找到公告", evidence_ids: ["E1"], actor, at };
-  thenRejectsEachChange("task_record", record, {
+  return [variants("task_record", record, {
     summary: r => { delete r.progress.summary; },
     evidence: r => { delete r.progress.evidence_ids; },
     author: r => { delete r.progress.actor; },
     time: r => { delete r.progress.at; },
     impossibleDate: r => { r.progress.at = "2026-02-30T04:05:06.000Z"; },
-  });
-});
+  })];
+}
 
-test("FT-P03 assignment and completion each require a concrete plan basis", () => {
+function givenAssignmentAndResultWithPlan() {
   const plan_basis = example("O06").definition.plan_basis;
   const assignment = { ref: example("C10").payload.assignment, actor, plan_basis, session: null, started_at: at };
   const completed = { ...example("C14").payload.result, actor, plan_basis, definition_revision: 1, completed_at: at };
   const removeBasis = { nullBasis: value => { value.plan_basis = null; } };
-  thenRejectsEachChange("assignment", assignment, removeBasis);
-  thenRejectsEachChange("completed_result", completed, removeBasis);
-});
+  return [
+    variants("assignment", assignment, removeBasis),
+    variants("completed_result", completed, removeBasis),
+  ];
+}
