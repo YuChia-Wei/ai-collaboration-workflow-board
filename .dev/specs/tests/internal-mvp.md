@@ -1,5 +1,7 @@
 # 本機 MVP 驗收對照
 
+[2026-12-28 整合驗收紀錄](../../guides/local-integration-2026-12-28.md)列出該次版本、實際通過的案例、量測結果與未驗範圍。
+
 整合變更依[本機驗證指南](../../../src/README.md#驗證)，從 `src/` 依序執行 `npm run build` 和 `npm test`。若只跑 `dotnet test --solution Board.slnx` 和 `npm run test:acceptance`，會漏掉架構檢查與另外指定的 Node 測試。
 
 功能驗證完成後，依[效能測試](performance.test-spec.md)另量工作首頁、搜尋、交付、人工紀錄、雙來源關聯、重送及改名競爭。一般測試涵蓋統計判定。實際延遲、回覆大小、記憶體配置、裝箱與拆箱對照須執行[本機效能量測](../../../src/README.md#本機效能量測)。
