@@ -10,5 +10,7 @@
 
 [各領域實作與測試對照](internal-mvp.md) · [執行本機驗收](../../../src/README.md)
 
+[Windows 與 macOS 桌面版驗收設計](desktop.test-spec.md)只適用於未來的原生實作，與目前可執行的 .NET 驗收分開。
+
 
 協作情境使用同一測試產品 A、資料空間 local、namespace personal 與 workflow W，使 task、決策及文件的引用帶完整 WorkflowRef。另建產品 B 與同名工作，可核對相同操作 ID 或文件 ID 的範圍隔離。

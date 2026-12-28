@@ -9,6 +9,7 @@
 [本機系統規格](specs/system.spec.md) · [系統說明書](../Docs/system.md) · [七個使用情境](../Docs/scenarios.md) · [服務整合測試](specs/tests/service-integration.test-spec.md)
 
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
+- 原生桌面提案 · [Rust 可行性評估](design/decisions/rust-desktop.md) · [開發規格](specs/desktop/rust.spec.md) · [平台驗收設計](specs/tests/desktop.test-spec.md)
 - [五個領域的分工與 ExternalSources 兩個限界上下文](design/decisions/external-sources.md)
 - [架構圖（HTML）](design/board-architecture.html) · [Mermaid 原稿](design/board-architecture.md)
 - [七個互動流程（HTML）](design/board-journeys.html) · [時序與分支圖原稿](design/board-journeys.md)

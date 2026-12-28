@@ -1,5 +1,7 @@
 # Board 設計決策與取捨
 
+[Rust 原生桌面版可行性評估](rust-desktop.md)比較 Windows 與 macOS 的程序、原生控制項、資料邊界與封裝。此為開發提案，現行可執行版本仍為 .NET。
+
 [ExternalSources 為什麼獨立，兩個上下文怎麼分](external-sources.md) 從五種工作、四領域替代方案和離線查閱需求，說明觀察、存檔與解讀的分野，以及何時重新評估。
 
 [架構圖](../board-architecture.md) · [七個互動流程](../board-journeys.md) · [規格與實作案例](../engineering-practice.md) · [產品構想與延伸](../product-evolution/README.md)
