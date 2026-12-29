@@ -8,7 +8,7 @@ mod records;
 mod workflow;
 use super::{
     planning,
-    views::{RED, TEAL, panel, primary, tag},
+    views::{RED, TEAL, panel, primary, search, tag},
     windows::{InFlight, Worker},
     workspace::{Intent, Result},
 };
@@ -150,19 +150,6 @@ fn text(v: &Value) -> &str {
 fn rows(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
-fn search(ui: &mut Ui, query: &mut String, label: &str, width: f32) {
-    let input = ui.add(
-        TextEdit::singleline(query)
-            .hint_text(label)
-            .desired_width(width),
-    );
-    // A placeholder disappears on input. Keep a stable, spoken search name.
-    ui.ctx().accesskit_node_builder(input.id, |node| {
-        node.set_role(egui::accesskit::Role::SearchInput);
-        node.set_label(label);
-    });
-}
-
 fn field(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
     let caption = ui.label(label);
     ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY))

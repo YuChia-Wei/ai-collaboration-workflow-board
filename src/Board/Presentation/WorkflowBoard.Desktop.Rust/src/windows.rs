@@ -172,6 +172,8 @@ pub struct Window {
     pub product: crate::product::Pane,
     #[cfg(feature = "gui")]
     pub(crate) overview: Option<crate::views::overview::Model>,
+    #[cfg(feature = "gui")]
+    pub(crate) directory: crate::views::products::Directory,
     pub data: Snapshot,
     pub selected: Option<Uuid>,
     pub search: String,
@@ -328,6 +330,10 @@ impl Window {
         }
         match report.snapshot {
             Ok(snapshot) => {
+                #[cfg(feature = "gui")]
+                {
+                    self.directory = Default::default();
+                }
                 self.data = snapshot;
                 if !self.loaded && self.selected.is_none() {
                     self.selected = self.data.products.first().map(|p| p.id)

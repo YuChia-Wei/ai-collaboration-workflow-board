@@ -1,5 +1,5 @@
 pub(crate) mod overview;
-mod products;
+pub(crate) mod products;
 
 use crate::platform;
 use crate::windows::{Task, Window, Worker};
@@ -570,4 +570,48 @@ fn recovery(ctx: &Context, state: &mut Window, worker: &Worker) {
             }
         });
     });
+}
+
+/// The caller owns the page alongside its filter and resets it on new input.
+/// Clamp after a refresh that shrinks or empties the result set.
+pub(crate) fn page(
+    ui: &mut Ui,
+    label: &str,
+    number: &mut usize,
+    total: usize,
+    size: usize,
+) -> std::ops::Range<usize> {
+    let pages = total.div_ceil(size);
+    *number = (*number).min(pages.saturating_sub(1));
+    if pages > 1 {
+        if ui
+            .add_enabled(*number > 0, Button::new(format!("{label}上一頁")))
+            .clicked()
+        {
+            *number -= 1;
+        }
+        if ui
+            .add_enabled(*number + 1 < pages, Button::new(format!("{label}下一頁")))
+            .clicked()
+        {
+            *number += 1;
+        }
+        tag(ui, &format!("第 {} / {pages} 頁", *number + 1));
+    }
+    let start = *number * size;
+    start..(start + size).min(total)
+}
+
+pub(crate) fn search(ui: &mut Ui, query: &mut String, label: &str, width: f32) -> bool {
+    let input = ui.add(
+        TextEdit::singleline(query)
+            .hint_text(label)
+            .desired_width(width),
+    );
+    // A placeholder disappears on input. Keep a stable, spoken search name.
+    ui.ctx().accesskit_node_builder(input.id, |node| {
+        node.set_role(egui::accesskit::Role::SearchInput);
+        node.set_label(label);
+    });
+    input.changed()
 }

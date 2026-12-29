@@ -112,7 +112,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | Linux 另驗[限額檔案系統](#dt-10-限額檔案系統)。未驗簽章安裝器、更新、解除安裝及實體磁碟故障。 |
-| DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開五次原生視窗。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。部分觀察縮減後核對[兩個同名同號議題](#dt-11-不同儲存庫的同號議題)，移除來源目錄後取回 v1 的完整 CRLF 位元組。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
+| DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開七次原生視窗，包含快速建立工作流、跨產品總覽及狀態分組。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。部分觀察縮減後核對[兩個同名同號議題](#dt-11-不同儲存庫的同號議題)，移除來源目錄後取回 v1 的完整 CRLF 位元組。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
 
@@ -362,3 +362,9 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 本機產品清單需取得完整目錄。原先向同一份庫逐頁請求，一旦超過 100 筆便須取得寫入鎖保存下一個游標。[205 筆測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/directory.rs)原本回傳 `Registry(Busy)`。如今在一次 deferred 讀取裡取得所有已提交的名稱與修訂，不讀取其他連線尚未提交的更新，也不建立游標。重開後與三次公開分頁的排序相同。
 
 HTTP 和 MCP 清單仍以頁長及上一頁的末筆 ID 對應隨機游標。首次建立該對應需要可寫入的空間，已保存者在讀取交易內取回。[四路並行](../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/registry.rs)先取得同一游標，再重開並由另一個連線取得寫入鎖。修正前重讀第一頁回傳 `Busy`，現在兩個已建立的游標都能重用，未知游標及不符的頁長仍遭拒絕。上述測試未要求不同頁面的名稱凍結在同一時間點。
+
+### 大量產品、排程與選取
+
+[產品清單](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/views/products.rs)顯示可視範圍及上下各一屏，保留鍵盤移動時下一筆的節點。可用 Home、End 和 Page Up、Page Down 導覽。另以 125 個產品在 760 × 510 點驗證連續向下 27 次、首尾、搜尋換行與 160 字長名稱，最後回到搜尋欄。
+
+排程及工作流選取共用分頁控制項，每頁各 10 項。選取使用原生識別、倉庫及議題識別、版本標記。每份讀取內的頁面位置只用於顯示，確認前仍列出所有勾選，達 30 項先取消才可另選。解除時列出的仍是工作流上保存的版本。[分頁與搜尋](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/choices.rs)先重現缺少換頁動作。後續驗證跨四頁選取後重開，取消表單沒有業務操作，從排程搜尋並查看另一張卡不改待辦或行事曆修訂。Linux Release 桌面 95 項與 Clippy 通過。另有[排版量測](rust-performance.md#大量產品與表單的排版診斷)。

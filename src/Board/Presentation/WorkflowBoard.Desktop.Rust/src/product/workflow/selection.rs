@@ -90,6 +90,64 @@ impl Pinned {
     }
 }
 
+#[derive(Default)]
+struct Choices {
+    page: usize,
+    indices: Vec<usize>,
+    filter: String,
+    revisions: Option<(i32, i32, i64)>,
+}
+
+/// Resolve only the visible choices. Saved selections must come from the
+/// workflow's original snapshots even if the catalog has changed since.
+enum Options<'a> {
+    Current(&'a PlanningSnapshot),
+    Saved(&'a [Value]),
+}
+impl Options<'_> {
+    fn len(&self) -> usize {
+        match self {
+            Self::Current(data) => {
+                data.plan.backlog.items.len() + data.catalog.observation.pbis.len()
+            }
+            Self::Saved(pbis) => pbis.len(),
+        }
+    }
+    fn pin(&self, index: usize) -> Pinned {
+        match self {
+            Self::Current(data) => {
+                let cards = &data.plan.backlog.items;
+                if let Some(card) = cards.get(index) {
+                    Pinned::card(card)
+                } else {
+                    Pinned::observed(&data.catalog.observation.pbis[index - cards.len()])
+                }
+            }
+            Self::Saved(pbis) => Pinned::saved(&pbis[index]),
+        }
+    }
+}
+impl Choices {
+    fn filter(&mut self, options: &Options<'_>, filter: &str, revisions: (i32, i32, i64)) -> bool {
+        if self.revisions == Some(revisions) && self.filter == filter {
+            return false;
+        }
+        self.indices.clear();
+        self.filter = filter.into();
+        self.revisions = Some(revisions);
+        self.page = 0;
+        let query = board_wire::OrdinalQuery::new(filter.trim());
+        self.indices.extend((0..options.len()).filter(|&index| {
+            if query.is_empty() {
+                return true;
+            }
+            let p = options.pin(index);
+            query.matches(&p.label()) || query.matches(text(&p.key["item_id"]))
+        }));
+        true
+    }
+}
+
 pub(super) struct Links {
     kind: &'static str,
     workflow: String,
@@ -97,6 +155,7 @@ pub(super) struct Links {
     title: String,
     goal: String,
     filter: String,
+    choices: Choices,
     selected: Vec<Pinned>,
     anchor: Option<Box<Pinned>>,
     stale: bool,
@@ -111,6 +170,7 @@ impl Links {
             title: String::new(),
             goal: String::new(),
             filter: String::new(),
+            choices: Choices::default(),
             selected: vec![],
             anchor: None,
             stale: false,
@@ -167,19 +227,77 @@ impl Links {
             payload,
         }
     }
-    fn option(&mut self, ui: &mut Ui, item: Pinned) {
-        let label = item.label();
-        if !label.to_lowercase().contains(&self.filter.to_lowercase()) {
+    fn options(&mut self, ui: &mut Ui, data: &PlanningSnapshot, current: Option<&Value>) {
+        let remove = self.kind == "workflow.unlink";
+        let source = if remove {
+            Options::Saved(current.map_or(&[], |row| rows(&row["pbis"])))
+        } else {
+            Options::Current(data)
+        };
+        let last = self.choices.page;
+        let revisions = (
+            data.plan.backlog.revision,
+            data.catalog.revision,
+            current
+                .and_then(|row| row["revision"].as_i64())
+                .unwrap_or_default(),
+        );
+        if !self.filter.is_empty() && ui.button("清除需求篩選").clicked() {
+            self.filter.clear();
+        }
+        let reset = self.choices.filter(&source, &self.filter, revisions);
+        let total = self.choices.indices.len();
+        if total == 0 {
+            tag(
+                ui,
+                if source.len() == 0 {
+                    "尚無可選取的項目，請先建立需求或記錄觀察。"
+                } else {
+                    "沒有符合篩選的需求。"
+                },
+            );
             return;
         }
-        let mut checked = self.selected.contains(&item);
-        if ui.checkbox(&mut checked, label).changed() {
-            if checked {
-                self.selected.push(item)
-            } else {
-                self.selected.retain(|p| p != &item)
-            }
+        let range = ui
+            .horizontal_wrapped(|ui| {
+                tag(ui, &format!("符合 {total} 項"));
+                crate::views::page(ui, "需求", &mut self.choices.page, total, 10)
+            })
+            .inner;
+        if self.selected.len() >= 30 {
+            tag(ui, "已達選取上限，請先取消一項再選擇其他需求。");
         }
+        let mut list = ScrollArea::vertical()
+            .id_salt("options")
+            .max_height(185.)
+            .animated(false);
+        if reset || last != self.choices.page {
+            list = list.vertical_scroll_offset(0.);
+        }
+        list.show(ui, |ui| {
+            for &index in &self.choices.indices[range] {
+                let item = source.pin(index);
+                let mut checked = self.selected.contains(&item);
+                let enabled = checked || self.selected.len() < 30;
+                let response = ui
+                    .push_id(index, |ui| {
+                        ui.add_enabled(enabled, egui::Checkbox::new(&mut checked, item.label()))
+                    })
+                    .inner;
+                if let Some(id) = item.key["item_id"].as_str() {
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_description(format!("本機需求 {id}"))
+                    });
+                }
+                if response.changed() {
+                    if checked {
+                        self.selected.push(item)
+                    } else {
+                        self.selected.retain(|p| p != &item)
+                    }
+                }
+            }
+        });
     }
     fn reset(&mut self, current: Option<&Value>) {
         self.stale = false;
@@ -263,30 +381,7 @@ impl Links {
             tag(ui, &format!("已選 {} / 30", self.selected.len()));
             search(ui, &mut self.filter, "搜尋來源與標題", 190.);
         });
-        ScrollArea::vertical()
-            .id_salt("options")
-            .max_height(185.)
-            .show(ui, |ui| {
-                if remove {
-                    if let Some(row) = current {
-                        for p in rows(&row["pbis"]) {
-                            self.option(ui, Pinned::saved(p))
-                        }
-                    }
-                } else {
-                    for item in &data.plan.backlog.items {
-                        self.option(ui, Pinned::card(item));
-                    }
-                    for p in &data.catalog.observation.pbis {
-                        self.option(ui, Pinned::observed(p));
-                    }
-                    if data.plan.backlog.items.is_empty()
-                        && data.catalog.observation.pbis.is_empty()
-                    {
-                        tag(ui, "尚無可選取的項目，請先建立需求或記錄觀察。");
-                    }
-                }
-            });
+        self.options(ui, data, current);
         let included = self
             .anchor
             .as_ref()

@@ -183,7 +183,7 @@ Windows 將執行檔加 `.exe`。預設入口為 <http://127.0.0.1:5180>，可�
 cargo run --locked --release -p board-desktop
 ```
 
-可另執行 `./target/release/board-desktop --data-dir "<全新或已建立的 Rust 桌面工作區>"`。Windows 執行 `target\release\board-desktop.exe`。桌面使用原生視窗和 Rust 自繪控制項，直接使用同程序業務核心，不開啟 Web 服務。首次可選「建立範例產品」體驗 7 張卡和 1 期 Sprint。以 Ctrl／⌘ + N 建立產品，Ctrl／⌘ + Enter 儲存名稱，Ctrl／⌘ + F 尋找名稱或識別碼，Ctrl／⌘ + Shift + N 另開視窗，F5 更新。搜尋產品後按向下鍵、Enter 選取，F2 改名，Esc 取消。窄視窗由「產品清單」往返工作區。按「高對比」或 Ctrl／⌘ + Shift + H 可切換所有視窗的配色。Ctrl／⌘ 搭配 +、− 或 0 分別放大、縮小和重設。競爭改名會保留輸入與新修訂。「核對操作」先查回條，無結果才重送原請求。
+可另執行 `./target/release/board-desktop --data-dir "<全新或已建立的 Rust 桌面工作區>"`。Windows 執行 `target\release\board-desktop.exe`。桌面使用原生視窗和 Rust 自繪控制項，直接使用同程序業務核心，不開啟 Web 服務。首次可選「建立範例產品」體驗 7 張卡和 1 期 Sprint。以 Ctrl／⌘ + N 建立產品，Ctrl／⌘ + Enter 儲存名稱，Ctrl／⌘ + F 尋找名稱或識別碼，Ctrl／⌘ + Shift + N 另開視窗，F5 更新。搜尋產品後按向下鍵移到第一筆，Home、End 跳到首尾，Page Up、Page Down 翻頁，Enter 選取，F2 改名，Esc 取消。窄視窗由「產品清單」往返工作區。按「高對比」或 Ctrl／⌘ + Shift + H 可切換所有視窗的配色。Ctrl／⌘ 搭配 +、− 或 0 分別放大、縮小和重設。競爭改名會保留輸入與新修訂。「核對操作」先查回條，無結果才重送原請求。
 
 在「產品清單」開啟「工作總覽」可查看各產品的工作流數量，以及進行中工作的關聯、受阻任務與待決問題。讀取失敗時，統計會標明涵蓋的產品數。按 F5 重讀，或按 Esc 返回目前產品。
 

@@ -108,7 +108,7 @@ pub struct Pane {
     filters: tree::Filters,
     jump: bool,
     folded: std::collections::HashSet<Uuid>,
-    agenda: agenda::Period,
+    agenda: agenda::Agenda,
     pub(crate) support: crate::product::Support,
     pub(crate) lanes: crate::product::Lanes,
 }
@@ -198,7 +198,10 @@ impl Pane {
                 match &op.request.change {
                     Change::Create(c) => self.reveal(c.item_id),
                     Change::CreateStoryWithParents { item_id, .. } => self.reveal(*item_id),
-                    Change::CreateSprint(s) => self.agenda = agenda::Period::Sprint(s.sprint_id),
+                    Change::CreateSprint(s) => {
+                        self.agenda = Default::default();
+                        self.agenda.period = agenda::Period::Sprint(s.sprint_id);
+                    }
                     _ => (),
                 }
             } else {
@@ -305,7 +308,7 @@ impl Pane {
             });
             ui.separator();
             ScrollArea::vertical()
-                .id_salt(("planning", id))
+                .id_salt(("planning", id, self.tab as u8))
                 .show(ui, |ui| {
                     command = match self.tab {
                         Tab::Backlog => self.tree(ui, &plan, worker),

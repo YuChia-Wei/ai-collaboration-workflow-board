@@ -13,6 +13,12 @@ pub(super) enum Period {
     Unscheduled,
 }
 
+#[derive(Default)]
+pub(super) struct Agenda {
+    pub period: Period,
+    query: String,
+    page: usize,
+}
 fn assign(item: &Item, sprint_id: Option<Uuid>) -> Change {
     Change::Edit(Edit {
         item_id: item.id,
@@ -83,15 +89,20 @@ impl Pane {
             groups.entry(card.sprint_id).or_default().push(card);
         }
         let mut moved = None;
-        if self.agenda == Period::First
+        let previous = self.agenda.period;
+        if self.agenda.period == Period::First
             && let Some(first) = plan.calendar.sprints.first()
         {
-            self.agenda = Period::Sprint(first.id);
+            self.agenda.period = Period::Sprint(first.id);
         }
         for sprint in &plan.calendar.sprints {
             let count = groups.get(&Some(sprint.id)).map_or(0, Vec::len);
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.agenda, Period::Sprint(sprint.id), &sprint.name);
+                ui.selectable_value(
+                    &mut self.agenda.period,
+                    Period::Sprint(sprint.id),
+                    &sprint.name,
+                );
                 ui.monospace(format!("{} – {}", sprint.start_date, sprint.end_date));
                 tag(ui, &format!("{count} 張卡"));
                 let adjust = ui.button("調整日期");
@@ -110,12 +121,16 @@ impl Pane {
             });
         }
         ui.selectable_value(
-            &mut self.agenda,
+            &mut self.agenda.period,
             Period::Unscheduled,
             format!("尚未排期 · {} 張卡", groups.get(&None).map_or(0, Vec::len)),
         );
         ui.separator();
-        let target = match self.agenda {
+        if previous != self.agenda.period {
+            self.agenda.query.clear();
+            self.agenda.page = 0;
+        }
+        let target = match self.agenda.period {
             Period::First | Period::Unscheduled => None,
             Period::Sprint(id) => Some(id),
         };
@@ -123,7 +138,37 @@ impl Pane {
             tag(ui, "此期間尚無卡片。");
             return None;
         };
-        for item in cards {
+        let agenda = &mut self.agenda;
+        let rows = ui
+            .horizontal_wrapped(|ui| {
+                if crate::views::search(ui, &mut agenda.query, "搜尋排程卡片", 205.) {
+                    agenda.page = 0;
+                }
+                if !agenda.query.is_empty() && ui.button("清除排程篩選").clicked() {
+                    agenda.page = 0;
+                    agenda.query.clear();
+                }
+                let query = board_wire::OrdinalQuery::new(agenda.query.trim());
+                let matches = cards
+                    .iter()
+                    .copied()
+                    .filter(|item| {
+                        query.matches(self.names.label(item))
+                            || query.matches(&item.kind)
+                            || query.matches(&item.id.to_string())
+                    })
+                    .collect::<Vec<_>>();
+                if !query.is_empty() {
+                    tag(ui, &format!("符合 {} / {} 張", matches.len(), cards.len()));
+                }
+                let page = crate::views::page(ui, "排程", &mut agenda.page, matches.len(), 10);
+                matches[page].to_vec()
+            })
+            .inner;
+        if rows.is_empty() {
+            tag(ui, "本期沒有符合篩選的卡片。");
+        }
+        for item in rows {
             ui.push_id(item.id, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     tag(ui, &item.kind);

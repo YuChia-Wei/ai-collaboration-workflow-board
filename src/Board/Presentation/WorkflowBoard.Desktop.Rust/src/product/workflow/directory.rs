@@ -70,29 +70,13 @@ impl Directory {
             }
             ui.push_id(name, |ui| {
                 let total = section.indices.len();
-                let pages = total.div_ceil(PAGE);
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(format!("{name} · {total} 筆"));
-                    if pages > 1 {
-                        if ui
-                            .add_enabled(section.page > 0, Button::new(format!("{name}上一頁")))
-                            .clicked()
-                        {
-                            section.page -= 1;
-                        }
-                        if ui
-                            .add_enabled(
-                                section.page + 1 < pages,
-                                Button::new(format!("{name}下一頁")),
-                            )
-                            .clicked()
-                        {
-                            section.page += 1;
-                        }
-                        tag(ui, &format!("第 {} / {pages} 頁", section.page + 1));
-                    }
-                });
-                for &index in section.indices.iter().skip(section.page * PAGE).take(PAGE) {
+                let range = ui
+                    .horizontal_wrapped(|ui| {
+                        ui.strong(format!("{name} · {total} 筆"));
+                        crate::views::page(ui, name, &mut section.page, total, PAGE)
+                    })
+                    .inner;
+                for &index in &section.indices[range] {
                     let row = &data.workflows[index];
                     let id = text(&row["workflow_id"]);
                     let title = text(&row["title"]);
