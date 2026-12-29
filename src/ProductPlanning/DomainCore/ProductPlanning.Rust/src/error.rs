@@ -10,6 +10,8 @@ pub enum Error {
     Busy,
     #[error("storage_unavailable")]
     Storage,
+    #[error("storage_full")]
+    StorageFull,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

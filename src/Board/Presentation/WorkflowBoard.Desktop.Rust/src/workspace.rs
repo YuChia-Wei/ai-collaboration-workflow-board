@@ -16,9 +16,9 @@ use uuid::Uuid;
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
-    #[error(transparent)]
+    #[error("{}", registry_message(.0))]
     Registry(#[from] RegistryError),
-    #[error(transparent)]
+    #[error("{}", local_message(.0))]
     Local(#[from] OpenError),
     #[error("無法讀取或建立檔案 · {0}")]
     File(#[from] std::io::Error),
@@ -28,6 +28,25 @@ pub enum Error {
     Mismatch,
     #[error("無法驗證受託身分。請核對工作區、系統授權、憑證及到期時間。")]
     Access,
+}
+
+const FULL: &str = "工作區儲存空間不足。請保留資料檔並騰出空間，先核對待確認操作，查無回條再重送。";
+
+fn registry_message(error: &RegistryError) -> String {
+    match error {
+        RegistryError::StorageFull => FULL.into(),
+        RegistryError::Storage => "無法讀寫工作區，請保留原始資料並核對待確認操作。".into(),
+        RegistryError::Busy => "工作區忙碌，請稍後再試。".into(),
+        _ => error.to_string(),
+    }
+}
+
+fn local_message(error: &OpenError) -> String {
+    if error.is_storage_full() {
+        FULL.into()
+    } else {
+        error.to_string()
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

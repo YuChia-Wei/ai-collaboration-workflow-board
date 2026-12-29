@@ -3649,6 +3649,7 @@ version = "0.1.0"
 dependencies = [
  "board-operations",
  "rusqlite",
+ "rustix 1.1.7",
  "serde",
  "serde_json",
  "tempfile",
@@ -3656,6 +3657,7 @@ dependencies = [
  "url",
  "uuid",
  "winapi-util",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

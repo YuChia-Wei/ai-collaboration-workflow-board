@@ -111,7 +111,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | Linux X11、Wayland 另有兩個程序先後開窗查回及解除的驗證。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
-| DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
+| DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | Linux 另驗[限額檔案系統](#dt-10-限額檔案系統)。未驗簽章安裝器、更新、解除安裝及實體磁碟故障。 |
 | DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開五次原生視窗。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。部分觀察縮減後核對[兩個同名同號議題](#dt-11-不同儲存庫的同號議題)，移除來源目錄後取回 v1 的完整 CRLF 位元組。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
@@ -203,7 +203,9 @@ done
 
 ## DT-10 資料空間與升級
 
-以 `32ad703` 的第二版 Rust 桌面格式建立一次性工作區，從共用登錄資料寫入兩份決定及三個待確認意圖。升級到含本機身分的第九版後，核對舊的接受及拒絕，查無回條者原樣重送。重開產品達修訂 3，再送不推進。升級前關閉程序保存整個資料夾，離線副本獨立復原。刻意在最後一個建表步驟失敗，原始資料庫逐位元組不變，排除測試造成的衝突後可重試。另以單一 SQLite 連線的 `max_page_count` 觸發 `SQLITE_FULL`，交易先寫入的資料也一併回滾。沒有耗盡作業系統磁碟。
+以 `32ad703` 的第二版 Rust 桌面格式建立一次性工作區，從共用登錄資料寫入兩份決定及三個待確認意圖。升級到含本機身分的第九版後，核對舊的接受及拒絕，查無回條者原樣重送。重開產品達修訂 3，再送不推進。升級前關閉程序保存整個資料夾，離線副本獨立復原。刻意在一次建表步驟失敗，原始資料庫逐位元組不變，排除測試造成的衝突後可重試。另以單一 SQLite 連線的 `max_page_count` 觸發 `SQLITE_FULL`，交易先寫入的資料也一併回滾。沒有耗盡主機資料卷。
+
+另用 [upgrade.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs) 測試升級中的程序中斷。讀取者持有第二版快照，使子程序尚無法提交。在 SQLite 回復日誌已寫入、連續五次取得寫入權均失敗後，直接終止子程序。核對舊資料位元組、鎖定檔和版本後重開，依原回條處理三個待確認操作。最後沒有殘留日誌，`PRAGMA integrity_check` 為 `ok`。Linux Release 同案連續執行 20 次通過。這個情境測試交易提交前的程序死亡，沒有模擬硬體斷電。
 
 在 Linux 執行 [storage.mjs](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)。最初 Rust 雖拒絕用 .NET 檔案啟動，SQLite 在讀取識別前已自動復原測試寫入器的未提交交易，令主檔雜湊改變、日誌消失。提前唯讀檢視後，關閉的 .NET 庫、含待復原日誌的 .NET 庫及更新版本都原樣保留。兩個應用程式分別能復原自己的合成庫，讀回產品與原回條。請勿在程序執行時抽換資料或日誌。此處沒有遷移或檢查使用者的資料檔。
 
@@ -286,3 +288,15 @@ Linux Release [HTTP 測試](../../src/Tests/Conformance/Delivery/run.mjs)對 .NE
 `usage_check observation` 手動記錄兩個儲存庫同名同號的議題，一筆開啟、一筆關閉。以 `#12` 搜尋並分別勾選，核對兩個 v1 後才建立工作流。將部分觀察的可見筆數依序由 2 改成 1、0，仍顯示總數未確認。重啟後兩筆固定選取及其版本、議題狀態、首次歷史一致，本機需求仍開啟，修訂 1。顯示編號供搜尋與辨認，命令仍以儲存庫、議題識別碼及來源版本指定。
 
 首次執行找不到議題編號控制項的無障礙標籤。補上關聯、顯示編號並在核對及衝突時保留識別資訊後，Linux Release 桌面 73 項通過。五個原生情境各驗 X11 三次及 Wayland 一次。
+
+### DT-10 限額檔案系統
+
+Debian 13 x64、bubblewrap 0.12.0。從 [quota-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/quota-linux.mjs) 建立獨立網路命名空間及 8 MiB tmpfs，先驗證檔案系統類型、容量和空目錄。保留 32 KiB 讓 SQLite 可以寫入回復日誌，測試首次建庫、從桌面格式 2 升級至 12 時的 `SQLITE_FULL`。桌面升級失敗後主檔位元組與標記不變，API 建庫失敗時不宣告監聽，騰出空間後皆能原路徑啟動。
+
+再用有上限的單一檔案占滿該 tmpfs，另寫一個位元組，核實作業系統回報 `ENOSPC`。桌面確認原接受、原拒絕都不能移除意圖。第三個尚無回條的操作不能改名，三筆意圖全數保留。釋出空間後復原至修訂 3，逐筆重送只得到原結果。Web 以另一個資料庫跑，改名回 503 `storage_unavailable`，無新回條且舊產品與回條可讀。重啟後再送、再重啟查回和重送，修訂為 2。兩個主檔在空間耗盡的操作前後逐位元組相等。
+
+第一次檢查桌面提示只得到「無法存取 SQLite 資料庫」。修正後會提示空間不足及先查回條。驗證時發現另一個衝突代碼經過翻譯會破壞共用案例，已保留工作區對外的 `operation_payload_conflict`。重現方式見[隔離驗收](../../src/README.md#linux-獨立性驗收)。此處量到檔案系統配額，不涉及主機其他資料卷或真實硬體斷電。
+
+已有且可識別的舊庫，在取得寫入權並核對版本後，升級會先確認可用空間至少能記下一張舊的標頭頁（頁面大小加 512 位元組的日誌標頭下限、4 位元組頁號與 4 位元組校驗碼）。[Unix 查詢 statvfs，Windows 查詢 GetDiskFreeSpaceExW](../../src/BuildingBlocks/SqliteSupport.Rust/src/space.rs)，統計呼叫者可用空間。相同格式的開啟和一般查詢不受此門檻阻擋。這只是必要下限，無法預留空間或保證遷移可以完成。
+
+追加的零空間升級測試修正前進入 SQLite 才回 `DiskFull`，現在於執行遷移前回報空間不足，檔案清單與主檔不變。仍另用 32 KiB 觸發 SQLite 交易中的空間不足。Linux 本機通過，Windows GNU 與 macOS ARM64 的 SQLite 支援及桌面測試套件已交叉執行 Clippy，待實機驗收。

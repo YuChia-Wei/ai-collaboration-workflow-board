@@ -139,7 +139,7 @@ fn planning_failure(e: product_registry::Error) -> Fault {
         NotFound => Fault::missing("product_not_found"),
         Invalid(msg) => Fault::invalid(msg),
         PayloadConflict => Fault::conflict("operation_payload_conflict"),
-        Busy | Storage => Fault::new("storage_unavailable", "unavailable"),
+        Busy | Storage | StorageFull => Fault::new("storage_unavailable", "unavailable"),
     }
 }
 

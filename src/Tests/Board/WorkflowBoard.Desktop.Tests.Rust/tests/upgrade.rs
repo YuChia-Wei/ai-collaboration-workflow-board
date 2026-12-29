@@ -1,110 +1,12 @@
-//! DT-10. Construct the format of 32ad703 directly. Running today's migrations to
-//! create the test input would hide incompatible changes to the journal or receipts.
+//! DT-10. Old stores, failed transactions and process-level interruption.
+mod cut;
+#[path = "support/version_two.rs"]
+mod old;
 use board_composition::{Board, OpenError, desktop::Session};
-use board_desktop::workspace::Workspace;
-use rusqlite::{Connection, params};
-use serde_json::{Value, json};
+use old::{MARKER, SCENARIO, STORE, old_workspace, recover};
+use rusqlite::Connection;
+use serde_json::Value;
 use std::{fs, path::Path};
-use uuid::Uuid;
-
-const STORE: &str = "desktop-rust.sqlite";
-const MARKER: &str = "workflow-rust.lock";
-const SCENARIO: &str = include_str!("../../../Conformance/ProductRegistry/rename-recovery.json");
-
-fn old_workspace(path: &Path, case: &Value) {
-    fs::write(path.join(MARKER), [0]).unwrap();
-    let db = Connection::open(path.join(STORE)).unwrap();
-    db.execute_batch("
-        PRAGMA application_id=0x57425244;
-        PRAGMA user_version=2;
-        CREATE TABLE products(id TEXT PRIMARY KEY NOT NULL,name TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0));
-        CREATE TABLE registry_operations(product_id TEXT NOT NULL,operation_id TEXT NOT NULL,
-            request TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(product_id,operation_id));
-        CREATE TABLE registry_pages(cursor TEXT PRIMARY KEY NOT NULL,page_size INTEGER NOT NULL,
-            after_id TEXT NOT NULL,UNIQUE(page_size,after_id));
-        CREATE TABLE desktop_intents(scope TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL,
-            PRIMARY KEY(scope,operation));").unwrap();
-    let id = case["target"].as_str().unwrap();
-    let revision = &case["expected"]["race"]["revision"];
-    db.execute(
-        "INSERT INTO products VALUES(?,?,?)",
-        params![id, case["race"][0]["name"].as_str(), revision.as_i64()],
-    )
-    .unwrap();
-    for (i, command) in case["race"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .chain([&case["unconfirmed"]])
-        .enumerate()
-    {
-        let op = command["operationId"].as_str().unwrap();
-        let change = json!({"product_id":id,"action":"Rename","request":command}).to_string();
-        if i < 2 {
-            let mut receipt = json!({"productId":id,"operationId":op,"accepted":i==0,"revision":revision,
-                "product":null,"error":null});
-            if i == 0 {
-                receipt["product"] = json!({"id":id,"name":command["name"],"revision":revision});
-            } else {
-                receipt["error"] = case["expected"]["race"]["conflict"].clone();
-            }
-            db.execute(
-                "INSERT INTO registry_operations VALUES(?,?,?,?)",
-                params![id, op, change, receipt.to_string()],
-            )
-            .unwrap();
-        }
-        db.execute(
-            "INSERT INTO desktop_intents VALUES(?,?,?)",
-            params![format!("local-owner/registry/v1/{id}"), op, change],
-        )
-        .unwrap();
-    }
-}
-
-fn recover(path: &Path, case: &Value) {
-    let id = Uuid::parse_str(case["target"].as_str().unwrap()).unwrap();
-    let work = Workspace::open(path).unwrap();
-    let pending = work.pending().unwrap();
-    assert_eq!(pending.len(), 3);
-    let checked = |i: usize| work.check(&pending[i]).unwrap().unwrap();
-    let yes = checked(0);
-    let no = checked(1);
-    assert!(yes.accepted && !no.accepted);
-    assert_eq!(
-        serde_json::to_value(no.error).unwrap(),
-        case["expected"]["race"]["conflict"]
-    );
-    assert_eq!(yes.product.as_ref().unwrap(), &work.product(id).unwrap());
-    assert_eq!(yes.revision, no.revision);
-    assert_eq!(work.check(&pending[2]).unwrap(), None);
-    assert_eq!(work.pending().unwrap(), &pending[2..]);
-    let last = work.change(&pending[2]).unwrap();
-    assert!(last.accepted);
-    assert!(work.pending().unwrap().is_empty());
-    assert!(work.plan(id).unwrap().backlog.items.is_empty());
-    drop(work);
-    let principal = Session::open(path).unwrap().principal().to_owned();
-    let work = Workspace::open(path).unwrap();
-    assert_eq!(work.change(&pending[0]).unwrap(), yes);
-    assert_eq!(work.change(&pending[1]).unwrap(), no);
-    assert_eq!(work.change(&pending[2]).unwrap(), last);
-    let product = work.product(id).unwrap();
-    assert_eq!(product.name, case["expected"]["recovered"]["name"]);
-    assert_eq!(
-        product.revision,
-        case["expected"]["recovered"]["revision"].as_i64().unwrap() as i32
-    );
-    assert!(work.pending().unwrap().is_empty());
-    drop(work);
-    let session = Session::open(path).unwrap();
-    assert_eq!(session.principal(), principal);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o077, 0);
-    }
-}
 
 #[test]
 fn old_decisions_and_unsent_intent_survive_upgrade_and_an_offline_backup() {
@@ -206,5 +108,71 @@ fn restoring_another_workspace_in_place_cannot_inherit_the_active_session() {
     assert_eq!(
         reopened.pending_counts().unwrap(),
         vec![("transfer".to_owned(), 1)]
+    );
+}
+
+#[test]
+fn dt_10_interrupt_a_writer_during_the_upgrade_then_resume_from_version_two() {
+    use std::{
+        env,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    const CHILD: &str = "BOARD_DT10_SCRATCH";
+    if let Some(root) = env::var_os(CHILD) {
+        // The parent holds a reader. A completed migration here is a test failure.
+        let _session = Session::open(Path::new(&root)).unwrap();
+        panic!("the reader did not block the upgrade");
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let case: Value = serde_json::from_str(SCENARIO).unwrap();
+    old_workspace(root.path(), &case);
+    let db = root.path().join(STORE);
+    let before = fs::read(&db).unwrap();
+    let journal = root.path().join(format!("{STORE}-journal"));
+    assert!(!journal.exists());
+    let reader = Connection::open(&db).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT * FROM products;")
+        .unwrap();
+    let probe = Connection::open(&db).unwrap();
+    probe.busy_timeout(Duration::ZERO).unwrap();
+    let mut child = cut::Process(
+        Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "dt_10_interrupt_a_writer_during_the_upgrade_then_resume_from_version_two",
+                "--nocapture",
+            ])
+            .env(CHILD, root.path())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    // The live journal and an exclusive writer reservation distinguish a real
+    // upgrade from a kill during process startup or file validation.
+    child.wait_for(&journal, Some(&probe));
+    assert!(journal.metadata().unwrap().len() > 512);
+    assert_eq!(
+        reader
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        2
+    );
+    child.terminate();
+    assert!(journal.is_file());
+    drop(probe);
+    drop(reader);
+
+    assert_eq!(fs::read(&db).unwrap(), before);
+    assert_eq!(fs::read(root.path().join(MARKER)).unwrap(), [0]);
+    recover(root.path(), &case);
+    assert!(!journal.exists());
+    let db = Connection::open(&db).unwrap();
+    assert_eq!(
+        db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "ok"
     );
 }

@@ -17,6 +17,7 @@ pub struct SqliteRegistry<'a>(pub &'a Database);
 pub(crate) fn storage(error: impl Into<sqlite_support::Error>) -> Error {
     match error.into() {
         sqlite_support::Error::Busy => Error::Busy,
+        error if error.is_storage_full() => Error::StorageFull,
         _ => Error::Storage,
     }
 }

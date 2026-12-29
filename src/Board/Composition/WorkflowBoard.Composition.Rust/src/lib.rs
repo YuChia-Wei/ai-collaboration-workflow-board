@@ -20,6 +20,9 @@ fn planning_error(e: product_planning::Error) -> OpenError {
     match e {
         product_planning::Error::NotFound => OpenError::Missing("product_not_found"),
         product_planning::Error::Busy => OpenError::Busy,
+        product_planning::Error::StorageFull => {
+            OpenError::File(std::io::ErrorKind::StorageFull.into())
+        }
         _ => OpenError::Incomplete,
     }
 }

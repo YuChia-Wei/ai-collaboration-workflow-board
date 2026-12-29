@@ -145,6 +145,14 @@ cargo build --locked --release -p board-desktop --example registry_check
 node Tooling/Architecture/standalone-linux.mjs --api target/release/board-api --desktop target/release/examples/registry_check
 ```
 
+同一環境可單獨驗證[儲存空間耗盡與復原](../.dev/design/rust-board.md#dt-10-限額檔案系統)。需支援 `bwrap --size`。測試在自己建立的 8 MiB tmpfs 中操作，只掛入執行檔、必要系統函式庫與測試程式。桌面測試使用 Workspace，沒有啟動視窗。
+
+```sh
+cargo build --locked --release -p board-api
+cargo build --locked --release -p desktop-tests --example quota
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/quota-linux.mjs --api target/release/board-api --desktop target/release/examples/quota
+```
+
 ### Rust Web API
 
 直接啟動使用本機環回位址，預設 `127.0.0.1:5181`。下例用系統的 OpenSSL 產生一次性金鑰。也可由安全設定工具提供 64 位十六進位字串。測試埠 `0` 會由作業系統分配，等待 `BOARD_TEST_URL=http://127.0.0.1:<port>`。程序收到 Ctrl+C 後停止。

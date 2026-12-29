@@ -133,6 +133,9 @@ impl From<Error> for Failure {
             Error::PayloadConflict => StatusCode::CONFLICT,
             Error::Invalid(_) => StatusCode::BAD_REQUEST,
             Error::Busy | Error::Storage => StatusCode::SERVICE_UNAVAILABLE,
+            Error::StorageFull => {
+                return Self::message(StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable");
+            }
         };
         Self::message(status, &error.to_string())
     }

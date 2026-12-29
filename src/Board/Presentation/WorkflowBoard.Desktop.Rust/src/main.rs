@@ -18,6 +18,10 @@ impl Blocked {
     fn open(directory: PathBuf) -> Result<Workspace, Self> {
         Workspace::open(&directory).map_err(|error| {
             let (heading, help) = match error {
+                Error::Local(ref cause) if cause.is_storage_full() => (
+                    "工作區儲存空間不足",
+                    "請保留工作區的所有檔案，騰出磁碟空間後重新開啟，再逐一核對待確認操作。",
+                ),
                 Error::Local(OpenError::Busy) => (
                     "工作區正在使用中",
                     "請回到已開啟的視窗，以「另開視窗」同時查看兩份資料。若另一個程序正在結束，請稍後再開啟。",

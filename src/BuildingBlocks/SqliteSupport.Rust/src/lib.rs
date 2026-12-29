@@ -1,5 +1,6 @@
 mod identity;
 pub mod snapshots;
+mod space;
 pub use identity::FileLease;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{
@@ -37,6 +38,16 @@ pub enum Error {
     #[error("無法開啟資料檔")]
     File(#[from] std::io::Error),
 }
+impl Error {
+    pub fn is_storage_full(&self) -> bool {
+        match self {
+            Self::Database(e) => e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull),
+            Self::File(e) => e.kind() == std::io::ErrorKind::StorageFull,
+            _ => false,
+        }
+    }
+}
+
 impl From<board_operations::Rejection> for Error {
     fn from(error: board_operations::Rejection) -> Self {
         use board_operations::Rejection::*;
@@ -132,6 +143,9 @@ impl Database {
             tx.pragma_update(None, "application_id", space as i32)?;
         } else if owner != space as i32 || version == 0 || version > migrations.len() {
             return Err(Error::Unsupported);
+        }
+        if version > 0 && version < migrations.len() {
+            space::check_upgrade(&path, &tx)?;
         }
         for (index, migrate) in migrations.iter().enumerate().skip(version) {
             migrate(&tx)?;
@@ -354,6 +368,7 @@ mod tests {
             Ok(())
         }
         fn full(error: Error) {
+            assert!(error.is_storage_full());
             let Error::Database(error) = error else {
                 panic!("unexpected error {error:?}")
             };
