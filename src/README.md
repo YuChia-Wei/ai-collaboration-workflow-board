@@ -183,6 +183,8 @@ node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target
 node Tooling/Desktop/rust-package.mjs --output target/packages
 ```
 
+封裝會檢查實際編譯的相依套件，將授權文字與字型聲明放在 `THIRD-PARTY.txt`。上游只在工作區根目錄提供的文字依[名稱、版本及來源修訂](Tooling/Desktop/notices/sources.json)比對，封裝時檢查 Git blob 編號，無法比對的項目保留在輸出的 `licenseReview`。升級時請重新核對來源和權利聲明。清單為空仍需在正式散布前人工審核。
+
 Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。Windows ZIP 包含 `board-desktop.exe`，macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、依賴授權審查和 Windows／macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
 
 ## 驗證

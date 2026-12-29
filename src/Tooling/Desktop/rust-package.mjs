@@ -1,10 +1,12 @@
 // Build a local test bundle. Nothing is uploaded, signed or installed by this command.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { archive } from "./zip.mjs";
+import supplements from "./notices/sources.json" with { type: "json" };
 
 const src = fileURLToPath(new URL("../../", import.meta.url));
 const app = "board-desktop";
@@ -52,31 +54,56 @@ export function plist(version) {
 `;
 }
 
-function notices(packages) {
+// Some crates keep their license in the upstream workspace, which is
+// outside the .crate archive. A package upgrade must not reuse an unrelated text.
+function supplemental(name, dir, lines, collect) {
+  const file = join(dir, ".cargo_vcs_info.json");
+  if (!existsSync(file)) return false;
+  const revision = JSON.parse(readFileSync(file, "utf8")).git?.sha1;
+  if (!/^[0-9a-f]{40}$/.test(revision)) return false;
+  const record = supplements.find(r => r.revisions[revision]?.includes(name));
+  if (!record) return false;
+  for (const notice of record.documents) {
+    const data = readFileSync(new URL("./notices/" + notice.file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+    // Compare the archived text against the upstream Git blob identifier.
+    const id = createHash("sha1").update("blob " + Buffer.byteLength(data) + "\0" + data).digest("hex");
+    if (id !== notice.blob) throw new Error("Changed license document " + notice.file);
+    lines.push("  https://github.com/" + record.project + "/blob/" + revision + "/" + notice.path);
+    collect(name, data);
+  }
+  for (const attribution of record.copyright ?? []) lines.push("  " + attribution);
+  return record.documents.length > 0 && !record.review;
+}
+
+export function notices(packages) {
   const lines = ["Cargo build inventory (includes build tools and macros).",
     "SQLite — public domain — https://sqlite.org/copyright.html", ""];
   const texts = new Map();
   const missing = [];
-  for (const source of packages.sort((a, b) => a.id.localeCompare(b.id, "en"))) {
+  function collect(name, data) {
+    const text = data.trim();
+    if (!text) throw new Error("Empty license document for " + name);
+    if (!texts.has(text)) texts.set(text, new Set());
+    texts.get(text).add(name);
+  }
+  for (const source of packages.toSorted((a, b) => a.id.localeCompare(b.id, "en"))) {
     const name = source.name + " " + source.version;
     const location = "https://crates.io/crates/" + source.name + "/" + source.version;
     lines.push([name, source.license, location, source.repository].filter(Boolean).join(" | "));
     const dir = dirname(source.manifest_path);
     const files = readdirSync(dir, { withFileTypes: true })
-      .filter(f => f.isFile() && /^(licen[cs]e|copyright|copying|notice)\b/i.test(f.name)).map(f => f.name).sort();
-    if (!files.length) missing.push(name);
+      .filter(f => f.isFile() && /^(?:[a-z0-9]+[-_.])?(?:licen[cs]e|copyright|copying|notice)(?:[-_.]|$)/i.test(f.name)).map(f => f.name).sort();
+    if (!files.length && !supplemental(name, dir, lines, collect)) missing.push(name);
     if (source.name === "epaint_default_fonts") {
       for (const file of readdirSync(join(dir, "fonts")).sort()) {
         if (file.endsWith(".txt")) files.push(join("fonts", file));
       }
     }
     for (const file of files) {
-      const text = readFileSync(join(dir, file), "utf8").trim();
-      if (!texts.has(text)) texts.set(text, new Set());
-      texts.get(text).add(name);
+      collect(name, readFileSync(join(dir, file), "utf8"));
     }
   }
-  lines.push("", "Crates without a top-level license text in the build cache (review before redistribution)", ...missing);
+  if (missing.length) lines.push("", "Missing or partial notices (review before redistribution)", ...missing);
   for (const [text, names] of texts) lines.push("", [...names].join(", "), "", text);
   return { text: lines.join("\n") + "\n", missing };
 }
@@ -128,4 +155,4 @@ function packageDesktop() {
     zip, ...report, thirdPartyPackages: inventory.length, licenseReview: licenses.missing }));
 }
 
-if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) packageDesktop();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) packageDesktop();
