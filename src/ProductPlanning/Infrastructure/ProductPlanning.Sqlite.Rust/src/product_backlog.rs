@@ -83,6 +83,10 @@ fn previous(
     Ok(Some(receipt))
 }
 
+pub fn matching_receipt(db: &Connection, op: &Operation) -> Result<Option<Receipt>> {
+    previous(db, op.product_id, op.operation_id, Some(op))
+}
+
 impl Store for SqlitePlanning<'_> {
     fn get(&self, id: Uuid) -> Result<Plan> {
         self.0
@@ -97,7 +101,7 @@ impl Store for SqlitePlanning<'_> {
     fn matching_receipt(&self, op: &Operation) -> Result<Option<Receipt>> {
         self.0
             .transact(TransactionBehavior::Deferred, storage, |tx| {
-                previous(tx, op.product_id, op.operation_id, Some(op))
+                matching_receipt(tx, op)
             })
     }
     fn execute(
@@ -108,7 +112,7 @@ impl Store for SqlitePlanning<'_> {
         self.0
             .transact(TransactionBehavior::Immediate, storage, |tx| {
                 let id = op.product_id;
-                if let Some(r) = previous(tx, id, op.operation_id, Some(op))? {
+                if let Some(r) = matching_receipt(tx, op)? {
                     return Ok(r);
                 }
                 let (receipt, result) = decide(read(tx, id)?);

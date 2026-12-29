@@ -86,8 +86,9 @@ fn dt_07_pinned_selection_after_lost_confirmation_and_later_observation() {
 
     let plan=product_backlog::Operation{product_id:id,operation_id:Uuid::new_v4(),actor:"local-owner".into(),request:
         serde_json::from_value(json!({"type":"create","expectedRevision":0,"data":{"itemId":d["native"]["item_id"],"kind":"Epic","title":d["native"]["title"]}})).unwrap()};
-    assert!(work.submit_plan(&plan).unwrap().accepted);
-    work.confirm_plan(&plan).unwrap();
+    let receipt = work.submit_plan(&plan).unwrap();
+    assert!(receipt.accepted);
+    work.confirm_plan(&plan, &receipt).unwrap();
     let delivery=Intent::Deliver(Operation{product_id:id,operation_id:Uuid::new_v4(),expected_revision:0,actor:"local-owner".into(),
         change:serde_json::from_value(json!({"command":"delivery.environment","payload":{"environment_id":"qa","name":"院方驗收","purpose":"核對公告","retired":false}})).unwrap()});
     let sent = apply(&work, &delivery);

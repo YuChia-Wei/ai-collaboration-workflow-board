@@ -104,7 +104,7 @@ impl Workspace {
                 },
             };
             let result = self.submit_plan(&op)?;
-            self.confirm_plan(&op)?;
+            self.confirm_plan(&op, &result)?;
             if !result.accepted {
                 return Err(OpenError::Conflict("範例未完整建立，已保存的部分仍可編輯。").into());
             }

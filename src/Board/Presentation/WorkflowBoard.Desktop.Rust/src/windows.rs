@@ -268,12 +268,7 @@ impl Window {
                         let receipt = r.clone();
                         self.confirming = Some((
                             change,
-                            worker.schedule(move |w| {
-                                if w.lookup_change(&saved)?.as_ref() != Some(&receipt) {
-                                    return Err(crate::workspace::Error::Mismatch);
-                                }
-                                w.confirm(&saved)
-                            }),
+                            worker.schedule(move |w| w.confirm(&saved, &receipt)),
                         ));
                     }
                     self.apply(report);

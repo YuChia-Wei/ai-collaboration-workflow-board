@@ -74,6 +74,15 @@ fn previous(
     Ok(Some(receipt))
 }
 
+pub fn matching_receipt(db: &Connection, change: &Change) -> Result<Option<Receipt>> {
+    previous(
+        db,
+        change.product_id,
+        change.request.operation_id,
+        Some(change),
+    )
+}
+
 impl Store for SqliteRegistry<'_> {
     fn get(&self, id: Uuid) -> Result<Option<Product>> {
         self.0
@@ -88,12 +97,7 @@ impl Store for SqliteRegistry<'_> {
     fn matching_receipt(&self, change: &Change) -> Result<Option<Receipt>> {
         self.0
             .transact(TransactionBehavior::Deferred, storage, |tx| {
-                previous(
-                    tx,
-                    change.product_id,
-                    change.request.operation_id,
-                    Some(change),
-                )
+                matching_receipt(tx, change)
             })
     }
     fn transact(
@@ -105,7 +109,7 @@ impl Store for SqliteRegistry<'_> {
             .transact(TransactionBehavior::Immediate, storage, |tx| {
                 let id = change.product_id;
                 let op = change.request.operation_id;
-                if let Some(prior) = previous(tx, id, op, Some(change))? {
+                if let Some(prior) = matching_receipt(tx, change)? {
                     return Ok(prior);
                 }
                 let current = find(tx, id)?;

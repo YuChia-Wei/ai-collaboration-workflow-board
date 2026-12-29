@@ -161,8 +161,9 @@ fn fixture() -> (tempfile::TempDir, Workspace, Uuid) {
             }),
         },
     };
-    assert!(work.submit_plan(&card).unwrap().accepted);
-    work.confirm_plan(&card).unwrap();
+    let receipt = work.submit_plan(&card).unwrap();
+    assert!(receipt.accepted);
+    work.confirm_plan(&card, &receipt).unwrap();
     (dir, work, id)
 }
 
@@ -1307,8 +1308,9 @@ fn a_tall_board_keeps_other_lanes_and_the_selected_card_reachable() {
                 }),
             },
         };
-        assert!(work.submit_plan(&card).unwrap().accepted);
-        work.confirm_plan(&card).unwrap();
+        let receipt = work.submit_plan(&card).unwrap();
+        assert!(receipt.accepted);
+        work.confirm_plan(&card, &receipt).unwrap();
     }
     let worker = Worker::start(work);
     let mut ui = Screen::new(&worker);

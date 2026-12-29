@@ -164,12 +164,12 @@ impl Pane {
                                     _ => (),
                                 }
                             } else {
-                                self.error = receipt.error;
+                                self.error = receipt.error.clone();
                                 self.conflict = op.request.expected_revision
                                     != loaded.plan.revision_for(&op.request.change);
                             }
                             self.queue = Some(InFlight::Settling(worker.schedule(move |work| {
-                                work.confirm_plan(&op)?;
+                                work.confirm_plan(&op, &receipt)?;
                                 Ok(loaded)
                             })));
                             return;
@@ -337,8 +337,9 @@ mod tests {
                 }),
             },
         };
-        assert!(work.submit_plan(&op).unwrap().accepted);
-        work.confirm_plan(&op).unwrap();
+        let receipt = work.submit_plan(&op).unwrap();
+        assert!(receipt.accepted);
+        work.confirm_plan(&op, &receipt).unwrap();
         let worker = Worker::start(work);
         let ctx = eframe::egui::Context::default();
         let mut pane = Pane::default();

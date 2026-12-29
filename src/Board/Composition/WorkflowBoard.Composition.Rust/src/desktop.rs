@@ -174,12 +174,72 @@ impl Session {
         })
     }
 
+    fn remove(
+        tx: &Transaction<'_>,
+        scope: &str,
+        operation: &str,
+        payload: &str,
+    ) -> Result<(), OpenError> {
+        tx.execute(
+            "DELETE FROM desktop_intents WHERE scope=? AND operation=? AND payload=?",
+            params![scope, operation, payload],
+        )?;
+        // A second window can have already acknowledged the same decision.
+        // A different pending payload, or a suppressed delete, is not success.
+        if tx
+            .prepare("SELECT 1 FROM desktop_intents WHERE scope=? AND operation=?")?
+            .exists(params![scope, operation])?
+        {
+            return Err(OpenError::Incomplete);
+        }
+        Ok(())
+    }
+
     pub fn forget(&self, scope: &str, operation: &str, payload: &str) -> Result<(), OpenError> {
+        self.board
+            .database
+            .write(|tx| Self::remove(tx, scope, operation, payload))
+    }
+
+    pub fn confirm_registry(
+        &self,
+        scope: &str,
+        change: &crate::product_registry::Change,
+        receipt: &crate::product_registry::Receipt,
+    ) -> Result<(), OpenError> {
+        self.confirm(scope, change.request.operation_id, change, receipt, |tx| {
+            planning_sqlite::product_registry::matching_receipt(tx, change)
+        })
+    }
+
+    pub fn confirm_plan(
+        &self,
+        scope: &str,
+        op: &crate::product_backlog::Operation,
+        receipt: &crate::product_backlog::Receipt,
+    ) -> Result<(), OpenError> {
+        self.confirm(scope, op.operation_id, op, receipt, |tx| {
+            planning_sqlite::product_backlog::matching_receipt(tx, op)
+        })
+    }
+
+    /// The pending marker and durable decision share a database. Read the
+    /// complete decision after the tentative delete, while holding the same
+    /// write lock. Returning an error rolls back the acknowledgement.
+    fn confirm<T: PartialEq>(
+        &self,
+        scope: &str,
+        operation: uuid::Uuid,
+        command: &impl serde::Serialize,
+        received: &T,
+        lookup: impl FnOnce(&Transaction<'_>) -> product_planning::Result<Option<T>>,
+    ) -> Result<(), OpenError> {
+        let payload = serde_json::to_string(command)?;
         self.board.database.write(|tx| {
-            tx.execute(
-                "DELETE FROM desktop_intents WHERE scope=? AND operation=? AND payload=?",
-                params![scope, operation, payload],
-            )?;
+            Self::remove(tx, scope, &operation.to_string(), &payload)?;
+            if lookup(tx).map_err(crate::planning_error)?.as_ref() != Some(received) {
+                return Err(OpenError::Incomplete);
+            }
             Ok(())
         })
     }

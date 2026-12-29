@@ -112,7 +112,7 @@ pub fn pass<M: Meter>(path: &Path) -> Result<Value> {
         let op = edits[i as usize].clone();
         call(&worker, move |w| {
             let receipt = w.submit_plan(&op).unwrap();
-            w.confirm_plan(&op).unwrap();
+            w.confirm_plan(&op, &receipt).unwrap();
             receipt
         })
     };

@@ -70,7 +70,7 @@ pub fn seed(work: &Workspace, size: Size) {
             };
             let receipt = work.submit_plan(&op).unwrap();
             assert!(receipt.accepted && receipt.revision == index);
-            work.confirm_plan(&op).unwrap();
+            work.confirm_plan(&op, &receipt).unwrap();
         }
     }
     check_directory(&work.products().unwrap(), size.products);

@@ -109,16 +109,15 @@ impl Workspace {
     pub fn check_plan(&self, op: &Operation) -> Result<Option<PlanReceipt>> {
         Ok(self.session.board().backlog().matching_receipt(op)?)
     }
-    pub fn confirm_plan(&self, op: &Operation) -> Result<()> {
-        if self.check_plan(op)?.is_none() {
+    pub fn confirm_plan(&self, op: &Operation, received: &PlanReceipt) -> Result<()> {
+        if op.actor != "local-owner" {
             return Err(Error::Mismatch);
         }
-        self.session.forget(
+        Ok(self.session.confirm_plan(
             &format!("local-owner/planning/v1/{}", op.product_id),
-            &op.operation_id.to_string(),
-            &serde_json::to_string(op).map_err(|_| Error::Mismatch)?,
-        )?;
-        Ok(())
+            op,
+            received,
+        )?)
     }
     pub fn products(&self) -> Result<Vec<Product>> {
         let registry = self.session.board().registry();
@@ -166,7 +165,13 @@ impl Workspace {
         Ok(())
     }
 
-    pub(crate) fn confirm(&self, change: &Change) -> Result<()> {
+    pub(crate) fn confirm(&self, change: &Change, receipt: &Receipt) -> Result<()> {
+        Ok(self
+            .session
+            .confirm_registry(&scope(change), change, receipt)?)
+    }
+
+    fn discard_conflict(&self, change: &Change) -> Result<()> {
         Ok(self.session.forget(
             &scope(change),
             &change.request.operation_id.to_string(),
@@ -176,7 +181,7 @@ impl Workspace {
 
     pub fn change(&self, change: &Change) -> Result<Receipt> {
         let receipt = self.commit(change)?;
-        self.confirm(change)?;
+        self.confirm(change, &receipt)?;
         Ok(receipt)
     }
     pub(crate) fn commit(&self, change: &Change) -> Result<Receipt> {
@@ -186,7 +191,7 @@ impl Workspace {
             Ok(receipt)
                 if receipt.product_id == change.product_id
                     && receipt.operation_id == change.request.operation_id => {}
-            Err(RegistryError::PayloadConflict) => self.confirm(change)?,
+            Err(RegistryError::PayloadConflict) => self.discard_conflict(change)?,
             Ok(_) => return Err(Error::Mismatch),
             Err(_) => {}
         }
@@ -200,8 +205,8 @@ impl Workspace {
     /// Query first. A missing receipt never implicitly starts a write.
     pub fn check(&self, change: &Change) -> Result<Option<Receipt>> {
         let result = self.lookup_change(change)?;
-        if result.is_some() {
-            self.confirm(change)?;
+        if let Some(receipt) = &result {
+            self.confirm(change, receipt)?;
         }
         Ok(result)
     }
@@ -474,8 +479,9 @@ mod planning_tests {
             },
             ..op.clone()
         };
-        assert!(work.submit_plan(&calendar).unwrap().accepted);
-        work.confirm_plan(&calendar).unwrap();
+        let scheduled = work.submit_plan(&calendar).unwrap();
+        assert!(scheduled.accepted);
+        work.confirm_plan(&calendar, &scheduled).unwrap();
         let before = work.plan(id).unwrap();
         assert_eq!(work.change(&rename).unwrap().revision, 2);
         drop(work);
@@ -487,8 +493,8 @@ mod planning_tests {
             work.planning_pending(id).unwrap(),
             std::slice::from_ref(&op)
         );
-        assert_eq!(work.check_plan(&op).unwrap(), Some(receipt));
-        work.confirm_plan(&op).unwrap();
+        assert_eq!(work.check_plan(&op).unwrap().as_ref(), Some(&receipt));
+        work.confirm_plan(&op, &receipt).unwrap();
         assert!(work.planning_pending(id).unwrap().is_empty());
     }
 }

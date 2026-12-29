@@ -7,31 +7,9 @@ use uuid::Uuid;
 fn a_receipt_for_another_item_cannot_acknowledge_a_pending_edit() {
     let dir = tempfile::tempdir().unwrap();
     let work = Workspace::open(dir.path()).unwrap();
-    let product_id = Uuid::new_v4();
-    work.change(&registry::Change {
-        product_id,
-        action: registry::Action::Create,
-        request: registry::Request {
-            operation_id: Uuid::new_v4(),
-            expected_revision: 0,
-            name: "診所".into(),
-        },
-    })
-    .unwrap();
-    let op = backlog::Operation {
-        product_id,
-        operation_id: Uuid::new_v4(),
-        actor: "local-owner".into(),
-        request: backlog::Request {
-            expected_revision: 0,
-            change: backlog::Change::Create(backlog::Create {
-                item_id: Uuid::new_v4(),
-                kind: "Epic".into(),
-                title: "晚診".into(),
-                ..Default::default()
-            }),
-        },
-    };
+    let (create, _) = register(&work);
+    let product_id = create.product_id;
+    let op = add_card(product_id);
     let saved = work.submit_plan(&op).unwrap();
     let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
     let substitute = |receipt: &backlog::Receipt| {
@@ -67,7 +45,7 @@ fn a_receipt_for_another_item_cannot_acknowledge_a_pending_edit() {
             work.submit_plan(&op).is_err(),
             "replay returned somebody else's result"
         );
-        assert!(work.confirm_plan(&op).is_err());
+        assert!(work.confirm_plan(&op, &saved).is_err());
         assert_eq!(
             work.planning_pending(product_id).unwrap(),
             std::slice::from_ref(&op)
@@ -75,8 +53,8 @@ fn a_receipt_for_another_item_cannot_acknowledge_a_pending_edit() {
         assert_eq!(work.plan(product_id).unwrap().backlog.revision, 1);
     }
     substitute(&saved);
-    assert_eq!(work.check_plan(&op).unwrap(), Some(saved));
-    work.confirm_plan(&op).unwrap();
+    assert_eq!(work.check_plan(&op).unwrap().as_ref(), Some(&saved));
+    work.confirm_plan(&op, &saved).unwrap();
     assert!(work.planning_pending(product_id).unwrap().is_empty());
 }
 
@@ -139,4 +117,158 @@ fn failed_acknowledgement_and_a_peer_with_no_receiver_still_prompt_for_recovery(
             .all(|p| p.revision == 1)
     );
     assert_eq!(recovered.products().unwrap().len(), 2);
+}
+
+fn register(work: &Workspace) -> (registry::Change, registry::Receipt) {
+    let change = registry::Change {
+        product_id: Uuid::new_v4(),
+        action: registry::Action::Create,
+        request: registry::Request {
+            operation_id: Uuid::new_v4(),
+            expected_revision: 0,
+            name: "診所".into(),
+        },
+    };
+    let receipt = work.change(&change).unwrap();
+    assert!(receipt.accepted);
+    (change, receipt)
+}
+
+fn add_card(product_id: Uuid) -> backlog::Operation {
+    backlog::Operation {
+        product_id,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        request: backlog::Request {
+            expected_revision: 0,
+            change: backlog::Change::Create(backlog::Create {
+                item_id: Uuid::new_v4(),
+                kind: "Epic".into(),
+                title: "晚診".into(),
+                ..Default::default()
+            }),
+        },
+    }
+}
+
+#[test]
+fn a_changed_revision_must_not_confirm_the_original_window_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (change, _) = register(&work);
+    let op = add_card(change.product_id);
+    let receipt = work.submit_plan(&op).unwrap();
+    let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    assert_eq!(
+        db.execute(
+            "UPDATE planning_operations SET receipt=json_set(receipt,'$.revision',20)",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    assert!(
+        work.confirm_plan(&op, &receipt).is_err(),
+        "the returned revision was {}",
+        receipt.revision
+    );
+    assert_eq!(work.planning_pending(op.product_id).unwrap(), [op]);
+}
+
+#[test]
+fn a_failed_acknowledgement_cannot_remove_an_intent_or_change_its_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (change, original) = register(&work);
+    let op = add_card(change.product_id);
+    let saved = work.submit_plan(&op).unwrap();
+    {
+        let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+        db.execute_batch(
+            "CREATE TRIGGER break_receipt AFTER DELETE ON desktop_intents
+            BEGIN
+              UPDATE planning_operations SET receipt=json_set(receipt,'$.revision',99);
+            END;",
+        )
+        .unwrap();
+        assert!(
+            work.confirm_plan(&op, &saved).is_err(),
+            "receipt changed while confirming the edit"
+        );
+        db.execute_batch("DROP TRIGGER break_receipt;").unwrap();
+    }
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.check_plan(&op).unwrap().as_ref(), Some(&saved));
+    assert_eq!(
+        work.planning_pending(op.product_id).unwrap(),
+        std::slice::from_ref(&op)
+    );
+    work.confirm_plan(&op, &saved).unwrap();
+    work.confirm_plan(&op, &saved).unwrap();
+    assert!(work.planning_pending(op.product_id).unwrap().is_empty());
+    assert_eq!(work.check(&change).unwrap(), Some(original));
+}
+
+#[test]
+fn lost_registry_acknowledgement_survives_a_change_in_the_same_transaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (mut change, _) = register(&work);
+    change.action = registry::Action::Rename;
+    change.request.operation_id = Uuid::new_v4();
+    change.request.expected_revision = 1;
+    change.request.name = "晚診".into();
+    {
+        let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+        db.execute_batch(
+            "CREATE TRIGGER break_receipt AFTER DELETE ON desktop_intents
+            BEGIN
+              DELETE FROM registry_operations WHERE operation_id=OLD.operation;
+            END;",
+        )
+        .unwrap();
+        assert!(
+            work.change(&change).is_err(),
+            "removed receipt with the pending rename"
+        );
+        db.execute_batch("DROP TRIGGER break_receipt;").unwrap();
+    }
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.pending().unwrap(), std::slice::from_ref(&change));
+    let receipt = work.check(&change).unwrap().unwrap();
+    assert_eq!(receipt.revision, 2);
+    assert_eq!(receipt.product.unwrap().name, "晚診");
+    assert!(work.pending().unwrap().is_empty());
+}
+
+#[test]
+fn an_ignored_delete_does_not_mark_an_unconfirmed_edit_as_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (change, _) = register(&work);
+    let op = add_card(change.product_id);
+    let saved = work.submit_plan(&op).unwrap();
+    let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER suppress BEFORE DELETE ON desktop_intents
+        BEGIN SELECT RAISE(IGNORE); END;",
+    )
+    .unwrap();
+    assert!(work.confirm_plan(&op, &saved).is_err());
+    assert_eq!(
+        work.planning_pending(op.product_id).unwrap(),
+        std::slice::from_ref(&op)
+    );
+    db.execute_batch("DROP TRIGGER suppress;").unwrap();
+    let mut wrong = saved.clone();
+    wrong.accepted = !saved.accepted;
+    assert!(work.confirm_plan(&op, &wrong).is_err());
+    assert_eq!(
+        work.planning_pending(op.product_id).unwrap(),
+        std::slice::from_ref(&op)
+    );
+    work.confirm_plan(&op, &saved).unwrap();
+    assert!(work.planning_pending(op.product_id).unwrap().is_empty());
 }
