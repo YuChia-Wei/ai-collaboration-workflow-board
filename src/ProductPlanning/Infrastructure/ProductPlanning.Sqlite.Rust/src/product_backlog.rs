@@ -67,7 +67,11 @@ pub fn previous(
     {
         return Err(Error::PayloadConflict);
     }
-    Ok(Some(decode(&receipt)?))
+    let receipt: Receipt = decode(&receipt)?;
+    if (receipt.product_id, receipt.operation_id) != (id, op) {
+        return Err(Error::Storage);
+    }
+    Ok(Some(receipt))
 }
 
 impl Store for SqlitePlanning<'_> {
