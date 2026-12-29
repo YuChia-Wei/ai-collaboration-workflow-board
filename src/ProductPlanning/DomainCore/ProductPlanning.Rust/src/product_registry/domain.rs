@@ -1,0 +1,77 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Product {
+    pub id: Uuid,
+    pub name: String,
+    pub revision: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    Create,
+    Rename,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rejection {
+    ProductAlreadyExists,
+    ProductNotFound,
+    RevisionConflict,
+}
+
+pub fn valid_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    (!name.is_empty() && name.chars().nth(160).is_none()).then_some(name)
+}
+
+pub(super) fn decide(
+    id: Uuid,
+    current: Option<&Product>,
+    action: Action,
+    expected: i32,
+    name: &str,
+) -> Result<Product, Rejection> {
+    let revision = current.map_or(0, |p| p.revision);
+    match (action, current) {
+        (Action::Create, Some(_)) => Err(Rejection::ProductAlreadyExists),
+        (Action::Rename, None) => Err(Rejection::ProductNotFound),
+        _ if revision != expected => Err(Rejection::RevisionConflict),
+        _ => Ok(Product {
+            id,
+            name: name.to_owned(),
+            revision: revision.checked_add(1).ok_or(Rejection::RevisionConflict)?,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given_product() -> Product {
+        Product {
+            id: Uuid::from_u128(1),
+            name: "早診".into(),
+            revision: 1,
+        }
+    }
+
+    #[test]
+    fn name_limit_counts_unicode_scalars_after_trimming() {
+        let name = "🦀".repeat(160);
+        assert_eq!(valid_name(&format!(" {name}\n")), Some(name.as_str()));
+        assert_eq!(valid_name(&(name + "名")), None);
+        assert_eq!(valid_name("　 "), None);
+    }
+
+    #[test]
+    fn stale_rename_preserves_the_winner() {
+        let current = given_product();
+        let result = decide(current.id, Some(&current), Action::Rename, 0, "晚診");
+        assert_eq!(result, Err(Rejection::RevisionConflict));
+        assert_eq!(current, given_product());
+    }
+}

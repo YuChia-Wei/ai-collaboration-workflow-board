@@ -1,0 +1,10 @@
+[package]
+name = "product-planning"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+uuid.workspace = true
+thiserror.workspace = true

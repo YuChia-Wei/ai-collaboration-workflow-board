@@ -1,0 +1,153 @@
+use product_planning::product_registry::{Change, Error, Page, Product, Receipt, Result, Store};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use sqlite_support::Database;
+use uuid::Uuid;
+
+pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("
+        CREATE TABLE products(id TEXT PRIMARY KEY NOT NULL,name TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0));
+        CREATE TABLE registry_operations(product_id TEXT NOT NULL,operation_id TEXT NOT NULL,
+            request TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(product_id,operation_id));
+        CREATE TABLE registry_pages(cursor TEXT PRIMARY KEY NOT NULL,page_size INTEGER NOT NULL,
+            after_id TEXT NOT NULL,UNIQUE(page_size,after_id));")
+}
+
+pub struct SqliteRegistry<'a>(pub &'a Database);
+
+fn storage(error: impl Into<sqlite_support::Error>) -> Error {
+    match error.into() {
+        sqlite_support::Error::Busy => Error::Busy,
+        _ => Error::Storage,
+    }
+}
+
+fn read_product(row: &rusqlite::Row<'_>) -> rusqlite::Result<Product> {
+    let id = row
+        .get::<_, String>(0)?
+        .parse()
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    Ok(Product {
+        id,
+        name: row.get(1)?,
+        revision: row.get(2)?,
+    })
+}
+
+pub fn find(db: &Connection, id: Uuid) -> Result<Option<Product>> {
+    db.query_row(
+        "SELECT id,name,revision FROM products WHERE id=?",
+        [id.to_string()],
+        read_product,
+    )
+    .optional()
+    .map_err(storage)
+}
+
+fn previous(
+    db: &Connection,
+    id: Uuid,
+    op: Uuid,
+    change: Option<&Change>,
+) -> Result<Option<Receipt>> {
+    let record: Option<(String, String)> = db
+        .query_row(
+            "SELECT request,receipt FROM registry_operations WHERE product_id=? AND operation_id=?",
+            [id.to_string(), op.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some((request, receipt)) = record else {
+        return Ok(None);
+    };
+    if let Some(change) = change
+        && *change != serde_json::from_str::<Change>(&request).map_err(|_| Error::Storage)?
+    {
+        return Err(Error::PayloadConflict);
+    }
+    let receipt: Receipt = serde_json::from_str(&receipt).map_err(|_| Error::Storage)?;
+    if receipt.product_id != id || receipt.operation_id != op {
+        return Err(Error::Storage);
+    }
+    Ok(Some(receipt))
+}
+
+impl Store for SqliteRegistry<'_> {
+    fn get(&self, id: Uuid) -> Result<Option<Product>> {
+        find(&self.0.connection().map_err(storage)?, id)
+    }
+    fn receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>> {
+        previous(&self.0.connection().map_err(storage)?, id, op, None)
+    }
+    fn transact(
+        &self,
+        change: &Change,
+        decide: impl FnOnce(Option<&Product>) -> Receipt,
+    ) -> Result<Receipt> {
+        let mut db = self.0.connection().map_err(storage)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        let id = change.product_id;
+        let op = change.request.operation_id;
+        if let Some(prior) = previous(&tx, id, op, Some(change))? {
+            return Ok(prior);
+        }
+        let current = find(&tx, id)?;
+        let receipt = decide(current.as_ref());
+        if let Some(product) = &receipt.product {
+            let count = tx
+                .execute(
+                    "INSERT INTO products(id,name,revision) VALUES(?,?,?)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name,revision=excluded.revision
+                WHERE products.revision=excluded.revision-1",
+                    params![id.to_string(), product.name, product.revision],
+                )
+                .map_err(storage)?;
+            if count != 1 {
+                return Err(Error::Storage);
+            }
+        }
+        let count=tx.execute("INSERT INTO registry_operations(product_id,operation_id,request,receipt) VALUES(?,?,?,?)",
+            [id.to_string(),op.to_string(),serde_json::to_string(change).map_err(|_|Error::Storage)?,
+             serde_json::to_string(&receipt).map_err(|_|Error::Storage)?]).map_err(storage)?;
+        if count != 1 {
+            return Err(Error::Storage);
+        }
+        tx.commit().map_err(storage)?;
+        Ok(receipt)
+    }
+    fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
+        let db = self.0.connection().map_err(storage)?;
+        let after: String = match cursor {
+            None => String::new(),
+            Some(token) => db
+                .query_row(
+                    "SELECT after_id FROM registry_pages WHERE cursor=? AND page_size=?",
+                    params![token.to_string(), limit],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage)?
+                .ok_or(Error::Invalid("分頁位置無效，請重新開啟產品目錄。"))?,
+        };
+        let mut items = db
+            .prepare("SELECT id,name,revision FROM products WHERE id>? ORDER BY id LIMIT ?+1")
+            .map_err(storage)?
+            .query_map(params![after, limit], read_product)
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        let next_cursor = if items.len() > limit as usize {
+            items.pop();
+            let last = items.last().ok_or(Error::Storage)?.id.to_string();
+            let token:String=db.query_row("INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
+                ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id RETURNING cursor",
+                params![Uuid::new_v4().to_string(),limit,last],|r|r.get(0)).map_err(storage)?;
+            Some(token.parse().map_err(|_| Error::Storage)?)
+        } else {
+            None
+        };
+        Ok(Page { items, next_cursor })
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "board-composition"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+product-planning.workspace = true
+planning-sqlite.workspace = true
+sqlite-support.workspace = true
