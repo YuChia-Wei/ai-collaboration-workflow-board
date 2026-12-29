@@ -58,11 +58,19 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 
 [原生審閱測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)重現另一視窗解除關聯後才切換工作。舊版仍顯示原修訂及舊關聯，詳情回報衝突。現在切換時在同一讀取交易取得摘要、指定工作與文件依據，避免在摘要和詳情之間多次重試。缺少指定識別即停止，不能自動改成第一筆。另以兩個執行緒交錯 16 次連結異動及 32 次審閱，核對一般使用者看到的修訂、歷史筆數及目前關聯。送出命令時仍檢查使用者實際讀取的修訂。
 
+另由管理者預先設定 [受託操作](../guides/desktop-participants.md)，以不同憑證逐一開啟一份工作。工作區先依身分範圍篩選待確認請求，再讀取內容。先前即使拒絕代送，仍會載入別人的資料，測試讀到 3 筆而預期僅 1 筆，且其他人的損壞資料會中斷讀取。修正後不同身分無法查看、重送或確認他人的操作。獨立審閱由 WorkRecords 在交易內核對文件歷來作者、定稿與預期修訂。管理者仍須確認現實中是不同人。
+
+`9d163b5` 的 Linux 工作區 148 項通過，含受託模式 7 項，關閉 GUI 特徵時其中 5 項仍可執行。[原生鍵盤核准](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)早期只靠固定等待，重跑曾逾時。改由視窗階段標題同步後，斷網、錯誤憑證、核對、強制中斷、查回與撤權連續五輪通過。另將 Windows GNU 版置於無網路的私人 Wine 前綴，從測試 HKLM 登入，鍵盤核准後工作修訂從 2 變成 3，核准人、事件及回條一致，確認後待確認意圖歸零。未核實機器 ACL、Windows 實機及 macOS。
+
 ## DT-09 單一 namespace 交換
 
-Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。
+Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面擁有者在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。
 
-共用序號 9007199254740993、混合換行、二進位附件、原始回條與七個重新計算摘要的篡改反例。來源停止並移開後，目的端能繼續寫入。桌面套件上限 30,000,000 位元組，另測還原回條寫入失敗全數回滾、二者競爭空庫及重開復原。這些測試未覆蓋 D1、跨系統安裝、獨立第二位本機審閱者或整庫轉移。
+共用序號 9007199254740993、混合換行、二進位附件、原始回條與七個重新計算摘要的篡改反例。來源停止並移開後，目的端能繼續寫入。桌面套件上限 30,000,000 位元組，另測還原回條寫入失敗全數回滾、二者競爭空庫及重開復原。這四個方向未涵蓋 D1、跨系統安裝、受託核准紀錄或整庫轉移。
+
+[FT-X07 桌面中斷](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/transfer.rs)在測試庫新增觸發器，僅在三筆事件、三份回條、工作和附件皆已寫入交易、還原回條即將寫入時暫停。另一連線確認七張業務及回條表合計零筆，只有原始意圖一筆。強制結束子程序仍無部分發布。以原意圖重開、重送、再次重啟後核對同一份回條及匯出，再新增一筆到修訂 4。Linux Release 以 `cargo test --release --locked -p desktop-tests --test transfer --test interruption -- --test-threads=1` 連跑五輪，每輪 9 項通過。這是程序中斷，未模擬硬體斷電。
+
+另在 Linux Release 以鍵盤核准後匯出，移開來源工作區，分別交給[兩個 API](../guides/desktop-participants.md#把已核准的紀錄交給兩套後端)。拿掉審閱角色、修改原文、把核准者改為作者並同步改寫回條與快照，三份反例都重算摘要。兩端預檢及還原各自回傳 422 並保留空庫。合法還原保留原始三筆回條、換行及核准身分。桌面憑證不能作為 API bearer，另一位審閱者無法使用原操作取得原決定，新寫入者正常續寫到修訂 4。
 
 在 [Linux Release 交換測試](../../src/Tests/Conformance/LocalRecords/run.mjs) 加入超過 64 位元的批號與小數後，.NET 匯出的包曾在 Rust 預檢得到 422 `package_hash_mismatch`。另一個可重現的問題是同一操作將 18446744073709551616 改為 18446744073709551617，兩個數字捨入後相同，導致錯誤重送成功。現在 [WorkRecords](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/data.rs) 按原始數字字串保存和計算摘要，保留 `-0`、`1.00`、`4.50E+02`。物件鍵依 Unicode 純量排序，重複鍵拒絕。修訂仍須符合整數及範圍限制，其他領域的安全整數規則不變。
 
@@ -89,8 +97,8 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。另驗 [Linux 桌面輸入及無障礙介面](#dt-05-桌面輸入及無障礙介面)。 | 尚待實際讀屏與各目標平台的繁中輸入法、對比、縮放及焦點走查。 |
 | DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。[Linux 原生記憶體診斷](#dt-06-資源診斷)仍有非零結果。 |
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
-| DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面以測試用授權注入兩個執行者，再由本機擁有者讀取。產品只信任一個本機身分，不支援兩人獨立登入和互審。 |
-| DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗 GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
+| DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
+| DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
 | DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 

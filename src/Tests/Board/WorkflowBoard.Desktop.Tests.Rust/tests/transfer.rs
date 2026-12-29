@@ -350,3 +350,123 @@ fn another_bindings_unreadable_payload_does_not_disable_local_recovery() {
     assert_eq!(work.intents(id).unwrap(), [human]);
     assert_eq!(work.unfinished().unwrap()[&id].work, 1);
 }
+
+mod cut;
+
+fn nothing_published(probe: &rusqlite::Connection) {
+    let query = "SELECT (SELECT count(*) FROM record_stores) +
+        (SELECT count(*) FROM record_workflows) + (SELECT count(*) FROM record_events) +
+        (SELECT count(*) FROM record_operations) + (SELECT count(*) FROM record_blobs) +
+        (SELECT count(*) FROM record_roles) + (SELECT count(*) FROM desktop_restores)";
+    assert_eq!(
+        probe.query_row(query, [], |r| r.get::<_, i32>(0)).unwrap(),
+        0
+    );
+    assert_eq!(
+        probe
+            .query_row("SELECT count(*) FROM desktop_intents", [], |r| r
+                .get::<_, i32>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn ft_x07_desktop_cut_before_restore_receipt_keeps_only_the_original_intent() {
+    use std::{
+        env,
+        path::Path,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    const CHILD: &str = "BOARD_DT09_RESTORE_CHILD";
+    if let Some(root) = env::var_os(CHILD) {
+        let path = Path::new(&root);
+        let work = Workspace::open(path).unwrap();
+        let id = env::var("BOARD_DT09_PRODUCT").unwrap().parse().unwrap();
+        let pending = work.intents(id).unwrap();
+        assert!(matches!(pending.as_slice(), [Intent::Restore { .. }]));
+        fs::write(path.join("child-ready"), b"ready").unwrap();
+        work.submit(&pending[0])
+            .expect("restore reached the transaction");
+        panic!("restore unexpectedly committed before interruption");
+    }
+    let bytes = source();
+    let original = Record::parse(&bytes).unwrap();
+    let (root, work, id) = create();
+    let request = work
+        .preflight(id, "clinic", &bytes)
+        .unwrap()
+        .confirm()
+        .unwrap();
+    work.stage(&request).unwrap();
+    let principal = work.identity().to_owned();
+    drop(work);
+    let db = root.path().join("desktop-rust.sqlite");
+    let probe = rusqlite::Connection::open(&db).unwrap();
+    probe.busy_timeout(Duration::ZERO).unwrap();
+    // Delay the very last insert only after all of the original archive's
+    // business data, attachment and receipts are visible to the writer.
+    probe
+        .execute_batch(
+            "CREATE TRIGGER hold_restore BEFORE INSERT ON desktop_restores
+        WHEN (SELECT count(*) FROM record_operations)=3 AND
+             (SELECT count(*) FROM record_events)=3 AND
+             (SELECT count(*) FROM record_workflows)=1 AND
+             (SELECT count(*) FROM record_blobs)=1
+        BEGIN
+            SELECT max(x) FROM (WITH RECURSIVE hold(x) AS
+                (VALUES(0) UNION ALL SELECT x+1 FROM hold WHERE x<100000000) SELECT x FROM hold);
+        END;",
+        )
+        .unwrap();
+    let mut child = cut::Process(
+        Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "ft_x07_desktop_cut_before_restore_receipt_keeps_only_the_original_intent",
+                "--nocapture",
+            ])
+            .env(CHILD, root.path())
+            .env("BOARD_DT09_PRODUCT", id.to_string())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    child.wait_for(&root.path().join("child-ready"), Some(&probe));
+    assert!(Workspace::open(root.path()).is_err());
+    nothing_published(&probe);
+    child.terminate();
+    nothing_published(&probe);
+    probe.execute_batch("DROP TRIGGER hold_restore").unwrap();
+    drop(probe);
+
+    let work = Workspace::open(root.path()).unwrap();
+    let pending = work.intents(id).unwrap();
+    assert_eq!(pending, [request]);
+    let request = &pending[0];
+    assert!(work.lookup(request).unwrap().is_none());
+    assert!(work.preflight(id, "clinic", &bytes).unwrap().empty);
+    let receipt = work.submit(request).unwrap();
+    assert_eq!(receipt["principal"], principal);
+    assert_eq!(receipt["cutoff_seq"], 3);
+    drop(work);
+    let work = Workspace::open(root.path()).unwrap();
+    assert_eq!(work.lookup(request).unwrap().unwrap(), receipt);
+    assert_eq!(work.submit(request).unwrap(), receipt);
+    work.acknowledge(request, &receipt).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    assert_eq!(
+        work.export(id, "clinic").unwrap()["payload"],
+        original["payload"]
+    );
+    let follow = command(id, "log", 3, json!({"text":"程序中斷後接手"}));
+    let next = work.submit(&follow).unwrap();
+    assert_eq!(next["principal"], principal);
+    assert_eq!(next["revision"], 4);
+    work.acknowledge(&follow, &next).unwrap();
+    assert_eq!(
+        work.export(id, "clinic").unwrap()["manifest"]["cutoff_seq"],
+        4
+    );
+}

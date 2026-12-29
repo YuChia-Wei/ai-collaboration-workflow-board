@@ -44,6 +44,8 @@ Workspace 有 17 個產品 crate、6 個測試 crate、1 個量測 crate。API �
 
 Windows、macOS 的應用程式核心和原生 UI 都用 Rust。依[桌面規格](../specs/desktop/rust.spec.md)在同一程序呼叫應用入口。先讓無圖形環境能以 Rust 原生測試執行 PR-01～03，保留交易和重開的真實行為。分開建置 UI 相依項目，讓核心與 Web API 可各自驗證。目前 eframe 建立原生視窗、egui 自繪元件，rfd 選檔。測試先驗雙視窗、鍵盤操作及 AccessKit 定位。每個目標平台各跑 [DT-01～06](../specs/tests/desktop.test-spec.md#第一階段)，雲端核心結果不能代替安裝、輸入法或讀屏實測。
 
+交接及獨立審閱可用[受託操作模式](desktop-participants.md)在同一工作站輪流進入。先驗無頭身分隔離，再用系統設定、私有憑證檔、原生視窗和持久回條重跑。此模式需由管理者核實人員及限制 OS 存取，不能替代不同帳號的安全隔離。
+
 ## 比較時保留的證據
 
 [同機四輪樣本、重現指令及維護成本](../design/rust-performance.md)分列 API、YARP、桌面工作區與視窗。量測紀錄標明執行時的提交，後續修改須重跑。

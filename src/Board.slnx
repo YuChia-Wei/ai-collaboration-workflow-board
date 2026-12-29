@@ -87,6 +87,8 @@
   </Folder>
   <Folder Name="/Tests/Conformance/LocalRecords/">
     <File Path="Tests/Conformance/LocalRecords/commands.mjs" />
+    <File Path="Tests/Conformance/LocalRecords/endpoints.mjs" />
+    <File Path="Tests/Conformance/LocalRecords/review.mjs" />
     <File Path="Tests/Conformance/LocalRecords/run.mjs" />
   </Folder>
   <Folder Name="/Tests/Conformance/ProductRegistry/">

@@ -15,6 +15,7 @@ flowchart LR
   G["現有 YARP"] -. "HTTP ＋服務間金鑰" .-> A["board-api · Axum"]
   H["直接 HTTP 客戶端"] -. "同一授權" .-> A
   U["原生視窗"] -. "程序內事件" .-> D["board-desktop · egui"]
+  I["受管工作站設定"] -. "選用 · 限定工作與角色" .-> D
   A --> C["board-composition"]
   D --> C
   C --> F["archive-files"]
@@ -30,6 +31,8 @@ flowchart LR
 ```
 
 兩個程序分別組裝相同的業務程式碼，各自開啟自己的 SQLite 檔案。桌面以背景工作佇列直接呼叫應用服務，另存待確認操作，無須 Gateway 或 API。兩個 Rust 資料空間和兩個 .NET 資料空間都互相獨立。匯出與還原僅涉及[可攜紀錄](rust-board.md#dt-09-單一-namespace-交換)，不交換資料庫。
+
+受管理的工作站可另以[受託模式](../guides/desktop-participants.md)啟動。作業系統設定把憑證綁定到一份工作及角色，桌面核對指派，協作與紀錄核心再檢查個別命令。兩個啟動模式輪流取得同一工作區的排他鎖。
 
 `board-operations` 保存共用操作與錯誤型別，`board-wire` 負責契約編碼。兩者皆不包含資料庫與 UI。五個核心不參考彼此或外圍專案。跨組寫入由組裝層呼叫各自的儲存實作，沿用呼叫者交易。[Cargo 檢查](../../src/Tooling/Architecture/rust.mjs)另核對無 GUI 的編譯路徑。見[桌面復原時序](board-journeys.md#rust-recovery)與[技術取捨](rust-board.md)。
 

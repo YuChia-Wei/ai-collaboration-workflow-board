@@ -177,6 +177,8 @@ cargo run --locked --release -p board-desktop
 
 可另執行 `./target/release/board-desktop --data-dir "<全新或已建立的 Rust 桌面工作區>"`。Windows 執行 `target\release\board-desktop.exe`。桌面使用原生視窗和 Rust 自繪控制項，直接使用同程序業務核心，不開啟 Web 服務。首次可選「建立範例產品」體驗 7 張卡和 1 期 Sprint。以 Ctrl／⌘ + N 建立產品，Ctrl／⌘ + Enter 儲存名稱，Ctrl／⌘ + F 尋找名稱或識別碼，Ctrl／⌘ + Shift + N 另開視窗，F5 更新。搜尋產品後按向下鍵、Enter 選取，F2 改名，Esc 取消。窄視窗由「產品清單」往返工作區。按「高對比」或 Ctrl／⌘ + Shift + H 可切換所有視窗的配色。Ctrl／⌘ 搭配 +、− 或 0 分別放大、縮小和重設。競爭改名會保留輸入與新修訂。「核對操作」先查回條，無結果才重送原請求。
 
+受管理的工作站可在關閉擁有者視窗後用 `./target/release/board-desktop --participant --data-dir "<原工作區>"` 交接一件協作任務或核准可攜文件。先依[受託操作指南](../.dev/guides/desktop-participants.md)核實身分、安裝系統設定及分發私有憑證。參與者無法在視窗內指定角色。此模式需要可信的本機環境及現場監督，無法防止能直接修改工作區的人繞過程式。
+
 桌面優先載入系統繁中字型。沒有可用的系統字型時，內附的 [Board TC](Board/Presentation/WorkflowBoard.Desktop.Rust/assets/OFL.txt) 支援介面、Big5 第一字集及注音。罕用字、更多語言或特殊符號仍需完整字型，建議安裝微軟正黑體、蘋方或 Noto Sans CJK TC。
 
 預設資料夾為 Windows 的 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`、macOS 的 `~/Library/Application Support/WorkflowBoard/RustDesktop`、Linux 的 `$XDG_DATA_HOME/WorkflowBoard/RustDesktop`（預設 `~/.local/share/WorkflowBoard/RustDesktop`）。工作區由 `workflow-rust.lock` 排他開啟，`desktop-rust.sqlite` 同時保存業務狀態、回條及待確認操作。關閉全部視窗並等待程序退出後再備份整個目錄。不要搬動使用中的檔案、刪除鎖定檔或讓同步軟體合併兩份資料。

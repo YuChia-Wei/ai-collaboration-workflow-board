@@ -81,7 +81,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <h3 style="margin:1rem 0 .5rem">執行期各自開啟資料空間</h3>
 <div class="split">
 <article class="read"><h3>Web API</h3><p>既有 YARP 或直接 HTTP 客戶端帶服務間金鑰。Rust API 處理授權，經組裝呼叫業務程式，只存取指定的 Rust Web 檔。</p></article>
-<article><h3>原生桌面</h3><p>平台視窗送出事件，背景工作佇列在程序內呼叫相同核心。桌面檔另含待確認操作。一般使用不需要 HTTP 或 Gateway。</p></article>
+<article><h3>原生桌面</h3><p>平台視窗送出事件，背景工作佇列在程序內呼叫相同核心。桌面檔另含待確認操作。一般使用不需要 HTTP 或 Gateway。<a href="../guides/desktop-participants.md">受託模式</a>由工作站設定限定一份工作及角色，輪流取得同一工作區的排他鎖。</p></article>
 <article class="files"><h3>固定資料與交換</h3><p>固定目錄只讀。兩個 Rust 檔與兩個 .NET 檔都分開。單一 namespace 可攜紀錄經預檢後還原，整庫不可互換。</p></article>
 </div>
 <p class="note"><a href="rust-board.md">技術選型</a> · <a href="board-journeys.html#rust-recovery">桌面復原時序</a> · <a href="../../src/Tooling/Architecture/rust.mjs">Cargo 依賴檢查</a></p>

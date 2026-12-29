@@ -325,6 +325,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <dl>
 <div><dt>中斷位置</dt><dd>意圖儲存失敗就不開始業務寫入。重開時若查無回條，可原樣重試。若無法讀取資料，仍顯示待確認。</dd></div>
 <div><dt>新決定</dt><dd>乙無法改內容重用拒絕操作的識別。接受最新修訂再送出會建立新操作。</dd></div>
+<div><dt>受託操作</dt><dd>在<a href="../guides/desktop-participants.md">受託模式</a>下，關閉原視窗後須重新驗證身分。工作區只查回同一身分、工作與指派範圍內的意圖。授權到期或撤回後停止顯示內容，保留已送出的待確認請求，不能讓下一位接手者替上一位確認。</dd></div>
 <div><dt>視窗生命週期</dt><dd>切換時捨棄舊產品的讀取結果。關窗時已排入的寫入可繼續完成。</dd></div>
 </dl>
 <footer><div class="ref"><b>驗證</b><div><a href="rust-board.md">桌面分項證據</a><a href="../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs">雙視窗驗收</a><a href="board-architecture.html#rust">兩個 Rust 入口</a></div></div></footer>

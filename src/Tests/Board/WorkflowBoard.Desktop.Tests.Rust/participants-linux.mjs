@@ -4,20 +4,34 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { offlineX11 } from "../../../Tooling/Architecture/isolation-linux.mjs";
 import { xdo, until, visible, thenStandalone } from "./x11-linux.mjs";
 
-const [, , build, worker] = process.argv;
+const { values, positionals } = parseArgs({
+  options: { api: { type: "string" }, reference: { type: "string" } },
+  allowPositionals: true,
+});
+const [build, worker] = positionals;
+assert.ok(positionals.length <= 2);
+const pair = [];
+if (values.api !== undefined || values.reference !== undefined) {
+  assert.ok(values.api && values.reference, "Specify both --api and --reference");
+  pair.push(realpathSync(values.reference), realpathSync(values.api));
+  assert.notEqual(pair[0], pair[1], "Use distinct executables");
+}
 assert.ok(build && process.platform === "linux" && process.arch === "x64",
   "Usage on Debian x64: node participants-linux.mjs target/release");
 if (!worker) {
   execFileSync("xvfb-run", ["-a", "-s", "-screen 0 1440x960x24 -nolisten tcp -noreset",
-    process.execPath, import.meta.filename, resolve(build), "xvfb"], { stdio: "inherit", timeout: 60000 });
+    process.execPath, import.meta.filename, resolve(build), "xvfb",
+    ...(pair.length ? ["--reference", pair[0], "--api", pair[1]] : [])],
+  { stdio: "inherit", timeout: pair.length ? 120000 : 60000 });
 } else {
   assert.equal(worker, "xvfb");
   assert.match(process.env.XAUTHORITY, /xvfb-run\./);
@@ -172,4 +186,8 @@ async function review(root) {
   });
   assert.deepEqual(inspect(), { ...committed, intents: [] });
   console.log("PASS DT-08 offline participant, invalid credential, keyboard approval, kill, receipt, restart and revocation");
+  if (pair.length) {
+    const { thenReviewTransfers } = await import("../../Conformance/LocalRecords/review.mjs");
+    await thenReviewTransfers(join(build, "examples", "desktop-transfer"), pair, root, data, reviewer, token);
+  }
 }

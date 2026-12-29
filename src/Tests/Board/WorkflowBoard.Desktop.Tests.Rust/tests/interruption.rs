@@ -10,8 +10,8 @@ use std::{
     env, fs,
     io::Read,
     path::Path,
-    process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    process::{Command, Stdio},
+    time::Duration,
 };
 use uuid::Uuid;
 
@@ -48,21 +48,8 @@ fn child(root: &Path) {
     let _ = std::io::stdin().read_exact(&mut [0; 1]);
 }
 
-struct Process(Child);
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn writer_holds_lock(probe: &Connection) -> bool {
-    match probe.execute_batch("BEGIN IMMEDIATE; ROLLBACK") {
-        Ok(()) => false,
-        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => true,
-        Err(error) => panic!("unexpected probe error: {error}"),
-    }
-}
+mod cut;
+use cut::Process;
 
 fn interrupt(root: &Path, stage: &str) {
     let dir = root.join("space");
@@ -94,33 +81,10 @@ fn interrupt(root: &Path, stage: &str) {
             .spawn()
             .unwrap(),
     );
-    let start = Instant::now();
-    let mut held = 0;
-    loop {
-        assert!(
-            start.elapsed() < Duration::from_secs(15),
-            "child did not reach {stage}"
-        );
-        assert!(
-            proc.0.try_wait().unwrap().is_none(),
-            "child exited before interruption"
-        );
-        if root.join("ready").is_file() {
-            if stage != "transaction" {
-                break;
-            }
-            // Ignore a brief writer lock taken while verifying the existing intent.
-            if writer_holds_lock(&probe) {
-                held += 1;
-                if held == 5 {
-                    break;
-                }
-            } else {
-                held = 0;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    proc.wait_for(
+        &root.join("ready"),
+        (stage == "transaction").then_some(&probe),
+    );
     assert!(Workspace::open(&dir).is_err());
     if stage == "transaction" {
         let n: i64 = probe
@@ -128,8 +92,7 @@ fn interrupt(root: &Path, stage: &str) {
             .unwrap();
         assert_eq!(n, 0);
     }
-    proc.0.kill().unwrap();
-    assert!(!proc.0.wait().unwrap().success());
+    proc.terminate();
     if stage == "transaction" {
         probe.execute_batch("DROP TRIGGER hold_delivery").unwrap();
     }
