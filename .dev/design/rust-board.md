@@ -88,6 +88,14 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 事件、回條、SQLite 快照、未確認操作與匯出資料共用此表示。桌面通用檢視在無法精確呈現時將數字顯示為原文。使用者欄位名與序列化器的內部名稱相同也能往返。上述四個交換方向加入這些輸入後全數通過。此變更不重寫舊事件，若原值在舊測試版寫入前已捨入，無法由現存資料還原遺失的位數。
 
+### Linux 系統檔案選擇器
+
+[DT-09 檔案對話框](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs)透過 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/picker.rs) 的兩個基於 eframe 的程序打開正式表單。預設測試仍以鍵盤填入路徑，另以 XTEST 操作系統選檔器，路徑包含繁體中文、空白和井字號。從原工作區選擇 5 位元組的二進位附件，選定匯出位置後再按一次瀏覽並取消。檢查取消沒有提前寫檔，完成匯出後移除原附件並關閉來源。第二個程序預檢並取消，再次選取、還原及另存。核對截止序號 3、原始套件未修改、附件逐位元組相同、重開後的事件和零筆待確認。
+
+初次取消後找不到「未選取新路徑」，Portal 的父視窗也沒有 `WM_TRANSIENT_FOR`。選擇器現在保留先前的路徑並明示沒有新選取。使用者取消和系統服務不可用都可能得到空結果，仍可直接貼上絕對路徑。主視窗只在繪製自己的畫面期間把原生視窗交給 rfd，次窗無法從 eframe 取得各自的視窗控制代碼，不沿用主窗。Portal 測試逐次核對父視窗所屬程序。
+
+Debian 13 x86_64、獨立 Xvfb、私有 D-Bus 和無網路的程序空間。使用 xdg-desktop-portal 1.20.3、xdg-desktop-portal-gtk 1.15.3 和另行限制為 Zenity 4.1.90 的環境各跑三次，每次六個對話框。兩組通過。Zenity 備援只核對操作，未確認父視窗。環境缺少 /dev/fuse，Document Portal 無法掛載。測試以本機路徑交換，沒有驗證 FUSE 文件授權、Wayland 原生選檔、次窗、Windows 和 macOS。
+
 ## 工作紀錄查詢與草稿
 
 [共用查詢](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/application/directory.rs)先依標題或工作識別碼、狀態及完整外部連結篩選，再計算總數及分頁。個人人工紀錄預設一頁 30 筆，回傳摘要。可攜介面未指定筆數時回傳所有符合的完整紀錄。明示筆數為 1 至 100。狀態和外部連結仍區分大小寫。文字搜尋使用 ICU4X 的單一字元大寫對應，避免多字元展開或依前後文改變希臘字尾，這也用在協作工作流及固定目錄搜尋。[配對查詢](../../src/Tests/Conformance/LocalRecords/commands.mjs)涵蓋 21 組字元，包含繁體中文、全形、重音及補充平面文字。
@@ -110,7 +118,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。[Linux 原生記憶體診斷](#dt-06-資源診斷)仍有非零結果。 |
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | Linux X11、Wayland 另有兩個程序先後開窗查回及解除的驗證。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
-| DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
+| DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace，另驗 [Linux 系統檔案選擇器](#linux-系統檔案選擇器)。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | Linux 另驗[限額檔案系統](#dt-10-限額檔案系統)及 [ZIP 更新與移除](#dt-10-linux-安裝升級與移除)。未驗簽章安裝器、Windows 與 macOS 更新及移除、實體磁碟故障。 |
 | DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開七次原生視窗，包含快速建立工作流、跨產品總覽及狀態分組。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。部分觀察縮減後核對[兩個同名同號議題](#dt-11-不同儲存庫的同號議題)，移除來源目錄後取回 v1 的完整 CRLF 位元組。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 

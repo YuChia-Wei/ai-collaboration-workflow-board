@@ -198,9 +198,34 @@ impl Desktop {
     }
 }
 
+fn chooser_key() -> egui::Id {
+    egui::Id::new("native-file-chooser")
+}
+
+// eframe exposes the main native window only while rendering its frame.
+// Keep the parent within that call. An immediate secondary viewport must
+// not borrow the root handle as if it were the user's active window.
+pub(crate) fn render_root<T>(
+    ctx: &egui::Context,
+    frame: &eframe::Frame,
+    render: impl FnOnce() -> T,
+) -> T {
+    let key = chooser_key();
+    ctx.data_mut(|d| d.insert_temp(key, rfd::FileDialog::new().set_parent(frame)));
+    let result = render();
+    ctx.data_mut(|d| d.remove::<rfd::FileDialog>(key));
+    result
+}
+
+pub(crate) fn file_dialog(ctx: &egui::Context) -> rfd::FileDialog {
+    ctx.data(|d| d.get_temp(chooser_key())).unwrap_or_default()
+}
+
 impl eframe::App for Desktop {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
-        let mut open = views::show_window(ctx, &mut self.root, &self.worker, self.others.len());
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let mut open = render_root(ctx, frame, || {
+            views::show_window(ctx, &mut self.root, &self.worker, self.others.len())
+        });
         self.others.retain_mut(|(id, window)| {
             ctx.show_viewport_immediate(*id, viewport(), |ctx, _| {
                 open |= views::show(ctx, window, &self.worker);

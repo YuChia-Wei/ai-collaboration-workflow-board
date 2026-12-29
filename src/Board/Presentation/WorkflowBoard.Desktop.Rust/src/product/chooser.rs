@@ -4,6 +4,7 @@ use std::path::PathBuf;
 pub(super) struct Chooser {
     field: String,
     chosen: Option<PathBuf>,
+    no_selection: bool,
 }
 
 pub enum Mode<'a> {
@@ -25,17 +26,21 @@ impl Chooser {
             )
             .labelled_by(caption.id);
         if response.changed() {
-            self.chosen = None
+            self.chosen = None;
+            self.no_selection = false;
         }
         let save = matches!(mode, Mode::Save(_));
         ui.horizontal_wrapped(|ui| {
             if ui.button("瀏覽…").clicked() {
-                let dialog = rfd::FileDialog::new().set_title(label);
+                let dialog = crate::platform::file_dialog(ui.ctx()).set_title(label);
                 let selection = match mode {
                     Mode::Open => dialog.pick_file(),
                     Mode::Folder => dialog.pick_folder(),
                     Mode::Save(name) => dialog.set_file_name(name).save_file(),
                 };
+                // A cancelled dialog and an unavailable OS chooser can both
+                // return None. Keep the original path until the user changes it.
+                self.no_selection = selection.is_none();
                 if let Some(path) = selection {
                     self.field = path.to_string_lossy().into_owned();
                     self.chosen = Some(path)
@@ -50,6 +55,14 @@ impl Chooser {
                 },
             );
         });
+        if self.no_selection {
+            let message = if self.field.is_empty() {
+                "未選取新路徑。可輸入或貼上絕對路徑。"
+            } else {
+                "未選取新路徑，保留上方內容。"
+            };
+            crate::views::announce(ui, message, false);
+        }
         let path = self
             .chosen
             .clone()

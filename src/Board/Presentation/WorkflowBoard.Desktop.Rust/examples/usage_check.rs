@@ -1,6 +1,10 @@
 //! Run each DT-11 scenario in its own native event loop with a disposable workspace.
 #[path = "support/actions.rs"]
 mod actions;
+#[path = "support/picker.rs"]
+mod picker;
+#[path = "../tests/support/transfer.rs"]
+mod transfer;
 #[path = "../tests/support/usage.rs"]
 mod usage;
 
@@ -28,6 +32,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(result.success(), "{scenario} failed with {result}");
                 println!("PASS DT-11 native {scenario}");
             }
+        }
+        [mode, root] if matches!(mode.as_str(), "picker-source" | "picker-target") => {
+            picker::run(mode == "picker-source", std::path::Path::new(root))?;
         }
         [name] if name == "sprint" => {
             let dir = tempfile::tempdir()?;
@@ -82,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             return Err(
-                "Run usage_check without arguments, or with sprint, calendar, delivery, observation, sources, links or phases"
+                "Run usage_check without arguments, or with sprint, calendar, delivery, observation, sources, links or phases. Use picker-linux.mjs for system dialogs."
                     .into(),
             );
         }

@@ -96,7 +96,10 @@ impl eframe::App for App {
     }
 }
 
-pub fn run(workspace: Workspace, script: fn(&mut Window)) -> eframe::Result {
+pub fn run(
+    workspace: Workspace,
+    script: impl FnOnce(&mut Window) + Send + 'static,
+) -> eframe::Result {
     let (requests, input) = mpsc::channel();
     let (output, replies) = mpsc::channel();
     let finished = Arc::new(AtomicBool::new(false));

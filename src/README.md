@@ -226,6 +226,13 @@ node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target
 
 `--orca` 請在專用的測試帳號或暫時容器執行，勿與日常使用的讀屏工具同時執行。Debian 套件包含 `orca xfwm4 speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-audio-plugins espeak-ng-data locales-all`。驗收使用獨立的語音服務，音訊送至 ALSA 的 null 裝置。若模組不在 `/usr/lib/speech-dispatcher-modules`，可用 `BOARD_SPEECH_MODULES` 指定。只在合成資料上比對[讀屏及合成器輸出](../.dev/design/rust-board.md#orca-產品名稱與提示)。不保存語音與逐字紀錄。
 
+Linux 另可重現[系統選檔與附件回復](../.dev/design/rust-board.md#linux-系統檔案選擇器)。從上方建置的 `usage_check` 啟動，另需 xfwm4、xprop、xsel 及 GTK 選檔器。第一行要求 D-Bus 服務 `xdg-desktop-portal` 和 `xdg-desktop-portal-gtk`，逐次查驗父視窗。第二行允許在缺少 Portal 時由 rfd 呼叫 `zenity`。每次都使用新的 Xvfb、D-Bus 工作階段和暫存目錄。
+
+```sh
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs target/release/examples/usage_check --portal
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs target/release/examples/usage_check
+```
+
 另可用 Node 24 建立主機的未簽章測試 ZIP。請用新輸出目錄，避免覆蓋前次產物。
 
 ```sh

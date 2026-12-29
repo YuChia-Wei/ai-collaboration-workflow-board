@@ -183,8 +183,8 @@ impl ParticipantDesktop {
     }
 }
 impl eframe::App for ParticipantDesktop {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
-        self.show(ctx);
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        crate::platform::render_root(ctx, frame, || self.show(ctx));
     }
 }
 
