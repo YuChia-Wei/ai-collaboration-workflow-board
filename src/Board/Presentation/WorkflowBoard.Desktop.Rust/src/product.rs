@@ -1,3 +1,4 @@
+mod deliveries;
 mod read;
 mod workflow;
 use super::{
@@ -21,10 +22,11 @@ enum Page {
     #[default]
     Planning,
     Workflow,
+    Delivery,
 }
 
 struct Data {
-    board: PlanningSnapshot,
+    board: std::sync::Arc<PlanningSnapshot>,
     pending: Vec<Intent>,
 }
 
@@ -38,6 +40,7 @@ pub struct Pane {
     product: Option<Uuid>,
     page: Page,
     workflow: workflow::Flow,
+    delivery: deliveries::Tracker,
     reply: Option<Receiver<Result<Answer>>>,
     data: Option<Box<Data>>,
     retry: Option<Intent>,
@@ -54,6 +57,13 @@ fn detail(code: &str) -> String {
         "dependency_cycle" => "任務相依形成循環，請檢查前置任務。".into(),
         "missing_required_artifacts" => "此任務要求成果，請先新增文件再選取。".into(),
         "assignment_expired" => "承接已失效，請重新核對目前的承接者與代次。".into(),
+        "primary_environment_in_use" => "請先更改主要環境，再停用此環境。".into(),
+        "delivery_policy_mismatch" => "收件人或證據類型不符合目前交付政策。".into(),
+        "exact_artifact_required" => "請使用可核對的產物版本，例如 clinic:1.2.0。".into(),
+        "invalid_occurrence_time" => "請使用 UTC 格式，例如 2026-12-01T12:00:00.000Z。".into(),
+        "invalid_delivery_scope" => "請至少納入一項成果，並核對每一項的說明。".into(),
+        "deployment_not_applicable" => "所選需求不適用部署，請核對範圍。".into(),
+        "invalid_rollback" => "復原需指定同一環境中成功的嘗試，並填寫要回到的另一個產物。".into(),
         "revision_conflict" => "修訂已改變，請核對最新內容後再送出。".into(),
         "pbi_version_conflict" => "需求或觀察版本已更新，請重新選取要固定的版本。".into(),
         "pbi_not_found" => "所選項目已不存在，請重新選取。".into(),
@@ -122,6 +132,7 @@ impl Pane {
     }
     pub fn editing(&self) -> bool {
         self.workflow.editing()
+            || self.delivery.editing()
             || self.reply.is_some()
             || self.data.as_ref().is_some_and(|d| !d.pending.is_empty())
     }
@@ -131,7 +142,7 @@ impl Pane {
             if let Some((intent, r)) = ack {
                 workspace.acknowledge(&intent, &r)?
             }
-            let board = workspace.snapshot(id)?;
+            let board = std::sync::Arc::new(workspace.snapshot(id)?);
             let pending = workspace.intents(id)?;
             Ok(Answer::Read(Box::new(Data { board, pending })))
         }))
@@ -197,7 +208,10 @@ impl Pane {
                     },
                 ));
                 if !recovery {
-                    self.workflow.decision(&intent, accepted, code);
+                    match &*intent {
+                        Intent::Deliver(_) => self.delivery.decision(accepted, code),
+                        _ => self.workflow.decision(&intent, accepted, code),
+                    }
                 }
                 self.load(worker, id, Some((intent, r)));
             }
@@ -229,6 +243,7 @@ impl Pane {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.page, Page::Planning, "需求規劃");
                 ui.selectable_value(&mut self.page, Page::Workflow, "工作流與觀察");
+                ui.selectable_value(&mut self.page, Page::Delivery, "交付追蹤");
             });
         });
         if self.page != prev {
@@ -285,9 +300,15 @@ impl Pane {
                 .id_salt(("product", id, self.page as u8))
                 .show(ui, |ui| match self.page {
                     Page::Workflow => self.workflow.show(ui, &data.board, &self.message, worker),
+                    Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
                     Page::Planning => None,
                 })
                 .inner;
+            if let Some(card) = self.delivery.open.take() {
+                self.page = Page::Planning;
+                planning.go_to(id, card);
+                ui.ctx().request_repaint();
+            }
             if let Some(change) = intent {
                 self.submit(worker, change, false, false)
             }

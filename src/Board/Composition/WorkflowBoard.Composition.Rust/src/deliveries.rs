@@ -6,21 +6,35 @@ use uuid::Uuid;
 
 fn items(tx: &Transaction<'_>, id: Uuid) -> Result<Items, OpenError> {
     let plan = planning_sqlite::product_backlog::read(tx, id).map_err(crate::planning_error)?;
-    Ok(plan
-        .backlog
+    Ok(from_plan(&plan))
+}
+fn from_plan(plan: &crate::product_backlog::Plan) -> Items {
+    plan.backlog
         .items
-        .into_iter()
+        .iter()
         .map(|card| {
             (
                 card.id,
                 ProductItem {
-                    title: card.title,
-                    source_version: card.source_version,
+                    title: card.title.clone(),
+                    source_version: card.source_version.clone(),
                     parent_id: card.parent_id,
                 },
             )
         })
-        .collect())
+        .collect()
+}
+impl crate::PlanningSnapshot {
+    pub fn item_delivery(
+        &self,
+        item: Uuid,
+        recipient: Option<&str>,
+        env: Option<&str>,
+    ) -> Result<ItemDelivery, OpenError> {
+        Ok(self
+            .delivery
+            .item(item, &from_plan(&self.plan), recipient, env)?)
+    }
 }
 impl Board {
     pub fn delivery(&self, id: Uuid) -> Result<Delivery, OpenError> {

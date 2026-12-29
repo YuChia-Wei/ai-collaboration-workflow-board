@@ -75,9 +75,20 @@ pub struct Pane {
     retry: Option<Uuid>,
     conflict: bool,
     search: String,
+    jump: bool,
 }
 
 impl Pane {
+    pub(crate) fn go_to(&mut self, product: Uuid, card: Uuid) {
+        *self = Self {
+            product: Some(product),
+            selected: Some(card),
+            kind: "Epic".into(),
+            refresh: true,
+            jump: true,
+            ..Default::default()
+        };
+    }
     pub fn editing(&self) -> bool {
         self.form.is_some() || !self.pending.is_empty() || self.queue.is_some()
     }

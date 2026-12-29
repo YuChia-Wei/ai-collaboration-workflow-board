@@ -435,3 +435,88 @@ fn released_task_keeps_its_plan_basis_while_another_task_is_added() {
     assert_eq!(tasks[1]["plan_basis"]["revision"], 2);
     assert_eq!(view["handoffs"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn delivery_requires_a_readback_in_the_selected_environment_and_links_back_to_the_card() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("交付追蹤");
+    for (key, name) in [("prod", "正式站"), ("qa", "驗收站")] {
+        ui.click("新增環境");
+        ui.input("環境識別碼", key);
+        ui.input("環境名稱", name);
+        ui.click("確認環境設定");
+        ui.sees(name);
+    }
+    ui.click("交付政策");
+    ui.input("指定收件人", "院方");
+    ui.click("確認交付政策");
+    ui.click("建立交付草案");
+    ui.input("產物與固定版本", "clinic:2.3.4");
+    ui.click("Epic · 排班");
+    ui.input("成果說明", "排班清單");
+    ui.click("完整範圍");
+    ui.click("核對交付範圍");
+    ui.click("確認交付草案");
+    ui.click("登錄交付");
+    ui.input("證據或原始紀錄位置", "已簽收");
+    ui.click("確認交付紀錄");
+    ui.sees("已交付 · clinic:2.3.4");
+    ui.click("依此範圍登錄部署");
+    ui.click("嘗試失敗");
+    ui.input("證據或原始紀錄位置", "連線失敗");
+    ui.click("核對交付範圍");
+    ui.click("確認部署紀錄");
+    ui.sees("部署失敗");
+    ui.click("登錄重試");
+    ui.click("嘗試成功");
+    ui.input("證據或原始紀錄位置", "完成");
+    ui.click("核對交付範圍");
+    ui.click("確認部署紀錄");
+    ui.sees("重試成功");
+    ui.sees("尚待環境讀回");
+    ui.click("記錄環境讀回");
+    ui.input("實際讀回", "clinic:2.3.4");
+    ui.input("證據或原始紀錄位置", "現場版本");
+    ui.click("確認環境讀回");
+    ui.sees("核對部署 1 項");
+    ui.click("正式站");
+    ui.sees("核對部署 0 項");
+    ui.sees("此環境尚無讀回證據");
+    ui.click("依此範圍登錄部署");
+    ui.click("嘗試成功");
+    ui.input("證據或原始紀錄位置", "正式機安裝");
+    ui.click("核對交付範圍");
+    ui.click("確認部署紀錄");
+    ui.sees("部署成功 · clinic:2.3.4");
+    ui.sees("尚待環境讀回");
+    ui.sees("核對部署 0 項");
+    ui.click("排班");
+    ui.sees("已完整交付");
+    ui.sees("未確認部署");
+    ui.click("返回需求卡");
+    ui.sees("編輯");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let board = work.snapshot(id).unwrap();
+    let item = board.plan.backlog.items[0].id;
+    assert!(
+        work.item_delivery(id, item, None, Some("qa"))
+            .unwrap()
+            .deployed
+    );
+    assert!(
+        !work
+            .item_delivery(id, item, None, Some("prod"))
+            .unwrap()
+            .deployed
+    );
+    assert_eq!(board.delivery.attempts[0].result, "failed");
+    assert_eq!(
+        board.delivery.attempts[1].previous_id.as_ref(),
+        Some(&board.delivery.attempts[0].attempt_id)
+    );
+    assert_eq!(board.plan.backlog.revision, 1);
+}

@@ -87,6 +87,10 @@ impl Pane {
                 });
             }
             if selected {
+                if self.jump {
+                    row.response.scroll_to_me(Some(egui::Align::Min));
+                    self.jump = false;
+                }
                 panel().show(ui, |ui| {
                     if let Some(c) = self.details(ui, plan, item) {
                         command = Some(c)
