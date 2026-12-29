@@ -39,6 +39,61 @@ pub(super) async fn normalize(mut request: Request, next: Next) -> Response {
     response
 }
 
+/// Bind only the parameters declared by the endpoint. A filter may be repeated
+/// (the Web contract joins strings with commas), while numbers and GUIDs must
+/// have exactly one value. Missing and empty are distinct.
+pub(super) struct Parameters(Vec<(String, String)>);
+
+impl FromRequestParts<App> for Parameters {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, StatusCode> {
+        axum::extract::Query::from_request_parts(parts, app)
+            .await
+            .map(|params| Self(params.0))
+            .map_err(|_| StatusCode::BAD_REQUEST)
+    }
+}
+
+impl Parameters {
+    pub fn first(&self, key: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.as_str())
+    }
+
+    pub fn value(&self, key: &str) -> Option<String> {
+        let mut values = self
+            .0
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v);
+        let mut joined = values.next()?.clone();
+        for value in values {
+            joined.push(',');
+            joined.push_str(value);
+        }
+        Some(joined)
+    }
+
+    pub fn required(&self, key: &str) -> Result<String, Failure> {
+        self.value(key)
+            .ok_or_else(|| Failure::empty(StatusCode::BAD_REQUEST))
+    }
+
+    pub fn scalar<T: std::str::FromStr>(&self, key: &str) -> Result<Option<T>, Failure> {
+        self.value(key)
+            .map(|value| {
+                value
+                    .trim()
+                    .parse()
+                    .map_err(|_| Failure::empty(StatusCode::BAD_REQUEST))
+            })
+            .transpose()
+    }
+}
+
 /// Typed URL segments are route constraints. An invalid identifier matches no resource.
 pub(super) struct Path<T>(pub T);
 

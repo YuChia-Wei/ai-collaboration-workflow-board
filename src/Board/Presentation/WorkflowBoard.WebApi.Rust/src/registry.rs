@@ -1,11 +1,11 @@
 use crate::{
     ApiResult, App, Failure,
-    binding::{Path, Payload},
+    binding::{Parameters, Path, Payload},
     blocking,
 };
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::State,
     http::StatusCode,
     routing::{get, put},
 };
@@ -23,26 +23,11 @@ pub(super) fn routes() -> Router<App> {
         .route("/{id}/operations/{operation}", get(receipt))
 }
 
-pub(super) async fn list(
-    State(app): State<App>,
-    Query(fields): Query<Vec<(String, String)>>,
-) -> ApiResult<Json<Page>> {
-    let invalid = || Failure::empty(StatusCode::BAD_REQUEST);
-    let (mut limit, mut cursor) = (None, None);
-    for (name, value) in fields {
-        if name.eq_ignore_ascii_case("limit") {
-            if limit.is_some() {
-                return Err(invalid());
-            }
-            let number = value.trim().parse::<i32>().map_err(|_| invalid())?;
-            limit = Some(u32::try_from(number).unwrap_or(0));
-        } else if name.eq_ignore_ascii_case("cursor") {
-            if cursor.is_some() {
-                return Err(invalid());
-            }
-            cursor = Some(value.trim().parse::<Uuid>().map_err(|_| invalid())?);
-        }
-    }
+pub(super) async fn list(State(app): State<App>, query: Parameters) -> ApiResult<Json<Page>> {
+    let limit = query
+        .scalar::<i32>("limit")?
+        .map(|value| u32::try_from(value).unwrap_or(0));
+    let cursor = query.scalar::<Uuid>("cursor")?;
     blocking(move || {
         Ok(Json(
             app.board.registry().list(limit.unwrap_or(50), cursor)?,

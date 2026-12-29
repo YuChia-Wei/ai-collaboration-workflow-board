@@ -1,9 +1,9 @@
-use crate::binding::Path;
+use crate::binding::{Parameters, Path};
 use crate::{ApiResult, App, Failure, blocking, category_status};
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Query, State},
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode, header},
     routing::{get, post},
 };
@@ -13,7 +13,6 @@ use board_composition::{
     work_records::{self, Access},
 };
 use board_wire::Fault;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
@@ -71,17 +70,6 @@ pub(super) fn routes() -> Router<App> {
             },
         ))
 }
-#[derive(Deserialize, Default)]
-struct Options {
-    namespace: Option<String>,
-    q: Option<String>,
-    status: Option<String>,
-    external_link: Option<String>,
-    offset: Option<i32>,
-    limit: Option<i32>,
-    after: Option<i64>,
-    workflow_id: Option<String>,
-}
 type Reply = ApiResult<Json<Value>>;
 fn fail(f: Fault) -> Failure {
     Failure::message(
@@ -109,7 +97,7 @@ fn access(
     app: &App,
     id: Uuid,
     profile: &str,
-    q: &Options,
+    q: &Parameters,
     headers: &HeaderMap,
     role: &str,
 ) -> ApiResult<Access> {
@@ -126,7 +114,7 @@ fn access(
     let ns = if human {
         "personal"
     } else {
-        q.namespace.as_deref().unwrap_or("demo")
+        q.first("namespace").unwrap_or("demo")
     };
     if ns.trim().is_empty() {
         return Err(fail(Fault::invalid("invalid_namespace")));
@@ -195,23 +183,19 @@ fn body(raw: &[u8], max: usize) -> ApiResult<Value> {
 async fn command(
     State(app): State<App>,
     Path((id, profile)): Path<(Uuid, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
     raw: Bytes,
 ) -> Reply {
     let cmd = body(&raw, if profile == "human" { 300000 } else { 2097152 })?;
-    let role = if cmd["type"] == "approve" {
-        "approve"
-    } else {
-        "write"
-    };
+    let (_, role) = work_records::Command::authorization(&cmd).map_err(fail)?;
     let a = access(&app, id, &profile, &q, &headers, role)?;
     blocking(move || Ok(Json(app.board.record(&a, &cmd).map_err(fault)?))).await
 }
 async fn lookup(
     State(app): State<App>,
     Path((id, profile, op)): Path<(Uuid, String, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
     let a = access(&app, id, &profile, &q, &headers, "read")?;
@@ -229,7 +213,7 @@ async fn lookup(
 async fn context(
     State(app): State<App>,
     Path((id, profile, w)): Path<(Uuid, String, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
     let a = access(&app, id, &profile, &q, &headers, "read")?;
@@ -238,11 +222,11 @@ async fn context(
 async fn document(
     State(app): State<App>,
     Path((id, profile, doc, rev)): Path<(Uuid, String, String, i32)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
+    let w = q.required("workflow_id")?;
     let a = access(&app, id, &profile, &q, &headers, "read")?;
-    let w = q.workflow_id.ok_or_else(Failure::invalid)?;
     blocking(move || {
         Ok(Json(
             app.board
@@ -256,16 +240,14 @@ async fn document(
 async fn events(
     State(app): State<App>,
     Path((id, profile)): Path<(Uuid, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
+    let after = q.scalar("after")?.unwrap_or_default();
     let a = access(&app, id, &profile, &q, &headers, "read")?;
     blocking(move || {
         Ok(Json(Value::Array(
-            app.board
-                .records(&a)
-                .events(q.after.unwrap_or_default())
-                .map_err(fault)?,
+            app.board.records(&a).events(after).map_err(fault)?,
         )))
     })
     .await
@@ -273,7 +255,7 @@ async fn events(
 async fn blob(
     State(app): State<App>,
     Path((id, profile, hash)): Path<(Uuid, String, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
     let a = access(&app, id, &profile, &q, &headers, "read")?;
@@ -293,24 +275,22 @@ async fn blob(
 async fn list(
     State(app): State<App>,
     Path((id, profile)): Path<(Uuid, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
+    let offset = q.scalar::<i32>("offset")?.unwrap_or_default();
+    let requested = q.scalar::<i32>("limit")?;
     let a = access(&app, id, &profile, &q, &headers, "read")?;
-    let offset = q.offset.unwrap_or_default();
-    let limit = q.limit.unwrap_or(if a.human { 30 } else { i32::MAX });
-    if offset < 0 || limit < 1 || q.limit.is_some() && limit > 100 {
-        return Err(fail(Fault::invalid("invalid_page")));
-    }
     blocking(move || {
-        let text = q.q.unwrap_or_default().to_lowercase();
-        let status = q.status.unwrap_or_default();
-        let link = q.external_link.unwrap_or_default();
-        let filtered: Vec<_> = app
-            .board
-            .records(&a)
-            .list()
-            .map_err(fault)?
+        let records = app.board.records(&a).list().map_err(fault)?;
+        let limit = requested.unwrap_or(if a.human { 30 } else { i32::MAX });
+        if offset < 0 || limit < 1 || requested.is_some() && limit > 100 {
+            return Err(fail(Fault::invalid("invalid_page")));
+        }
+        let text = q.value("q").unwrap_or_default().to_lowercase();
+        let status = q.value("status").unwrap_or_default();
+        let link = q.value("external_link").unwrap_or_default();
+        let filtered: Vec<_> = records
             .into_iter()
             .filter(|w| {
                 (text.is_empty()
@@ -351,7 +331,7 @@ async fn list(
 async fn export(
     State(app): State<App>,
     Path((id, profile)): Path<(Uuid, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
     if profile != "local" {
@@ -363,7 +343,7 @@ async fn export(
 async fn transfer<const RESTORE: bool>(
     State(app): State<App>,
     Path((id, profile)): Path<(Uuid, String)>,
-    Query(q): Query<Options>,
+    q: Parameters,
     headers: HeaderMap,
     raw: Bytes,
 ) -> Reply {

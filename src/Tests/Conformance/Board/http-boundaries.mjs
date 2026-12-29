@@ -5,6 +5,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { queryParameters } from "./query-parameters.mjs";
 import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
 import { commands, products, seed } from "../../Performance/fixture.mjs";
@@ -84,6 +85,7 @@ async function projection(send) {
     "/records/human/events", "/workflows", "/planning", "/overview"]) {
     await send(directory[0].path + suffix);
   }
+  return directory[0];
 }
 
 async function boundaries(send) {
@@ -144,7 +146,7 @@ try {
     }
     return expected.body;
   }
-  await projection(send);
+  const product = await projection(send);
   assert.equal(requests, 243);
   await boundaries(send);
   assert.equal(requests, 346);
@@ -161,6 +163,9 @@ try {
     await send(path);
   }
   assert.equal(requests, 346 + cases * 5 + 18);
+  const beforeQueries = requests;
+  await queryParameters(send, product);
+  assert.equal(requests - beforeQueries, 4 + 29 * 2 + 2 * 3 * (26 + 4) + 9 + 8 * 2);
   assert.equal(failures.length, 0, failures.length + " divergent responses\n" + failures.slice(0, 15).join("\n"));
   console.log("PASS", requests, "paired HTTP responses, including invalid inputs and full planning projections");
 } finally {

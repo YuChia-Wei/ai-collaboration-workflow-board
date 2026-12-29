@@ -1,11 +1,6 @@
-use crate::binding::{Path, Payload, typed_command};
+use crate::binding::{Parameters, Path, Payload, typed_command};
 use crate::{ApiResult, App, Failure, blocking};
-use axum::{
-    Json, Router,
-    extract::{Query, State},
-    http::StatusCode,
-    routing::get,
-};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use board_composition::{
     Operation, Receipt,
     delivery::{Change, Delivery, ItemDelivery, Milestones},
@@ -25,20 +20,15 @@ pub(super) fn routes() -> Router<App> {
 async fn read(State(app): State<App>, Path(id): Path<Uuid>) -> ApiResult<Json<Delivery>> {
     blocking(move || Ok(Json(app.board.delivery(id)?))).await
 }
-#[derive(Deserialize)]
-struct Filters {
-    recipient: Option<String>,
-    environment: Option<String>,
-}
 async fn milestones(
     State(app): State<App>,
     Path(id): Path<Uuid>,
-    Query(q): Query<Filters>,
+    q: Parameters,
 ) -> ApiResult<Json<Milestones>> {
     blocking(move || {
         Ok(Json(app.board.delivery(id)?.milestones(
-            q.recipient.as_deref(),
-            q.environment.as_deref(),
+            q.value("recipient").as_deref(),
+            q.value("environment").as_deref(),
         )))
     })
     .await
@@ -46,14 +36,14 @@ async fn milestones(
 async fn item(
     State(app): State<App>,
     Path((id, item)): Path<(Uuid, Uuid)>,
-    Query(q): Query<Filters>,
+    q: Parameters,
 ) -> ApiResult<Json<ItemDelivery>> {
     blocking(move || {
         Ok(Json(app.board.item_delivery(
             id,
             item,
-            q.recipient.as_deref(),
-            q.environment.as_deref(),
+            q.value("recipient").as_deref(),
+            q.value("environment").as_deref(),
         )?))
     })
     .await

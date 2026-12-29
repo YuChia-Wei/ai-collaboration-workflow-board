@@ -77,13 +77,22 @@ pub fn receipt(
 }
 
 impl<'a> Command<'a> {
-    pub fn prepare(access: &'a Access, input: &'a Value) -> Result<Self> {
+    /// The adapter needs the required grant before it can select a scoped binding.
+    pub fn authorization(input: &'a Value) -> Result<(&'a str, &'static str)> {
         let kind = require(&input["type"])?;
-        access.require(if kind == "approve" {
-            "approve"
-        } else {
-            "write"
-        })?;
+        Ok((
+            kind,
+            if kind == "approve" {
+                "approve"
+            } else {
+                "write"
+            },
+        ))
+    }
+
+    pub fn prepare(access: &'a Access, input: &'a Value) -> Result<Self> {
+        let (kind, role) = Self::authorization(input)?;
+        access.require(role)?;
         if !access.human && require(&input["namespace"])? != access.namespace {
             return Err(Fault::forbidden("forbidden"));
         }

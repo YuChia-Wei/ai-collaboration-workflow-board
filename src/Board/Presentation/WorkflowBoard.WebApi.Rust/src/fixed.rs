@@ -1,13 +1,12 @@
-use crate::{ApiResult, App, Failure, blocking};
+use crate::{ApiResult, App, Failure, binding::Parameters, blocking};
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::State,
     http::StatusCode,
     routing::{get, post},
 };
 use board_composition::{FixedCatalog, source_archive::fixed::Filter};
 use board_wire::Fault;
-use serde::Deserialize;
 use serde_json::Value;
 
 pub(super) fn routes() -> Router<App> {
@@ -21,22 +20,6 @@ pub(super) fn routes() -> Router<App> {
             post(|| async { StatusCode::FORBIDDEN }),
         )
 }
-#[derive(Deserialize)]
-struct Selection {
-    dataset: String,
-    source: String,
-    workflow: String,
-}
-#[derive(Deserialize)]
-struct Document {
-    dataset: String,
-    source: String,
-    workflow: String,
-    doc: String,
-    revision: i32,
-    hash: String,
-}
-
 async fn read(
     app: App,
     query: impl FnOnce(&FixedCatalog) -> Result<Value, Fault> + Send + 'static,
@@ -58,25 +41,35 @@ async fn read(
 async fn status(State(app): State<App>) -> ApiResult<Json<Value>> {
     read(app, FixedCatalog::status).await
 }
-async fn list(State(app): State<App>, Query(f): Query<Filter>) -> ApiResult<Json<Value>> {
+async fn list(State(app): State<App>, query: Parameters) -> ApiResult<Json<Value>> {
+    let f = Filter {
+        q: query.value("q").unwrap_or_default(),
+        status: query.value("status").unwrap_or_default(),
+        kind: query.value("kind").unwrap_or_default(),
+        skill: query.value("skill").unwrap_or_default(),
+        source: query.value("source").unwrap_or_default(),
+        offset: query.scalar("offset")?,
+        limit: query.scalar("limit")?,
+    };
     read(app, move |store| store.list(&f)).await
 }
-async fn detail(State(app): State<App>, Query(s): Query<Selection>) -> ApiResult<Json<Value>> {
-    read(app, move |store| {
-        store.detail(&s.dataset, &s.source, &s.workflow)
-    })
-    .await
+async fn detail(State(app): State<App>, query: Parameters) -> ApiResult<Json<Value>> {
+    let dataset = query.required("dataset")?;
+    let source = query.required("source")?;
+    let workflow = query.required("workflow")?;
+    read(app, move |store| store.detail(&dataset, &source, &workflow)).await
 }
-async fn document(State(app): State<App>, Query(s): Query<Document>) -> ApiResult<Json<Value>> {
+async fn document(State(app): State<App>, query: Parameters) -> ApiResult<Json<Value>> {
+    let dataset = query.required("dataset")?;
+    let source = query.required("source")?;
+    let workflow = query.required("workflow")?;
+    let doc = query.required("doc")?;
+    let revision = query
+        .scalar("revision")?
+        .ok_or_else(|| Failure::empty(StatusCode::BAD_REQUEST))?;
+    let hash = query.required("hash")?;
     read(app, move |store| {
-        store.document(
-            &s.dataset,
-            &s.source,
-            &s.workflow,
-            &s.doc,
-            s.revision,
-            &s.hash,
-        )
+        store.document(&dataset, &source, &workflow, &doc, revision, &hash)
     })
     .await
 }

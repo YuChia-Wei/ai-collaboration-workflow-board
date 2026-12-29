@@ -1,11 +1,11 @@
 //! Stateless MCP Streamable HTTP. Each call has its own authenticated Access.
 mod product;
 mod schema;
-use crate::{ApiResult, App, Failure, blocking};
+use crate::{ApiResult, App, Failure, binding::Parameters, blocking};
 use axum::{
     Extension, Json, Router,
     body::Bytes,
-    extract::{Query, State},
+    extract::State,
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::post,
@@ -16,7 +16,6 @@ use board_composition::{
     product_registry,
 };
 use board_wire::{Fault, parse};
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
@@ -152,11 +151,6 @@ fn planning_failure(e: product_registry::Error) -> Fault {
     }
 }
 
-#[derive(Default, Deserialize)]
-struct Filter {
-    #[serde(default)]
-    group: String,
-}
 fn rpc_error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
@@ -194,7 +188,7 @@ fn invoke(board: &Board, access: &Access, group: &str, request: &Value) -> Value
 async fn dispatch(
     State(app): State<App>,
     Extension(access): Extension<Access>,
-    Query(filter): Query<Filter>,
+    query: Parameters,
     headers: HeaderMap,
     raw: Bytes,
 ) -> ApiResult<Response> {
@@ -241,7 +235,8 @@ async fn dispatch(
     if request.get("id").is_none() {
         return Ok(StatusCode::ACCEPTED.into_response());
     }
-    blocking(move || Ok(Json(invoke(&app.board, &access, &filter.group, &request))))
+    let group = query.value("group").unwrap_or_default();
+    blocking(move || Ok(Json(invoke(&app.board, &access, &group, &request))))
         .await
         .map(IntoResponse::into_response)
 }
