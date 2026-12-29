@@ -84,6 +84,7 @@ jobs:
           cargo test --workspace --locked
           cargo build --workspace --release --locked
           cargo build -p board-desktop --examples --release --locked
+          cargo build -p desktop-tests --features native --example selection_window --release --locked
       - name: Create an unsigned local test package
         run: node Tooling/Desktop/rust-package.mjs --output target/packages
       - name: Drive native Linux windows and unpacked desktop
@@ -93,6 +94,8 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/window_check
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/registry_check
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/selection_window
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/usage_check
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_lifetime --workspace 32
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/*.zip
@@ -121,6 +124,8 @@ jobs:
         run: |
           cargo run --release --locked -p board-desktop --example window_check
           cargo run --release --locked -p board-desktop --example registry_check
+          cargo run --release --locked -p desktop-tests --features native --example selection_window
+          cargo run --release --locked -p board-desktop --example usage_check
 
   integration:
     name: Rust API with reference clients and Gateway

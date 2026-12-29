@@ -1042,6 +1042,8 @@ version = "0.1.0"
 dependencies = [
  "board-composition",
  "board-desktop",
+ "eframe",
+ "raw-window-handle",
  "rusqlite",
  "serde_json",
  "tempfile",

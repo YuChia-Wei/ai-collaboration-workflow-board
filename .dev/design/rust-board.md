@@ -54,6 +54,10 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 
 以 `cargo test -p desktop-tests --test selection` 從桌面 Workspace 載入原始 selection-recovery.json，包括同名產品、同識別人工紀錄、交付環境、外部觀察被替換、寫入前及通知前兩次重啟、拒絕與成功回條、同期最新 v3 和解除歷史。另在工作樹外複製這個測試與資料，僅將 expected.recovered.linked[1].source_version 改為 v3，歷史選取比對得到 v2 而失敗，原檔重跑通過。這項 Linux 測試不啟動圖形視窗。
 
+同一份[工作區情境](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/support/selection.rs)另由[原生視窗](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/examples/selection_window.rs)執行。父程序以桌面應用操作建立同名產品、人工紀錄、交付與兩筆待確認。第一個原生程序分別查回過期拒絕與已接受的決定，展開完整的 v3 觀察並核對目前固定的仍為 v2。第二個原生程序從需求規劃切回工作流，勾選兩筆固定來源，核對後解除，再展開歷次選取。兩次關窗後父程序都重開資料庫，核對決定、修訂及其他資料。圖形測試以 egui 的 AccessKit 動作操作正式畫面，不模擬作業系統讀屏或真人的視覺判讀。
+
+Linux X11 的 Xvfb 在 Release 連續六次通過，Wayland 亦通過。另以工作樹外複本單獨更動預期版本為 v3，原生程序在「歷史選取的 source_version 或標題不符」結束，訊息有畫面上「調整門診」v2。原始 JSON 保持不變。以 `--features native` 明示加入視窗相依，原先的無圖形測試仍能獨立執行。
+
 ## DT-08 交接與一致審閱
 
 [情境四](../../Docs/scenarios.md#情境四)的 [FT-Q05 資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json) 同時由 MCP 和 Rust 原生桌面測試讀取。A 先後回報兩次並交回，B 接手後沿用 A 的舊承接會被拒絕。B 使用新承接並提交成果後，重開仍能分辨進度回報者、原回報時間、進度證據 E1 和成果提交者。桌面測試直接向組裝入口提供兩個有限權限的測試身分，並由工作區擁有者檢視，不開放介面指定 ActorRef。
@@ -104,13 +108,13 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
 | DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。另驗 [Linux 桌面輸入及無障礙介面](#dt-05-桌面輸入及無障礙介面)。 | 尚待實際讀屏與各目標平台的繁中輸入法、對比、縮放及焦點走查。 |
 | DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。[Linux 原生記憶體診斷](#dt-06-資源診斷)仍有非零結果。 |
-| DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
+| DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | Linux X11、Wayland 另有兩個程序先後開窗查回及解除的驗證。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
-| DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
+| DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開三次原生視窗。Bug 移入與移出後重開比對另六張卡和整份行事曆。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。移除來源目錄後取回 v1 的完整 CRLF 位元組。X11 四輪與 Wayland 一輪通過。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
-`cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check` 與 `registry_check` 建立，後者仍以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
+`cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
 
 ## DT-01 隔離建置與執行
 
@@ -128,7 +132,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 在 Debian 13、Weston 14.0.2 的 headless backend、Pixman 合成與 Mesa 軟體 OpenGL 上，以無 X11、無網路的隔離程序執行 Release 範例。舊版兩項檢查分別在 20 與 12 秒逾時。Wayland 訊息已建立兩個 `xdg_toplevel`，但 winit 無法取得全域位置，所以 egui 的 `inner_rect` 為空。現在從原生視窗控制代碼辨識 Wayland，並核對兩個視窗的不同識別碼、winit 焦點與縮放資訊及實際可用視圖尺寸。其他平台保留有位置的矩形檢查。[共用判定](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/mod.rs) 只在測試範例編譯。
 
-[獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、32 輪關閉次窗分別觀察到 2、2、33 扇視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
+[獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、雙來源復原、三個使用情境、32 輪關閉次窗分別觀察到 2、2、2、3、33 扇視窗。雙來源復原和使用情境要求每個程序各開一窗，其餘三組均須有兩個同時存在的原生頂層視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
 
 ### Linux 上的 Apple Silicon 交叉檢查
 

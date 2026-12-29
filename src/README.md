@@ -183,11 +183,13 @@ cargo run --locked --release -p board-desktop
 
 預設資料夾為 Windows 的 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`、macOS 的 `~/Library/Application Support/WorkflowBoard/RustDesktop`、Linux 的 `$XDG_DATA_HOME/WorkflowBoard/RustDesktop`（預設 `~/.local/share/WorkflowBoard/RustDesktop`）。工作區由 `workflow-rust.lock` 排他開啟，`desktop-rust.sqlite` 同時保存業務狀態、回條及待確認操作。關閉全部視窗並等待程序退出後再備份整個目錄。不要搬動使用中的檔案、刪除鎖定檔或讓同步軟體合併兩份資料。
 
-以下兩項需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。
+以下測試需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。第三項以兩個原生程序處理雙來源工作流回條、解除及版本歷史。第四項逐一開窗測試 Sprint 改排、部署重試與環境讀回、切換來源版本及另存原檔。各自建立暫存的工作區，不會開啟預設資料庫。
 
 ```sh
 cargo run --locked --release -p board-desktop --example window_check
 cargo run --locked --release -p board-desktop --example registry_check
+cargo run --locked --release -p desktop-tests --features native --example selection_window
+cargo run --locked --release -p board-desktop --example usage_check
 ```
 
 另以 `cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32` 連續開關副視窗，退出事件迴圈後測試重開工作區。改用 `--control 32` 只開相同圖形環境的空白視窗。`--early-worker 32` 保留早期測試在視窗初始化前啟動工作執行緒的順序。參閱[原生資源檢查與非零結果](../.dev/design/rust-board.md#dt-06-資源診斷)。
@@ -196,6 +198,7 @@ Linux 的 Wayland 測試需要 Node 24、Weston、libwayland-client、Mesa 及�
 
 ```sh
 cargo build --release --locked -p board-desktop --examples
+cargo build --release --locked -p desktop-tests --features native --example selection_window
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
 ```
 

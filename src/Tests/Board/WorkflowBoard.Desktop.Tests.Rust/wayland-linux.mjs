@@ -1,4 +1,4 @@
-// Linux DT-01/02/06. Check the compositor protocol as well as the in-app assertions.
+// Linux DT-01/02/06/07/11. Check the compositor protocol as well as the in-app assertions.
 // A decorated window has several wl_surfaces. Only xdg_toplevel content counts.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -9,14 +9,14 @@ import { setTimeout as wait } from "node:timers/promises";
 
 const [directory, ...extra] = process.argv.slice(2);
 if (!directory || extra.length || process.platform !== "linux") {
-  throw new Error("Usage: node wayland-linux.mjs <directory with three compiled Rust desktop examples>");
+  throw new Error("Usage: node wayland-linux.mjs <directory with compiled Rust desktop examples>");
 }
 const programs = realpathSync(directory);
 const version = execFileSync("weston", ["--version"], { encoding: "utf8" }).trim();
 console.log(version);
 
 // libwayland uses @ or # in object IDs. IDs can be reused only after release.
-function thenDisplayed(trace, expected) {
+function thenDisplayed(trace, expected, simultaneous) {
   const surfaces = new Map();
   const roles = new Map();
   const windows = new Map();
@@ -51,7 +51,7 @@ function thenDisplayed(trace, expected) {
     if (draw[2] === "attach") state.buffer = /\.attach\(wl_buffer[#@]\d+/.test(line);
     if (draw[2] === "commit" && state.configured && state.buffer) state.displayed = true;
   }
-  assert.equal(maximum, 2, "the peer and the root must both be native toplevels");
+  assert.equal(maximum, simultaneous, "unexpected number of concurrent native toplevels");
   assert.equal(closed, expected);
   assert.equal(windows.size, 0);
 }
@@ -68,7 +68,10 @@ function exercise(env, example, expected, ...args) {
   } else {
     assert.match(result.stdout, /^PASS /m);
   }
-  thenDisplayed(result.stderr, expected);
+  // DT-07 and DT-11 open consecutive processes. The other journeys must
+  // display the main window and a native peer at the same time.
+  const sequential = ["selection_window", "usage_check"].includes(example);
+  thenDisplayed(result.stderr, expected, sequential ? 1 : 2);
   console.log("PASS", example, expected, "native Wayland windows configured, rendered and closed");
 }
 
@@ -91,6 +94,8 @@ try {
   const test = { ...env, WAYLAND_DISPLAY: socket };
   exercise(test, "window_check", 2);
   exercise(test, "registry_check", 2);
+  exercise(test, "selection_window", 2);
+  exercise(test, "usage_check", 3);
   exercise(test, "viewport_lifetime", 33, "--workspace", "32");
   assert.equal(compositor.exitCode, null);
 } finally {
