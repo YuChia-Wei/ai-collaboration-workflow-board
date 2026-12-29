@@ -635,6 +635,9 @@ name = "board-desktop"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "accesskit_macos",
+ "accesskit_unix",
+ "accesskit_windows",
  "base64",
  "board-composition",
  "board-performance",
@@ -642,6 +645,10 @@ dependencies = [
  "chrono",
  "directories",
  "eframe",
+ "egui-winit",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
  "raw-window-handle",
  "rfd",
  "rusqlite",
@@ -651,6 +658,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "uuid",
+ "windows",
  "windows-registry",
  "zeroize",
 ]

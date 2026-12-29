@@ -21,7 +21,7 @@ struct Life {
     system: support::WindowSystem,
     worker: Option<Worker>,
     main: Window,
-    peer: Option<(ViewportId, Window)>,
+    peer: Option<(platform::Secondary, Window)>,
     count: Arc<AtomicUsize>,
     cycles: usize,
     checkpoint: fn(&str, usize),
@@ -71,20 +71,25 @@ impl eframe::App for Life {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         } else {
             let worker = self.worker.as_ref();
-            let (id, peer) = self.peer.get_or_insert_with(|| {
-                let id = platform::next_viewport(ctx, []);
+            let (slot, peer) = self.peer.get_or_insert_with(|| {
+                let slot = platform::Secondary::open(ctx, []);
                 let mut child = Window::default();
                 if let Some(worker) = worker {
                     child.send(worker, Task::Refresh);
                 }
-                (id, child)
+                (slot, child)
             });
-            let id = *id;
-            let ready = ctx.show_viewport_immediate(id, platform::viewport(), |ctx, class| {
+            let id = slot.id();
+            let ready = slot.show(ctx, |ctx, class| {
                 assert!(class == ViewportClass::Immediate);
                 let loaded = render(ctx, peer, worker);
                 loaded && self.system.is_native_peer(ctx)
             });
+            #[cfg(any(windows, target_os = "macos"))]
+            assert!(
+                slot.reader_attached(),
+                "secondary window missing system reader"
+            );
             if ready {
                 self.peer.take();
                 self.closed = Some(id);
@@ -176,17 +181,20 @@ fn session(
             if let Some(worker) = &worker {
                 main.send(worker, Task::Refresh);
             }
-            Ok(Box::new(Life {
-                system: support::WindowSystem::detect(cc),
-                worker,
-                main,
-                peer: None,
-                count,
-                cycles,
-                checkpoint,
-                last_change: Instant::now(),
-                closed: None,
-            }))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                Life {
+                    system: support::WindowSystem::detect(cc),
+                    worker,
+                    main,
+                    peer: None,
+                    count,
+                    cycles,
+                    checkpoint,
+                    last_change: Instant::now(),
+                    closed: None,
+                },
+            ))
         }),
     )?;
     assert_eq!(completed.load(Ordering::SeqCst), cycles);
@@ -203,11 +211,17 @@ fn session(
 }
 
 pub fn run(checkpoint: fn(&str, usize)) -> Result<(), Box<dyn std::error::Error>> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let mut args = std::env::args().skip(1).collect::<Vec<_>>();
+    // Only the diagnostic supports a pause between main event loops. It
+    // allows the external reader to check the bus before the process exits.
+    let inspect = args.last().is_some_and(|arg| arg == "--inspect");
+    if inspect {
+        args.pop();
+    }
     let (mode, n, sessions) = match args.as_slice() {
         [mode, n] => (mode, n, 1),
         [mode, n, flag, count] if flag == "--sessions" => (mode, n, count.parse::<usize>()?),
-        _ => return Err("expected --control, --workspace or --early-worker, cycle count and optional --sessions N".into()),
+        _ => return Err("expected --control, --workspace or --early-worker, cycle count and optional --sessions N and --inspect".into()),
     };
     let cycles = n.parse::<usize>()?;
     if cycles == 0 || sessions == 0 {
@@ -219,6 +233,15 @@ pub fn run(checkpoint: fn(&str, usize)) -> Result<(), Box<dyn std::error::Error>
         session(mode, cycles, dir.path(), &mut contexts, checkpoint)?;
         contexts.report(number);
         checkpoint("session", number);
+        if inspect {
+            use std::io::Write;
+            std::io::stdout().flush()?;
+            let mut reply = String::new();
+            std::io::stdin().read_line(&mut reply)?;
+            if reply.trim() != number.to_string() {
+                return Err("No matching inspection acknowledgement".into());
+            }
+        }
     }
     assert!(contexts.ui.is_empty(), "egui context still alive");
     assert!(contexts.gl.is_empty(), "OpenGL interface still alive");

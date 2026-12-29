@@ -12,7 +12,8 @@ const groups = new Map([
   ["WorkRecords", ["work-records", "records-sqlite"]],
 ]);
 const shared = ["board-wire", "board-operations"];
-const gui = ["eframe", "egui", "rfd", "winit"];
+const gui = ["eframe", "egui", "egui-winit", "rfd", "winit", "accesskit",
+  "accesskit_unix", "accesskit_windows", "accesskit_macos"];
 const storage = ["rusqlite", "libsqlite3-sys", "sqlx", "diesel"];
 const http = ["axum", "hyper", "actix-web", "reqwest"];
 const domains = [...groups.values()].map(([core]) => core);

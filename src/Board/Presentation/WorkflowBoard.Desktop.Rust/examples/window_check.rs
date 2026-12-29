@@ -4,7 +4,7 @@ use board_desktop::{
     windows::{Task, Window, Worker},
     workspace::Workspace,
 };
-use eframe::egui::{self, ViewportCommand, ViewportId};
+use eframe::egui::{self, ViewportCommand};
 use std::{
     sync::{
         Arc,
@@ -18,19 +18,24 @@ struct Check {
     worker: Worker,
     left: Window,
     right: Window,
+    secondary: Option<platform::Secondary>,
     start: Instant,
     observed: Arc<AtomicBool>,
 }
 impl eframe::App for Check {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         views::show(ctx, &mut self.left, &self.worker);
-        let native = ctx.show_viewport_immediate(
-            ViewportId::from_hash_of("peer"),
-            platform::viewport(),
-            |ctx, class| {
-                views::show(ctx, &mut self.right, &self.worker);
-                class == egui::ViewportClass::Immediate && self.system.is_native_peer(ctx)
-            },
+        let peer = self
+            .secondary
+            .get_or_insert_with(|| platform::Secondary::open(ctx, []));
+        let native = peer.show(ctx, |ctx, class| {
+            views::show(ctx, &mut self.right, &self.worker);
+            class == egui::ViewportClass::Immediate && self.system.is_native_peer(ctx)
+        });
+        #[cfg(any(windows, target_os = "macos"))]
+        assert!(
+            peer.reader_attached(),
+            "secondary window missing system reader"
         );
         if native && self.left.loaded && self.right.loaded {
             if !self.observed.swap(true, Ordering::SeqCst) {
@@ -65,14 +70,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
-            Ok(Box::new(Check {
-                system: support::WindowSystem::detect(cc),
-                worker,
-                left,
-                right,
-                start,
-                observed: complete,
-            }))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                Check {
+                    system: support::WindowSystem::detect(cc),
+                    worker,
+                    left,
+                    right,
+                    secondary: None,
+                    start,
+                    observed: complete,
+                },
+            ))
         }),
     )?;
     assert!(

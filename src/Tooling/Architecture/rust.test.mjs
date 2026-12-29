@@ -20,6 +20,7 @@ test("Rust compilation boundaries reject cross-domain writes and adapter couplin
   for (const [from, to] of [
     ["product-planning", "rusqlite"], ["delivery", "work-records"], ["collaboration", "axum"],
     ["planning-sqlite", "delivery-sqlite"], ["archive-files", "planning-sqlite"], ["board-wire", "eframe"],
+    ["board-api", "accesskit_unix"], ["board-api", "accesskit_windows"], ["board-api", "accesskit_macos"],
     ["board-api", "board-desktop"], ["board-desktop", "board-api"], ["board-api", "rusqlite"],
   ]) {
     const changed = givenExtraEdge(from, to);

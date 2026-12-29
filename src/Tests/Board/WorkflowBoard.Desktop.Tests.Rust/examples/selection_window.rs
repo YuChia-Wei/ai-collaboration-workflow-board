@@ -237,7 +237,10 @@ fn drive(path: &Path, step: Step) -> Result<()> {
                 began: Instant::now(),
                 done: complete.clone(),
             });
-            Ok(Box::new(Window(Desktop::new(workspace), complete)))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                Window(Desktop::new(workspace), complete),
+            ))
         }),
     )?;
     assert!(

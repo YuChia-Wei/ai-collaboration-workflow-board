@@ -131,10 +131,13 @@ pub(super) fn run_child(root: &Path, mode: crate::Mode) -> Result<()> {
                     done: finished.clone(),
                 });
             }
-            Ok(Box::new(Window {
-                app: Desktop::new(work),
-                done: finished,
-            }))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                Window {
+                    app: Desktop::new(work),
+                    done: finished,
+                },
+            ))
         }),
     )?;
     if !done.load(Ordering::Acquire) {

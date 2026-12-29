@@ -344,7 +344,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 last: Instant::now(),
                 done: complete.clone(),
             });
-            Ok(Box::new(App(Desktop::new(workspace), complete)))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                App(Desktop::new(workspace), complete),
+            ))
         }),
     )?;
     assert!(done.load(Ordering::Acquire), "registry journey incomplete");

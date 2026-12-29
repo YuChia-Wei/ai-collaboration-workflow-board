@@ -178,6 +178,32 @@ Debian 13、Xvfb、Fcitx 5.1.12、新酷音 5.1.7、libchewing 0.9.1。英文和
 
 驗收增加儲存後鍵盤搜尋、方向鍵選取、Enter 返回、F2 改名、Esc 取消和原選取的焦點。兩種實際失敗都另有畫面事件測試。原版關閉對話框後未回到產品操作。修正後再測發現，焦點離開搜尋欄時，若輸入法停用通知與下一次 Enter 同一畫面抵達，即使沒有組字也會吃掉按鍵。現在只保護正在進行或剛送出的組字。另以 SQLite 觸發器拒絕清理某個意圖，確認正常回條處理期間不顯示復原對話框，清理失敗或仍有另一個視窗的寫入待確認時才要求核對。Linux Release 英文、注音各連續五輪通過，按鍵各送一次並等待標題與焦點，沒有重送按鍵。
 
+### Linux 多視窗讀屏
+
+DT-02、05、06。由 [egui 的介面樹](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/atspi.rs)接至系統 AT-SPI。eframe 0.33.3 的 glow 主機只替主窗啟動 AccessKit，0.34.3 和 0.38.1 的同一路徑也只建立主窗 adapter。`f2e8681` 的原生視窗測試能在程序內分別觀察兩份介面樹，對照 X11 的兩扇實際視窗，系統卻只有一個 frame。以同一執行檔重跑新測試，在等待第二個 frame 逾時。
+
+Linux 保留 egui-winit 的 AccessKit 輸出，改由桌面主機為每個視窗建立 accesskit_unix 0.17.2 adapter。即時繪製副窗會先於主窗完成，Unix adapter 依遞增識別順序查找視窗。曾在同程序第二次開啟主窗時觸發查找失敗並中止。現在收齊一輪的輸出後，依原生視窗建立順序發布。每扇窗的動作佇列只存活至該窗關閉。晚到的訊息不能使用相同視窗位置操作下一份草稿。關窗時先移除焦點再撤下整份介面樹。若只解除應用登錄，舊按鈕雖已拒絕操作，連線仍每關一窗留下一個失效物件。
+
+[外部驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs)用私人 Xvfb、xfwm4 和 D-Bus。單用 Xvfb 移窗時，X11 位置已變，winit 卻可能要到下一次按鍵才更新。視窗管理員會提供相對於根視窗的移動通知。另在讀屏已啟用的副窗且有螢幕位置時，排定一秒後更新主窗。無讀屏、單窗或無全域座標時沒有這個計時器。另用不含視窗管理員的 Xvfb 驗證六次開關，12 次定位都有更新。測試以兩次定位消除裝飾邊框的影響，第二次水平 70、垂直 40 像素，AT-SPI 按鈕必須移動完全相同的距離。從副窗開啟和取消改名、確認主窗未變、移除舊物件、重開後拒絕原按鈕，最後查回一筆建立與零筆意圖。
+
+啟用注音時另有輸入法問題。使用 Debian 13 的 Fcitx 5.1.12，副窗移動後曾經過七秒仍未回報新位置，即使有 xfwm4 和定時重繪也一樣。該次主執行緒在 `XSetICFocus` 內等待 XIM 回應。另以兩個空白 Xlib 視窗和 `XIMPreeditNothing | XIMStatusNothing` 各切換 500 次焦點，逐次 `XUnsetICFocus` 舊窗後 `XSetICFocus` 新窗，三輪中間加 `XSync`、另三輪不加。5.1.12 有 4/6 輪在 2.4 秒逾時。保留 Xlib、新酷音、libxcb-imdkit 與顯示環境，改用 Fcitx 5.1.25 後 6/6 輪完成。新版包含[上游 XCB 事件遺失修正](https://github.com/fcitx/fcitx5/commit/5a8752922f34539da621bf65e78e094789eab573)，未逐一隔離兩版之間的變更。遇到此情形建議更新輸入法，驗收仍要求移窗後無需任何按鍵即可取得正確位置。
+
+單純確認 SQLite 中有「你好」無法發現候選窗缺失。Fcitx 5.1.25 若缺少新版 libwayland-client，`classicui` 因找不到 `wl_fixes_interface` 未載入，輸入仍能送出。現經 D-Bus 確認使用中的介面，檢查兩次組字時只有一扇可見的 Fcitx 輸入窗，左上角在產品名稱欄位旁，取消和送出時皆收起。缺模組的環境會在介面檢查失敗，實際回應為空字串。只給測試輸入法使用 libwayland-client 1.26 後，四輪完整流程成功。這批仍是 X11。另在連續移動視窗的長測中，`xdotool windowmove --sync` 曾在第二次移窗後仍讀到前次位置。驗收只送出一次移動，分別等候 X11 與 AT-SPI 抵達同一組確切座標，再讀回 X11 位置。
+
+`--reactivate` 先開三窗再啟用服務，關閉服務並重新連線兩次，再用第三扇窗開啟、取消表單。接著執行 [viewport_lifetime](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/lifetime.rs) 的 `--workspace 2 --sessions 32 --inspect`。每次結束主事件迴圈後等候外部逐一確認資料庫已重新開啟、所有視窗和控制項已從系統匯流排撤下、egui 和 OpenGL 的弱引用都無法再取得物件。若介面執行緒中止，即使程序結束碼為零也判定失敗。此檢查點只存在於診斷程式。請從[執行說明](../../src/README.md#rust-原生桌面)重跑。
+
+先在尚無介面樹時設定焦點，AccessKit 只會通知節點取得焦點。此時 Orca 雖然顯示已消耗數字鍵盤 Enter，視窗仍收到普通 Enter，取消改名後查詢位置會再開啟表單，Alt + F4 進入關閉確認。改為先發布視窗再交付焦點，並清除服務上次斷線時保留的焦點。否則外部觀察的三輪 `Window.Activate` 依次為 1、0、0。現在以 `dbus-monitor` 在上述獨立的測試匯流排只觀察此事件，每輪恰好一次，目標為當前聚焦的主窗。三次完整重跑都通過，共核對 96 次關窗後的物件。另以 [Orca](#orca-產品名稱與提示) 驗證 5 次，查詢產品位置後仍回到已儲存產品，普通 Enter 仍可選取。
+
+啟用 AT-SPI 的額外長測使用 Xvfb、單獨的 D-Bus 工作階段及 `viewport_allocations`。x86_64 Release 在調整首次焦點順序前，工作區第 100 到 500 次副窗關閉後 Rust 存活配置均為 1,487 塊、16 個檔案描述符。另在同程序每次開啟兩扇副窗，結束事件迴圈後，第 1 到 64 次工作區的 Rust 存活配置從 242,553 bytes、263 塊到 246,585 bytes、265 塊，描述符均 14 個，SQLite 回報 0。RSS 從 89,288 到 186,468 KiB，不能據此認定所有資源都已釋放。另見[資源診斷](#dt-06-資源診斷)。
+
+### Windows 與 macOS 副窗的讀屏介面
+
+主窗沿用 eframe 提供的 AccessKit。副窗在原生視窗顯示前，分別用 [UI Automation](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/peer/windows.rs) 和 [AppKit](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/peer/macos.rs) 連接。eframe 的即時繪製回呼不提供原生 handle，故以僅在隱藏階段使用的隨機標題，在本 GUI 執行緒或本程序找唯一符合的視窗。顯示前先換成一般標題。無法確認唯一視窗時不掛接，副窗提示使用主窗。Linux、Windows、macOS 共用[視窗動作佇列](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/reader.rs)。遲到的回呼只持有舊佇列的弱引用，不能送到其他視窗。測試涵蓋同一視窗位置重開、動作只取一次及跨窗拒收。
+
+Linux 共用佇列改動後的 Release 桌面和工作區測試 146 項通過，另重跑兩輪三窗重連及各 32 次工作階段。改動前以 Fcitx 5.1.25 及 `--chewing --cycles 68` 完成 68 次開窗、移動、改名表單取消、關窗及舊物件檢查。
+
+開發中在 Linux 對 Windows GNU x64、Apple Silicon 的全工作區、全功能和所有目標通過 Clippy。Wine 10 可開 Windows GNU 兩窗，確認 adapter 已建立，另以鍵盤切窗取消五次草稿並讀回三張空表。取得焦點需另外操作，已讓作業系統在首次顯示時按預設規則啟用視窗，並重建 Windows GNU 執行檔。最後的焦點交付未在 Windows 或 macOS 觀察。Wine 10 和 12 RC3 可查主窗標題，但 `RawViewWalker` 回 `E_NOTIMPL`，未驗證 UI Automation 子樹。調整期間另一次 Windows 範例批次在 `selection_window.exe` 尚未產生時啟動，`usage_check` 執行到第五項後逾時。後續完成建置，沒有將該批列為通過。macOS 未在有 Apple SDK 的主機連結或執行。請在原生系統從讀屏工具確認兩個視窗的獨立焦點、表單操作與銷毀。
+
 ### Orca 產品名稱與提示
 
 [原生讀屏測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/screen-reader-linux.mjs)從上列 AT-SPI 入口加 `--orca`，使用私人 Xvfb、D-Bus、工作區、偏好設定和 Speech Dispatcher Unix socket。以 Ctrl + N 和 Orca 的數字鍵盤 Enter（查詢目前位置）確認名稱欄及儲存快捷鍵。空白送出只讀一次錯誤，沒有建立意圖及產品。輸入 Clinic 後錯誤旗標消失，確認後核對合成器收到的修訂，搜尋、向下選取、Enter 返回再用 F2 開始改名。輸入草稿後 Esc 返回，焦點回到變更名稱，SQLite 仍只有一筆建立回條與零筆意圖。

@@ -195,10 +195,7 @@ pub fn style(ctx: &egui::Context) {
 /// egui retains focus data by viewport ID after the native window closes.
 /// Reuse a slot only when neither a live Window nor the backend still owns
 /// it. Each occupant gets fresh widget data, drafts and response channels.
-pub fn next_viewport(
-    ctx: &egui::Context,
-    active: impl IntoIterator<Item = ViewportId>,
-) -> ViewportId {
+fn next_viewport(ctx: &egui::Context, active: impl IntoIterator<Item = ViewportId>) -> ViewportId {
     let mut in_use: egui::ViewportIdSet = active.into_iter().collect();
     ctx.input(|input| in_use.extend(input.raw.viewports.keys().copied()));
     (1u64..)
@@ -207,10 +204,71 @@ pub fn next_viewport(
         .expect("an unused viewport slot")
 }
 
+#[cfg(target_os = "linux")]
+mod atspi;
+#[cfg(any(windows, target_os = "macos"))]
+mod peer;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod reader;
+
+/// Install the system reader after any in-process observers have been
+/// registered, so they see the same output as the platform.
+pub fn native(ctx: &egui::Context, app: impl eframe::App + 'static) -> Box<dyn eframe::App> {
+    #[cfg(target_os = "linux")]
+    return atspi::host(ctx, app);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = ctx;
+        Box::new(app)
+    }
+}
+
+/// The lifetime of a native child, distinct from the reusable viewport ID.
+pub struct Secondary {
+    id: ViewportId,
+    #[cfg(target_os = "linux")]
+    _reader: atspi::Registration,
+    #[cfg(any(windows, target_os = "macos"))]
+    reader: peer::Reader,
+}
+
+impl Secondary {
+    pub fn open(ctx: &egui::Context, active: impl IntoIterator<Item = ViewportId>) -> Self {
+        let id = next_viewport(ctx, active);
+        Self {
+            id,
+            #[cfg(target_os = "linux")]
+            _reader: atspi::Registration::new(ctx, id),
+            #[cfg(any(windows, target_os = "macos"))]
+            reader: peer::Reader::new(ctx, id),
+        }
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn reader_attached(&self) -> bool {
+        self.reader.attached()
+    }
+
+    pub fn show<T>(
+        &mut self,
+        ctx: &egui::Context,
+        render: impl FnMut(&egui::Context, egui::ViewportClass) -> T,
+    ) -> T {
+        #[cfg(any(windows, target_os = "macos"))]
+        return self.reader.show(ctx, render);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        ctx.show_viewport_immediate(self.id, viewport(), render)
+    }
+
+    pub fn id(&self) -> ViewportId {
+        self.id
+    }
+}
+
 pub struct Desktop {
     worker: Worker,
     root: Window,
-    others: Vec<(ViewportId, Window)>,
+    others: Vec<(Secondary, Window)>,
 }
 impl Desktop {
     pub fn new(work: Workspace) -> Self {
@@ -251,18 +309,18 @@ impl eframe::App for Desktop {
         let mut open = render_root(ctx, frame, || {
             views::show_window(ctx, &mut self.root, &self.worker, self.others.len())
         });
-        self.others.retain_mut(|(id, window)| {
-            ctx.show_viewport_immediate(*id, viewport(), |ctx, _| {
+        self.others.retain_mut(|(peer, window)| {
+            peer.show(ctx, |ctx, _| {
                 open |= views::show(ctx, window, &self.worker);
                 !window.close_approved
                     && (window.confirming_close || !ctx.input(|i| i.viewport().close_requested()))
             })
         });
         if open {
-            let id = next_viewport(ctx, self.others.iter().map(|(id, _)| *id));
+            let peer = Secondary::open(ctx, self.others.iter().map(|(peer, _)| peer.id()));
             let mut window = Window::default();
             window.send(&self.worker, Task::Refresh);
-            self.others.push((id, window));
+            self.others.push((peer, window));
             ctx.request_repaint();
         }
     }

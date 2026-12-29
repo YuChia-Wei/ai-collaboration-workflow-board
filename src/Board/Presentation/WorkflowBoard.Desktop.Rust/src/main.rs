@@ -109,9 +109,12 @@ fn run() -> eframe::Result<ExitCode> {
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
             match work {
-                Ok(work) if participant => Ok(Box::new(platform::ParticipantDesktop::new(work))),
-                Ok(work) => Ok(Box::new(Desktop::new(work))),
-                Err(error) => Ok(Box::new(error)),
+                Ok(work) if participant => Ok(platform::native(
+                    &cc.egui_ctx,
+                    platform::ParticipantDesktop::new(work),
+                )),
+                Ok(work) => Ok(platform::native(&cc.egui_ctx, Desktop::new(work))),
+                Err(error) => Ok(platform::native(&cc.egui_ctx, error)),
             }
         }),
     )?;

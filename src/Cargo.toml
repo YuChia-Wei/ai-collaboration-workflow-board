@@ -35,6 +35,13 @@ edition = "2024"
 board-api = { path = "Board/Presentation/WorkflowBoard.WebApi.Rust" }
 board-performance = { path = "Tests/Performance/Board.Performance.Rust" }
 ab_glyph = "0.2.33"
+accesskit_unix = "0.17.2"
+accesskit_windows = "0.29.2"
+accesskit_macos = "0.22.2"
+windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+objc2 = "0.5.3"
+objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSWindow", "NSView"] }
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSEnumerator", "NSString", "NSThread"] }
 winapi-util = "0.1.11"
 windows-registry = "0.6"
 zeroize = "1"
@@ -63,7 +70,8 @@ delivery-sqlite = { path = "Delivery/Infrastructure/Delivery.Sqlite.Rust" }
 board-operations = { path = "BuildingBlocks/BoardOperations.Rust" }
 external-sources = { path = "ExternalSources/DomainCore/ExternalSources.Rust" }
 sources-sqlite = { path = "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust" }
-eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
+eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts"] }
+egui-winit = { version = "0.33", default-features = false, features = ["accesskit"] }
 raw-window-handle = "0.6"
 directories = "6"
 chrono = { version = "0.4", features = ["serde"] }

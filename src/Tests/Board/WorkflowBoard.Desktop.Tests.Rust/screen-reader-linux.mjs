@@ -119,6 +119,7 @@ export async function exerciseReader(exe, stored) {
     await key("Escape");
     assert.equal(caption(), product);
     await key("KP_Enter");
+    assert.equal(caption(), product, "Where Am I must not activate the focused rename button");
     xdo("key", "alt+F4");
     assert.deepEqual(await Promise.race([app.exit, wait(5000, "timeout", { ref: false })]), [0, null]);
     stored("Clinic");

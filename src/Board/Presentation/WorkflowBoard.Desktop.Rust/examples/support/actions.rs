@@ -127,7 +127,10 @@ pub fn run(
                 pending: false,
                 finished: complete.clone(),
             });
-            Ok(Box::new(App(Desktop::new(workspace), complete, None)))
+            Ok(platform::native(
+                &cc.egui_ctx,
+                App(Desktop::new(workspace), complete, None),
+            ))
         }),
     )?;
     driver.join().unwrap();

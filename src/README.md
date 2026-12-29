@@ -216,12 +216,13 @@ cargo build --release --locked -p desktop-tests --features native --example sele
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
 ```
 
-Linux 可另用 Node 24、Xvfb、xauth、xdotool、dbus-run-session、busctl、at-spi2-core 與繁中字型，透過獨立顯示器與工作階段檢查原生無障礙介面。第二行另需 Fcitx 5、新酷音（Debian 的 `fcitx5`、`fcitx5-chewing`）及 XIM 模組。第三行在 Debian 13 以 Orca 48.1、Speech Dispatcher 0.12、eSpeak NG 1.52 與 xfwm4 驗證，需啟用 `zh_TW.UTF-8` 語系。每一項都使用新建的暫存工作區。
+Linux 可另用 Node 24、Xvfb、xauth、xdotool、xfwm4、dbus-run-session、dbus-monitor、busctl、at-spi2-core 與繁中字型，透過獨立顯示器與工作階段檢查原生無障礙介面。第二行另需 Fcitx 5（建議 5.1.25，5.1.12 曾在切換視窗時等待 XIM 回應）、新酷音（Debian 的 `fcitx5`、`fcitx5-chewing`）、XIM 及 `classicui` 候選視窗模組。第一、二行可在末尾加 `--cycles 68` 連續開關 68 次副窗（預設 2，可用 2 至 1000）。第三行在 Debian 13 以 Orca 48.1、Speech Dispatcher 0.12、eSpeak NG 1.52 與 xfwm4 驗證，需啟用 `zh_TW.UTF-8` 語系。英文與注音驗收都會移動、關閉和重開副窗，核對讀屏的動作和實際焦點。第四行需先建置上列範例，測試三個視窗開啟後才啟用讀屏服務，重新連線後再操作，並在同程序啟動 32 次後[逐次檢查系統物件](../.dev/design/rust-board.md#linux-多視窗讀屏)。每一項都使用新建的暫存工作區。
 
 ```sh
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --chewing
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --orca
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --reactivate target/release/examples/viewport_lifetime
 ```
 
 `--orca` 請在專用的測試帳號或暫時容器執行，勿與日常使用的讀屏工具同時執行。Debian 套件包含 `orca xfwm4 speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-audio-plugins espeak-ng-data locales-all`。驗收使用獨立的語音服務，音訊送至 ALSA 的 null 裝置。若模組不在 `/usr/lib/speech-dispatcher-modules`，可用 `BOARD_SPEECH_MODULES` 指定。只在合成資料上比對[讀屏及合成器輸出](../.dev/design/rust-board.md#orca-產品名稱與提示)。不保存語音與逐字紀錄。
