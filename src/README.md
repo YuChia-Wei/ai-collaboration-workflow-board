@@ -216,12 +216,15 @@ cargo build --release --locked -p desktop-tests --features native --example sele
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
 ```
 
-Linux 可另用 Node 24、Xvfb、xauth、xdotool、dbus-run-session、busctl、at-spi2-core 與繁中字型，透過獨立顯示器與工作階段檢查原生無障礙介面。第二行另需 Fcitx 5、新酷音（Debian 的 `fcitx5`、`fcitx5-chewing`）及 XIM 模組。兩項都使用新建的暫存工作區。
+Linux 可另用 Node 24、Xvfb、xauth、xdotool、dbus-run-session、busctl、at-spi2-core 與繁中字型，透過獨立顯示器與工作階段檢查原生無障礙介面。第二行另需 Fcitx 5、新酷音（Debian 的 `fcitx5`、`fcitx5-chewing`）及 XIM 模組。第三行在 Debian 13 以 Orca 48.1、Speech Dispatcher 0.12、eSpeak NG 1.52 與 xfwm4 驗證，需啟用 `zh_TW.UTF-8` 語系。每一項都使用新建的暫存工作區。
 
 ```sh
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --chewing
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --orca
 ```
+
+`--orca` 請在專用的測試帳號或暫時容器執行，勿與日常使用的讀屏工具同時執行。Debian 套件包含 `orca xfwm4 speech-dispatcher speech-dispatcher-espeak-ng speech-dispatcher-audio-plugins espeak-ng-data locales-all`。驗收使用獨立的語音服務，音訊送至 ALSA 的 null 裝置。若模組不在 `/usr/lib/speech-dispatcher-modules`，可用 `BOARD_SPEECH_MODULES` 指定。只在合成資料上比對[讀屏及合成器輸出](../.dev/design/rust-board.md#orca-產品名稱與提示)。不保存語音與逐字紀錄。
 
 另可用 Node 24 建立主機的未簽章測試 ZIP。請用新輸出目錄，避免覆蓋前次產物。
 

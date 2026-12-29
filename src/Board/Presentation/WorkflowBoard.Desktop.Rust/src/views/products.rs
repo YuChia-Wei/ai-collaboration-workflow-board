@@ -302,7 +302,7 @@ pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
         } else {
             "建立產品".into()
         };
-        let check = if state.error.is_some() {
+        let check = if state.error.is_some() || editor.name_error.is_some() {
             "請核對 · "
         } else {
             ""

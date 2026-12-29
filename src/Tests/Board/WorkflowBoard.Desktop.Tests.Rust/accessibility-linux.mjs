@@ -13,8 +13,9 @@ const [exe, ...flags] = process.argv.slice(2);
 const worker = flags.at(-1) === "isolated";
 if (worker) flags.pop();
 const chewing = flags.length === 1 && flags[0] === "--chewing";
-if (!exe || process.platform !== "linux" || (flags.length && !chewing)) {
-  throw new Error("Usage: node accessibility-linux.mjs <Rust desktop> [--chewing]");
+const reader = flags.length === 1 && flags[0] === "--orca";
+if (!exe || process.platform !== "linux" || (flags.length && !chewing && !reader)) {
+  throw new Error("Usage: node accessibility-linux.mjs <Rust desktop> [--chewing|--orca]");
 }
 const Role = { frame: 23, button: 43, status: 54, entry: 79, notification: 101 };
 const accessible = "org.a11y.atspi.Accessible";
@@ -37,7 +38,10 @@ if (!worker) {
   assert.ok(process.env.HOME.startsWith(join(tmpdir(), "board-atspi-")));
   assert.equal(process.env.HOME, process.env.XDG_RUNTIME_DIR);
   assert.equal(process.env.GSETTINGS_BACKEND, "memory");
-  if (chewing) await withInputMethod(verify);
+  if (reader) {
+    const { exerciseReader } = await import("./screen-reader-linux.mjs");
+    await exerciseReader(exe, stored);
+  } else if (chewing) await withInputMethod(verify);
   else await verify();
 }
 
@@ -174,7 +178,9 @@ async function verify() {
     const form = tree(frame);
     one(form, Role.frame, "建立產品 · Workflow Board");
     assert.equal(x("getwindowname", id), "建立產品 · Workflow Board");
-    focused(one(form, Role.entry, "產品名稱"));
+    const name = one(form, Role.entry, "產品名稱");
+    focused(name);
+    assert.match(name.description, /160.*Enter/);
     activate(one(form, Role.button, "儲存"));
     await wait(400);
     const invalid = tree(frame);
@@ -185,6 +191,7 @@ async function verify() {
     const field = one(invalid, Role.entry, "產品名稱");
     focused(field);
     assert.match(field.description, /160/);
+    assert.equal(field.description, name.description, "do not read an alert as another field description");
     let product = "Clinic";
     if (chewing) product = await compose(() => focused(one(tree(frame), Role.entry, "產品名稱")));
     else x("type", "--delay", "30", product);

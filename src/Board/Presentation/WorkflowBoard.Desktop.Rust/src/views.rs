@@ -41,7 +41,7 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
     show_window(ctx, state, worker, 0)
 }
 
-pub(crate) fn announce(ui: &mut Ui, message: &str, error: bool) {
+pub(crate) fn announce(ui: &mut Ui, message: &str, error: bool) -> egui::accesskit::NodeId {
     use egui::accesskit::{Live, Role};
     let response = ui.colored_label(if error { RED } else { TEAL }, message);
     ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -49,6 +49,7 @@ pub(crate) fn announce(ui: &mut Ui, message: &str, error: bool) {
         node.set_label(message);
         node.set_live(if error { Live::Assertive } else { Live::Polite });
     });
+    response.id.value().into()
 }
 
 fn feedback(ui: &mut Ui, state: &Window) {
@@ -457,12 +458,30 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
                         field.request_focus();
                         editor.focus = false
                     }
-                    tag(ui, "最多 160 個字元。可用 Ctrl / ⌘ + Enter 儲存。");
+                    const HINT: &str = "請輸入 1 至 160 個字元。可用 Ctrl / ⌘ + Enter 儲存。";
+                    tag(ui, HINT);
+                    if field.changed()
+                        && editor.name_error.is_some()
+                        && board_composition::product_registry::valid_name(&editor.name).is_some()
+                    {
+                        editor.name_error = None;
+                    }
+                    // An alert and a change of the focused field's description
+                    // are separate speech events. Keep the instructions stable.
+                    let alert = editor
+                        .name_error
+                        .as_deref()
+                        .map(|error| announce(ui, error, true));
+                    ctx.accesskit_node_builder(field.id, |node| {
+                        node.set_required();
+                        node.set_description(HINT);
+                        if let Some(id) = alert {
+                            node.set_invalid(egui::accesskit::Invalid::True);
+                            node.set_error_message(id);
+                        }
+                    });
                     if let Some(error) = &state.error {
                         announce(ui, error, true);
-                        ctx.accesskit_node_builder(field.id, |node| {
-                            node.set_description(error.as_str())
-                        });
                     }
                     if editor.conflict
                         && let Some(p) = latest
@@ -494,7 +513,14 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
         && (submit || ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter)))
     {
         let command = editor.command();
-        state.send(worker, Task::Submit(command));
+        if let Err(error) = command.validate() {
+            editor.name_error = Some(error.to_string());
+            editor.focus = true;
+            ctx.request_repaint();
+        } else {
+            editor.name_error = None;
+            state.send(worker, Task::Submit(command));
+        }
     }
 }
 

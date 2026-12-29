@@ -133,6 +133,7 @@ pub struct Editor {
     pub name: String,
     pub conflict: bool,
     pub focus: bool,
+    pub name_error: Option<String>,
 }
 impl Editor {
     pub fn command(&self) -> Change {
@@ -211,6 +212,7 @@ impl Window {
             target,
             focus: true,
             conflict: false,
+            name_error: None,
         });
     }
     pub fn reload_editor(&mut self) {

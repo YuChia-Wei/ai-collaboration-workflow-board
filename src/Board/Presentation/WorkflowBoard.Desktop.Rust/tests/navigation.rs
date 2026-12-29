@@ -2312,3 +2312,69 @@ mod directory;
 
 #[path = "support/choices.rs"]
 mod choices;
+
+#[test]
+fn name_hint_stays_stable_and_the_invalid_field_references_one_live_alert() {
+    use egui::accesskit::{Invalid, Live};
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.button("建立產品");
+    let input = ui.field("產品名稱");
+    let field = |ui: &Screen<'_>| {
+        ui.nodes()
+            .iter()
+            .find(|(id, _)| *id == input)
+            .unwrap()
+            .1
+            .clone()
+    };
+    let clean = field(&ui);
+    assert_eq!(ui.focus(), Some(input));
+    assert!(clean.is_required());
+    let hint = clean.description().unwrap();
+    assert!(hint.contains("160") && hint.contains("Enter"));
+    assert_eq!(clean.invalid(), None);
+    assert_eq!(clean.error_message(), None);
+
+    ui.keypress(egui::Key::Enter, egui::Modifiers::COMMAND);
+    let message = "產品名稱須為 1 至 160 個字元。";
+    let alert = ui.locate(message, |n| {
+        n.role() == Role::Alert && n.live() == Some(Live::Assertive)
+    });
+    // egui emits the alert and a text run within it. Only one of them
+    // may carry a live setting or be exposed as a separate message.
+    let notice = &ui.nodes().iter().find(|(id, _)| *id == alert).unwrap().1;
+    let matching = ui
+        .nodes()
+        .iter()
+        .filter(|(_, n)| Screen::name(n) == message)
+        .collect::<Vec<_>>();
+    assert_eq!(matching.len(), 2);
+    let (run, text) = matching.into_iter().find(|(id, _)| *id != alert).unwrap();
+    assert_eq!(text.role(), Role::TextRun);
+    assert_eq!(text.live(), None);
+    assert_eq!(notice.children(), &[*run]);
+    let invalid = field(&ui);
+    assert_eq!(ui.focus(), Some(input));
+    assert_eq!(invalid.description(), Some(hint));
+    assert_eq!(invalid.invalid(), Some(Invalid::True));
+    assert_eq!(invalid.error_message(), Some(alert));
+
+    ui.frame(vec![Event::Text("候診".into())]);
+    ui.frame(vec![]);
+    let corrected = field(&ui);
+    assert_eq!(corrected.invalid(), None);
+    assert_eq!(corrected.error_message(), None);
+    assert_eq!(corrected.description(), Some(hint));
+    assert!(!ui.nodes().iter().any(|(_, n)| Screen::name(n) == message));
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    drop(worker);
+    assert!(
+        Workspace::open(dir.path())
+            .unwrap()
+            .products()
+            .unwrap()
+            .is_empty()
+    );
+}
