@@ -4,7 +4,7 @@
 
 ## 樣本與判定
 
-- 2026-12-29，以 `4e4a0fb153dd1ae5af35ece4970e36dc2be0bd92` 的程式與比較器為準。該版 `src` 樹為 `29ddf5ed80ffb525a9dc46c394dd507d03c5e355`。應用端未改動既有 .NET 業務程式碼。下方重算工具後續加入。兩邊分別通過相同的 13 支可替換後端案例，完整 .NET 驗收另有兩支，[適用範圍](rust-board.md)分開看。
+- 2026-12-29，以 `4818e852a0cdb4a14224e46dccccaa11c68daf73` 的程式與比較器為準。該版 `src` 樹為 `29ddf5ed80ffb525a9dc46c394dd507d03c5e355`。應用端未改動既有 .NET 業務程式碼。下方重算工具後續加入。兩邊分別通過相同的 13 支可替換後端案例，完整 .NET 驗收另有兩支，[適用範圍](rust-board.md)分開看。
 - Debian 13 x86_64、Linux 6.18.64、AMD EPYC 7763，容器 CPU 配額 4 核心、記憶體 16 GiB。Rust 1.101.0、.NET SDK 10.0.405／Runtime 10.0.16、Node 24.22.3。兩版用同一 overlayfs 目錄內不同的全新 SQLite，未用 RAM disk。僅有作業系統和容器所見的媒體資料。量測各組循序執行，沒有並行建置或另一組負載。共享主機仍有排程和 I/O 變動。
 - 每輪各跑一次 .NET 和 Rust，順序為 AB、BA、AB、BA。每個情境暖身 5 次，記錄 50 次，失敗、逾時或結果錯誤會中止。每輪按最近秩取 P50、P95、P99，再取四輪統計量的中位數。50 筆下的 P99 就是該輪最大值，不足以估計極端尾端。各輪時間可由原始 JSON 核對。
 - 本表的「就緒」從父程序啟動到子程序輸出實際監聽位址。「首查」從同一起點到空產品清單已解碼。「重開」為結束程序後沿用原檔再起新程序。「復原」為重開到成功查回最後一筆雙來源工作回條，另確認產品修訂。都是程序啟動，未驅逐磁碟頁面或主機快取。暖身後的操作與啟動分列。
@@ -51,7 +51,7 @@
 
 ### API 與閘道的配置計數
 
-`6d39739` 在同一 Linux 主機、磁碟與工具版本，沿用 `board-local-v2` 的資料與驗證。[直接量測](rust-samples/direct-allocations.json)和[經 YARP 量測](rust-samples/gateway-allocations.json)各四輪，按 AB、BA、AB、BA 交錯。每次啟動全新服務、資料庫及連接埠。在前述正常計時之外，兩版每輪另對 350 次操作、1,600 份 HTTP 回覆取樣。共 5,600 個操作和 25,600 份正式回覆。全部通過請求數、回條、工作與修訂核對。同期沒有其他建置或負載測試。
+`ffb1928` 在同一 Linux 主機、磁碟與工具版本，沿用 `board-local-v2` 的資料與驗證。[直接量測](rust-samples/direct-allocations.json)和[經 YARP 量測](rust-samples/gateway-allocations.json)各四輪，按 AB、BA、AB、BA 交錯。每次啟動全新服務、資料庫及連接埠。在前述正常計時之外，兩版每輪另對 350 次操作、1,600 份 HTTP 回覆取樣。共 5,600 個操作和 25,600 份正式回覆。全部通過請求數、回條、工作與修訂核對。同期沒有其他建置或負載測試。
 
 [測試主機](../../src/Tests/Performance/Board.Performance.Rust/examples/api-allocations.rs)直接組裝正式 Rust API 路由，與桌面共用測試計數器。.NET 參考 API 和兩邊的 YARP 使用原 [StartupHook](../../src/Tests/Performance/Board.Performance/StartupHook.cs)。標準串流以 B、E 界定單一區間。由送出第一筆前，到讀完全部回覆及解讀 JSON，涵蓋程序全部執行緒、測試通訊與背景工作。多請求批次算一次操作。PF-07 的三筆核對讀取在區間之外。暖身 5 次、正式 50 次。另於區間外取 H 讀值，含 .NET 強制回收後的存活量或 Rust 配置減去釋放的用量。所有空白區間讀到 0 bytes，未作扣除。一般產品的正常相依樹不得連入此計數器。
 
@@ -71,11 +71,11 @@ PF-02 直接 HTTP 的 Rust 版每次約有 30,308 份新配置和 1,027 次重�
 
 ### 減少規劃與首頁的複製
 
-2026-12-29 的 `56e496dabf50eb12066854ebdce563fc007658ed` 沿用同一台機器及前述程序。從這個提交建置測試主機，依次量[直接 HTTP](rust-samples/direct-allocations-56e496d.json)與[經 YARP](rust-samples/gateway-allocations-56e496d.json)，各四輪 AB、BA、AB、BA。量測期間沒有並行編譯與另一組測試。5,600 次操作、25,600 份正式回覆都通過，空白區間為 0。原始資料可以用 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-allocations-56e496d.json` 重算，第二份將檔名前綴換成 `gateway`。
+2026-12-29 的 `33b10aed5324bd8df300e17724e5c6bc27067eec` 沿用同一台機器及前述程序。從這個提交建置測試主機，依次量[直接 HTTP](rust-samples/direct-allocations-56e496d.json)與[經 YARP](rust-samples/gateway-allocations-56e496d.json)，各四輪 AB、BA、AB、BA。量測期間沒有並行編譯與另一組測試。5,600 次操作、25,600 份正式回覆都通過，空白區間為 0。原始資料可以用 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-allocations-56e496d.json` 重算，第二份將檔名前綴換成 `gateway`。
 
 改動集中於 Rust 讀取路徑。規劃頁直接序列化有型別的結果，單次查詢以產品識別讀回兩份獨立的待辦和行事曆快照。已擁有的歷史、交接及證據移入回覆，不再複製整份工作。首頁只取工作摘要及觀察狀態，仍核對來源卡片的欄位和型別。兩條路徑都查驗 SQLite 文字的 UTF-8。沒有改動交易同步設定、回條語意或暖身條件。
 
-| 操作 | 直接 API B/op .NET / Rust | Rust 直接相對於 `6d39739` | 經 YARP 的 API B/op .NET / Rust | YARP 自身 B/op .NET / Rust |
+| 操作 | 直接 API B/op .NET / Rust | Rust 直接相對於 `ffb1928` | 經 YARP 的 API B/op .NET / Rust | YARP 自身 B/op .NET / Rust |
 | --- | ---: | ---: | ---: | ---: |
 | PF-01 | 719,276.64 / 374,984.64 | −72.33% | 723,997.04 / 374,696.28 | 85,339.36 / 87,064.40 |
 | PF-02 | 1,482,498 / 1,286,682.20 | −56.24% | 1,489,240.32 / 1,287,238 | 83,914 / 85,316.48 |
@@ -89,7 +89,7 @@ PF-02 直接 HTTP 的 Rust 版每次約有 30,308 份新配置和 1,027 次重�
 
 ### 名稱驗證與協作清單
 
-[第一次量測](rust-samples/directory-b6d3bc1.json)用 `b6d3bc1`，[移除重複投影後](rust-samples/directory-4faa503.json)用 `4faa503`。兩次皆在上述 Linux 主機。每次執行[四輪配對](../../src/Tests/Performance/compare-directory.mjs)，每個子程序用單獨的 SQLite 建立 100 個相同產品，每輪由 1 到 12 再到 100 筆，頁面上限均為 100。每種清單各先查 200 次，另測七組各 200 次。每次都檢查筆數，另比對身分、順序、修訂、中文名稱、游標及結束後的資料庫。每個程序取七組 B/op 的中位數，表格再取四輪中位數。
+[第一次量測](rust-samples/directory-b6d3bc1.json)用 `ffa0a60`，[移除重複投影後](rust-samples/directory-4faa503.json)用 `d5ba5e8`。兩次皆在上述 Linux 主機。每次執行[四輪配對](../../src/Tests/Performance/compare-directory.mjs)，每個子程序用單獨的 SQLite 建立 100 個相同產品，每輪由 1 到 12 再到 100 筆，頁面上限均為 100。每種清單各先查 200 次，另測七組各 200 次。每次都檢查筆數，另比對身分、順序、修訂、中文名稱、游標及結束後的資料庫。每個程序取七組 B/op 的中位數，表格再取四輪中位數。
 
 | 產品數 | 登錄 .NET | 登錄 Rust 前後相同 | 協作 .NET | 協作 Rust 原值 | 協作 Rust 修改後 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -110,7 +110,7 @@ Rust 版的 `project.list` 原先已有 JSON 列，組回覆時又轉換整頁�
 
 ### 逐批觀察唯讀請求
 
-`e5a169f` 的[直接 HTTP 原始資料](rust-samples/direct-allocations-e5a169f.json)與[經 YARP 原始資料](rust-samples/gateway-allocations-e5a169f.json)沿用相同主機、SQLite 目錄、建置和四輪順序，依次執行。每次跑完七項配置測量都關閉程序，再由空白資料庫建立相同資料。新程序先跑 PF-01～04 五次，記下基準，接著每批 50 組讀取。兩種路徑各八個程序組，合計 32,000 次唯讀操作、224,000 個正式回覆，另有配置輪的 5,600 次操作及 25,600 個正式回覆。沒有混入延遲樣本。原始 JSON 記錄每批的計數、本文量、程序讀值及空白校正，每一方可由 `pairs.mjs` 重算各檢查點的四輪中位數。
+`5e74851` 的[直接 HTTP 原始資料](rust-samples/direct-allocations-e5a169f.json)與[經 YARP 原始資料](rust-samples/gateway-allocations-e5a169f.json)沿用相同主機、SQLite 目錄、建置和四輪順序，依次執行。每次跑完七項配置測量都關閉程序，再由空白資料庫建立相同資料。新程序先跑 PF-01～04 五次，記下基準，接著每批 50 組讀取。兩種路徑各八個程序組，合計 32,000 次唯讀操作、224,000 個正式回覆，另有配置輪的 5,600 次操作及 25,600 個正式回覆。沒有混入延遲樣本。原始 JSON 記錄每批的計數、本文量、程序讀值及空白校正，每一方可由 `pairs.mjs` 重算各檢查點的四輪中位數。
 
 | 路徑及程序 | 存活 bytes，起點 → 第 2,000 次 | 工作集 MiB，起點 → 第 2,000 次 |
 | --- | ---: | ---: |
@@ -156,7 +156,7 @@ Rust 版的 `project.list` 原先已有 JSON 列，組回覆時又轉換整頁�
 
 ### 桌面工作區的配置與留存
 
-以 `dfea6f0` 的[獨立量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/examples/desktop-allocations.rs)再跑[四輪配對](rust-samples/desktop-allocations.json)。同一 Linux 主機與磁碟，AB、BA、AB、BA，12 個產品各 8 張卡。兩邊都先跑一次完整流程，再用新目錄量配置，第三個目錄量留存。服務和 GUI 均未啟動。24 份工作區資料庫通過唯讀核對和 `quick_check`，全部沒有待確認操作。每次重開核對 110 個改名結果、修訂、標題與卡片數。
+以 `26084b1` 的[獨立量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/examples/desktop-allocations.rs)再跑[四輪配對](rust-samples/desktop-allocations.json)。同一 Linux 主機與磁碟，AB、BA、AB、BA，12 個產品各 8 張卡。兩邊都先跑一次完整流程，再用新目錄量配置，第三個目錄量留存。服務和 GUI 均未啟動。24 份工作區資料庫通過唯讀核對和 `quick_check`，全部沒有待確認操作。每次重開核對 110 個改名結果、修訂、標題與卡片數。
 
 在工作排入前開啟計數區間，取回結果後就停止，之後才驗證業務結果。操作完成後仍持有的回傳物件可能在區間外釋放。每項暖身 5 次，50 個正式樣本，合計 2,000 個樣本。表中每操作值是四輪平均值的中位數。SQLite 欄取全部區間內同時持有的最大值。
 
@@ -181,7 +181,7 @@ Linux 原生通過。Windows GNU x64 在隔離的 Wine 10 中完成配置、2,00
 
 ### 跨欄拖曳的獨立樣本
 
-以桌面產品 `021453d` 及本次加入的[量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window/drag.rs)在同一 Linux Xvfb 跑一輪。兩個產品各 1,000 張 Epic，從第一個產品的第一張開始。每次按下標題、逐影格移動六次到另一欄、放開，取得相符的標題和目標階段再按「確認轉換」。五次暖身後記錄 50 次，以[完整樣本](rust-samples/drag.json)重算。按下到確認框含放開到確認框，兩段不相加。
+以桌面產品 `f7aaaf5` 及本次加入的[量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window/drag.rs)在同一 Linux Xvfb 跑一輪。兩個產品各 1,000 張 Epic，從第一個產品的第一張開始。每次按下標題、逐影格移動六次到另一欄、放開，取得相符的標題和目標階段再按「確認轉換」。五次暖身後記錄 50 次，以[完整樣本](rust-samples/drag.json)重算。按下到確認框含放開到確認框，兩段不相加。
 
 | 時段 | P50 / P95 / P99，毫秒 |
 | --- | ---: |
@@ -203,7 +203,7 @@ Linux 原生通過。Windows GNU x64 在隔離的 Wine 10 中完成配置、2,00
 
 每次改名從真實請求核對原操作、前一修訂、成功新修訂及名稱，再透過獨立請求查回相同回條，最後讀到修訂 56。正式樣本各 700、650、100 筆前端 API 請求，不含額外核對。摘要拒絕不完整配對、不同瀏覽器版本、樣本不足、請求數或修訂不符的資料。這三項包含瀏覽器渲染、閘道及網路排程，另列於直接 HTTP 和僅經 YARP 的 PF 測量之外。後端與閘道的程序用量未包含 Chromium 子程序或靜態伺服器。
 
-2026-12-29，`ea942e1` 的兩版產品，使用 Chromium 156.0.8078.79 和本節比較器。[四輪原始觀測](rust-samples/browser.json)依 AB、BA、AB、BA 排列。首次首頁列四輪的中位數，其餘為每輪 P50 / P95 / P99 的中位數，單位皆為 ms。
+2026-12-29，`075084b` 的兩版產品，使用 Chromium 156.0.8078.79 和本節比較器。[四輪原始觀測](rust-samples/browser.json)依 AB、BA、AB、BA 排列。首次首頁列四輪的中位數，其餘為每輪 P50 / P95 / P99 的中位數，單位皆為 ms。
 
 | 後端 | 首次進站 | 重新載入首頁 | 搜尋 | 改名 |
 | --- | ---: | ---: | ---: | ---: |
@@ -264,7 +264,7 @@ for file in "$dir"/*.json; do node Tests/Performance/pairs.mjs "$file"; done
 # 自 repository 根目錄執行。只在剛建立的副本改註解。
 set -euo pipefail
 bench="$(mktemp -d)"
-git archive 4e4a0fb src | tar -x -C "$bench"
+git archive 4818e85 src | tar -x -C "$bench"
 cd "$bench/src"
 export DOTNET_PROCESSOR_COUNT=4 CARGO_BUILD_JOBS=4
 dotnet restore Board.slnx --configfile NuGet.Config
@@ -290,11 +290,11 @@ Linux x64 實測檔案大小如下。以相同 `src` 版本的 .NET 自含式目
 
 .NET 使用 `node Tooling/Desktop/publish.mjs --rid linux-x64 --output target/dotnet-zip`，API 用 `dotnet publish Board/Presentation/WorkflowBoard.WebApi -c Release -r linux-x64 --self-contained true -o target/dotnet-api -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false`。自含式 API 通過 PR 及 ReadOnly。Rust 使用 `node Tooling/Desktop/rust-package.mjs --output target/rust-zip`，保留程式及第三方授權資料。當時 Linux 清單有 20 個套件須再審核授權檔，不可當正式散布包。兩邊仍依賴平台視窗、字型、圖形及系統函式庫。API 執行檔未計入散布用的法律文件。
 
-此處是第一次完整配對的歷史結果，保留在原提交的條件下解讀。`624bb69` 另在既有檔案開啟時檢查主檔，防止誤選其他資料庫導致日誌復原。若要評估後續變更，應重跑相同命令，避免把舊樣本套用到新版本。
+此處是第一次完整配對的歷史結果，保留在原提交的條件下解讀。`1960cf9` 另在既有檔案開啟時檢查主檔，防止誤選其他資料庫導致日誌復原。若要評估後續變更，應重跑相同命令，避免把舊樣本套用到新版本。
 
 ### 後續桌面封裝驗證
 
-在 `ae901d3` 桌面程式加上[授權來源對照](../../src/Tooling/Desktop/notices/sources.json)後，以同一封裝命令和 `--target x86_64-pc-windows-gnu` 重測。檔案來源包括 Cargo 產物對應的已還原套件、內附字型及專案根目錄的上游文字。清單包含巨集和建置工具。
+在 `4ec6ebb` 桌面程式加上[授權來源對照](../../src/Tooling/Desktop/notices/sources.json)後，以同一封裝命令和 `--target x86_64-pc-windows-gnu` 重測。檔案來源包括 Cargo 產物對應的已還原套件、內附字型及專案根目錄的上游文字。清單包含巨集和建置工具。
 
 | 目標 | 程式 bytes | ZIP bytes | 相依套件 | 自動檢查待補文字 |
 | --- | ---: | ---: | ---: | ---: |
@@ -326,6 +326,30 @@ NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，�
 | UI 和自動化 | 自繪 egui 的選取、樹狀清單、輸入法、多窗與回覆生命週期佔相當篇幅。共用業務驗收仍需搭配 Avalonia、egui、平台輸入三種層級的測試。功能覆蓋與畫面密度有差異，不能用行數估人工時。 |
 | 建置及散布 | Rust 桌面需 C 編譯與平台圖形相依，API 可排除 GUI。自含式 .NET 帶執行階段。兩邊都需維護作業系統矩陣、授權、簽章、更新、備份與使用者資料隔離。 |
 
+### 交付版規模與樣本版本
+
+`356162d` 對應本輪最後一份產品原始碼。上述開發規模屬於早期量測，以下在交付前以相同入口 `node Tooling/Architecture/footprint.mjs` 重算。兩個欄位各列專案數與非空白實體行數，未計 JavaScript 驗收程式。自繪控制項、跨平台適配及桌面功能的覆蓋範圍均有差異，行數不能當作開發工時。
+
+| 範圍 | .NET | Rust |
+| --- | ---: | ---: |
+| 核心、共用支援、資料存取及組裝 | 19 / 12,154 | 15 / 12,323 |
+| Web API | 1 / 1,094 | 1 / 2,846 |
+| 桌面 | 1 / 3,164 | 1 / 13,907 |
+| 上述產品合計 | 21 / 16,412 | 17 / 29,076 |
+| 測試 | 7 / 9,240 | 6 / 15,170 |
+| 量測 | 2 / 644 | 2 / 1,747 |
+
+Linux 上 NuGet / Cargo 依套件與版本去重後，API 28 / 155，桌面 39 / 291。Release 工作區建置的 Rust API 為 16,365,528 bytes。單獨建置的桌面測試包內執行檔 34,015,680 bytes，Linux x64 ZIP 12,384,147 bytes，授權清單 291 項，自動檢查無待補文字。這次沒有重跑正式計時。先前四輪的原始值對應各節列出的程式快照。
+
+整理提交時逐份核對原始 Git 檔案樹。下列原始檔名或 JSON 中的短碼維持採集時的值，重跑請使用右欄的提交。兩者對應同一份檔案樹。
+
+| 樣本 | 原始標記 | 可從交付分支取得的提交 |
+| --- | --- | --- |
+| HTTP 配置量 | `56e496d` | `33b10ae` |
+| 反覆讀取 | `e5a169f` | `5e74851` |
+| 目錄配置量 | `b6d3bc1` / `4faa503` | `ffa0a60` / `d5ba5e8` |
+| 桌面排版 | `c7db5c4` / `8d63a0b` | `e5b96ac` / `bc351b5` |
+
 ## 大量產品與表單的排版診斷
 
 在 `src/` 執行 `cargo run --locked --release -p desktop-performance --features window --example desktop-layout`。這個 [Rust 專用診斷](../../src/Tests/Performance/Board.Desktop.Performance.Rust/examples/desktop-layout.rs)可在沒有顯示器的主機執行，使用系統暫存區內自建的 SQLite。存入 1,000 個產品，其中第一個有 1,000 張未排期的 Epic。每個項目暖身五次，再保留五十次，結束前重讀全部產品、待辦版本與未決操作。不要與建置或其他量測並行。
@@ -336,7 +360,7 @@ NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，�
 
 ### 同機交錯四輪
 
-[原始 1,600 筆與執行順序](rust-samples/desktop-layout.json)取自同一台 Debian x86_64 主機，四輪中的奇數輪先跑 `c7db5c4`，偶數輪先跑 `8d63a0b`，每次新程序和新資料庫。兩版使用同一份量測程式。下表先在每輪取最近秩分位數，再取四輪的中位數。單位為毫秒，節點為各輪最大值，四輪一致。
+[原始 1,600 筆與執行順序](rust-samples/desktop-layout.json)取自同一台 Debian x86_64 主機，四輪中的奇數輪先跑 `e5b96ac`，偶數輪先跑 `bc351b5`，每次新程序和新資料庫。兩版使用同一份量測程式。下表先在每輪取最近秩分位數，再取四輪的中位數。單位為毫秒，節點為各輪最大值，四輪一致。
 
 | 階段 | 變更前 P50 / P95 / P99 | 變更後 P50 / P95 / P99 | 節點前後 |
 | --- | ---: | ---: | ---: |
@@ -351,14 +375,14 @@ NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，�
 # 由 src/ 重現，先建好兩份執行檔，再分別用新的 SQLite 工作區跑八次。
 set -eo pipefail
 out=$(mktemp -d)
-for rev in c7db5c47f395afe971e22f930127695008a64923 8d63a0bdbc07d35833f63673cb2d7ee0ddd042d5; do
+for rev in e5b96ac3fef0a4b8ce9a6f2a99c9a9419796355d bc351b534e5d07dbf7996799dfe16e854484b81f; do
   mkdir "$out/$rev"
   git -C .. archive "$rev" src LICENSE | tar -x -C "$out/$rev"
   (cd "$out/$rev/src" && cargo build --locked --release --target-dir "$out/target" -p desktop-performance --features window --example desktop-layout)
   cp "$out/target/release/examples/desktop-layout" "$out/${rev:0:7}"
 done
 for round in 1 2 3 4; do
-  if (( round % 2 )); then order="c7db5c4 8d63a0b"; else order="8d63a0b c7db5c4"; fi
+  if (( round % 2 )); then order="e5b96ac bc351b5"; else order="bc351b5 e5b96ac"; fi
   for rev in $order; do "$out/$rev" > "$out/$round-$rev.json"; done
 done
 ```

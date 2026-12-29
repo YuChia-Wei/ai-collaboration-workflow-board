@@ -2,6 +2,91 @@
 
 以兩組對照回答實作差異。第一組是 .NET Web API 與 Rust Web API，第二組是 .NET 桌面與純 Rust 原生桌面。先核對相同業務結果，再量測成本。從 `origin/main` 的 `9ab0f499420a43cc6f1961621da4e142cbc00a84` 建立 `feat/rust-board`。兩個 Rust 入口已可獨立建置，.NET 基準仍保留。見[建置、啟動及封裝](../../src/README.md#rust-對照版)、[設計和分項結果](../design/rust-board.md)與 [CI](../../.github/workflows/rust.yml)。
 
+## 交付狀態與實機接手
+
+本輪產品內容位於 `356162d4ff473f5dcfb1d1084ff2f8054fb65ef4`。後續提交整理交接資料。保留 .NET 入口、原有預設行為與 CI。Rust 的兩個入口皆以 SQLite 獨立運作，桌面不開 HTTP，API 不需要 GUI。YARP、React、CLI 和 MCP 用戶端仍由現有專案提供。Rust 主機直接處理業務及 MCP 請求。[領域及桌面實測](../design/rust-board.md)列出交易、回條與恢復的判定邊界。
+
+| 功能 | .NET 對照 | Rust 入口與證據 |
+| --- | --- | --- |
+| 產品建立、同名選取、競爭改名、待確認與重送 | Web API、Avalonia | 直接 HTTP、原生雙窗及工作區讀取同一份 [PR-01～03](../specs/tests/product-registry-conformance.test-spec.md) |
+| 待辦、階層、狀態、Sprint、行事曆、歷史 | Web API、React、Avalonia 依各自支援範圍 | 共用核心，Web 及桌面皆可操作。另驗證排程重排、拖曳與鍵盤操作 |
+| 來源觀察、固定版本、工作流與任務交接 | API、YARP、CLI 與 MCP | 共用 [SI-01～03](../specs/tests/service-integration.test-spec.md)，桌面由同程序入口確認固定版本與解除關聯 |
+| 交付、部署及環境讀回 | API、React | Web 契約與原生表單，含未結案提醒及重試 |
+| 人工與可攜工作紀錄、文件 | API、原有客戶端 | API、桌面、授權交接與雙向封裝交換。資料庫本身不互通 |
+| 本機安裝 | Avalonia 為基準 | egui 自繪控制項、winit 原生視窗及系統選檔。Linux 測過解壓、排他及復原，兩個目標桌面平台留待實機 |
+
+### Linux 收尾回歸
+
+2026-12-29，Debian 13 x86_64。在 `src/` 執行。各列有重疊，請勿加總為獨立案例。下列計數只列成功探索的案例。所有列均為零失敗，測試框架沒有忽略或跳過案例。未執行的實機及遠端 CI 在表後另外列出。
+
+| 入口 | 通過結果 |
+| --- | --- |
+| [Cargo 品質指令](../../src/README.md#分開編譯與驗證) | fmt、check、Clippy、workspace 測試 243 項、Release 建置，全功能 Release Clippy 亦通過 |
+| `cargo test --locked --workspace --no-default-features` | 153 項，含真實 SQLite、程序中斷、工作區與共用資料 |
+| Rust 架構及量測、封裝、啟動工具 | 17 個產品 crate、4 組依賴樹，Node 44 項。actionlint 通過 |
+| [直接及跨實作 HTTP](../../src/README.md#跨實作驗收) | PR 3 項、唯讀 1 項、3,047 組 HTTP 回應、交付提醒 25 個檢查點 |
+| [兩個資料庫各自驗證](../../src/README.md#兩個資料庫各自驗證) | 4 個交換方向、9 組儲存保護含 32 次雙程序競爭 |
+| 指定 `target/release/board-api` | 登錄瀏覽器驗收單獨通過。原始套件 13/13，含 SI 3/3。另跑 Rust 的 MCP HTTP、Gateway 兩支均通過 |
+| `npm run build`、`npm test` | .NET 320 項、Node 53 項、原始驗收 15/15，含兩支依賴 .NET 結構的腳本。原有架構規則通過 |
+| [原生桌面](../../src/README.md#rust-原生桌面) | Xvfb 4 支範例共 10 項結果。Weston 5 支程式共 47 個視窗。另驗隔離環境的直接 API 及桌面重開，Linux ZIP 以離線模式通過 |
+
+Cargo 驗證期間從 PATH 移除 .NET 與 Node，使用已快取的套件。為節省磁碟，開發和測試設定 `CARGO_PROFILE_DEV_DEBUG=0`、`CARGO_PROFILE_TEST_DEBUG=0`、`CARGO_INCREMENTAL=0`。Release 使用正常設定。Linux 成績只代表該環境。主機上的 `npm test` 仍使用 .NET。機器沒有 Windows 或 macOS 的原生工作階段，兩者各 0 次實機驗收，未執行託管 CI、正式簽章或發佈。
+
+### 兩個平台的實機清單
+
+先安裝[目標平台所需工具](../../src/README.md#rust-對照版)。在 `src/` 以預設原生工具鏈執行下列命令，記錄 `rustc -vV` 的 host。Windows x64 應是 `x86_64-pc-windows-msvc`，Apple Silicon 應是 `aarch64-apple-darwin`。使用新的本機測試目錄，避免同步磁碟。命令中只有 Node 驗收、封裝、瀏覽器及配對量測額外需要 Node，產品執行不使用 Node。
+
+```sh
+rustc -vV
+cargo fmt --all -- --check
+cargo check --locked --workspace
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --no-default-features
+cargo test --locked --workspace
+cargo build --locked --workspace --release
+cargo run --locked --release -p board-desktop --example window_check
+cargo run --locked --release -p board-desktop --example registry_check
+cargo run --locked --release -p desktop-tests --features native --example selection_window
+cargo run --locked --release -p board-desktop --example usage_check
+cargo run --locked --release -p board-desktop --example viewport_lifetime -- --workspace 32
+```
+
+**Windows x64**。使用具有 MSVC C++ 桌面工具與 Windows SDK 的原生終端，以下為 PowerShell 7。每次測試建立新目錄，另記下 `$run`，以同一路徑測試重開。
+
+```powershell
+$run = Join-Path $env:TEMP ("board-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $run | Out-Null
+$api = (Resolve-Path .\target\release\board-api.exe).Path
+node Tests/Conformance/ProductRegistry/run.mjs --api $api
+.\target\release\board-desktop.exe --data-dir "$run\work"
+node Tooling/Desktop/rust-package.mjs --output "$run\pkg"
+$pkg = "WorkflowBoard-Rust-x86_64-pc-windows-msvc"
+Expand-Archive "$run\pkg\$pkg.zip" "$run\unpacked"
+& "$run\unpacked\$pkg\board-desktop.exe" --data-dir "$run\unpacked-work"
+```
+
+**macOS Apple Silicon**。在原生 ARM64 終端及 Xcode Command Line Tools 環境執行。確認應用程式結構與權限後，另以 Finder 驗證啟動和結束。
+
+```sh
+run="$(mktemp -d)"
+api="$PWD/target/release/board-api"
+node Tests/Conformance/ProductRegistry/run.mjs --api "$api"
+./target/release/board-desktop --data-dir "$run/work"
+node Tooling/Desktop/rust-package.mjs --output "$run/pkg"
+ditto -x -k "$run/pkg/WorkflowBoard-Rust-aarch64-apple-darwin.zip" "$run/unpacked"
+app="$run/unpacked/Workflow Board Rust.app/Contents"
+plutil -lint "$app/Info.plist"
+lipo "$app/MacOS/board-desktop" -verify_arch arm64
+"$app/MacOS/board-desktop" --data-dir "$run/unpacked-work"
+```
+
+以上產生的 ZIP 僅供測試。檢查 `LICENSE`、`THIRD-PARTY.txt`、輸出摘要及 `licenseReview`，正式散布另需授權審查、簽章與平台檢查。遇到系統保護擋下時記錄原因及簽章狀態，不關閉保護。
+
+1. 依 [DT-01～11](../specs/tests/desktop.test-spec.md) 分平台記錄版本、顯示縮放、圖形驅動與輸入法。關閉所有後端，在測試工作區建立兩個同名產品，依短識別選取，按 Ctrl 或 ⌘ + Shift + N 另開視窗。驗證第二個程序無法同時開相同工作區。
+2. 兩窗操作同一修訂。先儲存一窗，另一窗應保留草稿與衝突。重開只能有一次成功的改名。另檢查未確認重送、休眠返回、交接、檔案選擇、備份復原及舊格式拒絕。
+3. 用微軟注音和 macOS 注音分別取消與完成「你好」，確認候選窗跟隨文字欄位，組字 Enter 不得提早提交。Windows 用朗讀程式或 NVDA，macOS 用 VoiceOver。確認第一個焦點、兩窗名稱、按鈕、錯誤只讀一次、關窗後不再接受原按鈕操作。詳見[目前讀屏限制](../design/rust-board.md#windows-與-macos-副窗的讀屏介面)。
+4. 在已準備 .NET 及 React 的環境，以 `node Tests/Acceptance/run.mjs --api "$api"` 檢查第一個目標訊息，確認為指定的 Rust 執行檔。啟動、金鑰與資料庫隔離見[直接 HTTP](../../src/README.md#rust-web-api)。再依[比較方式](#比較時保留的證據)在同機量測。
+
 ## 如何重跑開發順序
 
 1. 讀 [SYS-01、SYS-08](../specs/system.spec.md)、[登錄契約](../../src/BC-Contracts/Board/product-registry.md)及 [PR-01～03](../specs/tests/product-registry-conformance.test-spec.md)。固定起始提交與[共同資料](../../src/Tests/Conformance/ProductRegistry/rename-recovery.json)，讓 Rust 測試直接載入同一份 JSON。若開發環境沒有 .NET，仍可用 Node 與 Rust 後端執行直接 HTTP 驗收。
@@ -57,3 +142,42 @@ Windows、macOS 的應用程式核心和原生 UI 都用 Rust。依[桌面規格
 | 桌面成本 | 同一平台比較相同操作從送出到可操作的時間、記憶體與封裝。分開記錄核心與畫面，參考[桌面量測](../design/desktop-performance.md)。 |
 
 每次記錄提交、工具鏈、作業系統與 CPU、建置模式、命令、通過和缺漏的案例。行為吻合後再按[量測規格](../specs/tests/performance.test-spec.md)比較延遲分布、失敗率與記憶體。驗收腳本的總時間包含重啟及準備，無法代表 API 延遲。`npm run test:performance` 仍包含 .NET 專屬探針，Rust 缺少對應觀測時標示未量測。
+
+### 在實機重跑配對量測
+
+完成前述檢查後，先在同一台機器建置兩邊的 Release。安裝 [Web 相依項目](../../src/README.md#web-本機啟動)，使用 Node 24，分開保留每個模式的 JSON。若只跑直接 HTTP，不需啟動 YARP 或瀏覽器。
+
+```sh
+dotnet build Board.slnx -c Release
+cargo build --locked --release -p board-api
+cargo build --locked --release -p desktop-performance --features window
+```
+
+沿用上方設定的 `api`、`run`。Windows PowerShell 7 執行下段，若用了其他架構，先核對兩邊都在同一目標下執行。
+
+```powershell
+$reference = "$PWD\Board\Presentation\WorkflowBoard.WebApi\bin\Release\net10.0\WorkflowBoard.WebApi.exe"
+$desktop = "$PWD\target\release\desktop-performance.exe"
+$avalonia = "$PWD\Tests\Performance\Board.Desktop.Performance\bin\Release\net10.0\Board.Desktop.Performance.exe"
+```
+
+macOS 終端機設定同名變數。
+
+```sh
+reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi"
+desktop="$PWD/target/release/desktop-performance"
+avalonia="$PWD/Tests/Performance/Board.Desktop.Performance/bin/Release/net10.0/Board.Desktop.Performance"
+```
+
+兩平台共用以下參數。確定每次執行成功再讀結果。每輪用新程序，交替兩個版本的順序，視窗測試期間維持相同顯示設定，不操作鍵盤滑鼠。
+
+```sh
+node Tests/Performance/compare.mjs --api "$api" --reference "$reference" --scratch "$run" --rounds 4 > "$run/direct.json"
+node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" --scratch "$run" --rounds 4 > "$run/core.json"
+node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" --scratch "$run" --rounds 4 --window > "$run/window.json"
+node Tests/Performance/pairs.mjs "$run/direct.json"
+node Tests/Performance/pairs.mjs "$run/core.json"
+node Tests/Performance/pairs.mjs "$run/window.json"
+```
+
+API 另以 `--gateway`、`--browser` 分別測量，桌面可將 `--window` 改為 `--large-window`，每次另取輸出檔名。API 的 [CPU 與記憶體採樣器](../../src/Tests/Performance/process.mjs)使用 Linux procfs，其他系統不提供這組數值。請在 Windows 用效能監視器或 WPR、macOS 用 Instruments，依程序與同一取樣區間另行保存。未提供的值不可當作零，也不要與 [Cloud 的歷史樣本](../design/rust-performance.md)直接計算速度比。

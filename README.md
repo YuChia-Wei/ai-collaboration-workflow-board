@@ -49,7 +49,7 @@ cargo run --locked --release -p board-desktop
 
 桌面會直接開啟本機工作區。若只使用 API，可省略第二個 Cargo 命令，依[後端啟動說明](src/README.md#rust-web-api)設定金鑰與權限。也可用 Node 直接執行 `node Tests/Conformance/ProductRegistry/run.mjs --api ./target/release/board-api`，在 Windows 請加 `.exe`。網站整合仍使用既有 YARP 與 React。
 
-目前提供未簽章的本機測試封裝。已在 Linux 操作視窗，Windows 與 macOS 的實機驗收待完成。詳見[功能與驗證紀錄](.dev/design/rust-board.md)。
+目前提供未簽章的本機測試封裝。已在 Linux 操作視窗，Windows 與 macOS 的實機驗收待完成。詳見[平台指令及實機清單](.dev/guides/rust-development.md#兩個平台的實機清單)與[功能驗證紀錄](.dev/design/rust-board.md)。
 
 ## 開發入口
 

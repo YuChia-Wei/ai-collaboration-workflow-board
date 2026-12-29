@@ -98,6 +98,8 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 | macOS Apple Silicon | Xcode Command Line Tools、rustup，於原生 ARM64 終端機建置。 | 目標 `aarch64-apple-darwin`。Finder 測試包為獨立 .app。 |
 | Debian 13／Ubuntu | 核心與 API 可用 build-essential、pkg-config 和 rustup。GUI 另備 X11 或 Wayland、libxkbcommon、OpenGL 驅動與繁中字型。 | X11 驗收套件清單見 [Rust CI](../.github/workflows/rust.yml)，含 Xvfb、xauth、xdotool 和 fonts-noto-cjk。檔案選擇可用 XDG Desktop Portal，也能直接輸入路徑。 |
 
+可依照 [Windows 與 macOS 實機清單](../.dev/guides/rust-development.md#兩個平台的實機清單)分別建置、解壓及操作，或查閱 [Linux 收尾回歸](../.dev/guides/rust-development.md#linux-收尾回歸)。
+
 ### 分開編譯與驗證
 
 ```sh

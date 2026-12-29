@@ -28,7 +28,7 @@ Cargo 將同一組 Domain、Application 分成模組，兩者都不參考 SQLite
 
 [HTTP 邊界比對](../../src/Tests/Conformance/Board/http-boundaries.mjs) 直接啟動兩個主機，見[重跑命令](../../src/README.md#兩個資料庫各自驗證)。路徑固定文字依大小寫不敏感的規則比對。輸入 GUID 的網址可用 D、N、B、P、X 格式，JSON 仍有原契約的型別限制。識別碼不做大小寫轉換。原文字串 `a/b`、`a%2Fb`、`a%2fb` 可以同時存在，取回時編碼斜線保留百分號及大小寫。[路徑測試](../../src/Tests/Conformance/Board/route-values.mjs)逐筆查工作識別碼及摘要，亦對每個資料空間用各自產生的游標驗完整分頁。先前逐字比對兩個隨機游標時會誤報兩筆差異。
 
-Linux Release 在 `56e496d` 的 3,047 筆成對請求都符合預期，包括[工具探索](../../src/Tests/Conformance/Board/mcp-contract.mjs)與[傳輸](../../src/Tests/Conformance/Board/mcp-transport.mjs)。MCP 的舊版用 `initialize`，新版用 `server/discover`。專案 Node SDK 預設使用 `2025-11-25`。固定 `2026-07-28` 並禁止回退時，Rust 修正前回傳 `-32601`，現在完成探索、列出待辦群組及讀回 8 張卡。測試各自核對主機名稱與版本格式，核對伺服器時間戳落在執行區間內。每一個 POST 只回一個事件或確認通知，沒有持久工作階段。工具名稱與標頭不符、通知或回應訊息都不能執行寫入。工具參數按原始 JSON 計 300,000 位元組，完整請求上限 1,048,576 位元組。
+Linux Release 在 `33b10ae` 的 3,047 筆成對請求都符合預期，包括[工具探索](../../src/Tests/Conformance/Board/mcp-contract.mjs)與[傳輸](../../src/Tests/Conformance/Board/mcp-transport.mjs)。MCP 的舊版用 `initialize`，新版用 `server/discover`。專案 Node SDK 預設使用 `2025-11-25`。固定 `2026-07-28` 並禁止回退時，Rust 修正前回傳 `-32601`，現在完成探索、列出待辦群組及讀回 8 張卡。測試各自核對主機名稱與版本格式，核對伺服器時間戳落在執行區間內。每一個 POST 只回一個事件或確認通知，沒有持久工作階段。工具名稱與標頭不符、通知或回應訊息都不能執行寫入。工具參數按原始 JSON 計 300,000 位元組，完整請求上限 1,048,576 位元組。
 
 產品工具另測 450 筆輸入，修正前有 57 筆不同。以不存在的產品呼叫 `board_planning_read`，Rust 回覆「找不到產品。」，.NET 的工具錯誤碼為 `product_not_found`。修正後兩邊都只讀觀察與工作，交付查詢會先核對篩選參數。規劃操作接受安全整數修訂，原生待辦與交付維持 32 位元繫結。全零的網址產品識別由規劃檢查產品是否存在，協作訊息中的外部參考仍按其契約查驗。原 450 筆與另一組 473 筆探索重跑各為零差異，兩組有重疊。固定回歸的 90 筆 MCP、3 筆直接規劃、9 筆工作狀態及摘要都已計入上述總數。
 
@@ -66,13 +66,13 @@ Linux X11 的 Xvfb 在 Release 連續六次通過，Wayland 亦通過。另以�
 
 另由管理者預先設定 [受託操作](../guides/desktop-participants.md)，以不同憑證逐一開啟一份工作。工作區先依身分範圍篩選待確認請求，再讀取內容。先前即使拒絕代送，仍會載入別人的資料，測試讀到 3 筆而預期僅 1 筆，且其他人的損壞資料會中斷讀取。修正後不同身分無法查看、重送或確認他人的操作。獨立審閱由 WorkRecords 在交易內核對文件歷來作者、定稿與預期修訂。管理者仍須確認現實中是不同人。
 
-`9d163b5` 的 Linux 工作區 148 項通過，含受託模式 7 項，關閉 GUI 特徵時其中 5 項仍可執行。[原生鍵盤核准](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)早期只靠固定等待，重跑曾逾時。改由視窗階段標題同步後，斷網、錯誤憑證、核對、強制中斷、查回與撤權連續五輪通過。另將 Windows GNU 版置於無網路的私人 Wine 前綴，從測試 HKLM 登入，鍵盤核准後工作修訂從 2 變成 3，核准人、事件及回條一致，確認後待確認意圖歸零。未核實機器 ACL、Windows 實機及 macOS。
+`34e7e66` 的 Linux 工作區 148 項通過，含受託模式 7 項，關閉 GUI 特徵時其中 5 項仍可執行。[原生鍵盤核准](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)早期只靠固定等待，重跑曾逾時。改由視窗階段標題同步後，斷網、錯誤憑證、核對、強制中斷、查回與撤權連續五輪通過。另將 Windows GNU 版置於無網路的私人 Wine 前綴，從測試 HKLM 登入，鍵盤核准後工作修訂從 2 變成 3，核准人、事件及回條一致，確認後待確認意圖歸零。未核實機器 ACL、Windows 實機及 macOS。
 
 重新取得焦點或三秒以上未繪製下一幀時，先停止顯示工作內容，再排入新的查核。修正前，撤權後的第一幀仍可讀到「關閉文件」，按 Ctrl + W 也會同時在輔助技術樹顯示「確認核准」和離開選項。現在[無頭測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/workspace/participant/tests.rs)核對兩者都不可見，舊動作不能沿用。閒置時間取單調時鐘與 UTC 經過時間中較長者，測試只推進 UTC 301 秒，再送先前的認領確認，修訂仍為 3 且無待確認操作。Linux 原生測試另在核對文件時暫停子程序，撤回授權後才繼續，連續三輪皆結束授權。這些結果沒有涵蓋作業系統真正休眠或視窗合成器保留的上次畫面。
 
 [兩人原生交接](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/handoff-linux.mjs)在前述私人 Xvfb 內，讓兩個執行綁定及工作區擁有者輪流開啟視窗。受託視窗用鍵盤和隔離剪貼簿。A 交回後強制終止，B 重開時不接管 A 的回條，A 查回並確認。B 重新承接後，擁有者以一般視窗寫入 C08，B 選取該版本完成 C14。過程只透過 UI 改動業務資料，每次操作以唯讀連線核對事件、修訂、回條及作者，最後從 A 的視窗重開。相同名稱的可攜紀錄保持原樣。
 
-首次執行在 B 的認領步驟等不到回條。查閱各次 Tab 的焦點後發現，交接內容使捲軸出現，多了一個可聚焦控制項。修正鍵盤路徑後，Linux `c88ad6a` Release 獨立桌面 2 項通過，再連續三輪各通過 2 項桌面及 2 項還原。工作修訂從 3 到 10，原回報、E1 和 B 的成果分別符合共用交接資料。輸入由協作範例和情境提供，成果預期另從 `expected` 核對。無頭測試另驗指定觀察時間、逐項引用、識別碼衝突保留草稿及縮小後確認按鈕的位置。這些均為合成資料，未核驗跨帳號或跨平台交接。
+首次執行在 B 的認領步驟等不到回條。查閱各次 Tab 的焦點後發現，交接內容使捲軸出現，多了一個可聚焦控制項。修正鍵盤路徑後，Linux `359ab63` Release 獨立桌面 2 項通過，再連續三輪各通過 2 項桌面及 2 項還原。工作修訂從 3 到 10，原回報、E1 和 B 的成果分別符合共用交接資料。輸入由協作範例和情境提供，成果預期另從 `expected` 核對。無頭測試另驗指定觀察時間、逐項引用、識別碼衝突保留草稿及縮小後確認按鈕的位置。這些均為合成資料，未核驗跨帳號或跨平台交接。
 
 ## DT-09 單一 namespace 交換
 
@@ -106,11 +106,11 @@ Debian 13 x86_64、獨立 Xvfb、私有 D-Bus 和無網路的程序空間。使�
 
 ## 桌面分項證據
 
-以下是 Linux x86_64 的分項觀察，僅說明實際走過的入口。案例與驗收條件仍由 [DT-01～11](../specs/tests/desktop.test-spec.md) 管理。對照點 `cf6832f` 的 `cargo test -p board-desktop -p desktop-tests` 通過 44 項，`4e4a0fb` 的 Workspace 預設與無 GUI 各通過 91、67 項，兩組重疊。
+以下是 Linux x86_64 的分項觀察，僅說明實際走過的入口。案例與驗收條件仍由 [DT-01～11](../specs/tests/desktop.test-spec.md) 管理。對照點 `c777b4c` 的 `cargo test -p board-desktop -p desktop-tests` 通過 44 項，`4818e85` 的 Workspace 預設與無 GUI 各通過 91、67 項，兩組重疊。
 
 | 案例 | Linux 上觀察到的結果及重現入口 | 覆蓋限制 |
 | --- | --- | --- |
-| DT-01 | `25524cf` 的 [package-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs) 在 Xvfb 解壓並啟動 `cf6832f` 的程式。程式取得空 PATH、新 HOME、預設資料位置。XTEST 以鍵盤建立兩個 Clinic，跨啟動仍有兩個 ID、各一筆回條。程序抽樣無 IP socket、CoreCLR、hostfxr 或 libnode。 | 另有[隔離建置與執行](#dt-01-隔離建置與執行)。抽查不能排除所有短暫連線，尚缺簽章與乾淨實機安裝。 |
+| DT-01 | `1cb7355` 的 [package-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs) 在 Xvfb 解壓並啟動 `c777b4c` 的程式。程式取得空 PATH、新 HOME、預設資料位置。XTEST 以鍵盤建立兩個 Clinic，跨啟動仍有兩個 ID、各一筆回條。程序抽樣無 IP socket、CoreCLR、hostfxr 或 libnode。 | 另有[隔離建置與執行](#dt-01-隔離建置與執行)。抽查不能排除所有短暫連線，尚缺簽章與乾淨實機安裝。 |
 | DT-02 | [navigation.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs) 延遲甲的讀取，清單同名，切到乙後看不到甲的「排班」。修正前因讀取停用切換而失敗。關窗前未送出的草稿不寫入。 | 無圖形測試注入 egui 輸入，作業系統前景切換另驗。 |
 | DT-03 | [registry_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) 在真實雙窗連續跑六次。先建立第三個同名產品，兩窗以修訂 1 送出早診及晚診。晚診衝突時保有輸入並顯示早診。關窗重開維持修訂 2，待辦及行事曆均為 0。另驗第二程序退出碼 1。 | UI 先後送出，並行競爭見 PR-02。Xvfb 使用軟體繪圖。 |
 | DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
@@ -138,9 +138,9 @@ egui 會在視窗間共用拖曳資料，業務上的卡片識別碼只在產品
 
 ## DT-01 隔離建置與執行
 
-在 Debian 13 x64 用 [bubblewrap 驗收工具](../../src/Tooling/Architecture/standalone-linux.mjs)重新建置 `3d7ca35` 的兩個產品。第一次隔離環境漏掛 Debian 連結的 Linux UAPI 標頭，SQLite 在編譯時找不到 `asm/types.h`。補上唯讀標頭目錄後，從空白產物目錄以 `cargo build --release --frozen` 完成兩個產品和桌面測試程式。外層以 Node 列出輸入並執行工具。內層編譯環境斷網，只提供已下載的套件、Rust 和 C 建置依賴、受版控的 Rust 原始碼、清單及共用 JSON，不掛入 .NET、Node、資料庫或先前的產物。見[重跑方式](../../src/README.md#linux-獨立性驗收)。
+在 Debian 13 x64 用 [bubblewrap 驗收工具](../../src/Tooling/Architecture/standalone-linux.mjs)重新建置 `4222410` 的兩個產品。第一次隔離環境漏掛 Debian 連結的 Linux UAPI 標頭，SQLite 在編譯時找不到 `asm/types.h`。補上唯讀標頭目錄後，從空白產物目錄以 `cargo build --release --frozen` 完成兩個產品和桌面測試程式。外層以 Node 列出輸入並執行工具。內層編譯環境斷網，只提供已下載的套件、Rust 和 C 建置依賴、受版控的 Rust 原始碼、清單及共用 JSON，不掛入 .NET、Node、資料庫或先前的產物。見[重跑方式](../../src/README.md#linux-獨立性驗收)。
 
-在工作樹繼續改程式時，原先逐檔掛入工作樹的建置曾將較早的紀錄核心和較新的 API 一同編譯，發生 E0599。現在先記錄啟動時的 HEAD，再用 Git 取出同一提交內的程式、字型和驗收檔。重新以 `31cb0b5` 從空目錄建置兩個產品及 `registry_check`，分別耗時 4 分 9 秒和 1 分 44 秒。以下直接 HTTP 與原生視窗測試都通過。這是隔離驗證時間，未用於比較一般建置時間。
+在工作樹繼續改程式時，原先逐檔掛入工作樹的建置曾將較早的紀錄核心和較新的 API 一同編譯，發生 E0599。現在先記錄啟動時的 HEAD，再用 Git 取出同一提交內的程式、字型和驗收檔。重新以 `6af9eff` 從空目錄建置兩個產品及 `registry_check`，分別耗時 4 分 9 秒和 1 分 44 秒。以下直接 HTTP 與原生視窗測試都通過。這是隔離驗證時間，未用於比較一般建置時間。
 
 - 直接 HTTP 只提供指定 Rust API、Node、必要系統函式庫和原始 PR 執行器。PR-01～03、ReadOnly 通過，驗證多次啟動、雙窗競爭所需的寫入行為與回條。沒有 YARP、React、瀏覽器或 .NET。
 - `registry_check` 在獨立 Xvfb 開原生雙窗。僅掛入該執行檔和系統相依，無網路服務。通過同名切換、改名衝突和重開資料驗收。
@@ -156,7 +156,7 @@ egui 會在視窗間共用拖曳資料，業務上的卡片識別碼只在產品
 
 ### Linux 上的 Apple Silicon 交叉檢查
 
-2026-12-29，產品樹 `f73c544`，Rust 1.101.0，目標 `aarch64-apple-darwin`。沒有 Xcode、Apple SDK 或授權簽章憑證。使用 Zig 0.15.2 的 Darwin 系統標頭和編譯工具。先用臨時 shell 包裝把 cc-rs 傳給 Clang 的 `--target=arm64-apple-macosx` 移除，其餘參數原樣傳給 `zig cc -target aarch64-macos.12.0`，封存工具用 `zig ar`。第一次不轉換引數時，Zig 對 SQLite 回報 `unknown architecture: 'arm64'`。建置環境為 `MACOSX_DEPLOYMENT_TARGET=12.0`，設定 `CC_aarch64_apple_darwin`、`CXX_aarch64_apple_darwin`、`AR_aarch64_apple_darwin` 和 `CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER` 指向對應的臨時工具。這些設定不進入正常產品建置。
+2026-12-29，產品樹 `f505639`，Rust 1.101.0，目標 `aarch64-apple-darwin`。沒有 Xcode、Apple SDK 或授權簽章憑證。使用 Zig 0.15.2 的 Darwin 系統標頭和編譯工具。先用臨時 shell 包裝把 cc-rs 傳給 Clang 的 `--target=arm64-apple-macosx` 移除，其餘參數原樣傳給 `zig cc -target aarch64-macos.12.0`，封存工具用 `zig ar`。第一次不轉換引數時，Zig 對 SQLite 回報 `unknown architecture: 'arm64'`。建置環境為 `MACOSX_DEPLOYMENT_TARGET=12.0`，設定 `CC_aarch64_apple_darwin`、`CXX_aarch64_apple_darwin`、`AR_aarch64_apple_darwin` 和 `CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER` 指向對應的臨時工具。這些設定不進入正常產品建置。
 
 | 操作 | 實際結果 |
 | --- | --- |
@@ -180,7 +180,7 @@ Debian 13、Xvfb、Fcitx 5.1.12、新酷音 5.1.7、libchewing 0.9.1。英文和
 
 ### Linux 多視窗讀屏
 
-DT-02、05、06。由 [egui 的介面樹](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/atspi.rs)接至系統 AT-SPI。eframe 0.33.3 的 glow 主機只替主窗啟動 AccessKit，0.34.3 和 0.38.1 的同一路徑也只建立主窗 adapter。`f2e8681` 的原生視窗測試能在程序內分別觀察兩份介面樹，對照 X11 的兩扇實際視窗，系統卻只有一個 frame。以同一執行檔重跑新測試，在等待第二個 frame 逾時。
+DT-02、05、06。由 [egui 的介面樹](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform/atspi.rs)接至系統 AT-SPI。eframe 0.33.3 的 glow 主機只替主窗啟動 AccessKit，0.34.3 和 0.38.1 的同一路徑也只建立主窗 adapter。`88df1cb` 的原生視窗測試能在程序內分別觀察兩份介面樹，對照 X11 的兩扇實際視窗，系統卻只有一個 frame。以同一執行檔重跑新測試，在等待第二個 frame 逾時。
 
 Linux 保留 egui-winit 的 AccessKit 輸出，改由桌面主機為每個視窗建立 accesskit_unix 0.17.2 adapter。即時繪製副窗會先於主窗完成，Unix adapter 依遞增識別順序查找視窗。曾在同程序第二次開啟主窗時觸發查找失敗並中止。現在收齊一輪的輸出後，依原生視窗建立順序發布。每扇窗的動作佇列只存活至該窗關閉。晚到的訊息不能使用相同視窗位置操作下一份草稿。關窗時先移除焦點再撤下整份介面樹。若只解除應用登錄，舊按鈕雖已拒絕操作，連線仍每關一窗留下一個失效物件。
 
@@ -240,7 +240,7 @@ Windows GNU 版在只提供 DejaVu 的 Wine 10、Xvfb 環境中，原本首頁�
 
 後續以 42 層堆疊重跑三輪開關，確認上面的 360 bytes 都發生於 X11 初始化，分別經過 XkbCommonX11、Xcursor、Xlib 及 XInput2。檢查發現最早的量測在建立視窗前已啟動 Worker，而正式產品是在 eframe 初始化後才啟動。現保留最初的啟動順序為 `--early-worker`，`--workspace` 採用正式順序。這項修正只改量測程式。
 
-用 `dc80c1b` 產品搭配修正版，在相同 Linux Xvfb、softpipe、Memcheck 3.24.0 下，每種模式 2 輪開關。正式順序與空白對照各有 1,052 bytes 確定遺失，提前啟動組仍為 1,412 bytes。三組間接遺失均為 107,072 bytes，可能遺失 638,545 bytes，皆有兩個額外描述符，皆回 31。共同的三筆配置由 GLX 初始化進入 Mesa。原本的差額隨執行緒啟動順序而變動，沒有證據把它算成每次打開工作區的資料遺失。另在不掛 Memcheck 時三組分別完成 32 輪，結束後工作區均能重開。沒有增加忽略規則。仍須在目標作業系統及實體顯示卡量測。
+用 `e3e4828` 產品搭配修正版，在相同 Linux Xvfb、softpipe、Memcheck 3.24.0 下，每種模式 2 輪開關。正式順序與空白對照各有 1,052 bytes 確定遺失，提前啟動組仍為 1,412 bytes。三組間接遺失均為 107,072 bytes，可能遺失 638,545 bytes，皆有兩個額外描述符，皆回 31。共同的三筆配置由 GLX 初始化進入 Mesa。原本的差額隨執行緒啟動順序而變動，沒有證據把它算成每次打開工作區的資料遺失。另在不掛 Memcheck 時三組分別完成 32 輪，結束後工作區均能重開。沒有增加忽略規則。仍須在目標作業系統及實體顯示卡量測。
 
 在安裝匹配的 Valgrind、libc6-dbg 和 Xvfb 的 Linux x86_64 可從 `src` 重跑。旗標將確定遺失、無效存取或描述符錯誤回報為非零。請分別保存退出碼。
 
@@ -257,7 +257,7 @@ done
 
 ### Wayland 與視窗存活量
 
-相同 Memcheck 與 softpipe，換成 Weston 14.0.2 無頭 pixman 合成器，以 `7fb9aaf` 的視窗測試各開關 2 次。正常工作區、空白對照、提早啟動三組都完成操作，但皆為退出碼 31。三組確定和間接遺失均為零，可能遺失依序為 637,505、637,505、3,999,353 bytes。後續用 `--show-leak-kinds=definite,possible` 重測提早啟動，為 637,505 bytes，沒有穩定重現差額。每組均有一個未關閉的描述符，堆疊從 eframe 的共用事件迴圈經過 winit 到 calloop 的 `make_ping`。沒有發現越界讀寫。沒有新增抑制規則，仍保留失敗結果。
+相同 Memcheck 與 softpipe，換成 Weston 14.0.2 無頭 pixman 合成器，以 `d2542f3` 的視窗測試各開關 2 次。正常工作區、空白對照、提早啟動三組都完成操作，但皆為退出碼 31。三組確定和間接遺失均為零，可能遺失依序為 637,505、637,505、3,999,353 bytes。後續用 `--show-leak-kinds=definite,possible` 重測提早啟動，為 637,505 bytes，沒有穩定重現差額。每組均有一個未關閉的描述符，堆疊從 eframe 的共用事件迴圈經過 winit 到 calloop 的 `make_ping`。沒有發現越界讀寫。沒有新增抑制規則，仍保留失敗結果。
 
 在只供測試的 Linux 帳號使用上段 `opts` 及軟體繪圖設定，可分別重跑。等 Weston 建好通訊端後，在同一份環境執行第二段命令。
 
@@ -291,11 +291,11 @@ for mode in control workspace; do
 done
 ```
 
-以 `ee1196c` 的桌面程式、上述配置計數器量測。第 200 → 1,000 次關閉副窗，X11 工作區從 42,650,493 bytes、1,679 筆增至 43,616,893 bytes、5,679 筆。Wayland 工作區從 42,649,346 bytes、1,911 筆增至 43,609,602 bytes、5,911 筆。兩組空白視窗也增加約 250 KiB，筆數分別維持 512、723。SQLite 在每次取樣皆為零。整個主窗退出事件迴圈後，X11 工作區第一輪 103,164 bytes，第 96 輪 109,212 bytes，均 84 筆。即使重開後工作區能重新取得鎖，長時間保留主窗的情形仍要查明。
+以 `2f3ff1e` 的桌面程式、上述配置計數器量測。第 200 → 1,000 次關閉副窗，X11 工作區從 42,650,493 bytes、1,679 筆增至 43,616,893 bytes、5,679 筆。Wayland 工作區從 42,649,346 bytes、1,911 筆增至 43,609,602 bytes、5,911 筆。兩組空白視窗也增加約 250 KiB，筆數分別維持 512、723。SQLite 在每次取樣皆為零。整個主窗退出事件迴圈後，X11 工作區第一輪 103,164 bytes，第 96 輪 109,212 bytes，均 84 筆。即使重開後工作區能重新取得鎖，長時間保留主窗的情形仍要查明。
 
 ### 結束副窗後不保留舊編輯資料
 
-`76eded3` 將視窗元件資料歸還個別視窗後，相同 X11 工作區測試從第 200 次的 880 筆到第 1,000 次的 1,680 筆，每次仍多一筆。egui 0.33 的焦點資料會沿用 viewport ID。現在只有在應用程式已移除視窗，且 winit 輸入也不再列出該窗後，才可再次使用它的 ID。新窗自有選取、焦點、編輯狀態及回覆通道。正式入口與視窗診斷共用[識別碼選取](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform.rs)。
+`4ccf5b0` 將視窗元件資料歸還個別視窗後，相同 X11 工作區測試從第 200 次的 880 筆到第 1,000 次的 1,680 筆，每次仍多一筆。egui 0.33 的焦點資料會沿用 viewport ID。現在只有在應用程式已移除視窗，且 winit 輸入也不再列出該窗後，才可再次使用它的 ID。新窗自有選取、焦點、編輯狀態及回覆通道。正式入口與視窗診斷共用[識別碼選取](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/platform.rs)。
 
 以下數字取自重新執行上述配置量測。各組從第 200 到 1,000 次逐次取樣，共 801 筆。描述符不含列舉自身。SQLite 取樣時均無存活配置。
 
@@ -330,13 +330,13 @@ Linux 8 項工作區測試通過。Windows GNU 交叉編譯後在 Wine 10 執行
 
 ### 原地覆寫與版本遷移
 
-僅靠檔案編號無法偵測原地覆寫。在 `ec8f8b8` 從第一個空 Web 庫建立產品，另一個空 Web 庫建立完全相同的產品及回條。在兩次請求之間用第二份內容寫回第一個路徑，原程序的查詢與改名均回 200，表示舊程序仍可改動新資料。現以版本遷移在 Web 第 8 版、桌面第 10 版各建立單筆 `board_instance`，由 SQLite 產生 16 bytes，供辨認資料空間使用，不作認證憑據，也不參與領域修訂。每次新連線的主檔預檢及實際交易均比對該值。已有此版本而遺失資料列時會停止開啟。升級前請關閉所有程序並保留完整備份，舊版程式會拒絕升級後的資料庫。
+僅靠檔案編號無法偵測原地覆寫。在 `5b28e74` 從第一個空 Web 庫建立產品，另一個空 Web 庫建立完全相同的產品及回條。在兩次請求之間用第二份內容寫回第一個路徑，原程序的查詢與改名均回 200，表示舊程序仍可改動新資料。現以版本遷移在 Web 第 8 版、桌面第 10 版各建立單筆 `board_instance`，由 SQLite 產生 16 bytes，供辨認資料空間使用，不作認證憑據，也不參與領域修訂。每次新連線的主檔預檢及實際交易均比對該值。已有此版本而遺失資料列時會停止開啟。升級前請關閉所有程序並保留完整備份，舊版程式會拒絕升級後的資料庫。
 
 修正後 HTTP 兩次均回 503，全目錄雜湊不變，停掉舊程序再啟動才讀到替換後的結果。桌面在同樣情況不能列出別人的待確認內容或寫入新意圖。[升級測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)重現第 2 版升至現行版本，另外讓第 10 版建表失敗，核對原檔位元組、排除原因再恢復。資料庫識別不會偵測同一份備份回寫至同一檔案的所有情況，不支援在程序運作期間還原或切換資料。
 
 ### 事件與回條不可分離
 
-從 `8d579b5` 建立的測試庫分別替換還原回條的產品 ID、一般工作回條的工作 ID，以及事件命令的標題。原先查詢會交出錯誤結果。現在[還原回條](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust/src/portable.rs)重建完整預期欄位，含目標產品、namespace、操作、原指派、套件摘要和截止序號。[工作紀錄](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/application.rs)由原始事件核對命令摘要、操作者、識別與修訂，區分人工和可攜回條。SQLite 在同一交易讀取兩筆，只剩一筆、資訊不符或額外欄位均當作資料不完整，不能直接當成新命令或清除待確認意圖。這些檢查辨認局部損壞，不能抵抗有權同步改寫整份資料庫的人。
+從 `8e1755e` 建立的測試庫分別替換還原回條的產品 ID、一般工作回條的工作 ID，以及事件命令的標題。原先查詢會交出錯誤結果。現在[還原回條](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust/src/portable.rs)重建完整預期欄位，含目標產品、namespace、操作、原指派、套件摘要和截止序號。[工作紀錄](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/application.rs)由原始事件核對命令摘要、操作者、識別與修訂，區分人工和可攜回條。SQLite 在同一交易讀取兩筆，只剩一筆、資訊不符或額外欄位均當作資料不完整，不能直接當成新命令或清除待確認意圖。這些檢查辨認局部損壞，不能抵抗有權同步改寫整份資料庫的人。
 
 Web 第 9 版、桌面第 11 版對 `record_events` 的範圍與頂層操作識別建立唯一索引，不必逐份讀取附加原文來辨認新操作。[升級測試](../../src/Tests/WorkRecords/WorkRecords.Tests.Rust/tests/human.rs)在 Web 8 的測試資料重複加入同一事件，升級失敗後原檔位元組相同。排除測試重複項後查詢使用新索引，即使兩個合法識別在內嵌 NUL 後才不同，也能分別取回。另以升級前的 Release 範例生成桌面第 10 版，匯出一份兩個事件的可攜紀錄，換新版開啟後升至 11，逐欄比對整份 payload 及摘要相同。兩次啟動均用同一個暫存工作區。
 
@@ -488,7 +488,7 @@ HTTP 和 MCP 清單仍以頁長及上一頁的末筆 ID 對應隨機游標。首
 
 ```bash
 set -eo pipefail
-old=af9b9e7b1344953993e3ce8fba5e639dff8b18fc
+old=4378d8918b6b2b2eb9faf09013317cb9405682f8
 scratch=$(mktemp -d)
 git -C .. archive "$old" src LICENSE | tar -x -C "$scratch"
 (cd "$scratch/src" && node Tooling/Desktop/rust-package.mjs --output "$scratch/earlier")
@@ -498,7 +498,7 @@ node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs "$scratch"/n
 
 [隔離啟動器](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs)仍執行原本的兩個同名產品和排他驗收。[更新案例](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-upgrade.mjs)另開暫存 HOME，用舊版 UI 建立產品。在測試庫攔下清除意圖的交易，待出現核對畫面後終止舊程序，移除測試觸發器才離線複製整個資料目錄。先移除舊程式檔案，解壓新版到原處並由預設位置重開。比對各資料表的列、帳號綁定、檔案權限、原意圖和回條。按 Tab、Enter 核對時只清除該筆意圖。換回舊安裝檔會以退出碼 1 拒絕開啟，資料檔和鎖檔的 SHA-256 均不改變。把舊備份復原到另一個空白目錄，可在原版核對同一操作。最後重裝新版再移除程式，使用者資料和備份都留在程式目錄之外，測試結束才由啟動器清理。
 
-Debian x86_64 以 `af9b9e7`（桌面 11）與 `8d63a0b`（桌面 12）驗證 30 張表，普通 Xvfb、隔離網路和程序的 Xvfb 各通過一次。兩個 ZIP 分別 12,103,570 和 12,363,722 bytes。另一次以開發中留存的桌面 10 測試包重跑兩種環境也通過。這裡的移除指刪除解壓出的程式目錄。沒有安裝系統套件，未驗 Windows 安裝程式、macOS 簽章或系統自動更新。
+Debian x86_64 以 `4378d89`（桌面 11）與 `bc351b5`（桌面 12）驗證 30 張表，普通 Xvfb、隔離網路和程序的 Xvfb 各通過一次。兩個 ZIP 分別 12,103,570 和 12,363,722 bytes。另一次以開發中留存的桌面 10 測試包重跑兩種環境也通過。這裡的移除指刪除解壓出的程式目錄。沒有安裝系統套件，未驗 Windows 安裝程式、macOS 簽章或系統自動更新。
 
 ### 工作區檔案權限
 
