@@ -1,9 +1,6 @@
 use crate::{Board, OpenError, Space};
 use rusqlite::{Transaction, params};
-use std::{
-    fs::{self, File},
-    path::Path,
-};
+use std::{fs, path::Path};
 
 /// The intent journal shares the same physical file and backup boundary as the
 /// desktop board. Each put/delete is a separate durable commit.
@@ -46,6 +43,13 @@ impl Session {
                 return Err(OpenError::Unsupported);
             }
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if dir_info.file_attributes() & 0x400 != 0 {
+                return Err(OpenError::Unsupported);
+            }
+        }
         let lock_path = dir.join("workflow-rust.lock");
         let db_path = dir.join("desktop-rust.sqlite");
         for path in [&lock_path, &db_path] {
@@ -69,22 +73,14 @@ impl Session {
         if !lock_path.try_exists()? && fs::read_dir(dir)?.next().is_some() {
             return Err(OpenError::Unsupported);
         }
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(lock_path)?;
-        lock.try_lock().map_err(|err| match err {
-            fs::TryLockError::WouldBlock => OpenError::Busy,
-            fs::TryLockError::Error(e) => OpenError::File(e),
-        })?;
+        let lease = sqlite_support::FileLease::acquire(&lock_path)?;
+        let mut lock = lease.file();
         let first = lock.metadata()?.len() == 0;
         if !first {
             use std::io::Read;
             let mut marker = [0u8];
             if lock.metadata()?.len() != 1
-                || (&lock).read_exact(&mut marker).is_err()
+                || lock.read_exact(&mut marker).is_err()
                 || marker != [0]
                 || !db_path.is_file()
                 || db_path.metadata()?.len() < 100
@@ -105,7 +101,7 @@ impl Session {
             lock.sync_all()?
         }
         // Clones retained by background jobs must not outlive the exclusive lease.
-        board.desktop_lock = Some(std::sync::Arc::new(lock));
+        board.database.retain_lease(lease)?;
         let principal: String = board.database.read(|tx| {
             Ok(tx.query_row(
                 "SELECT principal FROM desktop_account WHERE singleton=1",

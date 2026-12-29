@@ -36,7 +36,6 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub struct Board {
     database: Database,
-    desktop_lock: Option<std::sync::Arc<std::fs::File>>,
 }
 impl Board {
     pub fn web(path: &Path) -> Result<Self, OpenError> {
@@ -58,14 +57,13 @@ impl Board {
         }
         Ok(Self {
             database: Database::open(path, space, &steps)?,
-            desktop_lock: None,
         })
     }
     pub fn records<'a>(&'a self, access: &'a work_records::Access) -> records_sqlite::Records<'a> {
         records_sqlite::Records {
             database: &self.database,
             access,
-            desktop: self.desktop_lock.is_some(),
+            desktop: self.database.is_exclusive(),
         }
     }
     pub fn export_records(

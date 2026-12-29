@@ -1,4 +1,6 @@
+mod identity;
 pub mod snapshots;
+pub use identity::FileLease;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{
     path::{Path, PathBuf},
@@ -61,6 +63,8 @@ pub type Migration = fn(&Transaction<'_>) -> rusqlite::Result<()>;
 #[derive(Clone, Debug)]
 pub struct Database {
     path: PathBuf,
+    identity: identity::Identity,
+    lease: Option<std::sync::Arc<FileLease>>,
     space: Space,
     version: usize,
 }
@@ -79,20 +83,30 @@ impl Database {
             .ok_or(Error::Unsupported)?
             .canonicalize()?
             .join(path.file_name().ok_or(Error::Unsupported)?);
-        let new_file = match std::fs::symlink_metadata(&path) {
-            Ok(info) if info.is_file() => info.len() == 0,
-            Ok(_) => return Err(Error::Unsupported),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
-            Err(e) => return Err(e.into()),
+        let existing = match identity::inspect(&path) {
+            Ok(info) => Some(info),
+            Err(Error::File(e)) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
         };
+        let new_file = existing.is_none_or(|(_, length)| length == 0);
+        if !new_file {
+            Self::check_file_owner(&path, space, migrations.len())?;
+        }
+        let mut connection = Self::connect(&path, new_file)?;
+        let (identity, _) = identity::inspect(&path)?;
+        if existing.is_some_and(|(key, _)| key != identity) {
+            return Err(Error::Unsupported);
+        }
         let db = Self {
             path,
+            identity,
+            lease: None,
             space,
             version: migrations.len(),
         };
-        let mut connection = db.connect(new_file)?;
         // Check ownership before executing any DDL. Serialize concurrent first opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        db.check_path()?;
         let (owner, version) = metadata(&tx)?;
         if new_file
             && owner == 0
@@ -114,8 +128,8 @@ impl Database {
     /// A normal SQLite read can first roll back a hot journal. Even that recovery
     /// belongs to the owning application. Inspect just the main file without
     /// recovery, then recheck within the real transaction before migrating.
-    fn check_file_owner(&self) -> Result<(), Error> {
-        let mut uri = url::Url::from_file_path(&self.path).map_err(|_| Error::Unsupported)?;
+    fn check_file_owner(path: &Path, space: Space, current: usize) -> Result<(), Error> {
+        let mut uri = url::Url::from_file_path(path).map_err(|_| Error::Unsupported)?;
         uri.set_query(Some("immutable=1"));
         let db = Connection::open_with_flags(
             uri.as_str(),
@@ -125,31 +139,47 @@ impl Database {
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         let (owner, version) = metadata(&db)?;
-        if owner != self.space as i32 || !(1..=self.version).contains(&version) {
+        if owner != space as i32 || !(1..=current).contains(&version) {
             return Err(Error::Unsupported);
         }
         Ok(())
     }
 
-    fn connect(&self, create: bool) -> Result<Connection, Error> {
+    fn connect(path: &Path, create: bool) -> Result<Connection, Error> {
         let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX
             | OpenFlags::SQLITE_OPEN_NOFOLLOW;
         if create {
             flags |= OpenFlags::SQLITE_OPEN_CREATE;
-        } else {
-            // A long-lived host opens a fresh connection per operation. Its path
-            // can refer to a different database since the last transaction.
-            if !self.path.symlink_metadata()?.is_file() {
-                return Err(Error::Unsupported);
-            }
-            self.check_file_owner()?;
         }
-        let conn = Connection::open_with_flags(&self.path, flags)?;
+        let conn = Connection::open_with_flags(path, flags)?;
         conn.busy_timeout(Duration::from_secs(3))?;
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "synchronous", "FULL")?;
         Ok(conn)
+    }
+
+    pub fn retain_lease(&mut self, lease: FileLease) -> Result<(), Error> {
+        if self.lease.is_some() || !matches!(self.space, Space::Desktop) {
+            return Err(Error::Unsupported);
+        }
+        lease.check()?;
+        self.lease = Some(std::sync::Arc::new(lease));
+        Ok(())
+    }
+
+    pub fn is_exclusive(&self) -> bool {
+        self.lease.is_some()
+    }
+
+    fn check_path(&self) -> Result<(), Error> {
+        if let Some(lease) = &self.lease {
+            lease.check()?;
+        }
+        if identity::inspect(&self.path)?.0 != self.identity {
+            return Err(Error::Unsupported);
+        }
+        Ok(())
     }
 
     pub fn read<T>(
@@ -174,9 +204,12 @@ impl Database {
         adapt: fn(Error) -> E,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let mut db = self.connect(false).map_err(adapt)?;
+        self.check_path().map_err(adapt)?;
+        Self::check_file_owner(&self.path, self.space, self.version).map_err(adapt)?;
+        let mut db = Self::connect(&self.path, false).map_err(adapt)?;
         let sql = |e| adapt(Error::from(e));
         let tx = db.transaction_with_behavior(mode).map_err(sql)?;
+        self.check_path().map_err(adapt)?;
         if metadata(&tx).map_err(sql)? != (self.space as i32, self.version) {
             return Err(adapt(Error::Unsupported));
         }

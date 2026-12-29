@@ -133,3 +133,71 @@ fn closing_windows_during_queued_writes_releases_the_store_without_losing_receip
             .is_empty()
     );
 }
+
+#[test]
+fn a_live_workspace_does_not_follow_a_replacement_of_the_same_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let owner = Session::open(dir.path()).unwrap();
+    let other_owner = Session::open(other.path()).unwrap().principal().to_owned();
+    let db = dir.path().join("desktop-rust.sqlite");
+    let old = dir.path().join("original.sqlite");
+    let snapshot = fs::read(other.path().join("desktop-rust.sqlite")).unwrap();
+    assert_ne!(owner.principal(), other_owner);
+
+    fs::rename(&db, &old).unwrap();
+    fs::write(&db, &snapshot).unwrap();
+    let write = owner.remember("reg", "test", "original owner");
+    let read = owner.pending_counts();
+    assert!(matches!(write, Err(OpenError::Unsupported)), "{write:?}");
+    assert!(matches!(read, Err(OpenError::Unsupported)), "{read:?}");
+    assert_eq!(fs::read(&db).unwrap(), snapshot);
+
+    fs::remove_file(&db).unwrap();
+    fs::rename(&old, &db).unwrap();
+    assert!(owner.pending_counts().unwrap().is_empty());
+}
+
+#[test]
+fn replacing_a_live_lease_does_not_give_two_sessions_write_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = Session::open(dir.path()).unwrap();
+    let lock = dir.path().join("workflow-rust.lock");
+    fs::rename(&lock, dir.path().join("stale.lock")).unwrap();
+    fs::write(&lock, [0]).unwrap();
+    let next = Session::open(dir.path()).unwrap();
+    next.remember("reg", "next", "new owner").unwrap();
+
+    let stale = owner.remember("reg", "old", "old owner");
+    assert!(matches!(stale, Err(OpenError::Unsupported)), "{stale:?}");
+    assert!(matches!(
+        owner.pending_counts(),
+        Err(OpenError::Unsupported)
+    ));
+    assert_eq!(next.pending_counts().unwrap(), vec![("reg".to_owned(), 1)]);
+}
+
+#[test]
+fn hard_links_to_the_lock_and_database_are_rejected_even_while_open() {
+    for file in ["workflow-rust.lock", "desktop-rust.sqlite"] {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let owner = Session::open(dir.path()).unwrap();
+        let alias = outside.path().join(file);
+        fs::hard_link(dir.path().join(file), &alias).unwrap();
+        let write = owner.remember("reg", "id", "payload");
+        drop(owner);
+
+        assert!(
+            matches!(write, Err(OpenError::Unsupported)),
+            "{file}: {write:?}"
+        );
+        assert!(matches!(
+            Session::open(dir.path()),
+            Err(OpenError::Unsupported)
+        ));
+        fs::remove_file(alias).unwrap();
+        let reopened = Session::open(dir.path()).unwrap();
+        assert!(reopened.pending_counts().unwrap().is_empty());
+    }
+}
