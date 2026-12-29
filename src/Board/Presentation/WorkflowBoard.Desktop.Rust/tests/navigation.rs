@@ -1139,3 +1139,46 @@ fn dragging_siblings_and_the_move_button_use_the_same_persisted_order() {
         .collect();
     assert_eq!(tasks, [earlier, later]);
 }
+
+#[test]
+fn a_slow_read_does_not_steal_the_next_product_click_or_apply_to_the_new_product() {
+    let (_dir, work, id) = fixture();
+    let other = Uuid::new_v4();
+    let peer = Change {
+        product_id: other,
+        action: ProductAction::Create,
+        request: Request {
+            operation_id: Uuid::new_v4(),
+            expected_revision: 0,
+            name: "門診".into(),
+        },
+    };
+    assert!(work.change(&peer).unwrap().accepted);
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.window.selected = Some(id);
+    // Delay the queued backlog read, after the directory has already become interactive.
+    let (allow, wait) = std::sync::mpsc::channel();
+    let paused = worker.schedule(move |_| wait.recv_timeout(Duration::from_secs(8)));
+    ui.sees("2 個");
+    ui.frame(vec![]);
+    let button = ui
+        .nodes
+        .iter()
+        .find(|(_, n)| {
+            n.role() == Role::Button
+                && Screen::name(n).ends_with(&other.to_string()[32..])
+                && Screen::name(n).contains(&other.to_string()[..8])
+        })
+        .unwrap();
+    assert!(!button.1.is_disabled(), "a read must not disable switching");
+    ui.act(button.0, Action::Click);
+    assert_eq!(ui.window.selected, Some(other));
+    allow.send(()).unwrap();
+    paused.recv().unwrap().unwrap();
+    ui.sees("新增 Epic 開始分解需求");
+    assert!(!ui.nodes.iter().any(|(_, n)| Screen::name(n) == "排班"));
+    ui.click(&id.to_string()[..8]);
+    ui.sees("排班");
+    assert_eq!(ui.window.selected, Some(id));
+}

@@ -7,7 +7,7 @@ mod workflow;
 use super::{
     planning,
     views::{RED, TEAL, panel, primary, tag},
-    windows::Worker,
+    windows::{InFlight, Worker},
     workspace::{Intent, Result},
 };
 use board_composition::PlanningSnapshot;
@@ -48,7 +48,7 @@ pub struct Pane {
     delivery: deliveries::Tracker,
     records: records::Journal,
     archive: archive::Sources,
-    reply: Option<Receiver<Result<Answer>>>,
+    reply: Option<InFlight<Result<Answer>>>,
     data: Option<Box<Data>>,
     retry: Option<Intent>,
     pub refresh: bool,
@@ -191,23 +191,28 @@ impl Pane {
             || self.delivery.editing()
             || self.records.editing()
             || self.archive.editing()
-            || self.reply.is_some()
+            || self.reply.as_ref().is_some_and(InFlight::blocks_switch)
             || self.data.as_ref().is_some_and(|d| !d.pending.is_empty())
     }
     fn load(&mut self, worker: &Worker, id: Uuid, ack: Option<(Box<Intent>, Value)>) {
         self.refresh = false;
-        self.reply = Some(worker.schedule(move |workspace| {
+        let waiting = if ack.is_some() {
+            InFlight::Settling
+        } else {
+            InFlight::Reading
+        };
+        self.reply = Some(waiting(worker.schedule(move |workspace| {
             if let Some((intent, r)) = ack {
                 workspace.acknowledge(&intent, &r)?
             }
             let board = std::sync::Arc::new(workspace.snapshot(id)?);
             let pending = workspace.intents(id)?;
             Ok(Answer::Read(Box::new(Data { board, pending })))
-        }))
+        })))
     }
     fn submit(&mut self, worker: &Worker, intent: Intent, recovery: bool, retry: bool) {
         self.message = None;
-        self.reply = Some(worker.schedule(move |workspace| {
+        self.reply = Some(InFlight::Settling(worker.schedule(move |workspace| {
             let mut intent = intent;
             if !recovery {
                 workflow::prepare(&mut intent);
@@ -223,7 +228,7 @@ impl Pane {
                 saved
             };
             Ok(Answer::Decision(Box::new(intent), r, recovery))
-        }));
+        })));
     }
     fn poll(&mut self, worker: &Worker, id: Uuid) {
         let Some(reply) = &self.reply else { return };
@@ -315,6 +320,9 @@ impl Pane {
             });
         });
         if self.page != prev {
+            if matches!(self.reply, Some(InFlight::Reading(_))) {
+                self.reply = None
+            }
             self.refresh = true;
             self.message = None;
             planning.refresh = true;

@@ -6,16 +6,13 @@ mod tree;
 
 use crate::{
     views::{primary, tag},
-    windows::Worker,
+    windows::{InFlight, Worker},
     workspace::{Result, Workspace},
 };
 use board_composition::product_backlog::{Change, Operation, Plan, Receipt, Request};
 use editor::Form;
 use eframe::egui::{Color32, ScrollArea, Ui};
-use std::{
-    sync::mpsc::{Receiver, TryRecvError},
-    time::Duration,
-};
+use std::{sync::mpsc::TryRecvError, time::Duration};
 use uuid::Uuid;
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -67,7 +64,7 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
 pub struct Pane {
     product: Option<Uuid>,
     loaded: Option<Plan>,
-    queue: Option<Receiver<Result<Loaded>>>,
+    queue: Option<InFlight<Result<Loaded>>>,
     pub refresh: bool,
     tab: Tab,
     selected: Option<Uuid>,
@@ -102,11 +99,18 @@ impl Pane {
         self.queue.is_none() && !self.pending.is_empty()
     }
     pub fn editing(&self) -> bool {
-        self.form.is_some() || !self.pending.is_empty() || self.queue.is_some()
+        self.form.is_some()
+            || !self.pending.is_empty()
+            || self.queue.as_ref().is_some_and(InFlight::blocks_switch)
     }
     fn start(&mut self, worker: &Worker, id: Uuid, job: Job) {
         self.error = None;
-        self.queue = Some(worker.schedule(move |work| execute(work, id, job)));
+        let waiting = if matches!(job, Job::Read) {
+            InFlight::Reading
+        } else {
+            InFlight::Settling
+        };
+        self.queue = Some(waiting(worker.schedule(move |work| execute(work, id, job))));
     }
     fn receive(&mut self, worker: &Worker) {
         let Some(channel) = &self.queue else { return };
@@ -150,10 +154,10 @@ impl Pane {
                                 self.conflict = op.request.expected_revision
                                     != loaded.plan.revision_for(&op.request.change);
                             }
-                            self.queue = Some(worker.schedule(move |work| {
+                            self.queue = Some(InFlight::Settling(worker.schedule(move |work| {
                                 work.confirm_plan(&op)?;
                                 Ok(loaded)
-                            }));
+                            })));
                             return;
                         }
                     } else {

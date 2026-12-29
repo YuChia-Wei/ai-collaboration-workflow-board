@@ -63,6 +63,26 @@ impl Workspace {
     }
 }
 
+/// Changing selection may detach a read. Keep writes, receipt lookups and
+/// acknowledgements attached until their result is known or the window closes.
+#[cfg(feature = "gui")]
+pub(crate) enum InFlight<T> {
+    Reading(Receiver<T>),
+    Settling(Receiver<T>),
+}
+
+#[cfg(feature = "gui")]
+impl<T> InFlight<T> {
+    pub fn blocks_switch(&self) -> bool {
+        matches!(self, Self::Settling(_))
+    }
+    pub fn try_recv(&self) -> Result<T, TryRecvError> {
+        match self {
+            Self::Reading(reply) | Self::Settling(reply) => reply.try_recv(),
+        }
+    }
+}
+
 type Call = Box<dyn FnOnce(&Workspace) + Send>;
 
 pub struct Worker {
