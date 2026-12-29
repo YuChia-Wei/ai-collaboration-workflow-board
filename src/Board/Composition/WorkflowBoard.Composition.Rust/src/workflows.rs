@@ -1,7 +1,7 @@
 use crate::{
     Board, OpenError, now, planning_error,
     product_registry::{Action, Product, Rejection, decide},
-    source_observation::Catalog,
+    source_observation::{Catalog, CatalogStatus},
 };
 use board_wire::Fault;
 use collaboration::{Access, Command, PROFILE, project_id};
@@ -106,13 +106,6 @@ pub struct ProductOverview {
     can_plan: bool,
 }
 
-#[derive(Serialize)]
-struct CatalogStatus {
-    revision: i32,
-    coverage: String,
-    observed_at: Option<String>,
-}
-
 impl PlanningSnapshot {
     fn load(tx: &Transaction<'_>, id: Uuid, access: &Access) -> Result<Self> {
         let (product, plan) = backlog::find_plan(tx, id)
@@ -197,17 +190,13 @@ impl Board {
     pub fn overview(&self, id: Uuid, access: &Access) -> Result<ProductOverview> {
         access.require("read")?;
         self.database.read(|tx| {
-            let catalog: Catalog = CATALOG.load(tx, id)?;
+            let catalog: CatalogStatus = CATALOG.load(tx, id)?;
             let (workflow_count, active_workflows) = collaboration_sqlite::activity(tx, id)?;
             Ok(ProductOverview {
                 product_id: id,
                 workflow_count,
                 active_workflows,
-                catalog: CatalogStatus {
-                    revision: catalog.revision,
-                    coverage: catalog.observation.coverage,
-                    observed_at: catalog.observation.observed_at,
-                },
+                catalog,
                 can_plan: access.can("plan"),
             })
         })

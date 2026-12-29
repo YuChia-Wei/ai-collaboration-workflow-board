@@ -4,16 +4,16 @@ use std::collections::HashSet;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct ObservedPbi {
-    pub repository_id: String,
-    pub issue_id: String,
+pub struct ObservedPbi<Text = String> {
+    pub repository_id: Text,
+    pub issue_id: Text,
     pub number: i64,
-    pub title: String,
-    pub source_version: String,
-    pub observed_at: String,
-    pub issue_state: String,
+    pub title: Text,
+    pub source_version: Text,
+    pub observed_at: Text,
+    pub issue_state: Text,
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub project_status: Option<String>,
+    pub project_status: Option<Text>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -36,12 +36,12 @@ pub struct Catalog {
 // serde(flatten) would first copy every field of up to 2,000 observations.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CatalogFields {
+struct CatalogFields<Text = String> {
     revision: i32,
     coverage: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     observed_at: Option<String>,
-    pbis: Vec<ObservedPbi>,
+    pbis: Vec<ObservedPbi<Text>>,
 }
 
 impl From<CatalogFields> for Catalog {
@@ -57,16 +57,65 @@ impl From<CatalogFields> for Catalog {
     }
 }
 
-impl Default for Catalog {
+// The home page needs the observation status but not the contents of
+// every card. Deserializing the same row type keeps required fields,
+// optional strings, duplicate-field checks and number types identical.
+#[derive(Serialize, Deserialize)]
+#[serde(from = "CatalogFields<CheckedText>")]
+pub struct CatalogStatus {
+    revision: i32,
+    coverage: String,
+    observed_at: Option<String>,
+}
+
+struct CheckedText;
+impl<'de> Deserialize<'de> for CheckedText {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Check;
+        impl serde::de::Visitor<'_> for Check {
+            type Value = CheckedText;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a string")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(CheckedText)
+            }
+        }
+        d.deserialize_str(Check)
+    }
+}
+
+impl From<CatalogFields<CheckedText>> for CatalogStatus {
+    fn from(fields: CatalogFields<CheckedText>) -> Self {
+        Self {
+            revision: fields.revision,
+            coverage: fields.coverage,
+            observed_at: fields.observed_at,
+        }
+    }
+}
+
+impl<Text> Default for CatalogFields<Text> {
     fn default() -> Self {
         Self {
             revision: 0,
-            observation: Observation {
-                coverage: "unknown".into(),
-                observed_at: None,
-                pbis: vec![],
-            },
+            coverage: "unknown".into(),
+            observed_at: None,
+            pbis: vec![],
         }
+    }
+}
+
+impl Default for Catalog {
+    fn default() -> Self {
+        CatalogFields::default().into()
+    }
+}
+
+impl Default for CatalogStatus {
+    fn default() -> Self {
+        CatalogFields::default().into()
     }
 }
 

@@ -219,7 +219,18 @@ fn stored_catalog_preserves_nullable_fields_and_rejects_partial_rows_on_both_rea
         .shift_remove("observed_at");
     let mut duplicate = valid.to_string();
     duplicate.insert_str(1, "\"revision\":2,");
+    let invalid_row = |key: &str, value: serde_json::Value| {
+        let mut damaged = valid.clone();
+        damaged["pbis"][0][key] = value;
+        damaged.to_string()
+    };
     for damaged in [
+        invalid_row("title", json!(null)),
+        invalid_row("source_version", json!(true)),
+        invalid_row("repository_id", json!({})),
+        invalid_row("number", json!("1")),
+        invalid_row("project_status", json!(42)),
+        invalid_row("unknown", json!("extra")),
         missing.to_string(),
         missing_time.to_string(),
         duplicate,
@@ -231,6 +242,11 @@ fn stored_catalog_preserves_nullable_fields_and_rejects_partial_rows_on_both_rea
         assert!(board.overview(id, &access).is_err());
         assert!(board.snapshot(id, &access).is_err());
     }
+    let mut with_status = valid.clone();
+    with_status["pbis"][0]["project_status"] = json!("排班中\\第二組");
+    save(&with_status.to_string());
+    assert!(board.overview(id, &access).is_ok());
+    assert_eq!(json!(board.catalog(id).unwrap()), with_status);
     save(&valid.to_string());
     assert_eq!(
         serde_json::to_value(board.catalog(id).unwrap()).unwrap(),
