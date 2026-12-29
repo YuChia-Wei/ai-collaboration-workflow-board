@@ -1,5 +1,6 @@
 // Independent processes and files, identical requests. No Gateway, browser or schema knowledge.
 import assert from "node:assert/strict";
+import examples from "../../../BC-Contracts/Collaboration/examples.json" with { type: "json" };
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ import { mcpTransport } from "./mcp-transport.mjs";
 import { mcpDiscovery } from "./mcp-contract.mjs";
 import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
-import { commands, products, seed } from "../../Performance/fixture.mjs";
+import { commands, createWorkflow, products, seed } from "../../Performance/fixture.mjs";
 import { workloads } from "../../Performance/workloads.mjs";
 
 const { values } = parseArgs({ options: {
@@ -90,7 +91,44 @@ async function projection(send) {
     "/records/human/events", "/workflows", "/planning", "/overview"]) {
     await send(directory[0].path + suffix);
   }
-  return directory[0];
+  return { product: directory[0], other: directory.at(-1) };
+}
+
+async function activeAndCancelled(send, product) {
+  // Keep this scenario apart from the ordinal search, which also creates
+  // workflows. The fixture already has an active linked workflow.
+  assert.equal((await createWorkflow(send, product, "visit-0")).revision, 1);
+  // Plain collaboration work has no link history or pbis field in storage.
+  async function apply(name, id, revision) {
+    const template = examples.find(x => x.id === name).value;
+    const operation_id = randomUUID();
+    const receipt = await send(commands, "POST", { ...template, operation_id, expected_revision: revision,
+      workflow_ref: { ...product.reference, record_kind: "collaboration", workflow_id: id } });
+    assert.equal(receipt.accepted, true, name);
+    assert.equal(receipt.operation_id, operation_id);
+    assert.equal(receipt.revision, revision + 1);
+  }
+  await apply("C16", "visits", 3);
+  await apply("C01", "audit", 0);
+  await apply("C07", "audit", 1);
+  await apply("C02", "audit", 2);
+  const page = () => send(product.path + "/overview");
+  const before = await page();
+  assert.equal(before.workflow_count, 3);
+  assert.equal(before.can_plan, true);
+  assert.deepEqual(before.active_workflows.map(w => [w.workflow_ref.workflow_id, w.pbi_count]),
+    [["audit", 0], ["visits", 2]]);
+  assert.deepEqual(before.active_workflows[1].pending_decisions, [{ id: "Q1", title: "採用哪個方案" }]);
+  await apply("C05", "audit", 3);
+  const after = await page();
+  assert.equal(after.workflow_count, 3);
+  assert.deepEqual(after.active_workflows, before.active_workflows.slice(1));
+  const plan = await send(product.path + "/planning");
+  assert.deepEqual(plan.workflows.map(w => [w.workflow_id, w.status]),
+    [["audit", "cancelled"], ["visit-0", "draft"], ["visits", "active"]]);
+  assert.equal(plan.workflows[2].history[0].pbis.length, 2);
+  assert.equal(plan.workflows[0].history[0].pbis.length, 0);
+  assert.deepEqual(plan.workflows[2].pending_decisions, after.active_workflows[0].pending_decisions);
 }
 
 async function boundaries(send) {
@@ -156,7 +194,7 @@ try {
     }
     return expected.body;
   }
-  const product = await projection(send);
+  const { product, other } = await projection(send);
   assert.equal(requests, 243);
   await boundaries(send);
   assert.equal(requests, 346);
@@ -189,6 +227,9 @@ try {
   const beforePages = requests;
   await recordPages(send, product);
   assert.equal(requests - beforePages, 6 + 4);
+  const beforeSummary = requests;
+  await activeAndCancelled(send, other);
+  assert.equal(requests - beforeSummary, 9);
   const pages = await Promise.all(pair.map(request => directoryPages(request, registered)));
   assert.deepEqual(pages[0], pages[1]);
   requests += pages[0];

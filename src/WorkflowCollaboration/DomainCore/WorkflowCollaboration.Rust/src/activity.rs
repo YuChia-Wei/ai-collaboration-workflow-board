@@ -1,0 +1,51 @@
+//! The home screen needs attention and a link count. It does not need
+//! historical links, evidence, document heads, or the contents of prior handoffs.
+use crate::domain::attention;
+use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde_json::Value;
+
+pub const SOURCE: &str = "collaboration/2";
+
+/// Ordinary, unlinked collaboration work omits `pbis`. For linked work,
+/// IgnoredAny validates the array syntax and counts elements without owning them.
+#[derive(Deserialize)]
+pub struct Activity {
+    workflow_ref: Value,
+    title: String,
+    status: String,
+    updated_at: String,
+    #[serde(default)]
+    pbis: Vec<IgnoredAny>,
+    tasks: Value,
+    decisions: Value,
+}
+
+#[derive(Serialize)]
+pub struct ActiveWorkflow {
+    workflow_ref: Value,
+    title: String,
+    source: &'static str,
+    status: String,
+    updated_at: String,
+    pbi_count: usize,
+    blocked_tasks: Vec<Value>,
+    pending_decisions: Vec<Value>,
+}
+
+impl Activity {
+    pub fn active(self) -> Option<ActiveWorkflow> {
+        if self.status != "active" {
+            return None;
+        }
+        Some(ActiveWorkflow {
+            workflow_ref: self.workflow_ref,
+            title: self.title,
+            source: SOURCE,
+            status: self.status,
+            updated_at: self.updated_at,
+            pbi_count: self.pbis.len(),
+            blocked_tasks: attention(&self.tasks, "blocked"),
+            pending_decisions: attention(&self.decisions, "pending"),
+        })
+    }
+}

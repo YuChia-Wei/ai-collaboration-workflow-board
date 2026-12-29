@@ -166,3 +166,75 @@ fn rejected_batch_preserves_the_missing_row_across_reopen_and_other_writes() {
     ));
     then_replay(&reopened, &batch, &denied, &plan);
 }
+
+#[test]
+fn planning_snapshot_keeps_absent_invalid_and_unrelated_rows_distinct() {
+    use board_composition::{OpenError, collaboration::Access};
+    use product_planning::Error;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let b = Board::web(&path).unwrap();
+    let access = Access::local(false);
+    let missing = Uuid::new_v4();
+    assert!(matches!(b.backlog().get(missing), Err(Error::NotFound)));
+    assert!(matches!(
+        b.snapshot(missing, &access),
+        Err(OpenError::Missing("找不到產品。"))
+    ));
+    let empty = given_product(&b);
+    let todo = given_product(&b);
+    let calendar = given_product(&b);
+    let epic = operation(
+        todo,
+        0,
+        "create",
+        json!({"itemId":Uuid::new_v4(),"kind":"Epic","title":"診所排班"}),
+    );
+    let sprint = operation(
+        calendar,
+        0,
+        "createSprint",
+        json!({"sprintId":Uuid::new_v4(),"name":"一","startDate":"2027-01-04"}),
+    );
+    assert!(b.plan(&epic).unwrap().accepted);
+    assert!(b.plan(&sprint).unwrap().accepted);
+    let check = |id, expected| {
+        let snapshot = b.snapshot(id, &access).unwrap();
+        assert_eq!((snapshot.product.id, snapshot.product.revision), (id, 1));
+        assert_eq!(snapshot.product.name, "同名產品");
+        assert_eq!(snapshot.plan, b.backlog().get(id).unwrap());
+        assert_eq!(
+            (
+                snapshot.plan.backlog.revision,
+                snapshot.plan.calendar.calendar_revision
+            ),
+            expected
+        );
+    };
+    check(empty, (0, 0));
+    check(todo, (1, 0));
+    check(calendar, (0, 1));
+
+    let db = rusqlite::Connection::open(&path).unwrap();
+    for (id, sql) in [
+        (
+            todo,
+            "UPDATE product_backlogs SET body='null' WHERE product_id=?",
+        ),
+        (
+            calendar,
+            "UPDATE sprint_calendars SET body='{' WHERE product_id=?",
+        ),
+    ] {
+        assert_eq!(db.execute(sql, [id.to_string()]).unwrap(), 1);
+        assert!(matches!(b.backlog().get(id), Err(Error::Storage)));
+        assert!(matches!(
+            b.snapshot(id, &access),
+            Err(OpenError::Incomplete)
+        ));
+        check(empty, (0, 0));
+        if id == todo {
+            check(calendar, (0, 1));
+        }
+    }
+}

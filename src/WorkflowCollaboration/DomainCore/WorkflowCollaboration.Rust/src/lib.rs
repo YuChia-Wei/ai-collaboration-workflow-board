@@ -1,11 +1,13 @@
 //! Schema-checked collaboration commands. JSON snapshots keep protocol extension fields
 //! and immutable historical references intact across linked and native workflows.
 mod access;
+mod activity;
 mod application;
 mod domain;
 mod links;
 mod queries;
 pub use access::*;
+pub use activity::{ActiveWorkflow, Activity};
 pub use application::*;
 use board_wire::{Fault, Result, Schema};
 pub use domain::{Change, summary};

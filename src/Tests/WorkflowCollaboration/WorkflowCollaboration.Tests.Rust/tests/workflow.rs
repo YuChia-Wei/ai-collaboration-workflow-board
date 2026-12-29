@@ -133,9 +133,17 @@ fn decision_assignment_generation_pinned_document_and_closure() {
     c.accept("C04");
     c.accept("C09");
     let first = c.context()["tasks"]["items"][0]["assignment"]["ref"].clone();
+    let handoff: Value = serde_json::from_str(include_str!(
+        "../../../Conformance/WorkflowCollaboration/handoff.json"
+    ))
+    .unwrap();
     for name in ["C10", "C12"] {
         let mut r = c.request(name);
         r["payload"]["assignment"] = first.clone();
+        if name == "C10" {
+            r["payload"]["summary"] = handoff["next"]["summary"].clone();
+            r["payload"]["evidence"] = handoff["next"]["evidence"].clone();
+        }
         c.execute(r, &Access::local(true));
     }
     c.accept("C13");
@@ -160,6 +168,28 @@ fn decision_assignment_generation_pinned_document_and_closure() {
     c.refuse(c.request("C03"), "terminal_workflow");
     let context = c.context();
     assert_eq!(context["workflow"]["status"], "completed");
+    let plan = c.board.snapshot(c.id, &Access::local(false)).unwrap();
+    let row = &plan.workflows[0];
+    assert_eq!(row["evidence"], handoff["next"]["evidence"]);
+    assert_eq!(
+        row["checkpoints"][0]["observation"],
+        c.example("C19")["payload"]["observation"]
+    );
+    assert_eq!(
+        row["latest_handoff"]["handoff"],
+        c.example("C18")["payload"]["handoff"]
+    );
+    assert_eq!(row["latest_handoff"]["workflow_revision"], c.rev - 1);
+    assert_eq!(
+        row["history"],
+        json!([{"revision":1,"action":"created",
+        "at":row["created_at"],"pbis":[],"external_work_refs":c.example("C01")["payload"]["external_work_refs"]}])
+    );
+    assert_eq!(
+        row["document_heads"]["plan"]["ref"],
+        c.example("C19")["payload"]["document_refs"][0]
+    );
+    assert!(row.get("facts").is_none());
     assert_eq!(context["handoffs"]["total"], 3);
     let page = c.query(
         "context.page",
@@ -198,4 +228,71 @@ fn cyclic_definition_rolls_back_document_and_next_valid_change_can_reuse_revisio
     c.accept("C15");
     c.accept("C05");
     assert_eq!(c.context()["workflow"]["status"], "cancelled");
+}
+
+#[test]
+fn active_card_matches_the_full_workflow_and_excludes_history_and_private_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Case::new(&dir);
+    let read_only = Access::local(false);
+    let planner = Access::local(true);
+    let mut denied = planner.clone();
+    denied.rights.remove("read");
+    assert!(c.board.overview(c.id, &denied).is_err());
+    assert!(c.board.planning(c.id, &denied).is_err());
+    let overview =
+        |c: &Case, a: &Access| serde_json::to_value(c.board.overview(c.id, a).unwrap()).unwrap();
+    let draft = json!({
+        "product_id":c.id,"workflow_count":1,"active_workflows":[],
+        "catalog":{"revision":0,"coverage":"unknown","observed_at":null},"can_plan":false
+    });
+    c.accept("C01");
+    assert_eq!(overview(&c, &read_only), draft);
+    c.accept("C07");
+    c.accept("C02");
+    c.accept("C09");
+    let mut block = c.request("C12");
+    block["payload"]["assignment"] = c.context()["tasks"]["items"][0]["assignment"]["ref"].clone();
+    c.execute(block, &planner);
+    c.accept("C16");
+    let plan = c.board.planning(c.id, &read_only).unwrap();
+    let workflow = &plan["workflows"][0];
+    assert_eq!(workflow["status"], "active");
+    assert_eq!(
+        workflow["blocked_tasks"],
+        json!([{"id":"T1","title":"分析"}])
+    );
+    assert_eq!(
+        workflow["pending_decisions"],
+        json!([{"id":"Q1","title":"採用哪個方案"}])
+    );
+    assert_eq!(plan["can_plan"], false);
+    let mut expected = draft.clone();
+    expected["active_workflows"] = json!([{
+        "workflow_ref":reference(c.id,"WF"),"title":"Workflow","source":"collaboration/2",
+        "status":"active","updated_at":workflow["updated_at"],"pbi_count":0,
+        "blocked_tasks":workflow["blocked_tasks"],"pending_decisions":workflow["pending_decisions"]
+    }]);
+    assert_eq!(overview(&c, &read_only), expected);
+    expected["can_plan"] = true.into();
+    assert_eq!(overview(&c, &planner), expected);
+    assert_eq!(c.board.planning(c.id, &planner).unwrap()["can_plan"], true);
+    c.accept("C05");
+    assert_eq!(overview(&c, &read_only), draft);
+}
+
+#[test]
+fn activity_does_not_hide_invalid_utf8_in_unprojected_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Case::new(&dir);
+    c.accept("C01");
+    let access = Access::local(false);
+    assert!(c.board.overview(c.id, &access).is_ok());
+    let db = rusqlite::Connection::open(dir.path().join("db")).unwrap();
+    assert_eq!(db.execute(
+        "UPDATE collaboration_workflows SET state=replace(state, ?, CAST(x'ff' AS TEXT)) WHERE product_id=?",
+        [c.example("C01")["payload"]["goal"].as_str().unwrap(),&c.id.to_string()]
+    ).unwrap(),1);
+    assert!(c.board.snapshot(c.id, &access).is_err());
+    assert!(c.board.overview(c.id, &access).is_err());
 }

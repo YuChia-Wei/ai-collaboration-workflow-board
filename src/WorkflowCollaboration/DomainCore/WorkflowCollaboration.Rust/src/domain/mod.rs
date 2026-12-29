@@ -28,40 +28,66 @@ pub(crate) fn header(state: &Value) -> Value {
         ],
     )
 }
-pub(crate) fn history(state: &Value) -> Vec<Value> {
-    state["history"].as_array().cloned().unwrap_or_else(||vec![json!({"revision":1,"action":"created","at":state["created_at"],"pbis":[],"external_work_refs":state["external_work_refs"]})])
+pub(crate) fn take_rows(state: &mut Value, key: &str) -> Vec<Value> {
+    state
+        .get_mut(key)
+        .and_then(Value::as_array_mut)
+        .map(std::mem::take)
+        .unwrap_or_default()
 }
-pub fn summary(state: &Value) -> Value {
-    let mut result = fields(
-        state,
-        &[
-            "workflow_ref",
-            "title",
-            "goal",
-            "scope",
-            "status",
-            "revision",
-            "created_at",
-            "updated_at",
-            "external_work_refs",
-            "document_heads",
-        ],
-    );
-    result["workflow_id"] = state["workflow_ref"]["workflow_id"].clone();
-    result["source"] = "collaboration/2".into();
-    result["pbis"] = json!(rows(&state["pbis"]));
-    result["history"] = Value::Array(history(state));
-    for (key, collection, status) in [
-        ("pending_decisions", "decisions", "pending"),
-        ("blocked_tasks", "tasks", "blocked"),
+
+// A regular collaboration workflow does not store link history until
+// its first link. Construct the creation entry before moving its origins.
+pub(crate) fn take_history(state: &mut Value) -> Vec<Value> {
+    if let Some(rows) = state.get_mut("history").and_then(Value::as_array_mut) {
+        return std::mem::take(rows);
+    }
+    vec![json!({
+        "revision":1, "action":"created", "at":state["created_at"],
+        "pbis":[], "external_work_refs":state["external_work_refs"]
+    })]
+}
+
+pub(crate) fn attention(collection: &Value, status: &str) -> Vec<Value> {
+    values(collection)
+        .filter(|row| row["status"] == status)
+        .map(|row| {
+            let title = row.get("question").unwrap_or(&row["definition"]["title"]);
+            json!({"id":row["id"],"title":title})
+        })
+        .collect()
+}
+
+/// The caller owns this read snapshot. Move histories and facts from it
+/// without publishing private state or cloning every linked card.
+pub fn summary(mut state: Value) -> Value {
+    let history = take_history(&mut state);
+    let mut result = Value::Object(serde_json::Map::with_capacity(19));
+    for key in [
+        "workflow_ref",
+        "title",
+        "goal",
+        "scope",
+        "status",
+        "revision",
+        "created_at",
+        "updated_at",
+        "external_work_refs",
+        "document_heads",
     ] {
-        result[key]=Value::Array(state[collection].as_object().into_iter().flat_map(|m|m.values()).filter(|r|r["status"]==status)
-            .map(|row|json!({"id":row["id"],"title":row.get("question").unwrap_or(&row["definition"]["title"])})).collect());
+        result[key] = state.get_mut(key).map_or(Value::Null, Value::take);
     }
+    result["workflow_id"] = result["workflow_ref"]["workflow_id"].clone();
+    result["source"] = crate::activity::SOURCE.into();
+    result["pbis"] = Value::Array(take_rows(&mut state, "pbis"));
+    result["history"] = Value::Array(history);
+    result["pending_decisions"] = Value::Array(attention(&state["decisions"], "pending"));
+    result["blocked_tasks"] = Value::Array(attention(&state["tasks"], "blocked"));
+    let mut facts = state.get_mut("facts").map_or(Value::Null, Value::take);
     for key in ["evidence", "checkpoints"] {
-        result[key] = json!(rows(&state["facts"][key]))
+        result[key] = Value::Array(take_rows(&mut facts, key));
     }
-    result["latest_handoff"] = json!(rows(&state["facts"]["handoffs"]).last());
+    result["latest_handoff"] = take_rows(&mut facts, "handoffs").pop().unwrap_or_default();
     result
 }
 

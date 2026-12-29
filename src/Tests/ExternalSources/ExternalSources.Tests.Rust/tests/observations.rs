@@ -172,3 +172,73 @@ fn an_absent_row_cannot_clear_or_replace_an_existing_observation() {
     assert_eq!(board.replace_catalog(&broken).unwrap(), receipt);
     assert_eq!(board.catalog(id).unwrap(), original);
 }
+
+#[test]
+fn stored_catalog_preserves_nullable_fields_and_rejects_partial_rows_on_both_read_paths() {
+    use board_composition::collaboration::Access;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sources.sqlite");
+    let board = Board::web(&path).unwrap();
+    let id = product(&board);
+    let access = Access::local(false);
+    let now = "2026-12-02T00:00:00.000Z";
+    let row = json!({"repository_id":"repo","issue_id":"one","number":42,"title":"內科\n\"早診\" 🗓",
+        "source_version":"v2","observed_at":now,"issue_state":"open","project_status":null});
+    let op = Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        expected_revision: 0,
+        actor: "owner".into(),
+        change: serde_json::from_value(
+            json!({"coverage":"partial","observed_at":now,"pbis":[row]}),
+        )
+        .unwrap(),
+    };
+    assert!(board.replace_catalog(&op).unwrap().accepted);
+    let valid = json!({"revision":1,"coverage":"partial","observed_at":now,"pbis":[row]});
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    let save = |text: &str| {
+        assert_eq!(
+            sql.execute(
+                "UPDATE observations SET body=? WHERE product_id=?",
+                [text, &id.to_string()]
+            )
+            .unwrap(),
+            1
+        )
+    };
+    let mut missing = valid.clone();
+    missing["pbis"][0]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("project_status");
+    let mut missing_time = valid.clone();
+    missing_time
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("observed_at");
+    let mut duplicate = valid.to_string();
+    duplicate.insert_str(1, "\"revision\":2,");
+    for damaged in [
+        missing.to_string(),
+        missing_time.to_string(),
+        duplicate,
+        "{".into(),
+        "null".into(),
+    ] {
+        save(&damaged);
+        assert!(board.catalog(id).is_err());
+        assert!(board.overview(id, &access).is_err());
+        assert!(board.snapshot(id, &access).is_err());
+    }
+    save(&valid.to_string());
+    assert_eq!(
+        serde_json::to_value(board.catalog(id).unwrap()).unwrap(),
+        valid
+    );
+    assert_eq!(
+        serde_json::to_value(board.overview(id, &access).unwrap()).unwrap()["catalog"],
+        json!({"revision":1,"coverage":"partial","observed_at":now})
+    );
+    assert_eq!(board.planning(id, &access).unwrap()["catalog"], valid);
+}

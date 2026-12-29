@@ -21,9 +21,11 @@ pub(crate) fn storage(error: impl Into<sqlite_support::Error>) -> Error {
     }
 }
 
-fn read_product(row: &rusqlite::Row<'_>) -> rusqlite::Result<Product> {
+pub(crate) fn read_product(row: &rusqlite::Row<'_>) -> rusqlite::Result<Product> {
     let id = row
-        .get::<_, String>(0)?
+        .get_ref(0)?
+        .as_str()
+        .map_err(|_| rusqlite::Error::InvalidQuery)?
         .parse()
         .map_err(|_| rusqlite::Error::InvalidQuery)?;
     Ok(Product {

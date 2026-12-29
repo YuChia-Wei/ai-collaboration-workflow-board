@@ -103,7 +103,7 @@ fn origin(item: &Value, project: &Value) -> Value {
 }
 
 pub fn apply(
-    current: Option<Value>,
+    mut current: Option<Value>,
     request: &Value,
     available: &[Value],
     access: &Access,
@@ -129,11 +129,14 @@ pub fn apply(
     }
     let payload = &request["payload"];
     let mut linked = current
-        .as_ref()
-        .map(|v| rows(&v["pbis"]).to_vec())
+        .as_mut()
+        .map(|v| domain::take_rows(v, "pbis"))
         .unwrap_or_default();
     let selected = select(rows(&payload["pbis"]), &linked, available, unlink)?;
-    let mut history = current.as_ref().map(domain::history).unwrap_or_default();
+    let mut history = current
+        .as_mut()
+        .map(domain::take_history)
+        .unwrap_or_default();
     let mut change = if let Some(mut state) = current {
         state["revision"] = (before + 1).into();
         state["updated_at"] = at.into();

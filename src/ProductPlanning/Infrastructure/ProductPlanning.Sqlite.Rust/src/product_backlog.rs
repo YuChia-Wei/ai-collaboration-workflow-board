@@ -1,10 +1,11 @@
-use crate::product_registry::{find, storage};
+use crate::product_registry::{read_product, storage};
 use product_planning::{
     Error, Result,
     product_backlog::{Operation, Plan, Receipt, Store},
+    product_registry::Product,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
-use sqlite_support::Database;
+use sqlite_support::{Database, snapshots::snapshot};
 use uuid::Uuid;
 
 pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
@@ -24,25 +25,33 @@ fn encode<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|_| Error::Storage)
 }
 
-pub fn read(db: &Connection, id: Uuid) -> Result<Plan> {
-    find(db, id)?.ok_or(Error::NotFound)?;
-    let get = |query: &str| {
-        db.query_row(query, [id.to_string()], |r| r.get::<_, String>(0))
-            .optional()
-            .map_err(storage)
+/// Registry, backlog and calendar keep independent revisions. Only the
+/// absence of the product itself means there is no plan to return.
+pub fn find_plan(db: &Connection, id: Uuid) -> Result<Option<(Product, Plan)>> {
+    let mut statement = db
+        .prepare(
+            "SELECT p.id, p.name, p.revision, b.body, c.body
+         FROM products p
+         LEFT JOIN product_backlogs b ON b.product_id=p.id
+         LEFT JOIN sprint_calendars c ON c.product_id=p.id
+         WHERE p.id=?",
+        )
+        .map_err(storage)?;
+    let mut rows = statement.query([id.to_string()]).map_err(storage)?;
+    let Some(row) = rows.next().map_err(storage)? else {
+        return Ok(None);
     };
-    Ok(Plan {
-        backlog: get("SELECT body FROM product_backlogs WHERE product_id=?")?
-            .as_deref()
-            .map(decode)
-            .transpose()?
-            .unwrap_or_default(),
-        calendar: get("SELECT body FROM sprint_calendars WHERE product_id=?")?
-            .as_deref()
-            .map(decode)
-            .transpose()?
-            .unwrap_or_default(),
-    })
+    let product = read_product(row).map_err(storage)?;
+    let plan = Plan {
+        backlog: snapshot(row.get_ref(3).map_err(storage)?).map_err(storage)?,
+        calendar: snapshot(row.get_ref(4).map_err(storage)?).map_err(storage)?,
+    };
+    Ok(Some((product, plan)))
+}
+
+pub fn read(db: &Connection, id: Uuid) -> Result<Plan> {
+    let (_, plan) = find_plan(db, id)?.ok_or(Error::NotFound)?;
+    Ok(plan)
 }
 
 fn previous(

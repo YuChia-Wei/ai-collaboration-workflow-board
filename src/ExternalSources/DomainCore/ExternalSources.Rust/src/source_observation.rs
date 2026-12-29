@@ -26,11 +26,37 @@ pub struct Observation<Row = ObservedPbi> {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(from = "CatalogFields")]
 pub struct Catalog {
     pub revision: i32,
     #[serde(flatten)]
     pub observation: Observation,
 }
+// Decode the flattened snapshot directly. Collecting a generic map for
+// serde(flatten) would first copy every field of up to 2,000 observations.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CatalogFields {
+    revision: i32,
+    coverage: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    observed_at: Option<String>,
+    pbis: Vec<ObservedPbi>,
+}
+
+impl From<CatalogFields> for Catalog {
+    fn from(fields: CatalogFields) -> Self {
+        Self {
+            revision: fields.revision,
+            observation: Observation {
+                coverage: fields.coverage,
+                observed_at: fields.observed_at,
+                pbis: fields.pbis,
+            },
+        }
+    }
+}
+
 impl Default for Catalog {
     fn default() -> Self {
         Self {

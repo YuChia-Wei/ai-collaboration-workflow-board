@@ -7,9 +7,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post, put},
 };
-use board_composition::collaboration::Access;
+use board_composition::{PlanningSnapshot, ProductOverview, collaboration::Access};
 use board_wire::{Fault, parse};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 pub(super) fn workflows() -> Router<App> {
     Router::new()
@@ -27,18 +28,28 @@ async fn planning(
     State(app): State<App>,
     Extension(access): Extension<Access>,
     Path(Guid(id)): Path<Guid>,
-) -> ApiResult<Json<Value>> {
-    blocking(move || Ok(Json(app.board.planning(id, &access)?))).await
+) -> ApiResult<Json<PlanningSnapshot>> {
+    blocking(move || Ok(Json(app.board.snapshot(id, &access)?))).await
 }
 async fn overview(
     State(app): State<App>,
     Extension(access): Extension<Access>,
     Path(Guid(id)): Path<Guid>,
-) -> ApiResult<Json<Value>> {
+) -> ApiResult<Json<ProductOverview>> {
     blocking(move || Ok(Json(app.board.overview(id, &access)?))).await
 }
-async fn list(State(app): State<App>, Path(Guid(id)): Path<Guid>) -> ApiResult<Json<Value>> {
-    blocking(move || Ok(Json(json!({"items":app.board.workflows(id)?})))).await
+#[derive(Serialize)]
+struct Workflows {
+    items: Vec<Value>,
+}
+
+async fn list(State(app): State<App>, Path(Guid(id)): Path<Guid>) -> ApiResult<Json<Workflows>> {
+    blocking(move || {
+        Ok(Json(Workflows {
+            items: app.board.workflows(id)?,
+        }))
+    })
+    .await
 }
 pub(super) fn body(headers: &HeaderMap, bytes: Bytes) -> ApiResult<Value> {
     if !headers

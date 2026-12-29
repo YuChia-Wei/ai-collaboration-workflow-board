@@ -1,7 +1,7 @@
 //! Common SQL mechanics only. Each adapter owns its schema and supplies the SQL.
 use super::{Error, Transaction};
 use board_operations::{Operation, Receipt};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, types::ValueRef};
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -13,6 +13,16 @@ pub fn decode<T: DeserializeOwned>(text: &str) -> Result<T> {
     Ok(serde_json::from_str(text)?)
 }
 
+/// Read a column while its SQLite row is live. A left join on a product
+/// without a snapshot yields SQL NULL. JSON null, malformed UTF-8, invalid
+/// JSON and non-text SQLite values must still fail.
+pub fn snapshot<T: DeserializeOwned + Default>(value: ValueRef<'_>) -> Result<T> {
+    match value {
+        ValueRef::Null => Ok(T::default()),
+        _ => decode(value.as_str().map_err(|_| Error::Incomplete)?),
+    }
+}
+
 pub struct Statements {
     pub read: &'static str,
     pub write: &'static str,
@@ -21,11 +31,10 @@ pub struct Statements {
 }
 impl Statements {
     pub fn load<S: DeserializeOwned + Default>(&self, db: &Connection, id: Uuid) -> Result<S> {
-        let body: Option<String> = db
-            .query_row(self.read, [id.to_string()], |r| r.get(0))
-            .optional()?
-            .ok_or(Error::Missing("product_not_found"))?;
-        Ok(body.as_deref().map(decode).transpose()?.unwrap_or_default())
+        let mut statement = db.prepare(self.read)?;
+        let mut rows = statement.query([id.to_string()])?;
+        let row = rows.next()?.ok_or(Error::Missing("product_not_found"))?;
+        snapshot(row.get_ref(0)?)
     }
 
     pub fn lookup(
@@ -83,5 +92,28 @@ impl Statements {
             return Err(Error::Incomplete);
         }
         Ok(receipt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_join_uses_the_default_snapshot() {
+        assert_eq!(
+            snapshot::<Vec<i64>>(ValueRef::Null).unwrap(),
+            Vec::<i64>::new()
+        );
+        assert_eq!(snapshot::<Vec<i64>>(ValueRef::Text(b"[34]")).unwrap(), [34]);
+        for value in [
+            ValueRef::Text(b"null"),
+            ValueRef::Text(b"["),
+            ValueRef::Text(&[0xff]),
+            ValueRef::Blob(b"[34]"),
+            ValueRef::Integer(12),
+        ] {
+            assert!(snapshot::<Vec<i64>>(value).is_err());
+        }
     }
 }

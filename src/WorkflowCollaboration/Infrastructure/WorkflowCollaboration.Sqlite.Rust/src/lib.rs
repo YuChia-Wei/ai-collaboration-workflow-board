@@ -47,16 +47,42 @@ fn current(db: &Connection, id: Uuid, workflow: &str) -> Result<Option<Value>> {
     .map(decode)
     .transpose()
 }
-fn states(db: &Connection, id: Uuid) -> Result<Vec<Value>> {
+fn visit_states(
+    db: &Connection,
+    id: Uuid,
+    mut visit: impl FnMut(&str) -> Result<()>,
+) -> Result<()> {
+    ensure(db, id)?;
     let mut stmt = db.prepare(
         "SELECT state FROM collaboration_workflows WHERE product_id=? ORDER BY workflow_id",
     )?;
-    let list = stmt.query_map([id.to_string()], |r| r.get::<_, String>(0))?;
-    list.map(|row| decode(&row?)).collect()
+    let mut rows = stmt.query([id.to_string()])?;
+    while let Some(row) = rows.next()? {
+        // The activity projection skips many fields. Validate their UTF-8 too.
+        visit(row.get_ref(0)?.as_str().map_err(|_| Error::Incomplete)?)?;
+    }
+    Ok(())
 }
+
 pub fn overview(db: &Connection, id: Uuid) -> Result<Vec<Value>> {
-    ensure(db, id)?;
-    Ok(states(db, id)?.iter().map(summary).collect())
+    let mut workflows = Vec::new();
+    visit_states(db, id, |raw| {
+        workflows.push(summary(decode(raw)?));
+        Ok(())
+    })?;
+    Ok(workflows)
+}
+
+pub fn activity(db: &Connection, id: Uuid) -> Result<(usize, Vec<collaboration::ActiveWorkflow>)> {
+    let mut count = 0;
+    let mut active = Vec::new();
+    visit_states(db, id, |raw| {
+        let workflow: collaboration::Activity = decode(raw)?;
+        count += 1;
+        active.extend(workflow.active());
+        Ok(())
+    })?;
+    Ok((count, active))
 }
 
 pub fn receipt(db: &Connection, id: Uuid, op: &str) -> Result<Option<Value>> {

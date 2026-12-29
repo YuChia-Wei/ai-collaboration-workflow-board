@@ -8,7 +8,7 @@ pub fn fixed_catalog(path: Option<std::path::PathBuf>) -> FixedCatalog {
 }
 mod workflows;
 pub use collaboration;
-pub use workflows::PlanningSnapshot;
+pub use workflows::{PlanningSnapshot, ProductOverview};
 pub mod desktop;
 pub use delivery;
 pub use work_records;

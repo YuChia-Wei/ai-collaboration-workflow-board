@@ -9,6 +9,7 @@ use collaboration_sqlite::{Products, execute, overview};
 use delivery_sqlite::DELIVERIES;
 use planning_sqlite::{product_backlog as backlog, product_registry as registry};
 use rusqlite::Transaction;
+use serde::Serialize;
 use serde_json::{Value, json};
 use sources_sqlite::source_observation::CATALOG;
 use std::collections::HashSet;
@@ -85,26 +86,45 @@ fn project_row(product: Product) -> Value {
         "name":product.name,"revision":product.revision,"workflow_contract":PROFILE})
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlanningSnapshot {
     pub product: Product,
-    pub plan: crate::product_backlog::Plan,
     pub catalog: Catalog,
+    #[serde(rename = "backlog")]
+    pub plan: crate::product_backlog::Plan,
     pub delivery: delivery::Delivery,
     pub workflows: Vec<Value>,
+    pub can_plan: bool,
+}
+
+#[derive(Serialize)]
+pub struct ProductOverview {
+    product_id: Uuid,
+    workflow_count: usize,
+    active_workflows: Vec<collaboration::ActiveWorkflow>,
+    catalog: CatalogStatus,
+    can_plan: bool,
+}
+
+#[derive(Serialize)]
+struct CatalogStatus {
+    revision: i32,
+    coverage: String,
+    observed_at: Option<String>,
 }
 
 impl PlanningSnapshot {
-    fn load(tx: &Transaction<'_>, id: Uuid) -> Result<Self> {
-        let product = registry::find(tx, id)
+    fn load(tx: &Transaction<'_>, id: Uuid, access: &Access) -> Result<Self> {
+        let (product, plan) = backlog::find_plan(tx, id)
             .map_err(planning_error)?
             .ok_or(OpenError::Missing("找不到產品。"))?;
         Ok(Self {
             product,
             catalog: CATALOG.load(tx, id)?,
-            plan: backlog::read(tx, id).map_err(planning_error)?,
+            plan,
             delivery: DELIVERIES.load(tx, id)?,
             workflows: overview(tx, id)?,
+            can_plan: access.can("plan"),
         })
     }
 }
@@ -120,7 +140,7 @@ impl Board {
     ) -> Result<(PlanningSnapshot, Option<Value>)> {
         access.require("read")?;
         self.database.read(|tx| {
-            let snapshot = PlanningSnapshot::load(tx, id)?;
+            let snapshot = PlanningSnapshot::load(tx, id, access)?;
             let row = match selected {
                 Some(name) => Some(
                     snapshot
@@ -160,32 +180,29 @@ impl Board {
         self.database.read(|tx| overview(tx, id))
     }
     pub fn planning(&self, id: Uuid, access: &Access) -> Result<Value> {
-        let PlanningSnapshot {
-            product,
-            plan,
-            catalog,
-            delivery,
-            workflows,
-        } = self.snapshot(id, access)?;
-        Ok(
-            json!({"product":product,"catalog":catalog,"backlog":plan,"delivery":delivery,"workflows":workflows,"can_plan":access.can("plan")}),
-        )
+        Ok(serde_json::to_value(self.snapshot(id, access)?)?)
     }
     pub fn snapshot(&self, id: Uuid, access: &Access) -> Result<PlanningSnapshot> {
         access.require("read")?;
-        self.database.read(|tx| PlanningSnapshot::load(tx, id))
+        self.database
+            .read(|tx| PlanningSnapshot::load(tx, id, access))
     }
-    pub fn overview(&self, id: Uuid, access: &Access) -> Result<Value> {
+    pub fn overview(&self, id: Uuid, access: &Access) -> Result<ProductOverview> {
         access.require("read")?;
-        self.database.read(|tx|{
-            let catalog:Catalog=CATALOG.load(tx,id)?;
-            let workflows=overview(tx,id)?;
-            let active:Vec<_>=workflows.iter().filter(|w|w["status"]=="active").map(|w|json!({
-                 "workflow_ref":w["workflow_ref"],"title":w["title"],"source":w["source"],"status":w["status"],"updated_at":w["updated_at"],
-                 "pbi_count":w["pbis"].as_array().map_or(0,Vec::len),"blocked_tasks":w["blocked_tasks"],"pending_decisions":w["pending_decisions"]
-            })).collect();
-            Ok(json!({"product_id":id,"workflow_count":workflows.len(),"active_workflows":active,
-                "catalog":{"revision":catalog.revision,"coverage":catalog.observation.coverage,"observed_at":catalog.observation.observed_at},"can_plan":access.can("plan")}))
+        self.database.read(|tx| {
+            let catalog: Catalog = CATALOG.load(tx, id)?;
+            let (workflow_count, active_workflows) = collaboration_sqlite::activity(tx, id)?;
+            Ok(ProductOverview {
+                product_id: id,
+                workflow_count,
+                active_workflows,
+                catalog: CatalogStatus {
+                    revision: catalog.revision,
+                    coverage: catalog.observation.coverage,
+                    observed_at: catalog.observation.observed_at,
+                },
+                can_plan: access.can("plan"),
+            })
         })
     }
     pub fn command_receipt(&self, cmd: &Command<'_>) -> Result<Option<Value>> {

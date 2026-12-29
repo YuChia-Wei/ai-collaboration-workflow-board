@@ -7,4 +7,5 @@ publish = false
 [dependencies]
 board-wire.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 uuid.workspace = true
