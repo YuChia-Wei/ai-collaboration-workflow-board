@@ -75,6 +75,10 @@
     <File Path="Tests/Conformance/api-target.mjs" />
     <File Path="Tests/Conformance/api-target.test.mjs" />
   </Folder>
+  <Folder Name="/Tests/Conformance/Board/">
+    <File Path="Tests/Conformance/Board/mcp-http.mjs" />
+    <File Path="Tests/Conformance/Board/sqlite.mjs" />
+  </Folder>
   <Folder Name="/Tests/Conformance/LocalRecords/">
     <File Path="Tests/Conformance/LocalRecords/run.mjs" />
   </Folder>
@@ -82,6 +86,9 @@
     <File Path="Tests/Conformance/ProductRegistry/http.mjs" />
     <File Path="Tests/Conformance/ProductRegistry/rename-recovery.json" />
     <File Path="Tests/Conformance/ProductRegistry/run.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/WorkRecords/">
+    <File Path="Tests/Conformance/WorkRecords/gateway.mjs" />
   </Folder>
   <Folder Name="/Tests/Delivery/">
     <Project Path="Tests/Delivery/Delivery.Tests/Delivery.Tests.csproj" />
@@ -98,6 +105,10 @@
   </Folder>
   <Folder Name="/Tests/Board/">
     <Project Path="Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/">
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs" />
   </Folder>
   <Folder Name="/Tests/Performance/">
     <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
