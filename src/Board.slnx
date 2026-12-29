@@ -120,6 +120,7 @@
   </Folder>
   <Folder Name="/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/">
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/handoff-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs" />

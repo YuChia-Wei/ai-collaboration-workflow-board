@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { offlineX11 } from "../../../Tooling/Architecture/isolation-linux.mjs";
+import { thenTaskHandoff } from "./handoff-linux.mjs";
 import { xdo, until, visible, thenStandalone } from "./x11-linux.mjs";
 
 const { values, positionals } = parseArgs({
@@ -31,7 +32,7 @@ if (!worker) {
   execFileSync("xvfb-run", ["-a", "-s", "-screen 0 1440x960x24 -nolisten tcp -noreset",
     process.execPath, import.meta.filename, resolve(build), "xvfb",
     ...(pair.length ? ["--reference", pair[0], "--api", pair[1]] : [])],
-  { stdio: "inherit", timeout: pair.length ? 120000 : 60000 });
+  { stdio: "inherit", timeout: pair.length ? 180000 : 120000 });
 } else {
   assert.equal(worker, "xvfb");
   assert.match(process.env.XAUTHORITY, /xvfb-run\./);
@@ -78,13 +79,13 @@ async function review(root) {
     } finally { db.close(); }
   }
 
-  async function launch(initial, action) {
+  async function launch(initial, action, { interrupt = false, owner = false } = {}) {
     const previous = new Set(visible(1));
     const [command, ...args] = offlineX11(join(build, "board-desktop"), [
       "--unshare-user", "--uid", "0", "--gid", "0", "--as-pid-1", "--info-fd", "3", "--bind", data, "/data",
-      "--ro-bind", policy, "/etc/workflow-board-rust-access.json", "--ro-bind", credentials, "/test.key",
+      ...(owner ? [] : ["--ro-bind", policy, "/etc/workflow-board-rust-access.json", "--ro-bind", credentials, "/test.key"]),
     ]);
-    const child = spawn(command, [...args, "--participant", "--data-dir", "/data"],
+    const child = spawn(command, [...args, ...(owner ? [] : ["--participant"]), "--data-dir", "/data"],
       { stdio: ["ignore", "ignore", "inherit", "pipe"] });
     const end = once(child, "exit");
     try {
@@ -111,18 +112,24 @@ async function review(root) {
         }
         await wait(120);
       }
-      await stage("受託登入");
+      if (owner) {
+        await until("owner's product", () => xdo("getwindowname", id).startsWith(initial + " · "));
+      } else {
+        await stage("受託登入");
+      }
       xdo("windowfocus", "--sync", id);
       await wait(130);
       thenStandalone(pid, true);
-      xdo("key", "--clearmodifiers", "Tab");
-      await wait(150);
-      xdo("type", "--delay", "20", "/test.key");
-      await activate(2);
-      await stage(initial);
-      await action(stage, pid);
+      if (!owner) {
+        xdo("key", "--clearmodifiers", "Tab");
+        await wait(150);
+        xdo("type", "--delay", "20", "/test.key");
+        await activate(2);
+        await stage(initial);
+      }
+      await action(stage, pid, id);
       thenStandalone(pid, true);
-      if (action === approve) {
+      if (interrupt) {
         // Losing the window after the durable decision must not acknowledge it.
         child.kill("SIGKILL");
         await end;
@@ -156,7 +163,7 @@ async function review(root) {
   writeFileSync(credentials, randomBytes(32).toString("hex"));
   await launch("請核對憑證", () => assert.deepEqual(inspect(), original));
   writeFileSync(credentials, token + "\r\n");
-  await launch("獨立審閱", approve);
+  await launch("獨立審閱", approve, { interrupt: true });
   const committed = inspect();
   assert.equal(committed.intents.length, 1);
   assert.equal(committed.events.length, 3);
@@ -206,6 +213,8 @@ async function review(root) {
   });
   assert.deepEqual(inspect(), { ...committed, intents: [] });
   console.log("PASS DT-08 offline participant, invalid credential, close cancel, keyboard approval, kill, receipt, restart, pause and revocation");
+  await thenTaskHandoff({ workspace, product, workflow, credentials, policy, file, launch, activate });
+  assert.deepEqual(inspect(), { ...committed, intents: [] }, "task execution must not change the portable record");
   if (pair.length) {
     const { thenReviewTransfers } = await import("../../Conformance/LocalRecords/review.mjs");
     await thenReviewTransfers(join(build, "examples", "desktop-transfer"), pair, root, data, reviewer, token);

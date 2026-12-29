@@ -104,6 +104,13 @@ Unix 的直接父目錄及檔案必須由 UID 0 持有，不可讓群組或其�
 4. 撤銷時移除該項指派，遺失憑證時換新摘要。每次資料操作重新核對設定，提交前會先保存意圖再檢查一次。畫面正常運行時約每三秒經工作佇列查核，繁忙或系統暫停時可能延後。撤權不能回滾已通過檢查並送出的操作。若仍需復原，請先確認本人，再以相同範圍更換憑證及期限。不要把原綁定轉交他人。
 5. 備份副本保留相同工作區識別，請依相同權限保護。單一 namespace 的[可攜匯出還原](../design/rust-board.md#dt-09-單一-namespace-交換)不授予原機器的存取權。
 
+## 交接進度與證據
+
+1. 第一位執行者認領後，可多次選「回報進度」。若有證據，輸入摘要、結果、限制及需固定的文件版本。識別碼留空會自動產生，也可以使用英數開頭的識別碼。同一碼已存有其他內容時不能覆寫。
+2. 觀察時間可留空，或使用 `2026-12-01T12:00:00.000Z` 這類 UTC 格式。只有當下觀察才用「填入現在時間」。回報時間由儲存層另外記錄。
+3. 選「交回任務」，填入已完成、待處理和下一步，確認回條後關閉。後一位執行者使用自己的憑證認領，確認承接代次、最新回報者與證據。如果需要加入成果文件，先關閉，由工作區擁有者在一般模式寫入，再由執行者重新登入。
+4. 「完成任務」需逐項說明條件如何達成。用「引用已存證據」逐一選取前次或其他觀察，若同時新增證據，可取消不適用條件的「引用新證據」。證據本身的限制與整份成果的限制分別填寫。依任務要求選取成果文件版本，確認後可分開核對進度和成果的作者。
+
 ## 開發驗證
 
 在 `src/` 下執行。前兩個指令只需核心和工作區，第三個使用無視窗的 egui 及 AccessKit 操作。
@@ -114,7 +121,7 @@ cargo test --locked -p records-tests --test portable
 cargo test --locked -p board-desktop --lib participant
 ```
 
-在支援非特權使用者命名空間的 Debian x64 上另備 Node 24、bubblewrap、Xvfb、xauth、xdotool 和 Mesa，依[原生桌面建置說明](../../src/README.md#rust-原生桌面)還原相依。下列測試將一次性設定唯讀掛入隔離程序，不讀寫主機的管理設定。
+在支援非特權使用者命名空間的 Debian x64 上另備 Node 24、bubblewrap、Xvfb、xauth、xdotool、xsel 和 Mesa，依[原生桌面建置說明](../../src/README.md#rust-原生桌面)還原相依。下列測試將一次性設定唯讀掛入隔離程序，不讀寫主機的管理設定。
 
 ```sh
 cargo build --release --locked -p board-desktop
@@ -122,7 +129,9 @@ cargo build --release --locked -p desktop-tests --example desktop-participants
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs target/release
 ```
 
-[斷網鍵盤測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)檢查無效憑證、取消關閉後返回、確認前無寫入、審閱者與修訂、強制終止後原回條、正常確認、撤權，以及程序暫停時撤權再恢復。Windows 和 macOS 仍需在受管測試機上逐項確認安裝權限、登入、輸入法、讀屏、鎖定、喚醒與交接，另見[驗收證據與平台限制](../design/rust-board.md)。
+[斷網鍵盤測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)檢查無效憑證、取消關閉後返回、確認前無寫入、審閱者與修訂、強制終止後原回條、正常確認、撤權，以及程序暫停時撤權再恢復。同一指令接續以[兩位執行者交接任務](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/handoff-linux.mjs)，只在隔離的顯示器貼入合成文字。另由擁有者在 1120 × 750 的預設視窗選「工作流與觀察」和「寫入文件」。這兩次點選依賴 Linux 預設字型與縮放。
+
+Windows 和 macOS 仍需在受管測試機上逐項確認安裝權限、登入、輸入法、讀屏、鎖定、喚醒與交接，另見[驗收證據與平台限制](../design/rust-board.md)。
 
 ### 把已核准的紀錄交給兩套後端
 
