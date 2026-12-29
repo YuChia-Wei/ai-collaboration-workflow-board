@@ -81,7 +81,9 @@ pub(crate) fn set_contrast(ctx: &egui::Context, high: bool) {
         v.panel_fill = Color32::from_rgb(244, 247, 249);
         v.widgets.inactive.weak_bg_fill = Color32::from_rgb(231, 237, 242);
         v.selection.bg_fill = Color32::from_rgb(175, 226, 218);
-        v.selection.stroke.color = views::INK;
+        v.widgets.inactive.bg_stroke = egui::Stroke::new(1_f32, Color32::from_rgb(117, 137, 153));
+        v.selection.stroke = egui::Stroke::new(2_f32, views::TEAL);
+        v.text_edit_bg_color = Some(Color32::from_rgb(247, 250, 252));
         v.override_text_color = Some(views::INK);
     }
     ctx.set_visuals(v);
@@ -219,6 +221,55 @@ impl eframe::App for Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blank_fields_have_visible_edges_and_a_stronger_keyboard_focus_indicator() {
+        fn luminance(color: Color32) -> f32 {
+            let rgb = egui::Rgba::from(color);
+            rgb.r() * 0.2126 + rgb.g() * 0.7152 + rgb.b() * 0.0722
+        }
+        for high in [false, true] {
+            let ctx = egui::Context::default();
+            ctx.set_theme(egui::Theme::Light);
+            set_contrast(&ctx, high);
+            let mut content = String::new();
+            let mut draw = || {
+                let mut bounds = egui::Rect::NOTHING;
+                let frame = ctx.run(egui::RawInput::default(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let response = ui.text_edit_singleline(&mut content);
+                        bounds = response.rect;
+                        response.request_focus();
+                    });
+                });
+                let field = frame
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Rect(r)
+                            if r.rect.center().distance(bounds.center()) < 0.5
+                                && r.rect.contains_rect(bounds) =>
+                        {
+                            Some(r)
+                        }
+                        _ => None,
+                    })
+                    .expect("text field frame");
+                for background in [field.fill, Color32::WHITE, ctx.style().visuals.panel_fill] {
+                    let contrast =
+                        (luminance(background) + 0.05) / (luminance(field.stroke.color) + 0.05);
+                    assert!(contrast >= 3., "contrast {contrast}, high={high}");
+                }
+                field.stroke
+            };
+            let normal = draw();
+            let focused = draw();
+            assert!(normal.width >= 1.);
+            assert!(focused.width >= 2. && focused.width > normal.width);
+            assert_ne!(normal.color, focused.color);
+        }
+    }
+
     #[test]
     fn delegated_launch_accepts_a_workspace_but_no_subject_role_or_secret() {
         let args = |s: &str| parse(&s.split_whitespace().map(Into::into).collect::<Vec<_>>());

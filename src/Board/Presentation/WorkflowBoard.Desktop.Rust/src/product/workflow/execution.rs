@@ -1,5 +1,6 @@
 mod editor;
 mod plan;
+mod report;
 use super::*;
 use board_composition::collaboration::PROFILE;
 use editor::Draft;
@@ -13,7 +14,7 @@ pub(in crate::product) struct Execution {
     draft: Option<Draft>,
 }
 
-fn state_name(status: &str) -> &str {
+pub(super) fn state_name(status: &str) -> &str {
     match status {
         "draft" => "草稿",
         "active" => "進行中",
@@ -25,6 +26,7 @@ fn state_name(status: &str) -> &str {
         "blocked" => "受阻",
         "completed" => "完成",
         "cancelled" => "取消",
+        "released" => "已交回",
         v => v,
     }
 }
@@ -310,7 +312,7 @@ fn history(ui: &mut Ui, view: &Value) {
     for e in rows(&view["evidence"]).iter().rev() {
         ui.label(format!(
             "證據 · {} · {}",
-            text(&e["outcome"]),
+            report::outcome_label(text(&e["outcome"])),
             text(&e["summary"])
         ));
         tag(
@@ -321,6 +323,15 @@ fn history(ui: &mut Ui, view: &Value) {
                 e["observed_at"].as_str().unwrap_or("未指定觀察時間")
             ),
         );
+        let restrictions = joined(&e["limitations"]);
+        if !restrictions.is_empty() {
+            tag(ui, &format!("限制 · {restrictions}"))
+        }
+        for r in rows(&e["artifact_refs"]) {
+            if r["kind"] == "document" {
+                tag(ui, &doc_label(&r["ref"]))
+            }
+        }
     }
     if !rows(&view["assignments"]).is_empty() {
         ui.collapsing("承接紀錄", |ui| {
@@ -330,7 +341,7 @@ fn history(ui: &mut Ui, view: &Value) {
                     text(&e["task_id"]),
                     e["ref"]["generation"],
                     text(&e["actor"]["subject_id"]),
-                    text(&e["status"])
+                    state_name(text(&e["status"]))
                 ));
                 tag(ui, text(&e["ref"]["assignment_id"]));
             }
@@ -394,13 +405,14 @@ impl Execution {
                 self.opened = None
             }
         }
-        let mut command = None;
-        if let Some(d) = &mut self.draft {
-            let closed = sheet(ui.ctx(), message, |ui| command = d.show(ui, state));
-            if closed {
-                self.draft = None
+        let draft = self.draft.as_mut()?;
+        match editor_sheet(ui.ctx(), message, |ui| Some(draft.show(ui, state))) {
+            EditorAction::Submit => Some(draft.intent(state)),
+            EditorAction::Editing => None,
+            EditorAction::Cancel => {
+                self.draft = None;
+                None
             }
         }
-        command
     }
 }

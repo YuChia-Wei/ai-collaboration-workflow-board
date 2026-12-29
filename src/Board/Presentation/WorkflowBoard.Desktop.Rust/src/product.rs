@@ -67,6 +67,7 @@ fn detail(code: &str) -> String {
         "incomplete_requirements" => "請核對計畫的完成要求，尚有工作未結案。".into(),
         "decision_required" => "仍有必要決策待處理。".into(),
         "dependency_cycle" => "任務相依形成循環，請檢查前置任務。".into(),
+        "evidence_exists" => "這個證據識別碼已有不同內容，請選擇原證據或使用新的識別碼。".into(),
         "missing_required_artifacts" => "此任務要求成果，請先新增文件再選取。".into(),
         "assignment_expired" => "承接已失效，請重新核對目前的承接者與代次。".into(),
         "primary_environment_in_use" => "請先更改主要環境，再停用此環境。".into(),
@@ -136,6 +137,19 @@ fn text(v: &Value) -> &str {
 fn rows(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
+fn search(ui: &mut Ui, query: &mut String, label: &str, width: f32) {
+    let input = ui.add(
+        TextEdit::singleline(query)
+            .hint_text(label)
+            .desired_width(width),
+    );
+    // A placeholder disappears on input. Keep a stable, spoken search name.
+    ui.ctx().accesskit_node_builder(input.id, |node| {
+        node.set_role(egui::accesskit::Role::SearchInput);
+        node.set_label(label);
+    });
+}
+
 fn field(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
     let caption = ui.label(label);
     ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY))
@@ -167,18 +181,54 @@ fn sheet(
     message: &Option<(bool, String)>,
     content: impl FnOnce(&mut Ui),
 ) -> bool {
-    let mut closed = false;
-    egui::Modal::new("work-editor".into()).show(ctx, |ui| {
-        ui.set_width(555f32.min(ctx.content_rect().width() - 50.));
-        status(ui, message);
-        ScrollArea::vertical()
-            .id_salt("editor")
-            .max_height((ctx.content_rect().height() - 175.).max(100.))
-            .show(ui, content);
-        ui.separator();
-        closed = ui.button("取消編輯").clicked();
-    });
-    closed
+    editor_sheet(ctx, message, |ui| {
+        content(ui);
+        None
+    }) == EditorAction::Cancel
+}
+
+#[derive(PartialEq)]
+enum EditorAction {
+    Editing,
+    Submit,
+    Cancel,
+}
+
+/// The footer remains reachable while the body scrolls. Older forms with
+/// multiple submit actions keep their own controls and supply no primary button.
+fn editor_sheet(
+    ctx: &egui::Context,
+    message: &Option<(bool, String)>,
+    content: impl FnOnce(&mut Ui) -> Option<(bool, Button<'static>)>,
+) -> EditorAction {
+    egui::Modal::new("work-editor".into())
+        .show(ctx, |ui| {
+            ui.set_width(555f32.min(ctx.content_rect().width() - 50.));
+            let top = ui.cursor().top();
+            if let Some((false, detail)) = message {
+                crate::views::announce(ui, detail, true);
+            }
+            let used = ui.cursor().top() - top;
+            let action = ScrollArea::vertical()
+                .id_salt("editor")
+                .max_height((ctx.content_rect().height() - used - 130.).max(82.))
+                .show(ui, content)
+                .inner;
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                if let Some((enabled, button)) = action
+                    && ui.add_enabled(enabled, button).clicked()
+                {
+                    return EditorAction::Submit;
+                }
+                if ui.button("取消編輯").clicked() {
+                    return EditorAction::Cancel;
+                }
+                EditorAction::Editing
+            })
+            .inner
+        })
+        .inner
 }
 
 impl Pane {

@@ -126,6 +126,16 @@ impl<'w> Screen<'w> {
         self.frame(vec![Event::Text(content.into())]);
         self.frame(vec![]);
     }
+    fn search(&mut self, label: &str, content: &str) {
+        let input = self.locate(label, |n| n.role() == Role::SearchInput);
+        self.act(input, Action::Focus);
+        self.frame(vec![Event::Text(content.into())]);
+        self.frame(vec![]);
+        assert_eq!(self.focus, Some(input));
+        let node = &self.nodes.iter().find(|(id, _)| *id == input).unwrap().1;
+        assert_eq!(node.label(), Some(label));
+        assert_eq!(node.value(), Some(content));
+    }
     fn sees(&mut self, label: &str) {
         self.locate(label, |_| true);
     }
@@ -218,10 +228,12 @@ fn two_source_form_preserves_title_and_requires_reselection_after_a_competing_up
     ui.sees("確認週日預約");
     ui.sees("已選 0 / 30");
     ui.click("排班");
+    ui.search("搜尋來源與標題", "公告");
     ui.click("公告 v2");
     ui.click("核對所選版本");
     ui.click("確認建立工作流");
     ui.sees("已固定 2 項");
+    ui.search("篩選工作名稱或識別碼", "週日");
     ui.click("解除關聯");
     ui.click("公告 v2");
     ui.click("核對所選版本");
@@ -395,6 +407,109 @@ fn plan_claim_block_resume_decide_and_publish_result_from_native_controls() {
 }
 
 #[test]
+fn completion_can_cite_prior_evidence_without_changing_its_content_or_observation_time() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = active_screen(&worker, id);
+    ui.click("回報進度");
+    ui.input("最新進度", "讀回院方公告");
+    ui.input("證據摘要", "門診表可讀");
+    ui.click("通過");
+    ui.input("證據識別碼", "audit-42");
+    ui.input("觀察時間", "2026-01-02T10:30:00");
+    ui.sees("請使用 UTC 格式");
+    assert!(
+        ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n) == "確認回報進度" && n.is_disabled())
+    );
+    ui.frame(vec![Event::Text(".000Z".into())]);
+    ui.input("證據限制（選填）", "只有平日");
+    ui.click("確認回報進度");
+    ui.sees("證據 · 通過 · 門診表可讀");
+    ui.sees("audit-42 · 2026-01-02T10:30:00.000Z");
+    ui.sees("限制 · 只有平日");
+    ui.click("完成任務");
+    ui.input("成果摘要", "平日已確認");
+    ui.input("門診表已核", "可核對開診時段");
+    ui.click("引用已存證據");
+    ui.click("audit-42 · 通過 · 門診表可讀");
+    ui.input("證據摘要", "另有營業時間");
+    ui.click("填入現在時間");
+    ui.click("引用新證據");
+    ui.click("確認完成任務");
+    ui.sees("成果 · 平日已確認");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let view = work.review(id, "hours", 6).unwrap();
+    let proof = &view["evidence"];
+    assert_eq!(proof.as_array().unwrap().len(), 2);
+    assert_eq!(
+        proof[0],
+        serde_json::json!({
+            "id":"audit-42", "summary":"門診表可讀", "outcome":"passed",
+            "observed_at":"2026-01-02T10:30:00.000Z","artifact_refs":[],"limitations":["只有平日"]
+        })
+    );
+    assert!(Uuid::parse_str(proof[1]["id"].as_str().unwrap()).is_ok());
+    assert!(board_composition::timestamp(
+        proof[1]["observed_at"].as_str().unwrap()
+    ));
+    let task = &view["tasks"][0];
+    assert_eq!(
+        task["progress"]["evidence_ids"],
+        serde_json::json!(["audit-42"])
+    );
+    let result = &task["result"];
+    assert_eq!(
+        result["criterion_results"][0]["evidence_ids"],
+        serde_json::json!(["audit-42"])
+    );
+    assert_eq!(result["evidence"], serde_json::json!([proof[1]]));
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn a_conflicting_evidence_id_preserves_the_draft_and_both_actions_at_compact_width() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = active_screen(&worker, id);
+    for summary in ["首次觀察", "另一筆觀察"] {
+        ui.click("回報進度");
+        ui.input("最新進度", summary);
+        ui.input("證據摘要", summary);
+        ui.input("證據識別碼", "note-1");
+        ui.size = egui::vec2(634., 425.);
+        let confirm = ui.point("確認回報進度");
+        let cancel = ui.point("取消編輯");
+        assert!(
+            (confirm.y - cancel.y).abs() < 1.
+                && confirm.x < cancel.x
+                && cancel.x < ui.size.x
+                && cancel.y < ui.size.y
+        );
+        ui.click("確認回報進度");
+        ui.size = egui::vec2(1120., 750.);
+        if summary == "首次觀察" {
+            ui.sees("最新進度 · 首次觀察");
+        }
+    }
+    ui.sees("這個證據識別碼已有不同內容");
+    ui.sees("另一筆觀察");
+    ui.click("取消編輯");
+    ui.sees("最新進度 · 首次觀察");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let view = work.review(id, "hours", 5).unwrap();
+    assert_eq!(view["evidence"].as_array().unwrap().len(), 1);
+    assert_eq!(view["evidence"][0]["summary"], "首次觀察");
+    assert!(view["evidence"][0]["observed_at"].is_null());
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
 fn released_task_keeps_its_plan_basis_while_another_task_is_added() {
     let (dir, work, id) = fixture();
     let worker = Worker::start(work);
@@ -449,6 +564,8 @@ fn delivery_requires_a_readback_in_the_selected_environment_and_links_back_to_th
     let worker = Worker::start(work);
     let mut ui = Screen::new(&worker);
     ui.click("交付追蹤");
+    ui.search("按收件人篩選", "院");
+    ui.search("篩選需求", "排班");
     for (key, name) in [("prod", "正式站"), ("qa", "驗收站")] {
         ui.click("新增環境");
         ui.input("環境識別碼", key);
@@ -461,11 +578,17 @@ fn delivery_requires_a_readback_in_the_selected_environment_and_links_back_to_th
     ui.click("確認交付政策");
     ui.click("建立交付草案");
     ui.input("產物與固定版本", "clinic:2.3.4");
+    ui.search("尋找需求", "排班");
     ui.click("Epic · 排班");
     ui.input("成果說明", "排班清單");
     ui.click("完整範圍");
     ui.click("核對交付範圍");
     ui.click("確認交付草案");
+    ui.sees("沒有符合此收件人的交付紀錄。");
+    assert!(!ui.nodes.iter().any(|(_, n)| Screen::name(n) == "登錄交付"));
+    ui.click("清除收件人");
+    ui.sees("草案 · clinic:2.3.4 · 院方");
+    ui.search("按收件人篩選", "院方");
     ui.click("登錄交付");
     ui.input("證據或原始紀錄位置", "已簽收");
     ui.click("確認交付紀錄");

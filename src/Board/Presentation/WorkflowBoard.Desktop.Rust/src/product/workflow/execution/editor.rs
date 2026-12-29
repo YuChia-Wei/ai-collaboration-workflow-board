@@ -50,10 +50,8 @@ pub(super) struct Draft {
     remaining: String,
     blockers: String,
     limits: String,
-    evidence: String,
-    outcome: String,
+    report: Option<report::Report>,
     artifact_ids: Vec<Value>,
-    explanations: Vec<String>,
     task_ids: Vec<String>,
     closure: bool,
     waived: bool,
@@ -62,7 +60,7 @@ pub(super) struct Draft {
     purpose: String,
     options: String,
 }
-fn filled(s: &str) -> bool {
+pub(super) fn filled(s: &str) -> bool {
     !s.trim().is_empty()
 }
 impl Draft {
@@ -72,12 +70,8 @@ impl Draft {
             command,
             revision: view["revision"].as_i64().unwrap_or_default(),
             plan: (command == "plan.revise").then(|| PlanDraft::new(view)),
-            explanations: vec![
-                String::new();
-                rows(&target["definition"]["completion_criteria"]).len()
-            ],
+            report: report::Report::new(command, &target),
             purpose: "supporting".into(),
-            outcome: "not_run".into(),
             target,
             ..Default::default()
         }
@@ -174,44 +168,7 @@ impl Draft {
                 filled(&self.summary)
             }
             "task.complete" | "task.progress" => {
-                let finish = self.command == "task.complete";
-                area(
-                    ui,
-                    if finish {
-                        "成果摘要"
-                    } else {
-                        "最新進度"
-                    },
-                    &mut self.summary,
-                );
-                if finish {
-                    ui.strong("說明每一項條件如何達成");
-                    for (criterion, detail) in
-                        rows(&self.target["definition"]["completion_criteria"])
-                            .iter()
-                            .zip(&mut self.explanations)
-                    {
-                        field(ui, text(criterion), detail);
-                    }
-                }
-                field(ui, "證據摘要（選填）", &mut self.evidence);
-                if filled(&self.evidence) {
-                    pick(
-                        ui,
-                        &mut self.outcome,
-                        &[
-                            ("not_run", "未執行"),
-                            ("passed", "通過"),
-                            ("failed", "失敗"),
-                            ("blocked", "受阻"),
-                            ("interrupted", "中斷"),
-                        ],
-                    );
-                }
-                if finish || filled(&self.evidence) {
-                    field(ui, "限制（選填）", &mut self.limits);
-                }
-                filled(&self.summary) && (!finish || self.explanations.iter().all(|s| filled(s)))
+                self.report.as_mut().is_some_and(|r| r.show(ui, state))
             }
             _ => false,
         };
@@ -226,11 +183,20 @@ impl Draft {
         if self.need_handoff()
             || matches!(
                 self.command,
-                "task.complete" | "workflow.complete" | "decision.open" | "checkpoint.append"
+                "workflow.complete" | "decision.open" | "checkpoint.append"
             )
-            || self.command == "task.progress" && filled(&self.evidence)
+            || self
+                .report
+                .as_ref()
+                .is_some_and(report::Report::with_documents)
         {
             ui.label("關聯的文件版本");
+            if self.command == "task.complete" {
+                let expected = joined(&self.target["definition"]["expected_artifacts"]);
+                if !expected.is_empty() {
+                    tag(ui, &format!("至少選一個版本，要求的成果為 {expected}"));
+                }
+            }
             for d in rows(&state["documents"]).iter().rev() {
                 let r = &d["ref"];
                 let mut checked = self.artifact_ids.contains(r);
@@ -245,7 +211,7 @@ impl Draft {
         }
         ready
     }
-    pub(super) fn show(&mut self, ui: &mut Ui, view: &Value) -> Option<Intent> {
+    pub(super) fn show(&mut self, ui: &mut Ui, view: &Value) -> (bool, Button<'static>) {
         let title = label(self.command);
         ui.heading(title);
         tag(
@@ -270,17 +236,16 @@ impl Draft {
             );
         }
         let valid = self.fields(ui, view);
-        if ui
-            .add_enabled(valid && !stale, primary(&format!("確認{title}")))
-            .clicked()
-        {
-            return Some(Intent::Collaborate(
-                json!({"service_contract_version":PROFILE,"schema_version":"2.0",
-            "workflow_ref":view["workflow_ref"],"operation_id":Uuid::new_v4(),"expected_revision":self.revision,
-            "command":self.command,"payload":self.payload(view)}),
-            ));
-        }
-        None
+        (valid && !stale, primary(&format!("確認{title}")))
+    }
+
+    pub(super) fn intent(&self, view: &Value) -> Intent {
+        Intent::Collaborate(json!({
+            "service_contract_version":PROFILE, "schema_version":"2.0",
+            "workflow_ref":view["workflow_ref"], "operation_id":Uuid::new_v4(),
+            "expected_revision":self.revision, "command":self.command,
+            "payload":self.payload(view)
+        }))
     }
 
     fn payload(&self, view: &Value) -> Value {
@@ -292,6 +257,9 @@ impl Draft {
             .iter()
             .map(|r| json!({"kind":"document","ref":r}))
             .collect();
+        if let Some(report) = &self.report {
+            return report.payload(&self.target, &artifacts);
+        }
         let handoff = if self.need_handoff() {
             json!({"completed":self.completed,"remaining":self.remaining,"next_step":self.next,"artifact_refs":artifacts,
                 "blockers":lines(&self.blockers),"limitations":lines(&self.limits),"next_actor_hint":null})
@@ -300,14 +268,6 @@ impl Draft {
         };
         let id = &self.target["id"];
         let assignment = &self.target["assignment"]["ref"];
-        let evidence = if filled(&self.evidence) {
-            vec![
-                json!({"id":Uuid::new_v4(),"summary":self.evidence,"outcome":self.outcome,"observed_at":board_composition::now(),
-                "artifact_refs":artifacts,"limitations":lines(&self.limits)}),
-            ]
-        } else {
-            vec![]
-        };
         match self.command {
             "workflow.start" | "workflow.resume" => json!({}),
             "workflow.pause" => json!({"reason":self.reason}),
@@ -323,23 +283,6 @@ impl Draft {
                 json!({"task_id":id,"assignment":assignment,"reason":self.reason,"handoff":handoff})
             }
             "task.unblock" => json!({"task_id":id,"resolution":self.reason}),
-            "task.progress" => {
-                json!({"task_id":id,"assignment":assignment,"summary":self.summary,"evidence":evidence})
-            }
-            "task.complete" => {
-                let ids: Vec<_> = evidence.iter().map(|e| &e["id"]).collect();
-                let criteria: Vec<_> = self
-                    .explanations
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| {
-                        json!({"criterion_index":i,"explanation":s,
-                    "outcome":"satisfied","evidence_ids":ids})
-                    })
-                    .collect();
-                json!({"task_id":id,"assignment":assignment,"result":{"summary":self.summary,"criterion_results":criteria,
-                    "artifacts":artifacts,"evidence":evidence,"limitations":lines(&self.limits)}})
-            }
             "decision.open" => {
                 json!({"decision_id":Uuid::new_v4(),"question":self.summary,"options":lines(&self.options),"required_decider":{"kind":"human"},
                 "blocks":{"task_ids":self.task_ids,"workflow_closure":self.closure},"basis":self.artifact_ids})

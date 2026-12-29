@@ -70,11 +70,7 @@ impl Flow {
                 ui.label("從需求或外部觀察選擇要核對的工作。關聯後會保留當時的標題與版本。");
             });
         } else {
-            ui.add(
-                TextEdit::singleline(&mut self.search)
-                    .hint_text("篩選工作名稱或識別碼")
-                    .desired_width(280.),
-            );
+            search(ui, &mut self.search, "篩選工作名稱或識別碼", 280.);
             let filter = board_wire::OrdinalQuery::new(self.search.trim());
             if self.selected.is_none() {
                 self.selected = Some(text(&data.workflows[0]["workflow_id"]).into())
@@ -135,7 +131,7 @@ impl Flow {
                         "{} · 修訂 {} · {}",
                         text(&row["workflow_id"]),
                         row["revision"],
-                        text(&row["status"])
+                        execution::state_name(text(&row["status"]))
                     ),
                 );
             });

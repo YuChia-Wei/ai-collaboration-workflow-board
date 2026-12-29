@@ -278,21 +278,24 @@ impl Tracker {
         }
         ui.horizontal_wrapped(|ui| {
             ui.heading("交付範圍");
-            ui.add(
-                TextEdit::singleline(&mut self.recipient)
-                    .hint_text("按收件人篩選")
-                    .desired_width(180.),
-            );
+            search(ui, &mut self.recipient, "按收件人篩選", 180.);
+            tag(ui, "輸入完整收件人");
+            if !self.recipient.is_empty() && ui.button("清除收件人").clicked() {
+                self.recipient.clear();
+            }
         });
-        if d.handoffs.is_empty() {
-            tag(ui, "尚無交付草案。選取需求，填入要交付的成果與範圍。");
-        }
-        for h in d
+        let mut handoffs = d
             .handoffs
             .iter()
             .rev()
             .filter(|h| self.recipient.is_empty() || h.recipient == self.recipient)
-        {
+            .peekable();
+        if d.handoffs.is_empty() {
+            tag(ui, "尚無交付草案。選取需求，填入要交付的成果與範圍。");
+        } else if handoffs.peek().is_none() {
+            tag(ui, "沒有符合此收件人的交付紀錄。");
+        }
+        for h in handoffs {
             ui.push_id(&h.handoff_id, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(format!(
@@ -365,11 +368,7 @@ impl Tracker {
         worker: &Worker,
     ) -> Option<Change> {
         ui.strong("依需求核對");
-        ui.add(
-            TextEdit::singleline(&mut self.search)
-                .hint_text("篩選需求")
-                .desired_width(220.),
-        );
+        search(ui, &mut self.search, "篩選需求", 220.);
         let filter = self.search.trim().to_lowercase();
         let backlog = &data.plan.backlog;
         ScrollArea::vertical()

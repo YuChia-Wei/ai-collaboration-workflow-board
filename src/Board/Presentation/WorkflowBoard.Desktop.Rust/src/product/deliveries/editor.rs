@@ -22,11 +22,7 @@ fn outline(
     filter: &mut String,
 ) -> bool {
     ui.label("選取要記錄的成果（含明確排除，最多 30 項）");
-    ui.add(
-        TextEdit::singleline(filter)
-            .hint_text("尋找需求")
-            .desired_width(200.),
-    );
+    search(ui, filter, "尋找需求", 200.);
     let search = filter.trim().to_lowercase();
     ScrollArea::vertical()
         .id_salt("scope")

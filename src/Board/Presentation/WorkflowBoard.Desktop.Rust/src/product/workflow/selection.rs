@@ -196,11 +196,7 @@ impl Links {
                 "選擇需求"
             });
             tag(ui, &format!("已選 {} / 30", self.selected.len()));
-            ui.add(
-                TextEdit::singleline(&mut self.filter)
-                    .hint_text("搜尋來源與標題")
-                    .desired_width(190.),
-            );
+            search(ui, &mut self.filter, "搜尋來源與標題", 190.);
         });
         ScrollArea::vertical()
             .id_salt("options")

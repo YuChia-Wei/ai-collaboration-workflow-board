@@ -18,18 +18,11 @@ impl Chooser {
     pub fn show(&mut self, ui: &mut Ui, label: &str, mode: Mode<'_>) -> Option<PathBuf> {
         let caption = ui.label(label);
         let response = ui
-            .scope(|ui| {
-                if !crate::platform::high_contrast(ui.ctx()) {
-                    ui.visuals_mut().widgets.inactive.bg_stroke =
-                        egui::Stroke::new(1_f32, crate::views::MUTED);
-                }
-                ui.add(
-                    TextEdit::singleline(&mut self.field)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("輸入或貼上絕對路徑"),
-                )
-            })
-            .inner
+            .add(
+                TextEdit::singleline(&mut self.field)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("輸入或貼上絕對路徑"),
+            )
             .labelled_by(caption.id);
         if response.changed() {
             self.chosen = None

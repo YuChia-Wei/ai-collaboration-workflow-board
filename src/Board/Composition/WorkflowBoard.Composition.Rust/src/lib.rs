@@ -22,7 +22,7 @@ fn planning_error(e: product_planning::Error) -> OpenError {
         _ => OpenError::Incomplete,
     }
 }
-pub use board_operations::{Operation, Receipt};
+pub use board_operations::{Operation, Receipt, timestamp};
 pub use external_sources::source_observation;
 use planning_sqlite::product_registry::{SqliteRegistry, migrate};
 pub use product_planning::product_backlog;
