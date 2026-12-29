@@ -28,7 +28,9 @@ Cargo 將同一組 Domain、Application 分成模組，兩者都不參考 SQLite
 
 [HTTP 邊界比對](../../src/Tests/Conformance/Board/http-boundaries.mjs) 直接啟動兩個主機，見[重跑命令](../../src/README.md#兩個資料庫各自驗證)。路徑固定文字依大小寫不敏感的規則比對。輸入 GUID 的網址可用 D、N、B、P、X 格式，JSON 仍有原契約的型別限制。識別碼不做大小寫轉換。原文字串 `a/b`、`a%2Fb`、`a%2fb` 可以同時存在，取回時編碼斜線保留百分號及大小寫。[路徑測試](../../src/Tests/Conformance/Board/route-values.mjs)逐筆查工作識別碼及摘要，亦對每個資料空間用各自產生的游標驗完整分頁。先前逐字比對兩個隨機游標時會誤報兩筆差異。
 
-本次 Linux Release 的 2,945 筆成對請求都符合預期，包括[工具探索](../../src/Tests/Conformance/Board/mcp-contract.mjs)與[傳輸](../../src/Tests/Conformance/Board/mcp-transport.mjs)。MCP 的舊版用 `initialize`，新版用 `server/discover`。專案 Node SDK 預設使用 `2025-11-25`。固定 `2026-07-28` 並禁止回退時，Rust 修正前回傳 `-32601`，現在完成探索、列出待辦群組及讀回 8 張卡。測試各自核對主機名稱與版本格式，核對伺服器時間戳落在執行區間內。每一個 POST 只回一個事件或確認通知，沒有持久工作階段。工具名稱與標頭不符、通知或回應訊息都不能執行寫入。工具參數按原始 JSON 計 300,000 位元組，完整請求上限 1,048,576 位元組。
+Linux Release 在 `56e496d` 的 3,047 筆成對請求都符合預期，包括[工具探索](../../src/Tests/Conformance/Board/mcp-contract.mjs)與[傳輸](../../src/Tests/Conformance/Board/mcp-transport.mjs)。MCP 的舊版用 `initialize`，新版用 `server/discover`。專案 Node SDK 預設使用 `2025-11-25`。固定 `2026-07-28` 並禁止回退時，Rust 修正前回傳 `-32601`，現在完成探索、列出待辦群組及讀回 8 張卡。測試各自核對主機名稱與版本格式，核對伺服器時間戳落在執行區間內。每一個 POST 只回一個事件或確認通知，沒有持久工作階段。工具名稱與標頭不符、通知或回應訊息都不能執行寫入。工具參數按原始 JSON 計 300,000 位元組，完整請求上限 1,048,576 位元組。
+
+產品工具另測 450 筆輸入，修正前有 57 筆不同。以不存在的產品呼叫 `board_planning_read`，Rust 回覆「找不到產品。」，.NET 的工具錯誤碼為 `product_not_found`。修正後兩邊都只讀觀察與工作，交付查詢會先核對篩選參數。規劃操作接受安全整數修訂，原生待辦與交付維持 32 位元繫結。全零的網址產品識別由規劃檢查產品是否存在，協作訊息中的外部參考仍按其契約查驗。原 450 筆與另一組 473 筆探索重跑各為零差異，兩組有重疊。固定回歸的 90 筆 MCP、3 筆直接規劃、9 筆工作狀態及摘要都已計入上述總數。
 
 另以 222 筆探索性請求核對錯誤邊界，214 筆相符，8 筆有意保留差異。不把這批算進上述驗收。7 筆具不合法欄位型別的訊息（數字型 `method` 或 `jsonrpc`、小數、指數或超過有號 64 位元的請求識別碼、缺欄位的 `error`）皆為 HTTP 400、`-32600`，Rust 沒有回傳 .NET 內部型別與解析位置。其餘 1 筆直接附正確 Gateway Key 和外部 `Origin` 送 `ping`，參考主機回 200，Rust 回 403。正式 YARP 入口兩邊都拒絕跨源請求，沒有 Origin 或為相同來源時回 200。Rust 檢查已驗證的 YARP 所帶本機主機名、協定及連接埠。另保留參考主機對無法繫結的 `initialize` 參數物件所回的空白 500。成功案例包含 `protocolVersion`、`capabilities`、`clientInfo`。
 
