@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
-import { localOptions } from "./run.mjs";
+import { launchApi, localOptions } from "./run.mjs";
 
 function whenStarting(args, env = {}) {
   return () => localOptions(args, env);
@@ -21,4 +21,10 @@ test("Partial or ambiguous host arguments never fall back to the reference", () 
     assert.throws(whenStarting(args));
   assert.throws(whenStarting([], { npm_config_api: "a" }));
   assert.throws(whenStarting([], { npm_config_database: "b" }));
+});
+
+test("a standalone counter stream cannot inject a managed hook or select the .NET default", () => {
+  const options = { database: resolve("new.sqlite"), standaloneMonitor() {} };
+  assert.throws(() => launchApi(options), /explicit test API/);
+  assert.throws(() => launchApi({ ...options, apiExecutable: resolve("api"), probe: {} }), /no .NET probe/);
 });

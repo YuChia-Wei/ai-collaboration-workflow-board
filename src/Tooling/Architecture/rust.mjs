@@ -84,8 +84,8 @@ function tree(names, forbidden, flags = []) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const count = check(workspace());
   tree(domains, [...gui, ...storage, ...http]);
-  tree(["board-api"], [...gui, "board-desktop"]);
-  tree(["board-desktop"], [...http, "board-api", "tauri", "wry"]);
+  tree(["board-api"], [...gui, "board-desktop", "stats_alloc", "board-performance"]);
+  tree(["board-desktop"], [...http, "board-api", "tauri", "wry", "stats_alloc", "board-performance"]);
   tree(["board-desktop"], gui, ["--no-default-features"]);
   console.log("PASS Rust dependencies,", count, "product crates, five domains and four independent Cargo trees");
 }

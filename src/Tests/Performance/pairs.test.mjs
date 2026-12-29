@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { latency } from "./measurements.mjs";
+import { columns } from "./allocation-report.mjs";
+import { profile } from "./http.mjs";
 import { summarizePairs } from "./pairs.mjs";
 
 function run(round, key, delay) {
@@ -193,5 +195,70 @@ test("preserves Windows handles and Darwin process memory with no Linux file des
     assert.equal(desktop.checkpoints[0].workingSetBytes, 2048);
     b.report.result.retention[9].handles = 0;
     assert.throws(summarize);
+  }
+});
+
+function httpAllocationRun(round, key, gateway) {
+  function service(rust) {
+    if (rust) return {
+      initial: { configuration: "Release", instrument: "stats_alloc::System", liveBytes: 4567, liveBlocks: 12,
+        sqliteBytes: 0, sqliteBlocks: 0, workingSetBytes: 10000,
+        controls: allocationRun(1, "desktop", 150).report.result.controls },
+      empty: { allocatedBytes: 80, allocations: 3, reallocations: 1, deallocations: 2, freedBytes: 50,
+        sqlitePeakBytes: 0, sqlitePeakBlocks: 0, sqliteEndBytes: 0, sqliteEndBlocks: 0 },
+    };
+    return { initial: { runtime: "10", serverGC: true, liveBytes: 12345, workingSetBytes: 30000 },
+      empty: { allocatedBytes: 100, gen0: 0, gen1: 0, gen2: 0, pauseTicks: 0 } };
+  }
+  const services = { api: service(key === "api") };
+  if (gateway) services.gateway = service(false);
+  const operations = {};
+  const reads = { home: 13, search: 13, delivery: 1, record: 1, link: 1, replay: 1, renameRace: 2 };
+  for (const [name, count] of Object.entries(reads)) {
+    const edge = Object.fromEntries(Object.entries(services).map(([n, s]) => [n, s.initial]));
+    const memory = Object.fromEntries(Object.entries(services).map(([n, s]) =>
+      [n, s.initial.instrument ? { ...s.empty, allocatedBytes: 270, sqlitePeakBytes: 500, sqlitePeakBlocks: 3 }
+        : { ...s.empty, allocatedBytes: 890, pauseTicks: 20 }]));
+    const samples = Array.from({ length: 50 }, () => ({ memory, requests: count }));
+    operations[name] = columns({ before: edge, samples, after: structuredClone(edge) }, services);
+  }
+  return { key, round, operations, services };
+}
+
+test("HTTP allocation windows keep the gateway managed and the Rust host native", () => {
+  for (const gateway of [true, false]) {
+    const mode = gateway ? "gateway-allocations" : "direct-allocations";
+    const runs = ["reference", "api"].map(key => httpAllocationRun(1, key, gateway));
+    const report = summarizePairs({ mode, runs, profile });
+    assert.throws(() => summarizePairs({ mode, runs, profile: { ...profile, warmups: 0 } }));
+    assert.equal(report.reference.api.measurements.search.pauseMs, 0.1);
+    assert.equal(report.api.api.measurements.home.sqlitePeakBytes, 500);
+    assert.equal(report.api.api.measurements.link.bytesPerOperation, 270);
+    assert.equal(report.api.api.emptyBytes, 80);
+    assert.equal(report.api.api.measurements.home.collections, undefined);
+    if (gateway) assert.equal(report.api.gateway.measurements.home.bytesPerOperation, 890);
+    else assert.equal(report.api.gateway, undefined);
+  }
+});
+
+test("rejects missing services, invalid collection windows, changed heap sampler or batch counts", () => {
+  const original = ["reference", "api"].map(key => httpAllocationRun(1, key, true));
+  for (const mutate of [
+    (a, b) => delete b.services.gateway,
+    (a, b) => b.operations.replay.api.allocations.pop(),
+    (a, b) => b.services.api.empty.allocatedBytes = -1,
+    (a, b) => b.operations.home.api.sqlitePeakBytes[19] = 0,
+    (a, b) => b.operations.record.api.after.configuration = "Debug",
+    (a, b) => b.operations.link.api.after.controls.releasedBytes--,
+    (a, b) => b.operations.renameRace.requests[48] = 1,
+    (a, b) => b.operations.delivery.gateway.allocatedBytes[3] = null,
+    a => delete a.operations.search,
+    a => a.operations.home.requests.pop(),
+    a => a.operations.replay.api.after.serverGC = false,
+    a => a.operations.record.gateway.gen1[12] = -1,
+  ]) {
+    const runs = structuredClone(original);
+    mutate(...runs);
+    assert.throws(() => summarizePairs({ mode: "gateway-allocations", runs, profile }), String(mutate));
   }
 });

@@ -22,10 +22,10 @@
 | HTTP 主機及原生桌面入口 | `src/Board/Presentation/WorkflowBoard.WebApi.Rust/`、`src/Board/Presentation/WorkflowBoard.Desktop.Rust/` |
 | 其他領域 | `src/{ExternalSources,Delivery,WorkflowCollaboration,WorkRecords}/{DomainCore,Infrastructure}` 各自的 `.Rust` 目錄 |
 | 共用支援 | `src/BuildingBlocks/{BoardOperations,BoardWire,SqliteSupport}.Rust`，分別保存共用操作型別、編碼規則及 SQLite 連線／交易 |
-| 其他整合與量測 | `src/Tests/<業務範圍>/*.Tests.Rust`、`src/Tests/Board/*.Tests.Rust`、`src/Tests/Performance/Board.Desktop.Performance.Rust` |
+| 其他整合與量測 | `src/Tests/<業務範圍>/*.Tests.Rust`、`src/Tests/Board/*.Tests.Rust`、`src/Tests/Performance/Board*.Performance.Rust` |
 | Rust 整合測試與共同資料 | `src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/`、[Tests/Conformance](../../src/Tests/Conformance) |
 
-Workspace 有 17 個產品 crate、6 個測試 crate、1 個量測 crate。API 黑箱測試另有 Node 入口。用 `node Tooling/Architecture/rust.mjs` 確認依賴。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
+Workspace 有 17 個產品 crate、6 個測試 crate、2 個量測 crate。API 黑箱測試另有 Node 入口。用 `node Tooling/Architecture/rust.mjs` 確認依賴。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
 
 ## Web API 的測試介面
 

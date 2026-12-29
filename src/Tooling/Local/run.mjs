@@ -63,13 +63,14 @@ function dotnetHost(folder, assembly, port, env, signal, { configuration, probe 
 
 // Test callers may supply a standalone backend. Keep the same listener, credential
 // and storage inputs whether the test uses the API directly or through YARP.
-export function launchApi({ apiExecutable, database, env, signal, configuration = "Debug", probe }) {
+export function launchApi({ apiExecutable, database, env, signal, configuration = "Debug", probe, standaloneMonitor }) {
   const settings = database ? { ...env, Board__Database: database } : env;
   if (apiExecutable !== undefined) {
     if (!isAbsolute(apiExecutable) || !database || !isAbsolute(database) || probe)
       throw new Error("A standalone test API requires an absolute executable, isolated storage and no .NET probe.");
-    return launch(dirname(apiExecutable), apiExecutable, ["--urls", "http://127.0.0.1:0"], settings, signal);
+    return launch(dirname(apiExecutable), apiExecutable, ["--urls", "http://127.0.0.1:0"], settings, signal, standaloneMonitor);
   }
+  if (standaloneMonitor) throw new Error("A standalone monitor requires an explicit test API.");
   return dotnetHost("Board/Presentation/WorkflowBoard.WebApi", "WorkflowBoard.WebApi", 0,
     settings, signal, { configuration, probe });
 }
@@ -81,8 +82,10 @@ export async function startBoard({
   configuration = "Debug",
   probe,
   apiExecutable,
+  standaloneMonitor,
+  gatewayProbe = probe,
 } = {}) {
-  const host = { configuration, probe };
+  const host = { configuration, probe: gatewayProbe };
   const env = {
     Board__GatewayKey: randomBytes(32).toString("hex"),
     Logging__LogLevel__Default:
@@ -95,7 +98,7 @@ export async function startBoard({
     await Promise.allSettled(services.map((service) => service.exited));
   }
   try {
-    const board = launchApi({ apiExecutable, database, env, signal: shutdown.signal, configuration, probe });
+    const board = launchApi({ apiExecutable, database, env, signal: shutdown.signal, configuration, probe, standaloneMonitor });
     services.push(board);
     const backend = await board.address;
     const web = launch("Frontend/Web", process.execPath, ["serve.mjs"], { PORT: "0" }, shutdown.signal);

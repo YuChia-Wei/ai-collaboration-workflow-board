@@ -25,7 +25,9 @@ export function client(url, counters, headers) {
   };
 }
 
-export async function measure(url, scenario, { monitors, headers, raw = false } = {}) {
+export async function measure(url, scenario, { monitors, observe, headers, raw = false } = {}) {
+  assert.ok(!(monitors && observe), "Select one memory observer");
+  const inspect = monitors ? command => readServices(monitors, command) : observe;
   const { run, check, after, budget, maxBytes, allocationKiB, requests = 1 } = scenario;
   const samples = [];
   let start, before;
@@ -33,21 +35,22 @@ export async function measure(url, scenario, { monitors, headers, raw = false } 
     const sample = { requests: 0, bytes: 0 };
     const send = client(url, sample, headers);
     const measured = index >= profile.warmups;
-    if (monitors && index === profile.warmups) before = await readServices(monitors, "H");
-    if (monitors && measured) await readServices(monitors, "B");
+    if (inspect && index === profile.warmups) before = await inspect("H");
+    if (inspect && measured) await inspect("B");
     const sentAt = performance.now();
     if (index === profile.warmups) start = sentAt;
     const result = await run(send, index);
     sample.ms = performance.now() - sentAt;
     // In particular, the three reads that check a rename race must stay outside both windows.
-    const memory = monitors && measured ? await readServices(monitors, "E") : null;
+    const memory = inspect && measured ? await inspect("E") : null;
     assert.equal(sample.requests, requests, "Unexpected HTTP request count");
     await check(result, index);
-    if (measured) samples.push(memory ?? sample);
+    if (measured) samples.push(observe ? { requests: sample.requests, memory } : memory ?? sample);
   }
   const duration = performance.now() - start;
-  const heap = monitors && await readServices(monitors, "H");
+  const heap = inspect && await inspect("H");
   await after?.();
+  if (observe) return { samples, before, after: heap };
   if (monitors) return summarizeMemory({ samples, before, after: heap }, allocationKiB * 1024);
   const report = summarize(samples, { budget, duration, maxBytes });
   if (raw) report.samplesMs = samples.map(sample => sample.ms);

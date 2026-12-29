@@ -9,7 +9,7 @@ const executable = fileURLToPath(new URL("./Board.Performance/bin/Release/net10.
 const prefix = "BoardMemory/1 ";
 
 // Private redirected streams of these child processes only. Each window has exactly one outstanding request.
-function attach(child, lines) {
+export function attach(child, lines) {
   let pending;
   function finish(error, value) {
     if (!pending) return;

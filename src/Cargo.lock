@@ -664,6 +664,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "board-performance"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "board-api",
+ "rusqlite",
+ "serde_json",
+ "stats_alloc",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "board-wire"
 version = "0.1.0"
 dependencies = [
@@ -1011,11 +1024,10 @@ version = "0.1.0"
 dependencies = [
  "board-composition",
  "board-desktop",
+ "board-performance",
  "eframe",
  "libc",
- "rusqlite",
  "serde_json",
- "stats_alloc",
  "uuid",
  "windows-sys 0.61.2",
 ]

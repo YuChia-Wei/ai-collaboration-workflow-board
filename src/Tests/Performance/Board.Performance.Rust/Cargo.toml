@@ -1,0 +1,20 @@
+[package]
+name = "board-performance"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+stats_alloc.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+board-api.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[[example]]
+name = "api-allocations"
+test = true

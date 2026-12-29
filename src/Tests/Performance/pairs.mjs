@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { latency } from "./measurements.mjs";
+import { httpMemory, verifyHttpMemory } from "./allocation-report.mjs";
 
 function median(values) {
   assert.ok(values.length && values.every(Number.isFinite), "Missing or non-numeric observation");
@@ -219,16 +220,24 @@ function browser(runs) {
   };
 }
 
-export function summarizePairs({ mode, runs }) {
-  assert.ok(["direct-http", "gateway-http", "browser", "workspace", "window", "large-window", "allocations"].includes(mode));
+export function summarizePairs({ mode, runs, profile }) {
+  assert.ok(["direct-http", "gateway-http", "browser", "workspace", "window", "large-window", "allocations",
+    "direct-allocations", "gateway-allocations"].includes(mode));
   assert.ok(runs.length && runs.length % 2 === 0, "Require complete paired rounds");
   const api = mode.endsWith("-http");
-  const keys = ["reference", api || mode === "browser" ? "api" : "desktop"];
+  const httpCounters = mode.endsWith("-allocations");
+  if (httpCounters) {
+    assert.deepEqual(profile, { id: "board-local-v2", products: 12, cards: 8, observations: 20, batch: 6,
+      warmups: 5, samples: 50, timeoutMs: 5000 });
+  }
+  const keys = ["reference", api || httpCounters || mode === "browser" ? "api" : "desktop"];
   for (const [i, run] of runs.entries()) {
     const round = Math.floor(i / 2) + 1;
     assert.equal(run.round, round, "Missing round");
     assert.equal(run.key, (round % 2 ? keys : keys.toReversed())[i % 2], "Unexpected run order");
-    if (api) {
+    if (httpCounters) {
+      verifyHttpMemory(run, mode === "gateway-allocations");
+    } else if (api) {
       assert.equal(!!run.large, !!runs[0].large);
       assert.equal(!!run.retention, !!runs[0].retention);
     } else {
@@ -251,7 +260,8 @@ export function summarizePairs({ mode, runs }) {
   const report = { mode, rounds: runs.length / 2 };
   for (const key of keys) {
     const group = runs.filter(r => r.key === key);
-    report[key] = api ? http(group) : mode === "browser" ? browser(group) : desktop(group, mode);
+    if (httpCounters) report[key] = httpMemory(group, summarize);
+    else report[key] = api ? http(group) : mode === "browser" ? browser(group) : desktop(group, mode);
   }
   return report;
 }

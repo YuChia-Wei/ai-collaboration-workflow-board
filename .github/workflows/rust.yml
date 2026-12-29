@@ -49,6 +49,10 @@ jobs:
           cargo test --workspace --no-default-features --locked
           cargo build -p board-api --release --locked
           node Tests/Conformance/ProductRegistry/run.mjs --api "$PWD/target/release/board-api"
+      - name: Verify HTTP allocation instrumentation with the same workloads
+        run: |
+          cargo build --release --locked -p board-performance --example api-allocations
+          node Tests/Performance/compare-memory.mjs --api "$PWD/target/release/examples/api-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-memory.json"
 
   desktop:
     name: Desktop on ${{ matrix.os }}

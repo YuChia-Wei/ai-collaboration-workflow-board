@@ -18,6 +18,7 @@ members = [
     "Tests/Delivery/Delivery.Tests.Rust",
     "Tests/ExternalSources/ExternalSources.Tests.Rust",
     "Tests/Performance/Board.Desktop.Performance.Rust",
+    "Tests/Performance/Board.Performance.Rust",
     "Tests/ProductPlanning/ProductPlanning.Tests.Rust",
     "Tests/WorkRecords/WorkRecords.Tests.Rust",
     "Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust",
@@ -31,6 +32,8 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+board-api = { path = "Board/Presentation/WorkflowBoard.WebApi.Rust" }
+board-performance = { path = "Tests/Performance/Board.Performance.Rust" }
 ab_glyph = "0.2.33"
 winapi-util = "0.1.11"
 windows-registry = "0.6"
