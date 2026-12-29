@@ -153,12 +153,10 @@ impl<'a> Command<'a> {
         if expected != revision {
             return Err(Fault::conflict("revision_conflict"));
         }
-        let identity = if human {
-            if desktop {
-                "local desktop owner"
-            } else {
-                "local gateway owner"
-            }
+        let identity = if desktop {
+            "local desktop owner"
+        } else if human {
+            "local gateway owner"
         } else {
             "local synthetic bearer binding; client/session self-declared"
         };

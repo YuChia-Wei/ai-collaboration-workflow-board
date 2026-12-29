@@ -52,6 +52,9 @@ impl Board {
         steps.push(collaboration_sqlite::migrate);
         steps.push(records_sqlite::migrate);
         steps.push(sources_sqlite::source_archive::migrate);
+        if matches!(space, Space::Desktop) {
+            steps.push(desktop::migrate_binding);
+        }
         Ok(Self {
             database: Database::open(path, space, &steps)?,
             desktop_lock: None,

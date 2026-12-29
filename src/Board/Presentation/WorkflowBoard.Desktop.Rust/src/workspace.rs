@@ -1,3 +1,4 @@
+pub mod files;
 mod intent;
 use board_composition::product_backlog::{Operation, Plan, Receipt as PlanReceipt};
 use board_composition::{
@@ -5,6 +6,7 @@ use board_composition::{
     desktop::Session,
     product_registry::{Change, Error as RegistryError, Product, Receipt},
 };
+pub use files::Transfer;
 pub use intent::{Intent, RecordSet};
 use std::path::Path;
 use uuid::Uuid;
@@ -15,6 +17,8 @@ pub enum Error {
     Registry(#[from] RegistryError),
     #[error(transparent)]
     Local(#[from] OpenError),
+    #[error("無法讀取或建立檔案 · {0}")]
+    File(#[from] std::io::Error),
     #[error(transparent)]
     Protocol(#[from] board_wire::Fault),
     #[error("無法核對操作內容，已保留原始資料。")]

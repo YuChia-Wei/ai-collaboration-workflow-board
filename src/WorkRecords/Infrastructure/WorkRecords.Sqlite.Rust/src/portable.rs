@@ -40,7 +40,46 @@ fn payload(tx: &Transaction<'_>, access: &Access) -> Result<Value> {
         json!({"workflows":list(tx,&key)?,"events":events(tx,&key,0,None)?,"operations":operations,"blobs":blobs,"role_mapping":roles}),
     )
 }
+fn restored(
+    tx: &Transaction<'_>,
+    access: &Access,
+    operation: &str,
+    hash: &str,
+) -> Result<Option<Value>> {
+    let raw: Option<String> = tx
+        .query_row(
+            "SELECT receipt FROM desktop_restores WHERE scope=? AND operation=?",
+            params![access.scope(), operation],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(raw) = raw else { return Ok(None) };
+    let saved: Value = decode(&raw)?;
+    if saved["principal"] != access.principal
+        || saved["operation_id"] != operation
+        || saved["payload_hash"] != hash
+    {
+        return Err(Fault::conflict("idempotency_payload_mismatch").into());
+    }
+    Ok(Some(saved))
+}
+
 impl Records<'_> {
+    pub fn restore_receipt(&self, archive: &Value, operation: &str) -> Result<Option<Value>> {
+        self.access.require("write")?;
+        if !self.desktop || self.access.human {
+            return Err(Fault::forbidden("forbidden").into());
+        }
+        let hash = work_records::hash(archive);
+        self.read(|tx, _| restored(tx, self.access, operation, &hash))
+    }
+    pub fn empty(&self) -> Result<bool> {
+        self.read(|tx, s| {
+            Ok(!tx
+                .prepare("SELECT 1 FROM record_stores WHERE scope=?")?
+                .exists([s])?)
+        })
+    }
     pub fn export(&self, at: &str) -> Result<Value> {
         if self.access.human {
             return Err(Fault::missing("not_found").into());
@@ -56,6 +95,12 @@ impl Records<'_> {
         })
     }
     pub fn restore(&self, archive: &Value, at: &str) -> Result<Value> {
+        self.import(archive, at, None)
+    }
+    pub fn import(&self, archive: &Value, at: &str, operation: Option<&str>) -> Result<Value> {
+        if operation.is_some() && !self.desktop {
+            return Err(Fault::forbidden("forbidden").into());
+        }
         let access = self.access;
         if access.human {
             return Err(Fault::forbidden("explicit_rebinding_required").into());
@@ -66,10 +111,21 @@ impl Records<'_> {
             return Err(Fault::invalid("namespace_mismatch").into());
         }
         let p = &archive["payload"];
+        if operation.is_some()
+            && p["role_mapping"].as_array().is_some_and(|entries| {
+                entries
+                    .iter()
+                    .any(|row| row["principal"] == access.principal)
+            })
+        {
+            return Err(Fault::invalid("explicit_rebinding_required").into());
+        }
         let scope = access.scope();
         let product = access.product.to_string();
+        let journal = operation.map(|id| (id, work_records::hash(archive)));
         self.database.write(|tx| {
             check(tx, access)?;
+            if let Some((id,hash))=&journal && let Some(saved)=restored(tx,access,id,hash)? {return Ok(saved)}
             if tx
                 .prepare("SELECT 1 FROM record_stores WHERE scope=?")?
                 .exists([&scope])?
@@ -135,6 +191,12 @@ impl Records<'_> {
             preflight(&copy)?;
             if !equivalent(copy["payload"].take(), p.clone()) {
                 return Err(Fault::invalid("restore_verification_failed").into());
+            }
+            if let Some((id,hash))=journal{
+                let r=json!({"operation_id":id,"principal":access.principal,"accepted":true,"payload_hash":hash,
+                    "namespace":access.namespace,"product_id":access.product,"cutoff_seq":archive["manifest"]["cutoff_seq"]});
+                single(tx.execute("INSERT INTO desktop_restores VALUES(?,?,?)",params![scope,id,encode(&r)?])?)?;
+                return Ok(r)
             }
             Ok(verified)
         })

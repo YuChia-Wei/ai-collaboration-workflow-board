@@ -27,14 +27,14 @@ pub enum RecordSet {
 }
 
 impl RecordSet {
-    pub(super) fn access(&self, id: Uuid) -> Result<work_records::Access> {
+    pub(super) fn access(&self, id: Uuid, principal: &str) -> Result<work_records::Access> {
         match self {
             Self::Human => Ok(work_records::Access::personal(id)),
             Self::Portable(ns) if board_wire::identifier(ns) => Ok(work_records::Access {
                 product: id,
                 human: false,
                 namespace: ns.clone(),
-                principal: "desktop-owner".into(),
+                principal: principal.into(),
                 roles: vec!["read".into(), "write".into(), "export".into()],
             }),
             _ => Err(board_wire::Fault::invalid("invalid_namespace").into()),
@@ -59,6 +59,12 @@ pub enum Intent {
         body: Value,
     },
     Replica(Value),
+    Restore {
+        product: Uuid,
+        operation: Uuid,
+        namespace: String,
+        archive: Value,
+    },
 }
 
 struct Key {
@@ -96,6 +102,7 @@ impl Intent {
             } => "人工紀錄",
             Self::Record { .. } => "可攜紀錄",
             Self::Replica(_) => "來源副本",
+            Self::Restore { .. } => "可攜套件還原",
         }
     }
     fn command<'a>(&self, access: &'a Access) -> Result<collaboration::Command<'a>> {
@@ -120,7 +127,7 @@ impl Intent {
         }
         Ok(cmd)
     }
-    fn key(&self) -> Result<Key> {
+    fn key(&self, principal: &str) -> Result<Key> {
         let key = match self {
             Self::Observe(op) => Key::owned(op, "catalog")?,
             Self::Deliver(op) => Key::owned(op, "delivery")?,
@@ -134,12 +141,30 @@ impl Intent {
                 }
             }
             Self::Record { product, set, body } => {
-                let a = set.access(*product)?;
+                let a = set.access(*product, principal)?;
                 let cmd = work_records::Command::prepare(&a, body)?;
                 Key {
                     product: *product,
-                    group: format!("records/{}", a.scope()),
+                    group: format!("records/{}/{}", a.principal, a.scope()),
                     operation: cmd.operation.into(),
+                }
+            }
+            Self::Restore {
+                product,
+                namespace,
+                archive,
+                operation,
+            } => {
+                if operation.is_nil()
+                    || archive["manifest"]["namespace"] != *namespace
+                    || !board_wire::identifier(namespace)
+                {
+                    return Err(Error::Mismatch);
+                }
+                Key {
+                    product: *product,
+                    group: format!("restore/{principal}/{namespace}"),
+                    operation: operation.to_string(),
                 }
             }
             Self::Replica(req) => {
@@ -160,8 +185,31 @@ impl Intent {
         Ok(key)
     }
     pub fn target(&self) -> Result<(Uuid, String)> {
-        let key = self.key()?;
-        Ok((key.product, key.operation))
+        let parsed = |v: &Value| -> Result<Uuid> {
+            v.as_str()
+                .ok_or(Error::Mismatch)?
+                .parse()
+                .map_err(|_| Error::Mismatch)
+        };
+        let op = |v: &Value| -> Result<String> {
+            v["operation_id"]
+                .as_str()
+                .map(String::from)
+                .ok_or(Error::Mismatch)
+        };
+        Ok(match self {
+            Self::Observe(o) => (o.product_id, o.operation_id.to_string()),
+            Self::Deliver(o) => (o.product_id, o.operation_id.to_string()),
+            Self::Link {
+                product, operation, ..
+            } => (*product, operation.clone()),
+            Self::Collaborate(r) => (parsed(&r["workflow_ref"]["project_id"])?, op(r)?),
+            Self::Record { product, body, .. } => (*product, op(body)?),
+            Self::Replica(r) => (parsed(&r["project_ref"]["project_id"])?, op(r)?),
+            Self::Restore {
+                product, operation, ..
+            } => (*product, operation.to_string()),
+        })
     }
     fn serialize(&self) -> Result<String> {
         serde_json::to_string(self).map_err(|_| Error::Mismatch)
@@ -196,14 +244,25 @@ impl Workspace {
     pub fn replica(&self, request: &Value) -> Result<Value> {
         Ok(self.session.board().replica(request, true, &authority())?)
     }
+    pub fn namespaces(&self, id: Uuid) -> Result<Vec<String>> {
+        Ok(self
+            .session
+            .board()
+            .records(&work_records::Access::personal(id))
+            .desktop_namespaces()?)
+    }
     pub fn records(&self, id: Uuid, set: &RecordSet) -> Result<Vec<Value>> {
-        Ok(self.session.board().records(&set.access(id)?).list()?)
+        Ok(self
+            .session
+            .board()
+            .records(&set.access(id, self.session.principal())?)
+            .list()?)
     }
     pub fn record_context(&self, id: Uuid, set: &RecordSet, workflow: &str) -> Result<Value> {
         Ok(self
             .session
             .board()
-            .records(&set.access(id)?)
+            .records(&set.access(id, self.session.principal())?)
             .context(workflow)?)
     }
     pub fn record_document(
@@ -217,7 +276,7 @@ impl Workspace {
         Ok(self
             .session
             .board()
-            .records(&set.access(id)?)
+            .records(&set.access(id, self.session.principal())?)
             .document(workflow, document, revision)?)
     }
 
@@ -241,7 +300,7 @@ impl Workspace {
             .filter(|(s, _, _)| s.starts_with(&prefix))
             .map(|(scope, operation, body)| {
                 let intent: Intent = serde_json::from_str(&body).map_err(|_| Error::Mismatch)?;
-                let key = intent.key()?;
+                let key = intent.key(self.session.principal())?;
                 if key.scope() != scope || key.operation != operation || intent.serialize()? != body
                 {
                     return Err(Error::Mismatch);
@@ -254,7 +313,7 @@ impl Workspace {
     /// Persist separately so a crash before the business transaction can be distinguished
     /// from a committed change with a lost notification.
     pub fn stage(&self, intent: &Intent) -> Result<()> {
-        let key = intent.key()?;
+        let key = intent.key(self.session.principal())?;
         if !self
             .session
             .remember(&key.scope(), &key.operation, &intent.serialize()?)?
@@ -278,7 +337,23 @@ impl Workspace {
             } => board.link(*product, workflow, operation, payload.clone(), &access),
             Intent::Collaborate(body) => board.collaborate(body.clone(), &access),
             Intent::Replica(body) => board.replica(body, false, &access),
-            Intent::Record { product, set, body } => board.record(&set.access(*product)?, body),
+            Intent::Restore {
+                product,
+                namespace,
+                operation,
+                archive,
+            } => {
+                let a = RecordSet::Portable(namespace.clone())
+                    .access(*product, self.session.principal())?;
+                board.records(&a).import(
+                    archive,
+                    &board_composition::now(),
+                    Some(&operation.to_string()),
+                )
+            }
+            Intent::Record { product, set, body } => {
+                board.record(&set.access(*product, self.session.principal())?, body)
+            }
         };
         // Some protocols reject before creating any receipt. A storage fault or an
         // authorization change is never proof of rejection.
@@ -299,13 +374,13 @@ impl Workspace {
         Ok(result?)
     }
     fn forget_intent(&self, intent: &Intent) -> Result<()> {
-        let key = intent.key()?;
+        let key = intent.key(self.session.principal())?;
         Ok(self
             .session
             .forget(&key.scope(), &key.operation, &intent.serialize()?)?)
     }
     pub fn lookup(&self, intent: &Intent) -> Result<Option<Value>> {
-        let key = intent.key()?;
+        let key = intent.key(self.session.principal())?;
         let board = self.session.board();
         let access = authority();
         let found = match intent {
@@ -315,13 +390,25 @@ impl Workspace {
                 board.command_receipt(&intent.command(&access)?)?
             }
             Intent::Record { product, set, body } => {
-                let a = set.access(*product)?;
+                let a = set.access(*product, self.session.principal())?;
                 let cmd = work_records::Command::prepare(&a, body)?;
                 board
                     .records(&a)
                     .receipt(cmd.operation)?
                     .map(|r| cmd.replay(r))
                     .transpose()?
+            }
+            Intent::Restore {
+                product,
+                namespace,
+                operation,
+                archive,
+            } => {
+                let a = RecordSet::Portable(namespace.clone())
+                    .access(*product, self.session.principal())?;
+                board
+                    .records(&a)
+                    .restore_receipt(archive, &operation.to_string())?
             }
             Intent::Replica(body) => {
                 let response=self.replica(&json!({"service_contract_version":source_archive::PROFILE,"schema_version":"1.0",

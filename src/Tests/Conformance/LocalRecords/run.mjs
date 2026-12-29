@@ -1,4 +1,5 @@
 // Exercise both transfer directions, with no access to either implementation's tables.
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
@@ -7,7 +8,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
 
-const { values } = parseArgs({ options: { api: {type:"string"}, reference: {type:"string"} } });
+const { values } = parseArgs({ options: { api: {type:"string"}, reference: {type:"string"}, desktop: {type:"string"} } });
 if (!values.api || !values.reference) throw new Error("Pass --api <candidate> --reference <reference>.");
 const files = await Promise.all([values.reference, values.api].map(file => realpath(file)));
 assert.notEqual(files[0], files[1], "Use distinct executables");
@@ -65,8 +66,8 @@ async function givenEndpoint(apiExecutable, directory, side, product) {
   } catch (e) { await stop(); throw e; }
 }
 
-async function givenArchive(source) {
-  const entries = [
+function givenEntries() {
+  return [
     command(0,"create_workflow",{title:"清點 🏷",goal:"核對",authorized_scope:"測試",source:{repo:"local",commit:"v1",branch:"main"},
       policy_version:"1",template_version:"1",next_step:"查驗",next_owner:"ops",required_documents:["plan"]}),
     command(1,"add_step",{id:"A",order:1,title:"核對原件",owner_skill:"ops"}),
@@ -74,8 +75,11 @@ async function givenArchive(source) {
     command(3,"evidence",{id:"test",command:"read",result:"ok",outcome:"passed",source_commit:"v1",
       environment:{serial,"𐀀":"A","\ue000":"B"},blob_base64:bytes.toString("base64")}),
     command(4,"handoff",{next_owner:"review",next_step:"驗收",blockers:[],failures:[],limitations:[]}),
-    command(5,"approve",{document_id:"plan"}),
   ];
+}
+
+async function givenArchive(source) {
+  const entries = [...givenEntries(),command(5,"approve",{document_id:"plan"})];
   for (const entry of entries) {
     const auth = entry.type === "approve" ? source.approver : source.writer;
     const {data} = await source.call("commands",entry,200,auth);
@@ -94,7 +98,7 @@ async function givenArchive(source) {
   return archive;
 }
 
-async function thenForgeriesLeaveNoState(target, archive) {
+function* givenForgeries(archive) {
   for (const change of [
     p => { p.workflows[0].title = "modified"; },
     p => { p.events[0].after_revision = true; },
@@ -107,6 +111,11 @@ async function thenForgeriesLeaveNoState(target, archive) {
     const forged = structuredClone(archive);
     change(forged.payload);
     forged.manifest.payload_sha256 = sha(canonical(forged.payload));
+    yield forged;
+  }
+}
+async function thenForgeriesLeaveNoState(target, archive) {
+  for (const forged of givenForgeries(archive)) {
     await target.call("preflight",forged,422);
     await target.call("restore",{namespace,package:forged},422);
     assert.deepEqual((await target.call("events")).data,[]);
@@ -152,5 +161,98 @@ for (const [from,to] of [files,files.toReversed()]) {
   } finally {
     await Promise.allSettled([source?.stop(),target?.stop()]);
     await rm(dir,{recursive:true,force:true,maxRetries:3});
+  }
+}
+
+// DT-09 exercises the same commands through the desktop Workspace.
+// It intentionally has no way to invent a second local reviewer.
+function givenWorkspace(adapter,dir,product) {
+  const database = join(dir,"workspace");
+  function call(action, body, expectedError) {
+    const result = spawnSync(adapter,[database,product,namespace,action],{
+      input:stringify(body ?? null),encoding:"utf8",timeout:30000,maxBuffer:32000000,
+    });
+    assert.equal(result.status,0,action+" "+(result.error||result.stderr));
+    const response = parse(result.stdout);
+    if (expectedError) {
+      assert.equal(response.data,undefined);
+      assert.match(response.error,expectedError);
+    } else {
+      assert.equal(response.error,undefined,action+" "+response.error);
+      assert.ok(Object.hasOwn(response,"data"));
+    }
+    return response.data;
+  }
+  assert.equal(call("create").accepted,true);
+  return {call,database,stop:async()=>{}};
+}
+
+async function thenDesktopContinues(reference, desktop, archive) {
+  for (const forged of givenForgeries(archive)) {
+    desktop.call("preflight",forged,/./);
+    desktop.call("restore",forged,/./);
+    assert.deepEqual(desktop.call("export").payload.events,[]);
+  }
+  const info = desktop.call("preflight",archive);
+  assert.deepEqual(info.manifest,archive.manifest);
+  assert.equal(info.empty,true);
+  assert.equal(info.originals.includes(info.principal),false);
+  const restored = desktop.call("restore",archive);
+  assert.equal(restored.accepted,true);
+  assert.equal(restored.cutoff_seq,6);
+  assert.deepEqual(desktop.call("recover"),[restored]);
+  desktop.call("restore",archive,/restore_requires_new_store/);
+  await reference.stop();
+  await rename(reference.database,reference.database+".offline");
+  assert.deepEqual(desktop.call("export").payload,archive.payload);
+  desktop.call("command",command(6,"approve",{document_id:"plan"}),/forbidden/);
+  const update = command(6,"log",{text:"桌面已接手"});
+  const receipt = desktop.call("command",update);
+  assert.equal(receipt.principal,info.principal);
+  assert.equal(receipt.revision,7);
+  assert.deepEqual(desktop.call("command",update),receipt);
+  const payload = desktop.call("export").payload;
+  assert.equal(payload.events.length,7);
+  assert.deepEqual(payload.events.slice(0,6),archive.payload.events);
+  assert.equal(payload.blobs[sha(bytes)],bytes.toString("base64"));
+  assert.equal(payload.workflows[0].documents.plan.revisions[0].content,"甲\r\n乙\n");
+  assert.equal(payload.events[3].command.payload.environment.serial,serial);
+}
+
+if (values.desktop) {
+  const adapter = await realpath(values.desktop);
+  assert.ok(!files.includes(adapter));
+  for (const fromDesktop of [false,true]) {
+    const dir = await mkdtemp(join(scratch,"records-desktop-"));
+    const product = randomUUID();
+    let reference;
+    try {
+      reference = await givenEndpoint(files[0],dir,fromDesktop ? "to" : "from",product);
+      const desktop = givenWorkspace(adapter,dir,product);
+      if (fromDesktop) {
+        for (const entry of [...givenEntries(),command(5,"log",{text:"桌面封存前核對"})]) {
+          const receipt = desktop.call("command",entry);
+          assert.equal(receipt.payload_hash,sha(canonical(entry)));
+          assert.equal(receipt.revision,entry.expected_revision+1);
+        }
+        const archive = desktop.call("export");
+        assert.equal(archive.manifest.payload_sha256,sha(canonical(archive.payload)));
+        assert.equal(archive.payload.events[3].command.payload.environment.serial,serial);
+        await thenForgeriesLeaveNoState(reference,archive);
+        await whenCompetingForAnEmptyStore(reference,archive);
+        // The desktop has no bearer. Its public principal must never authorize a request.
+        const principal = archive.payload.events[0].principal;
+        assert.match(principal,/^desktop-[0-9a-f-]+$/);
+        await thenContinueAfterCutover(reference,{...desktop,writer:principal},archive);
+        console.log("PASS DT-09 desktop workspace -> reference");
+      } else {
+        const archive = await givenArchive(reference);
+        await thenDesktopContinues(reference,desktop,archive);
+        console.log("PASS DT-09 reference -> desktop workspace");
+      }
+    } finally {
+      await Promise.allSettled([reference?.stop()]);
+      await rm(dir,{recursive:true,force:true,maxRetries:3});
+    }
   }
 }

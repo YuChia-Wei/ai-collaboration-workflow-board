@@ -1,4 +1,7 @@
 mod portable;
+pub fn migrate_restores(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE desktop_restores(scope TEXT NOT NULL REFERENCES record_stores(scope),operation TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(scope,operation));")
+}
 use rusqlite::Transaction;
 pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE record_stores(scope TEXT PRIMARY KEY,product_id TEXT NOT NULL REFERENCES products(id),human INTEGER NOT NULL);
@@ -115,6 +118,12 @@ impl Records<'_> {
     pub fn receipt(&self, op: &str) -> Result<Option<Value>> {
         self.read(|tx, scope| receipt(tx, scope, op))
     }
+    pub fn desktop_namespaces(&self) -> Result<Vec<String>> {
+        if !self.desktop || !self.access.human {
+            return Err(Fault::forbidden("forbidden").into());
+        }
+        self.read(|tx,_|Ok(tx.prepare("SELECT json_extract(scope,'$[2]') AS name FROM record_stores WHERE human=0 AND product_id=? ORDER BY name")?.query_map([self.access.product.to_string()],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?))
+    }
     pub fn list(&self) -> Result<Vec<Value>> {
         self.read(|tx, scope| list(tx, scope))
     }
@@ -152,6 +161,8 @@ impl Records<'_> {
                     params![scope,wid,id,revision],|r|r.get::<_,String>(0)).optional()?.ok_or(Fault::new("document_content_missing","internal"))?;
                 if selected["hash"]!=work_records::hex(&raw){return Err(Error::Incomplete)}
                 selected["content"]=raw.into();
+            }else if selected["hash"]!=work_records::hex(selected["content"].as_str().ok_or(Error::Incomplete)?){
+                return Err(Error::Incomplete)
             }
             Ok(selected)
         })

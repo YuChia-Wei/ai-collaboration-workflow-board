@@ -1,5 +1,7 @@
+mod chooser;
 mod deliveries;
 mod read;
+mod records;
 mod workflow;
 use super::{
     planning,
@@ -23,6 +25,7 @@ enum Page {
     Planning,
     Workflow,
     Delivery,
+    Records,
 }
 
 struct Data {
@@ -41,6 +44,7 @@ pub struct Pane {
     page: Page,
     workflow: workflow::Flow,
     delivery: deliveries::Tracker,
+    records: records::Journal,
     reply: Option<Receiver<Result<Answer>>>,
     data: Option<Box<Data>>,
     retry: Option<Intent>,
@@ -64,6 +68,16 @@ fn detail(code: &str) -> String {
         "invalid_delivery_scope" => "請至少納入一項成果，並核對每一項的說明。".into(),
         "deployment_not_applicable" => "所選需求不適用部署，請核對範圍。".into(),
         "invalid_rollback" => "復原需指定同一環境中成功的嘗試，並填寫要回到的另一個產物。".into(),
+        "unmet_dependencies" => "前置任務尚未完成。".into(),
+        "missing_required_evidence" => "請選取完成任務的證據。".into(),
+        "exactly_one_active_task" | "inactive_workflow_has_active_task" => {
+            "進行中的人工紀錄需有一項執行中任務。請指定接續任務，或同時修改整體狀態。".into()
+        }
+        "missing_required_documents" => "缺少要求的文件。".into(),
+        "required_document_archive_forbidden" => "必要文件不能封存。".into(),
+        "restore_requires_new_store" => "目的 namespace 已有資料，還原需要空白目的地。".into(),
+        "namespace_mismatch" => "套件與所選 namespace 不一致。".into(),
+        "explicit_rebinding_required" => "請在具有新身分綁定的另一工作區還原。".into(),
         "revision_conflict" => "修訂已改變，請核對最新內容後再送出。".into(),
         "pbi_version_conflict" => "需求或觀察版本已更新，請重新選取要固定的版本。".into(),
         "pbi_not_found" => "所選項目已不存在，請重新選取。".into(),
@@ -133,6 +147,7 @@ impl Pane {
     pub fn editing(&self) -> bool {
         self.workflow.editing()
             || self.delivery.editing()
+            || self.records.editing()
             || self.reply.is_some()
             || self.data.as_ref().is_some_and(|d| !d.pending.is_empty())
     }
@@ -182,7 +197,10 @@ impl Pane {
                 self.message = Some((false, error));
                 self.data = None;
             }
-            Ok(Answer::Read(data)) if data.board.product.id == id => self.data = Some(data),
+            Ok(Answer::Read(data)) if data.board.product.id == id => {
+                self.records.refresh();
+                self.data = Some(data)
+            }
             Ok(Answer::Read(_)) => self.message = Some((false, "產品已切換，請重新整理。".into())),
             Ok(Answer::Decision(intent, None, _)) => {
                 self.message = Some((false, "查無回條，請核對內容再重試。".into()));
@@ -210,6 +228,9 @@ impl Pane {
                 if !recovery {
                     match &*intent {
                         Intent::Deliver(_) => self.delivery.decision(accepted, code),
+                        Intent::Record { .. } | Intent::Restore { .. } => {
+                            self.records.decision(&intent, accepted)
+                        }
                         _ => self.workflow.decision(&intent, accepted, code),
                     }
                 }
@@ -244,6 +265,7 @@ impl Pane {
                 ui.selectable_value(&mut self.page, Page::Planning, "需求規劃");
                 ui.selectable_value(&mut self.page, Page::Workflow, "工作流與觀察");
                 ui.selectable_value(&mut self.page, Page::Delivery, "交付追蹤");
+                ui.selectable_value(&mut self.page, Page::Records, "工作紀錄");
             });
         });
         if self.page != prev {
@@ -301,6 +323,7 @@ impl Pane {
                 .show(ui, |ui| match self.page {
                     Page::Workflow => self.workflow.show(ui, &data.board, &self.message, worker),
                     Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
+                    Page::Records => self.records.show(ui, &data.board, &self.message, worker),
                     Page::Planning => None,
                 })
                 .inner;

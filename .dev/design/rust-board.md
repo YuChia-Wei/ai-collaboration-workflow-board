@@ -43,3 +43,9 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 ## DT-07 雙來源驗收
 
 以 `cargo test -p desktop-tests --test selection` 從桌面 Workspace 載入原始 selection-recovery.json，包括同名產品、同識別人工紀錄、交付環境、外部觀察被替換、寫入前及通知前兩次重啟、拒絕與成功回條、同期最新 v3 和解除歷史。另在工作樹外複製這個測試與資料，僅將 expected.recovered.linked[1].source_version 改為 v3，歷史選取比對得到 v2 而失敗，原檔重跑通過。這項 Linux 測試不啟動圖形視窗。
+
+## DT-09 單一 namespace 交換
+
+Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。
+
+共用序號 9007199254740993、混合換行、二進位附件、原始回條與七個重新計算摘要的篡改反例。來源停止並移開後，目的端能繼續寫入。桌面套件上限 30,000,000 位元組，另測還原回條寫入失敗全數回滾、二者競爭空庫及重開復原。這些測試未覆蓋 D1、跨系統安裝、獨立第二位本機審閱者或整庫轉移。

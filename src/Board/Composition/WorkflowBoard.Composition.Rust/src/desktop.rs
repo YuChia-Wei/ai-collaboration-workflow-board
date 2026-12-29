@@ -12,8 +12,17 @@ pub(super) fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         PRIMARY KEY(scope,operation));")
 }
 
+pub(super) fn migrate_binding(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE desktop_account(singleton INTEGER PRIMARY KEY CHECK(singleton=1),principal TEXT NOT NULL);")?;
+    tx.execute(
+        "INSERT INTO desktop_account VALUES(1,?)",
+        [format!("desktop-{}", uuid::Uuid::new_v4())],
+    )?;
+    records_sqlite::migrate_restores(tx)
+}
 pub struct Session {
     board: Board,
+    principal: String,
 }
 
 impl Session {
@@ -97,9 +106,25 @@ impl Session {
         }
         // Clones retained by background jobs must not outlive the exclusive lease.
         board.desktop_lock = Some(std::sync::Arc::new(lock));
-        Ok(Self { board })
+        let principal: String = board.database.read(|tx| {
+            Ok(tx.query_row(
+                "SELECT principal FROM desktop_account WHERE singleton=1",
+                [],
+                |r| r.get(0),
+            )?)
+        })?;
+        if !principal
+            .strip_prefix("desktop-")
+            .is_some_and(|s| s.parse::<uuid::Uuid>().is_ok())
+        {
+            return Err(OpenError::Incomplete);
+        }
+        Ok(Self { board, principal })
     }
 
+    pub fn principal(&self) -> &str {
+        &self.principal
+    }
     pub fn board(&self) -> &Board {
         &self.board
     }

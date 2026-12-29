@@ -30,6 +30,7 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+rfd = "0.15"
 board-desktop = { path = "Board/Presentation/WorkflowBoard.Desktop.Rust", default-features = false }
 rustix = { version = "1", features = ["process"] }
 archive-files = { path = "ExternalSources/Infrastructure/SourceArchive.Files.Rust" }
