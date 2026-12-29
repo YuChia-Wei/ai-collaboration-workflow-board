@@ -14,6 +14,7 @@ const persistence = Object.keys(groups).map(group => group + ".Sqlite");
 const adapters = {
   "Board.Desktop.Performance": ["WorkflowBoard.Desktop"],
   "WorkflowBoard.Desktop": [...applications, "WorkflowBoard.Composition"],
+  "SprintSources.Http": ["ExternalSources.Applications"],
   "Board.Performance": ["WorkflowBoard.Composition", "ProductPlanning.Applications", "WorkflowCollaboration.Applications"],
   SqliteSupport: [],
   "WorkflowBoard.Composition": ["SqliteSupport", ...persistence],

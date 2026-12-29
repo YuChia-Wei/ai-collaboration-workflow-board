@@ -1,0 +1,353 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using SourceObservation.Applications.Sprints;
+using SprintSources.Http;
+using Xunit;
+
+namespace SourceObservation.Tests;
+
+public sealed class SprintTransportTests
+{
+    private const string FakePat = "SYNTHETIC-DO-NOT-LOG";
+    private static readonly AzureSettings Settings = new("Write", "https://example.invalid:8443/tfs/v2/Collection", "Board A", "Team B");
+    private static readonly TaskFields TaskRow = new("dev", "[BE] 開發", "BE", "example\\sam", @"Board A\Sprint 24",
+        @"Board A\API", 1.5m, "Development", "<b>example</b>");
+
+    [Fact]
+    public async Task One_snapshot_expands_a_bug_template_and_skips_a_closed_task_from_a_different_sprint()
+    {
+        const string bug = """{"id":1,"rev":8,"fields":{"System.TeamProject":"Board A","System.WorkItemType":"Bug","System.Title":"Example","System.State":"Active","System.AreaPath":"Board A\\API","System.IterationPath":"Board A\\Backlog","System.AssignedTo":{"uniqueName":"example\\sam"}},"relations":[{"rel":"System.LinkTypes.Hierarchy-Forward","url":"https://example.invalid/tfs/v2/Collection/_apis/wit/workItems/77"}]}""";
+        const string children = """{"value":[{"id":77,"rev":2,"fields":{"System.TeamProject":"Board A","System.WorkItemType":"Task","System.Title":"  [be] 開發 ","System.State":"Closed","System.AreaPath":"Board A","System.IterationPath":"Board A\\Old"}}]}""";
+        using var transport = GivenResponses(bug, children, bug, children,
+            """{"fields":{"System.WorkItemType":"Task"}}""", bug, children, """{"id":78}""");
+        var temp = Directory.CreateTempSubdirectory("sprint-plan-");
+        try
+        {
+            var profile = new SprintProfile(temp.FullName);
+            var service = profile.Tasks(new AzureBoards(Settings, FakePat, transport));
+            var template = profile.Templates().Single();
+            TaskFields[] Select(AzureItem item) => TaskTemplates.Expand(template, item, @"Board A\Sprint 24");
+            var token = TestContext.Current.CancellationToken;
+            var plan = await service.PreviewAsync(1, Select, token);
+            Assert.Equal(2, transport.Calls.Count);
+            var results = await service.ApplyAsync(1, Select, plan.Confirmation, token);
+            ThenOnlyTestingWasValidatedAndCreated(results, transport);
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private static void ThenOnlyTestingWasValidatedAndCreated(TaskResult[] results, FakeClient transport)
+    {
+        Assert.Equal(new[] { "existing", "created" }, results.Select(r => r.Status));
+        Assert.Equal(new int?[] { 77, 78 }, results.Select(r => r.Id));
+        var changes = transport.Calls.Where(c => c.MediaType == "application/json-patch+json").ToArray();
+        Assert.Equal(2, changes.Length);
+        Assert.Contains("validateOnly=true", changes[0].Url);
+        Assert.DoesNotContain("validateOnly", changes[1].Url);
+        Assert.Equal(changes[0].Body, changes[1].Body);
+        var fields = JsonSerializer.Deserialize<JsonElement[]>(changes[1].Body)!
+            .ToDictionary(p => p.GetProperty("path").GetString()!, p => p.GetProperty("value"));
+        Assert.Equal("[BE] 測試", fields["/fields/System.Title"].GetString());
+        Assert.Equal("BE", fields["/fields/System.Tags"].GetString());
+        Assert.Equal(@"example\sam", fields["/fields/System.AssignedTo"].GetString());
+        Assert.Equal(@"Board A\API", fields["/fields/System.AreaPath"].GetString());
+        Assert.Equal(@"Board A\Sprint 24", fields["/fields/System.IterationPath"].GetString());
+        Assert.EndsWith("/_apis/wit/workItems/1", fields["/relations/-"].GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task Removing_write_access_between_validation_and_creation_stops_the_old_window()
+    {
+        using var transport = GivenResponses("""{"fields":{"System.WorkItemType":"Task"}}""");
+        bool active = true;
+        var source = new AzureBoards(Settings, FakePat, transport, stillConfigured: () => active);
+        await source.ValidateAsync(102, TaskRow, TestContext.Current.CancellationToken);
+        active = false;
+        var failure = await WhenCreateFails(source);
+        ThenOnlyValidationWasSent(transport, failure);
+    }
+
+    private static void ThenOnlyValidationWasSent(FakeClient transport, SprintFault failure)
+    {
+        Assert.False(failure.Uncertain);
+        Assert.Contains("validateOnly=true", Assert.Single(transport.Calls).Url);
+    }
+
+    [Fact]
+    public async Task Server_uses_the_collection_path_version_and_PAT_and_validates_the_same_patch_it_creates()
+    {
+        using var transport = GivenResponses("""{"fields":{"System.WorkItemType":"Task"}}""", """{"id":733}""");
+        var id = await WhenValidatingAndCreating(new AzureBoards(Settings, FakePat, transport));
+        ThenBothRequestsAreBoundToTheSameParent(transport, id);
+    }
+
+    private static async Task<int> WhenValidatingAndCreating(IAzureBoards source)
+    {
+        await source.ValidateAsync(102, TaskRow, default);
+        return await source.CreateAsync(102, TaskRow, default);
+    }
+
+    private static void ThenBothRequestsAreBoundToTheSameParent(FakeClient transport, int id)
+    {
+        Assert.Equal(733, id);
+        Assert.Equal(2, transport.Calls.Count);
+        Assert.Equal("https://example.invalid:8443/tfs/v2/Collection/Board%20A/_apis/wit/workitems/$Task?validateOnly=true&api-version=7.0",
+            transport.Calls[0].Url);
+        Assert.Equal("https://example.invalid:8443/tfs/v2/Collection/Board%20A/_apis/wit/workitems/$Task?api-version=7.0",
+            transport.Calls[1].Url);
+        Assert.Equal(transport.Calls[0].Body, transport.Calls[1].Body);
+        Assert.All(transport.Calls, call =>
+        {
+            Assert.Equal("POST", call.Method);
+            Assert.Equal("application/json-patch+json", call.MediaType);
+            Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + FakePat)), call.Auth);
+            Assert.DoesNotContain(FakePat, call.Body);
+        });
+        var patch = JsonSerializer.Deserialize<JsonElement[]>(transport.Calls[1].Body)!;
+        Assert.All(patch, p => Assert.Equal("add", p.GetProperty("op").GetString()));
+        var values = patch.ToDictionary(p => p.GetProperty("path").GetString()!, p => p.GetProperty("value"));
+        Assert.Equal(9, values.Count);
+        Assert.Equal("[BE] 開發", values["/fields/System.Title"].GetString());
+        Assert.Equal("BE", values["/fields/System.Tags"].GetString());
+        Assert.Equal("example\\sam", values["/fields/System.AssignedTo"].GetString());
+        Assert.Equal(@"Board A\Sprint 24", values["/fields/System.IterationPath"].GetString());
+        Assert.Equal(@"Board A\API", values["/fields/System.AreaPath"].GetString());
+        Assert.Equal("Development", values["/fields/Microsoft.VSTS.Common.Activity"].GetString());
+        Assert.Equal(1.5m, values["/fields/Microsoft.VSTS.Scheduling.RemainingWork"].GetDecimal());
+        Assert.Equal("&lt;b&gt;example&lt;/b&gt;", values["/fields/System.Description"].GetString());
+        Assert.Equal("System.LinkTypes.Hierarchy-Reverse", values["/relations/-"].GetProperty("rel").GetString());
+        Assert.Equal("https://example.invalid:8443/tfs/v2/Collection/_apis/wit/workItems/102",
+            values["/relations/-"].GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task A_shallow_team_list_uses_the_verified_current_id_to_resolve_the_nested_iteration_path()
+    {
+        using var transport = GivenResponses(
+            """{"values":[{"id":"11111111-1111-1111-1111-111111111111","name":"Sprint 1","attributes":{"startDate":null,"finishDate":null}},{"id":"22222222-2222-2222-2222-222222222222","name":"Sprint 2"}]}""",
+            """{"values":[{"id":"22222222-2222-2222-2222-222222222222","name":"Sprint 2","url":"https://untrusted.invalid"}]}""",
+            """{"id":"22222222-2222-2222-2222-222222222222","path":"Board A\\Release 1\\Sprint 2"}""");
+        var iterations = await WhenReadingIterations(transport);
+        ThenOnlyTheCurrentPathIsResolved(transport, iterations);
+    }
+
+    private static Task<Iteration[]> WhenReadingIterations(FakeClient transport) =>
+        new AzureBoards(Settings, FakePat, transport).IterationsAsync(TestContext.Current.CancellationToken);
+
+    private static void ThenOnlyTheCurrentPathIsResolved(FakeClient transport, Iteration[] iterations)
+    {
+        Assert.Equal(2, iterations.Length);
+        Assert.Equal(@"Board A\Release 1\Sprint 2", Assert.Single(iterations, i => i.Current).Path);
+        Assert.Equal(3, transport.Calls.Count);
+        Assert.All(transport.Calls, c => Assert.StartsWith(Settings.Collection, c.Url));
+        Assert.EndsWith("/iterations?$timeframe=current&api-version=7.0", transport.Calls[1].Url);
+        Assert.EndsWith("/iterations/22222222-2222-2222-2222-222222222222?api-version=7.0", transport.Calls[2].Url);
+    }
+
+    [Fact]
+    public async Task A_shallow_iteration_must_not_borrow_the_path_of_a_different_id()
+    {
+        using var transport = GivenResponses(
+            """{"value":[{"id":"22222222-2222-2222-2222-222222222222","name":"Sprint 2","attributes":{"timeFrame":"current"}}]}""",
+            """{"id":"11111111-1111-1111-1111-111111111111","path":"Board A\\Release 1\\Sprint 1"}""");
+        var error = await Record.ExceptionAsync(() => WhenReadingIterations(transport));
+        ThenConfigurationIsRejected(error);
+        Assert.Equal(2, transport.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Team_iteration_lookup_batches_at_200_and_keeps_parent_relationships()
+    {
+        using var transport = GivenIterationWith201Rows();
+        var result = await WhenReadingSprint(new AzureBoards(Settings with { Version = "6.0" }, FakePat, transport));
+        ThenTheTeamAndLinksMatch(transport, result);
+    }
+
+    private static object Item(int id) => new
+    {
+        id, rev = 3, fields = new Dictionary<string, object>
+        {
+            ["System.Title"] = "Sensitive title " + id, ["System.WorkItemType"] = id == 1 ? "Bug" : "Task",
+            ["System.TeamProject"] = "Board A", ["System.State"] = "Active",
+            ["System.AssignedTo"] = new { uniqueName = "sam@example.test" },
+            ["System.AreaPath"] = "Board A", ["System.IterationPath"] = @"Board A\Sprint 24"
+        }
+    };
+
+    private static FakeClient GivenIterationWith201Rows() => GivenResponses(
+        """{"value":[{"id":"11111111-1111-1111-1111-111111111111","name":"Sprint 24","path":"Board A\\Sprint 24","attributes":{"timeFrame":"current"}}]}""",
+        JsonSerializer.Serialize(new { workItemRelations = Enumerable.Range(2, 200).Select(n =>
+            new { source = new { id = 1 }, target = new { id = n }, rel = "System.LinkTypes.Hierarchy-Forward" }) }),
+        JsonSerializer.Serialize(new { value = Enumerable.Range(1, 200).Select(Item) }),
+        JsonSerializer.Serialize(new { value = new[] { Item(201) } }));
+
+    private static async Task<AzureItem[]> WhenReadingSprint(IAzureBoards source)
+    {
+        var current = (await source.IterationsAsync(default)).Single(i => i.Current);
+        return await source.SprintAsync(current.Id, default);
+    }
+
+    private static void ThenTheTeamAndLinksMatch(FakeClient transport, AzureItem[] items)
+    {
+        Assert.Equal(201, items.Length);
+        Assert.Equal("sam@example.test", items[0].AssignedTo);
+        Assert.Equal(1, items[^1].Parent);
+        Assert.EndsWith("/Board%20A/Team%20B/_apis/work/teamsettings/iterations?api-version=6.0", transport.Calls[0].Url);
+        Assert.EndsWith("/iterations/11111111-1111-1111-1111-111111111111/workitems?api-version=6.0", transport.Calls[1].Url);
+        Assert.Equal(new[] { 200, 1 }, transport.Calls.Skip(2)
+            .Select(r => JsonSerializer.Deserialize<JsonElement>(r.Body).GetProperty("ids").GetArrayLength()));
+    }
+
+    [Fact]
+    public async Task A_child_link_is_never_a_request_destination_and_an_incomplete_batch_blocks_preview()
+    {
+        using var transport = GivenResponses(
+            """{"id":1,"rev":3,"fields":{"System.Title":"One","System.WorkItemType":"Bug","System.State":"Active","System.AreaPath":"Board A","System.IterationPath":"Board A","System.TeamProject":"Board A"},"relations":[{"rel":"System.LinkTypes.Hierarchy-Forward","url":"https://untrusted.invalid/12"}]}""",
+            """{"value":[]}""");
+        var error = await WhenReadingParent(new AzureBoards(Settings, FakePat, transport));
+        ThenReadFailsWithoutFollowingLinks(transport, error);
+    }
+
+    private static ValueTask<Exception?> WhenReadingParent(IAzureBoards source) => Record.ExceptionAsync(() => source.ParentAsync(1, default));
+
+    private static void ThenReadFailsWithoutFollowingLinks(FakeClient transport, Exception? error)
+    {
+        Assert.IsType<SprintFault>(error);
+        Assert.Equal(2, transport.Calls.Count);
+        Assert.All(transport.Calls, r => Assert.StartsWith(Settings.Collection, r.Url));
+    }
+
+    [Theory]
+    [InlineData(401, false)]
+    [InlineData(403, false)]
+    [InlineData(302, false)]
+    [InlineData(503, true)]
+    [InlineData(200, true)]
+    public async Task Failure_and_diagnostics_disclose_neither_the_request_nor_the_source_response(int status, bool uncertain)
+    {
+        using var transport = GivenResponses("sensitive.response " + FakePat);
+        transport.Status = (HttpStatusCode)status;
+        var temp = Directory.CreateTempSubdirectory("sprint-log-");
+        try
+        {
+            var log = new SprintProfile(temp.FullName).Log;
+            var first = await WhenCreateFails(new AzureBoards(Settings, FakePat, transport, log));
+            Assert.False(File.Exists(log.FilePath));
+            log.Enabled = true;
+            var error = await WhenCreateFails(new AzureBoards(Settings, FakePat, transport, log));
+            ThenFailureIsSafe(first, error, File.ReadAllText(log.FilePath), status, uncertain);
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private static Task<SprintFault> WhenCreateFails(IAzureBoards source) =>
+        Assert.ThrowsAsync<SprintFault>(() => source.CreateAsync(102, TaskRow, default));
+
+    [Fact]
+    public async Task Diagnostic_rotation_limits_the_two_files_and_reports_an_invalid_created_id()
+    {
+        using var transport = GivenResponses("""{"unexpected":true}""");
+        var folder = Directory.CreateTempSubdirectory("sprint-diagnostics-");
+        try
+        {
+            var log = new SprintProfile(folder.FullName).Log;
+            log.Enabled = true;
+            File.WriteAllText(log.FilePath, new string('x', 256 * 1024));
+            File.WriteAllText(log.FilePath + ".1", "older");
+            var failure = await WhenCreateFails(new AzureBoards(Settings, FakePat, transport, log));
+            ThenOnlyTheLatestDiagnosticIsActive(log, failure);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static void ThenOnlyTheLatestDiagnosticIsActive(SprintLog log, SprintFault failure)
+    {
+        Assert.True(failure.Uncertain);
+        Assert.Equal(256 * 1024, new FileInfo(log.FilePath + ".1").Length);
+        Assert.False(File.Exists(log.FilePath + ".2"));
+        var active = File.ReadAllText(log.FilePath);
+        Assert.Contains("MissingTaskId", active);
+        Assert.DoesNotContain(FakePat, active);
+        Assert.DoesNotContain("unexpected", active);
+    }
+
+    private static void ThenFailureIsSafe(SprintFault first, SprintFault second, string log, int status, bool uncertain)
+    {
+        Assert.Equal(first.Message, second.Message);
+        Assert.Equal(uncertain, second.Uncertain);
+        Assert.Contains("AzureCreate", log);
+        Assert.Contains("\"http\":" + status, log);
+        foreach (var secret in new[] { FakePat, "sensitive.response", "example.invalid", "sam", "Board A", "開發", "SYNTHETIC" })
+            Assert.DoesNotContain(secret, log + second.Message);
+    }
+
+    [Theory]
+    [InlineData("http://example.invalid/tfs/collection")]
+    [InlineData("https://token@example.invalid/tfs/collection")]
+    [InlineData("https://example.invalid/tfs/collection?pat=private")]
+    public void Invalid_collection_is_refused_before_creating_any_request(string collection)
+    {
+        var settings = Settings with { Collection = collection };
+        var error = WhenResolvingCollection(settings);
+        ThenConfigurationIsRejected(error);
+    }
+
+    private static Exception? WhenResolvingCollection(AzureSettings settings) => Record.Exception(() => settings.Root());
+    private static void ThenConfigurationIsRejected(Exception? error) => Assert.IsType<SprintFault>(error);
+
+    [Fact]
+    public async Task GitHub_joins_by_node_id_across_project_pages_and_excludes_pull_requests()
+    {
+        using var transport = GivenGitHubPages();
+        var board = await WhenReadingProject(transport);
+        ThenOnlyMatchingIssuesHaveProjectState(transport, board);
+    }
+
+    private static FakeClient GivenGitHubPages() => GivenResponses(
+        """[{"number":11,"node_id":"A","title":"One","state":"open","assignees":[{"login":"demo"}]},{"number":12,"node_id":"B","title":"Two","state":"closed","assignees":[]},{"number":13,"pull_request":{}}]""",
+        """{"data":{"owner":{"projectV2":{"title":"Test","items":{"pageInfo":{"hasNextPage":true,"endCursor":"p2"},"nodes":[{"content":{"id":"otherrepo"},"status":{"name":"Closed"}}]}}}}}""",
+        """{"data":{"owner":{"projectV2":{"title":"Test","items":{"pageInfo":{"hasNextPage":false},"nodes":[{"content":{"id":"A"},"status":{"name":"Working"},"sprint":{"title":"Sprint 24"}}]}}}}}""");
+
+    private static Task<GitHubBoard> WhenReadingProject(FakeClient transport) =>
+        new GitHubBoards(new("ReadOnly", "example/demo", "https://github.com/orgs/example/projects/8"), FakePat, transport)
+            .ReadAsync(default);
+
+    private static void ThenOnlyMatchingIssuesHaveProjectState(FakeClient transport, GitHubBoard board)
+    {
+        Assert.False(board.Partial);
+        Assert.Equal(2, board.Issues.Length);
+        var first = Assert.Single(board.Issues, i => i.InProject);
+        Assert.Equal(11, first.Number);
+        Assert.Equal("open", first.State);
+        Assert.Equal("Working", first.ProjectStatus);
+        Assert.Equal("Sprint 24", first.Iteration);
+        Assert.Equal("demo", first.Assignees);
+        Assert.All(transport.Calls, r => Assert.Equal("Bearer " + FakePat, r.Auth));
+        Assert.StartsWith("https://api.github.com/repos/example/demo/issues?", transport.Calls[0].Url);
+        Assert.Contains("organization(login:", transport.Calls[1].Body);
+        Assert.Contains("\"after\":\"p2\"", transport.Calls[2].Body);
+        Assert.DoesNotContain("mutation", transport.Calls[2].Body);
+    }
+
+    private static FakeClient GivenResponses(params string[] json) => new(new FakeHandler(json));
+
+    private sealed record Call(string Method, string Url, string Auth, string MediaType, string Body);
+    private sealed class FakeClient(FakeHandler handler) : HttpClient(handler)
+    {
+        public List<Call> Calls => handler.Calls;
+        public HttpStatusCode Status { set => handler.Status = value; }
+    }
+    private sealed class FakeHandler(string[] json) : HttpMessageHandler
+    {
+        internal HttpStatusCode Status = HttpStatusCode.OK;
+        internal List<Call> Calls { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var content = request.Content == null ? "" : await request.Content.ReadAsStringAsync(token);
+            Calls.Add(new Call(request.Method.Method, request.RequestUri!.AbsoluteUri, request.Headers.Authorization!.ToString(),
+                request.Content?.Headers.ContentType?.MediaType ?? "", content));
+            return new HttpResponseMessage(Status) { Content = new StringContent(json[Math.Min(Calls.Count, json.Length) - 1]) };
+        }
+    }
+}

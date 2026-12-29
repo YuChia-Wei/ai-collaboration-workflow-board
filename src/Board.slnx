@@ -24,6 +24,7 @@
   <Folder Name="/ExternalSources/Infrastructure/">
     <Project Path="ExternalSources/Infrastructure/ExternalSources.Sqlite/ExternalSources.Sqlite.csproj" />
     <Project Path="ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />
+    <Project Path="ExternalSources/Infrastructure/SprintSources.Http/SprintSources.Http.csproj" />
   </Folder>
   <Folder Name="/Gateway/">
     <Project Path="Gateway/WorkflowBoard.Gateway/WorkflowBoard.Gateway.csproj" />
