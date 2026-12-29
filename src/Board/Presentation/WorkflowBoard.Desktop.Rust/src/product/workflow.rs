@@ -1,3 +1,5 @@
+mod directory;
+pub(super) use directory::Directory;
 mod execution;
 mod issues;
 mod observation;
@@ -39,7 +41,7 @@ pub(super) struct Flow {
     browser: issues::Browser,
     created: Option<support::Created>,
     form: Option<Form>,
-    search: String,
+    pub(super) search: String,
     execution: Execution,
 }
 
@@ -81,7 +83,7 @@ impl Flow {
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
-        loaded: &Data,
+        loaded: &mut Data,
         message: &Option<(bool, String)>,
         worker: &Worker,
     ) -> Option<Intent> {
@@ -92,11 +94,12 @@ impl Flow {
             self.issue(ui, data, &loaded.issues, &issue);
             return None;
         }
-        if self.origin.is_some() {
+        let selected_visible = if self.origin.is_some() {
             self.back(ui, data, &loaded.issues);
+            true
         } else {
-            self.directory(ui, data, &loaded.issues);
-        }
+            self.directory(ui, data, &loaded.issues, &mut loaded.directory)
+        };
         if let Some(created) = &self.created {
             if created.show(ui, data.product.id) {
                 self.created = None;
@@ -107,10 +110,11 @@ impl Flow {
         if self.refresh {
             return None;
         }
-        if let Some(row) = data
-            .workflows
-            .iter()
-            .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
+        if selected_visible
+            && let Some(row) = data
+                .workflows
+                .iter()
+                .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
         {
             let view = review?;
             self.summary(ui, row, data, &loaded.issues);
@@ -132,7 +136,13 @@ impl Flow {
         }
         intent
     }
-    fn directory(&mut self, ui: &mut Ui, data: &PlanningSnapshot, issues: &Issues) {
+    fn directory(
+        &mut self,
+        ui: &mut Ui,
+        data: &PlanningSnapshot,
+        issues: &Issues,
+        directory: &mut Directory,
+    ) -> bool {
         ui.horizontal_wrapped(|ui| {
             ui.heading("工作流");
             tag(ui, &format!("{} 筆", data.workflows.len()));
@@ -151,30 +161,9 @@ impl Flow {
                 ui.strong("尚未建立工作流");
                 ui.label("從需求或外部觀察選擇要核對的工作。關聯後會保留當時的標題與版本。");
             });
+            false
         } else {
-            search(ui, &mut self.search, "篩選工作名稱或識別碼", 280.);
-            let filter = board_wire::OrdinalQuery::new(self.search.trim());
-            if self.selected.is_none() {
-                self.selected = Some(text(&data.workflows[0]["workflow_id"]).into())
-            }
-            ui.horizontal_wrapped(|ui| {
-                for row in &data.workflows {
-                    let id = text(&row["workflow_id"]);
-                    let title = text(&row["title"]);
-                    if !filter.matches(id) && !filter.matches(title) {
-                        continue;
-                    }
-                    let selected = self.selected.as_deref() == Some(id);
-                    if ui
-                        .add(Button::selectable(selected, format!("{title} · {id}")).wrap())
-                        .clicked()
-                        && !selected
-                    {
-                        self.selected = Some(id.into());
-                        self.refresh = true;
-                    }
-                }
-            });
+            directory.show(ui, self, data)
         }
     }
 

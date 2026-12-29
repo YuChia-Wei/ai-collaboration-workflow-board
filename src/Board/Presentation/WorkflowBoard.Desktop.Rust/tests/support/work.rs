@@ -346,3 +346,209 @@ fn project_groups_keep_the_historical_version_after_replacement_and_unlink() {
     assert_eq!(h[1]["pbis"], h[0]["pbis"]);
     assert!(work.unfinished().unwrap().is_empty());
 }
+
+fn extra(work: &Workspace, name: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    assert!(
+        work.change(&Change {
+            product_id: id,
+            action: ProductAction::Create,
+            request: Request {
+                operation_id: Uuid::new_v4(),
+                expected_revision: 0,
+                name: name.into()
+            }
+        })
+        .unwrap()
+        .accepted
+    );
+    link(
+        work,
+        id,
+        "draft",
+        json!({"type":"workflow.create","expectedRevision":0,"title":"尚未開始","goal":"稍後處理","pbis":[]}),
+    );
+    id
+}
+
+#[test]
+fn a_broken_overview_does_not_hide_another_products_active_work_or_understate_its_count() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = active_screen(&worker, id);
+    ui.button("新增決策");
+    ui.input("待決問題", "是否擴大門診");
+    ui.button("確認新增決策");
+    ui.sees("是否擴大門診");
+    ui.button("標示受阻");
+    ui.input("原因", "尚未定案");
+    ui.input("已完成", "初步調查");
+    ui.input("待處理", "公告");
+    ui.input("下一步", "等候院方回覆");
+    ui.button("確認標示受阻");
+    ui.sees("等候院方回覆");
+    let peer=worker.schedule(move |w|{
+        link(w,id,"draft",json!({"type":"workflow.create","expectedRevision":0,"title":"尚未開始","goal":"稍後處理","pbis":[]}));
+        extra(w,"門診")
+    }).recv().unwrap();
+    let ready = worker
+        .schedule(move |w| w.snapshot(id).unwrap())
+        .recv()
+        .unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    let saved: String = db
+        .query_row(
+            "SELECT state FROM collaboration_workflows WHERE product_id=?",
+            [peer.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let replace = |body: &str| {
+        assert_eq!(
+            db.execute(
+                "UPDATE collaboration_workflows SET state=? WHERE product_id=?",
+                rusqlite::params![body, peer.to_string()]
+            )
+            .unwrap(),
+            1
+        )
+    };
+    replace("{");
+    ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
+    ui.sees("2 個");
+    ui.button("工作總覽");
+    ui.sees("統計僅涵蓋讀取成功的 1 / 2 個產品");
+    ui.sees("工作流 2 筆 · 進行中 1 筆");
+    ui.sees("讀取失敗，請重新整理");
+    ui.sees("關聯 0 · 受阻 1 · 待決 1");
+    ui.sees("受阻 · 查詢時段");
+    ui.sees("待決 · 是否擴大門診");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("尚未開始"))
+    );
+    replace(&saved);
+    drop(db);
+    ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
+    ui.sees("已讀取 2 / 2 個產品");
+    ui.sees("工作流 3 筆 · 進行中 1 筆");
+    ui.sees("工作流 1 筆 · 進行中 0 筆");
+    ui.button("繼續工作 · 週日門診");
+    ui.sees("等候院方回覆");
+    ui.sees("是否擴大門診");
+    assert_eq!(ui.window.selected, Some(id));
+    ui.button("工作總覽");
+    ui.sees("已讀取 2 / 2 個產品");
+    let key = peer.to_string();
+    let short = format!("{}…{}", &key[..8], &key[32..]);
+    ui.button(&format!("需求 · 門診 · {short}"));
+    ui.sees("待辦 0");
+    assert_eq!(ui.window.selected, Some(peer));
+    ui.button("工作總覽");
+    ui.sees("已讀取 2 / 2 個產品");
+    ui.button(&format!("工作流 · 門診 · {short}"));
+    ui.sees("尚未開始");
+    ui.sees("稍後處理");
+    assert_eq!(ui.window.selected, Some(peer));
+    drop(ui);
+    drop(worker);
+    let w = Workspace::open(dir.path()).unwrap();
+    assert_eq!(w.snapshot(id).unwrap(), ready);
+    assert!(w.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn a_switch_discards_in_flight_overview_and_a_new_scan_reads_all_batches() {
+    let (_dir, work, id) = fixture();
+    let mut peer = id;
+    for i in 0..14 {
+        peer = extra(&work, &format!("分院{i}"));
+    }
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.window.selected = Some(id);
+    ui.sees("清單 1 / 1 張");
+    let (release, block) = std::sync::mpsc::channel();
+    let delayed = worker.schedule(move |_| block.recv_timeout(Duration::from_secs(10)));
+    ui.button("工作總覽");
+    ui.sees("已讀取 0 / 15 個產品");
+    ui.click("分院13\n");
+    assert_eq!(ui.window.selected, Some(peer));
+    release.send(()).unwrap();
+    delayed.recv().unwrap().unwrap();
+    ui.sees("待辦 0");
+    ui.button("工作總覽");
+    ui.sees("已讀取 15 / 15 個產品");
+    ui.sees("工作流 14 筆 · 進行中 0 筆");
+    ui.sees("目前沒有進行中的工作。");
+    ui.size = egui::vec2(760., 510.);
+    ui.button("返回目前產品");
+    ui.sees("待辦 0");
+    ui.button("產品清單");
+    ui.button("工作總覽");
+    ui.sees("已讀取 15 / 15 個產品");
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    ui.sees("待辦 0");
+    assert_eq!(ui.window.selected, Some(peer));
+    assert!(ui.focus.is_some_and(|f| {
+        ui.nodes
+            .iter()
+            .any(|(id, n)| f == *id && Screen::name(n) == "變更產品名稱")
+    }));
+}
+
+#[test]
+fn workflow_lifecycle_groups_hide_actions_for_results_outside_the_search() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    usage::phases(&mut ui);
+    drop(ui);
+    drop(worker);
+    usage::check_phases(dir.path(), id);
+}
+
+#[test]
+fn a_nonfirst_page_still_opens_the_right_detail_after_a_refresh_and_a_filter_change() {
+    let (_dir, work, id) = fixture();
+    for i in 0..17 {
+        link(
+            &work,
+            id,
+            &format!("rota-{i:02}"),
+            json!({"type":"workflow.create","expectedRevision":0,"title":"門診公告","goal":format!("說明 {i:02}"),"pbis":[]}),
+        );
+    }
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.size = egui::vec2(760., 510.);
+    ui.click("工作流與觀察");
+    ui.sees("草稿 · 17 筆");
+    ui.sees("第 1 / 3 頁");
+    ui.sees("說明 00");
+    ui.button("草稿下一頁");
+    ui.sees("第 2 / 3 頁");
+    ui.sees("請從本頁選擇工作流");
+    ui.button("草稿下一頁");
+    ui.sees("第 3 / 3 頁");
+    ui.button("門診公告 · rota-16");
+    ui.sees("說明 16");
+    ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
+    ui.sees("說明 16");
+    ui.sees("第 3 / 3 頁");
+    ui.button("草稿上一頁");
+    ui.sees("第 2 / 3 頁");
+    ui.search("篩選工作名稱或識別碼", "ROTA-05");
+    ui.sees("草稿 · 1 筆");
+    ui.button("門診公告 · rota-05");
+    ui.sees("說明 05");
+    ui.button("清除工作篩選");
+    ui.sees("第 1 / 3 頁");
+    ui.sees("說明 05");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("rota-16"))
+    );
+}

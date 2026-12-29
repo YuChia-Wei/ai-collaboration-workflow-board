@@ -185,6 +185,8 @@ cargo run --locked --release -p board-desktop
 
 可另執行 `./target/release/board-desktop --data-dir "<全新或已建立的 Rust 桌面工作區>"`。Windows 執行 `target\release\board-desktop.exe`。桌面使用原生視窗和 Rust 自繪控制項，直接使用同程序業務核心，不開啟 Web 服務。首次可選「建立範例產品」體驗 7 張卡和 1 期 Sprint。以 Ctrl／⌘ + N 建立產品，Ctrl／⌘ + Enter 儲存名稱，Ctrl／⌘ + F 尋找名稱或識別碼，Ctrl／⌘ + Shift + N 另開視窗，F5 更新。搜尋產品後按向下鍵、Enter 選取，F2 改名，Esc 取消。窄視窗由「產品清單」往返工作區。按「高對比」或 Ctrl／⌘ + Shift + H 可切換所有視窗的配色。Ctrl／⌘ 搭配 +、− 或 0 分別放大、縮小和重設。競爭改名會保留輸入與新修訂。「核對操作」先查回條，無結果才重送原請求。
 
+在「產品清單」開啟「工作總覽」可查看各產品的工作流數量，以及進行中工作的關聯、受阻任務與待決問題。讀取失敗時，統計會標明涵蓋的產品數。按 F5 重讀，或按 Esc 返回目前產品。
+
 在「需求待辦」選取卡片，按「從此卡建立工作流」。表單會帶入看到的卡片與版本，可再選來源。確認前核對標題、來源和版本。若卡片已變更，先清除舊選取，確認新版再建立。成功後可開啟工作流，展開「技術資訊」查看操作識別，或返回原卡檢視目前關聯。若重新開啟後看見待確認操作，先查原回條，避免重建工作。
 
 受管理的工作站可在關閉擁有者視窗後用 `./target/release/board-desktop --participant --data-dir "<原工作區>"` 交接一件協作任務或核准可攜文件。可[逐項引用交接前的證據](../.dev/guides/desktop-participants.md#交接進度與證據)。先依[受託操作指南](../.dev/guides/desktop-participants.md)核實身分、安裝系統設定及分發私有憑證。參與者無法在視窗內指定角色。此模式需要可信的本機環境及現場監督，無法防止能直接修改工作區的人繞過程式。
@@ -193,7 +195,7 @@ cargo run --locked --release -p board-desktop
 
 預設資料夾為 Windows 的 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`、macOS 的 `~/Library/Application Support/WorkflowBoard/RustDesktop`、Linux 的 `$XDG_DATA_HOME/WorkflowBoard/RustDesktop`（預設 `~/.local/share/WorkflowBoard/RustDesktop`）。工作區由 `workflow-rust.lock` 排他開啟，`desktop-rust.sqlite` 同時保存業務狀態、回條及待確認操作。關閉全部視窗並等待程序退出後再備份整個目錄。不要搬動使用中的檔案、刪除鎖定檔或讓同步軟體合併兩份資料。
 
-以下測試需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。第三項以兩個原生程序處理雙來源工作流回條、解除及版本歷史。第四項逐一開窗測試 Sprint 改排、部署重試與環境讀回、部分觀察下的同號議題、切換來源版本、另存原檔及由卡片建立工作流。各自建立暫存的工作區，不會開啟預設資料庫。
+以下測試需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。第三項以兩個原生程序處理雙來源工作流回條、解除及版本歷史。第四項逐一開窗測試 Sprint 改排、部署重試與環境讀回、部分觀察下的同號議題、切換來源版本、另存原檔、由卡片建立工作流和同名工作流的暫停、取消與恢復。各自建立暫存的工作區，不會開啟預設資料庫。
 
 ```sh
 cargo run --locked --release -p board-desktop --example window_check

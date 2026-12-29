@@ -170,6 +170,8 @@ pub struct Window {
     pub(crate) close_approved: bool,
     #[cfg(feature = "gui")]
     pub product: crate::product::Pane,
+    #[cfg(feature = "gui")]
+    pub(crate) overview: Option<crate::views::overview::Model>,
     pub data: Snapshot,
     pub selected: Option<Uuid>,
     pub search: String,
@@ -196,6 +198,10 @@ impl Window {
             .find(|p| Some(p.id) == self.selected)
     }
     pub fn edit(&mut self, target: Option<Product>) {
+        #[cfg(feature = "gui")]
+        {
+            self.overview = None;
+        }
         self.error = None;
         self.notice.clear();
         self.editor = Some(Editor {
@@ -234,6 +240,9 @@ impl Window {
         }
         #[cfg(feature = "gui")]
         if matches!(task, Task::Refresh) {
+            if self.overview.is_some() {
+                self.overview = Some(Default::default());
+            }
             self.planning.refresh = true;
             self.product.refresh = true;
         }

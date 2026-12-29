@@ -22,14 +22,14 @@ pub struct Activity {
 
 #[derive(Serialize)]
 pub struct ActiveWorkflow {
-    workflow_ref: Value,
-    title: String,
+    pub workflow_ref: Value,
+    pub title: String,
     source: &'static str,
     status: String,
-    updated_at: String,
-    pbi_count: usize,
-    blocked_tasks: Vec<Value>,
-    pending_decisions: Vec<Value>,
+    pub updated_at: String,
+    pub pbi_count: usize,
+    pub blocked_tasks: Vec<Value>,
+    pub pending_decisions: Vec<Value>,
 }
 
 impl Activity {

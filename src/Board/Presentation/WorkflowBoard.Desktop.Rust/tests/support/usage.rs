@@ -662,3 +662,82 @@ pub fn check_quick(dir: &Path, id: Uuid) {
     assert_eq!(flow["pbis"], flow["history"][0]["pbis"]);
     assert!(work.intents(id).unwrap().is_empty());
 }
+
+pub fn phases<C: Controls>(ui: &mut C) {
+    ui.click("工作流與觀察");
+    for (name, goal) in [("april", "核對四月公告"), ("may", "核對五月公告")] {
+        ui.click("建立工作流");
+        ui.input("工作名稱", "門診查詢");
+        ui.input("目的", goal);
+        ui.replace("識別碼（英數開頭", name);
+        ui.button("核對所選版本");
+        ui.sees("核對選取的 0 項");
+        ui.button("確認建立工作流");
+        ui.sees(goal);
+    }
+    ui.button("建立計畫");
+    ui.input("計畫原文", "比對門診時間");
+    ui.input("任務名稱", "詢問時段");
+    ui.input("完成條件", "核對完畢");
+    ui.button("確認編輯執行計畫");
+    ui.button("開始工作流");
+    ui.button("確認開始工作流");
+    ui.sees("執行中 · 1 筆");
+    ui.sees("草稿 · 1 筆");
+    ui.sees("關聯 0 · 受阻 0 · 待決 0");
+    ui.button("工作總覽");
+    ui.sees("工作流 2 筆 · 進行中 1 筆");
+    ui.button("繼續工作 · 門診查詢");
+    ui.sees("核對五月公告");
+    ui.button("暫停工作流");
+    ui.input("原因", "院方討論中");
+    ui.button("確認暫停工作流");
+    ui.sees("暫停 · 1 筆");
+    ui.search("篩選工作名稱或識別碼", "APRIL");
+    ui.sees("草稿 · 1 筆");
+    ui.sees("請從篩選結果選擇工作流");
+    assert!(!ui.nodes().iter().any(|(_, n)| matches!(
+        C::name(n),
+        "核對五月公告" | "繼續工作流" | "取消工作流" | "暫停 · 1 筆"
+    )));
+    ui.button("門診查詢 · april");
+    ui.sees("核對四月公告");
+    ui.button("取消工作流");
+    ui.input("原因", "網站已公告");
+    ui.input("尚未完成的工作", "無");
+    ui.button("確認取消工作流");
+    ui.sees("已取消 · 1 筆");
+    ui.button("清除工作篩選");
+    ui.sees("暫停 · 1 筆");
+    ui.search("篩選工作名稱或識別碼", "不存在的工作");
+    ui.sees("沒有相符的工作流");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| matches!(C::name(n), "核對四月公告" | "補連需求" | "寫入文件"))
+    );
+    ui.button("清除工作篩選");
+    ui.button("門診查詢 · may");
+    ui.sees("院方討論中");
+    ui.button("繼續工作流");
+    ui.button("確認繼續工作流");
+    ui.sees("執行中 · 1 筆");
+    ui.sees("已取消 · 1 筆");
+}
+
+pub fn check_phases(dir: &Path, id: Uuid) {
+    let work = Workspace::open(dir).unwrap();
+    let snap = work.snapshot(id).unwrap();
+    assert_eq!(snap.workflows.len(), 2);
+    for (name, expected, revision) in [("april", "cancelled", 2), ("may", "active", 5)] {
+        let row = snap
+            .workflows
+            .iter()
+            .find(|x| x["workflow_id"] == name)
+            .unwrap();
+        assert_eq!(row["status"], expected);
+        assert_eq!(row["revision"], revision);
+        assert!(row["pbis"].as_array().unwrap().is_empty());
+    }
+    assert!(work.unfinished().unwrap().is_empty());
+}

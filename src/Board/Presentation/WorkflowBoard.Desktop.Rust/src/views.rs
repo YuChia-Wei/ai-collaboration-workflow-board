@@ -1,3 +1,4 @@
+pub(crate) mod overview;
 mod products;
 
 use crate::platform;
@@ -197,6 +198,7 @@ pub(crate) fn show_window(
         }
         if writable
             && !state.picker
+            && state.overview.is_none()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
             && let Some(p) = state.current().cloned()
         {
@@ -280,6 +282,7 @@ pub(crate) fn show_window(
                     {
                         state.send(worker, Task::Refresh);
                         state.picker = false;
+                        state.overview = None;
                         state.recovery = true;
                     }
                     let high = platform::high_contrast(ctx);
@@ -334,6 +337,10 @@ pub(crate) fn show_window(
                     if state.busy() {
                         ui.label("正在讀取工作區…");
                     }
+                    return;
+                }
+                if state.overview.is_some() && !state.recovery {
+                    overview::show(ui, state, worker);
                     return;
                 }
                 if let Some(p) = state.current().cloned() {

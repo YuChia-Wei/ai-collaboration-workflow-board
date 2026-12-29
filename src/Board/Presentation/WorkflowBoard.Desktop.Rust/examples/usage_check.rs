@@ -22,6 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "observation",
                 "sources",
                 "links",
+                "phases",
             ] {
                 let result = Command::new(&executable).arg(scenario).status()?;
                 assert!(result.success(), "{scenario} failed with {result}");
@@ -69,6 +70,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             actions::run(work, usage::quick)?;
             usage::check_quick(dir.path(), id);
         }
+        [name] if name == "phases" => {
+            let (dir, work, id) = usage::fixture();
+            actions::run(work, usage::phases)?;
+            usage::check_phases(dir.path(), id);
+        }
         [name] if name == "sources" => {
             let (dir, work, id) = usage::fixture();
             actions::run(work, usage::sources)?;
@@ -76,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             return Err(
-                "Run usage_check without arguments, or with sprint, calendar, delivery, observation, sources or links"
+                "Run usage_check without arguments, or with sprint, calendar, delivery, observation, sources, links or phases"
                     .into(),
             );
         }

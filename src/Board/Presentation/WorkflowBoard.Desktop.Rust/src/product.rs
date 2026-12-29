@@ -38,6 +38,7 @@ struct Data {
     pending: Vec<Intent>,
     review: Option<Value>,
     issues: workflow::Issues,
+    directory: workflow::Directory,
 }
 
 enum Answer {
@@ -256,6 +257,11 @@ impl Pane {
             .is_some_and(|data| !data.pending.is_empty())
             && self.reply.is_none()
     }
+    pub(crate) fn work(id: Uuid, selected: Option<String>) -> Self {
+        let mut page = Self::recover(id, false);
+        page.workflow.selected = selected;
+        page
+    }
     pub fn recover(id: Uuid, planning: bool) -> Self {
         Self {
             product: Some(id),
@@ -280,6 +286,7 @@ impl Pane {
         self.refresh = false;
         let workflow_page = self.page == Page::Workflow;
         let selected = self.workflow.selected.clone();
+        let filter = self.workflow.search.clone();
         let waiting = if ack.is_some() {
             InFlight::Settling
         } else {
@@ -296,6 +303,11 @@ impl Pane {
                 (workspace.snapshot(id)?, None)
             };
             Ok(Answer::Read(Box::new(Data {
+                directory: if workflow_page && pending.is_empty() {
+                    workflow::Directory::build(&snapshot, filter, selected.as_deref())
+                } else {
+                    Default::default()
+                },
                 issues: if workflow_page && pending.is_empty() {
                     workflow::Issues::build(&snapshot)
                 } else {
@@ -503,7 +515,7 @@ impl Pane {
             return;
         }
         status(ui, &self.message);
-        let Some(data) = self.data.take() else {
+        let Some(mut data) = self.data.take() else {
             if ui.button("重新讀取並核對待確認操作").clicked() {
                 self.load(worker, id, None)
             }
@@ -535,7 +547,7 @@ impl Pane {
             let intent = ScrollArea::vertical()
                 .id_salt(("product", id, self.page as u8))
                 .show(ui, |ui| match self.page {
-                    Page::Workflow => self.workflow.show(ui, &data, &self.message, worker),
+                    Page::Workflow => self.workflow.show(ui, &mut data, &self.message, worker),
                     Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
                     Page::Records => self.records.show(ui, &data.board, &self.message, worker),
                     Page::Archive => self.archive.show(ui, &data.board, &self.message, worker),

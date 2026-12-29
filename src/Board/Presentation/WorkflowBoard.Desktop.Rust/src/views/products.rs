@@ -2,7 +2,7 @@ use super::{INK, Window, primary, tag};
 use board_composition::product_registry::Product;
 use eframe::egui::{self, Button, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
 
-fn short(id: &str) -> String {
+pub(super) fn short(id: &str) -> String {
     format!("{}…{}", &id[..8], &id[32..])
 }
 
@@ -35,6 +35,17 @@ pub(super) fn list(ui: &mut Ui, state: &mut Window) {
     {
         state.picker = false;
         state.edit(None)
+    }
+    if !state.data.products.is_empty()
+        && ui
+            .add_sized(
+                [ui.available_width(), 32.],
+                Button::selectable(state.overview.is_some(), "工作總覽"),
+            )
+            .clicked()
+    {
+        state.picker = false;
+        state.overview = Some(Default::default());
     }
     ui.separator();
     let filter = state.search.trim().to_lowercase();
@@ -70,6 +81,7 @@ pub(super) fn list(ui: &mut Ui, state: &mut Window) {
             });
             if button.clicked() {
                 state.selected = Some(p.id);
+                state.overview = None;
                 state.focus_product = state.picker || button.has_focus();
                 state.picker = false;
                 state.notice.clear();
@@ -184,6 +196,8 @@ pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
         format!("{check}{action} · Workflow Board")
     } else if state.picker {
         "產品清單 · Workflow Board".into()
+    } else if state.overview.is_some() {
+        "工作總覽 · Workflow Board".into()
     } else if let Some(product) = state.current() {
         let name = product
             .name

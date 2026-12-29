@@ -308,6 +308,9 @@ pub(super) fn finished_without_receipt(error: &OpenError) -> bool {
 }
 
 impl Workspace {
+    pub fn overview(&self, id: Uuid) -> Result<board_composition::ProductOverview> {
+        Ok(self.session.board().overview(id, &authority())?)
+    }
     pub fn supporting_work(&self, id: Uuid) -> Result<board_composition::collaboration::CardWork> {
         Ok(self.session.board().supporting_work(id, &authority())?)
     }

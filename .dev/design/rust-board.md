@@ -344,3 +344,15 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 先重現缺少 Project 分組。Linux Release 桌面 87 項與 Clippy 通過，同號跨倉庫與原生卡各自建立工作。[版本測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)確認來源已更新至 v2，原關聯與解除仍為 v1。重新開啟後當前觀察零項、歷史兩筆。X11 六個情境各兩輪，Wayland 45 扇視窗。
 
 跨產品統計之前，另將一筆工作流的內嵌產品識別換為另一產品。原本只有卡片反查回報儲存矛盾。現於[完整工作讀取](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/lib.rs)、[搜尋](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/query.rs)與輕量活動摘要，同步核對 store、namespace、產品、種類及工作識別。上述五個欄位各自矛盾時，總覽、規劃、指定工作、搜尋與再提交都拒絕，沒有產生另一張回條。另一產品讀取正常。這項檢查只比對已知識別欄位，無法偵測整份庫被一致改寫。
+
+### 跨產品工作總覽
+
+[桌面總覽](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/views/overview.rs)由產品清單開啟，和 HTTP 首頁查詢共用 ProductOverview。先取得目前目錄，每批委派背景工作讀取至多 12 個產品。每個產品各有獨立的 SQLite 讀取交易，整頁的時間點可能不同，可按 F5 更新。切換產品、刷新或關窗後就不再排下一批，原通道的晚到結果也不會套到新畫面。這段查詢不會拖慢開啟單一產品的路徑。
+
+[總覽測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)先確認缺少入口，再核對同名產品的需求及工作流連結、無關聯但有受阻任務與決策的工作、草稿只計入總數、單一產品的內容讀取失敗與修復。另一個案例在讀取 15 個產品前延遲回應，確認切換後停在指定產品。重新載入後能讀完兩批，窄窗返回與 Esc 都回到同一產品。測試不修改其他產品的工作流或回條。
+
+### 工作流生命週期與選取
+
+[工作流清單](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/product/workflow/directory.rs)按執行中、草稿、暫停、已完成及已取消分組。每組一頁六筆，以識別碼區別同名工作。清單位置只屬於這次讀取，搜尋或重讀後重建。若換頁或篩選讓原選取離開畫面，連同原本的指令一起隱藏。選取其他工作後先重讀對應修訂，才能顯示執行操作。
+
+`cargo test --release -p board-desktop --test navigation work::workflow_lifecycle` 先觀察缺少執行中分組。[同名工作流](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)經由總覽進入五月，暫停後僅搜尋四月、取消，再清除篩選並恢復五月。重開後分別為已取消修訂 2 及執行中修訂 5。另有窄窗 17 筆草稿在第三頁重讀和換頁。Linux Release 桌面 91 項通過。原生 `usage_check` 現有七個情境，X11 各兩輪，[Wayland](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 共 46 扇頂層視窗（含 32 次開關次窗）。

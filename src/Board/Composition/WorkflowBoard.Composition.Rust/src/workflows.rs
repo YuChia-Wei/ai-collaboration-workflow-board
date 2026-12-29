@@ -104,9 +104,9 @@ pub struct PlanningSnapshot {
 
 #[derive(Serialize)]
 pub struct ProductOverview {
-    product_id: Uuid,
-    workflow_count: usize,
-    active_workflows: Vec<collaboration::ActiveWorkflow>,
+    pub product_id: Uuid,
+    pub workflow_count: usize,
+    pub active_workflows: Vec<collaboration::ActiveWorkflow>,
     catalog: CatalogStatus,
     can_plan: bool,
 }
