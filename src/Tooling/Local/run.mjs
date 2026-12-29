@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -124,6 +126,32 @@ export async function startBoard({
   }
 }
 
+// Keep the reference defaults when no backend is selected. An alternate service
+// must always receive its own explicitly chosen data file.
+export function localOptions(args, env) {
+  if (env.npm_config_api !== undefined || env.npm_config_database !== undefined)
+    throw new Error("Run node Tooling/Local/run.mjs directly with --api and --database.");
+  const { values } = parseArgs({ args, options: {
+    api: { type: "string", multiple: true },
+    database: { type: "string", multiple: true },
+    port: { type: "string", multiple: true },
+  } });
+  const options = {};
+  if (values.port) {
+    if (values.port.length !== 1 || !/^\d{1,5}$/.test(values.port[0]) || Number(values.port[0]) > 65535)
+      throw new Error("Supply a single port between 0 and 65535.");
+    options.port = Number(values.port[0]);
+  }
+  if (values.api || values.database) {
+    if (values.api?.length !== 1 || values.database?.length !== 1 ||
+        !values.api[0].trim() || !values.database[0].trim())
+      throw new Error("Supply one --api <executable> and one --database <separate file>.");
+    options.apiExecutable = resolve(values.api[0]);
+    options.database = resolve(values.database[0]);
+  }
+  return options;
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
@@ -131,7 +159,12 @@ if (
   const shutdown = new AbortController();
   process.once("SIGINT", () => shutdown.abort());
   process.once("SIGTERM", () => shutdown.abort());
-  const board = await startBoard({ shutdown });
+  const options = localOptions(process.argv.slice(2), process.env);
+  if (options.apiExecutable) {
+    await mkdir(dirname(options.database), { recursive: true, mode: 0o700 });
+    console.log("API target:", options.apiExecutable);
+  }
+  const board = await startBoard({ shutdown, ...options });
   try {
     console.log("Workflow Board:", board.url);
     await board.exited;
