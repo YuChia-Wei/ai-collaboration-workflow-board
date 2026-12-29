@@ -6,10 +6,13 @@ members = [
     "Board/Presentation/WorkflowBoard.WebApi.Rust",
     "BuildingBlocks/BoardOperations.Rust",
     "BuildingBlocks/SqliteSupport.Rust",
+    "Delivery/DomainCore/Delivery.Rust",
+    "Delivery/Infrastructure/Delivery.Sqlite.Rust",
     "ExternalSources/DomainCore/ExternalSources.Rust",
     "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust",
     "ProductPlanning/DomainCore/ProductPlanning.Rust",
     "ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust",
+    "Tests/Delivery/Delivery.Tests.Rust",
     "Tests/ExternalSources/ExternalSources.Tests.Rust",
     "Tests/ProductPlanning/ProductPlanning.Tests.Rust"
 ]
@@ -18,6 +21,8 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+delivery = { path = "Delivery/DomainCore/Delivery.Rust" }
+delivery-sqlite = { path = "Delivery/Infrastructure/Delivery.Sqlite.Rust" }
 
 board-operations = { path = "BuildingBlocks/BoardOperations.Rust" }
 external-sources = { path = "ExternalSources/DomainCore/ExternalSources.Rust" }

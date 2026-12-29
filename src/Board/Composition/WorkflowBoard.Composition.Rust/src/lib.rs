@@ -1,4 +1,16 @@
+mod deliveries;
 pub mod desktop;
+pub use delivery;
+pub fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+fn planning_error(e: product_planning::Error) -> OpenError {
+    match e {
+        product_planning::Error::NotFound => OpenError::Missing("product_not_found"),
+        product_planning::Error::Busy => OpenError::Busy,
+        _ => OpenError::Incomplete,
+    }
+}
 pub use board_operations::{Operation, Receipt};
 pub use external_sources::source_observation;
 use planning_sqlite::product_registry::{SqliteRegistry, migrate};
@@ -25,6 +37,7 @@ impl Board {
         }
         steps.push(planning_sqlite::product_backlog::migrate);
         steps.push(catalog::migrate);
+        steps.push(delivery_sqlite::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })

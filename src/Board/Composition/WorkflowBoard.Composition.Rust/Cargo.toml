@@ -5,6 +5,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+delivery.workspace = true
+delivery-sqlite.workspace = true
 uuid.workspace = true
 board-operations.workspace = true
 external-sources.workspace = true

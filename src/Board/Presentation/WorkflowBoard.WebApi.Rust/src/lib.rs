@@ -1,6 +1,7 @@
 mod backlog;
 mod catalog;
 mod configuration;
+mod delivery;
 mod middleware;
 mod registry;
 
@@ -34,7 +35,8 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
             "/api/local/products",
             registry::routes()
                 .merge(backlog::routes())
-                .merge(catalog::routes()),
+                .merge(catalog::routes())
+                .merge(delivery::routes()),
         )
         .route("/api/local/products/", get(registry::list))
         .layer(axum::middleware::from_fn_with_state(

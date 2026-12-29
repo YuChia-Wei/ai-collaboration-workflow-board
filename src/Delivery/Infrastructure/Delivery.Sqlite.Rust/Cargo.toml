@@ -1,0 +1,11 @@
+[package]
+name = "delivery-sqlite"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+delivery.workspace = true
+sqlite-support.workspace = true
+board-operations.workspace = true
+rusqlite.workspace = true

@@ -33,6 +33,16 @@ pub enum Error {
     #[error("無法開啟資料檔")]
     File(#[from] std::io::Error),
 }
+impl From<board_operations::Rejection> for Error {
+    fn from(error: board_operations::Rejection) -> Self {
+        use board_operations::Rejection::*;
+        match error {
+            Invalid(msg) => Self::Invalid(msg),
+            Conflict(msg) => Self::Conflict(msg),
+            Missing(msg) => Self::Missing(msg),
+        }
+    }
+}
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Self {
         match error.sqlite_error_code() {
