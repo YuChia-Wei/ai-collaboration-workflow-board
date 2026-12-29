@@ -60,16 +60,37 @@ impl From<rusqlite::Error> for Error {
 
 pub type Migration = fn(&Transaction<'_>) -> rusqlite::Result<()>;
 
+/// Run once in a versioned migration. This marker identifies the logical store
+/// even when an in-place restore retains the device and file number.
+pub fn migrate_instance(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE board_instance(
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+            identifier BLOB NOT NULL CHECK(typeof(identifier) = 'blob' AND length(identifier) = 16));
+         INSERT INTO board_instance VALUES (1, randomblob(16));",
+    )
+}
+
+fn instance(db: &Connection) -> Result<[u8; 16], Error> {
+    Ok(db.query_row(
+        "SELECT identifier FROM board_instance WHERE singleton=1",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 #[derive(Clone, Debug)]
 pub struct Database {
     path: PathBuf,
     identity: identity::Identity,
+    instance: [u8; 16],
     lease: Option<std::sync::Arc<FileLease>>,
     space: Space,
     version: usize,
 }
 
 impl Database {
+    /// Include [migrate_instance] in the schema history of each application.
     pub fn open(path: &Path, space: Space, migrations: &[Migration]) -> Result<Self, Error> {
         if path.as_os_str().is_empty() || path == Path::new(":memory:") || migrations.is_empty() {
             return Err(Error::Unsupported);
@@ -90,23 +111,18 @@ impl Database {
         };
         let new_file = existing.is_none_or(|(_, length)| length == 0);
         if !new_file {
-            Self::check_file_owner(&path, space, migrations.len())?;
+            Self::check_file_owner(&path, space, migrations.len(), None)?;
         }
         let mut connection = Self::connect(&path, new_file)?;
         let (identity, _) = identity::inspect(&path)?;
         if existing.is_some_and(|(key, _)| key != identity) {
             return Err(Error::Unsupported);
         }
-        let db = Self {
-            path,
-            identity,
-            lease: None,
-            space,
-            version: migrations.len(),
-        };
         // Check ownership before executing any DDL. Serialize concurrent first opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        db.check_path()?;
+        if identity::inspect(&path)?.0 != identity {
+            return Err(Error::Unsupported);
+        }
         let (owner, version) = metadata(&tx)?;
         if new_file
             && owner == 0
@@ -114,21 +130,34 @@ impl Database {
             && !tx.prepare("SELECT 1 FROM sqlite_schema")?.exists([])?
         {
             tx.pragma_update(None, "application_id", space as i32)?;
-        } else if owner != space as i32 || version == 0 || version > db.version {
+        } else if owner != space as i32 || version == 0 || version > migrations.len() {
             return Err(Error::Unsupported);
         }
         for (index, migrate) in migrations.iter().enumerate().skip(version) {
             migrate(&tx)?;
             tx.pragma_update(None, "user_version", (index + 1) as i32)?;
         }
+        let instance = instance(&tx)?;
         tx.commit()?;
-        Ok(db)
+        Ok(Self {
+            path,
+            identity,
+            instance,
+            lease: None,
+            space,
+            version: migrations.len(),
+        })
     }
 
     /// A normal SQLite read can first roll back a hot journal. Even that recovery
     /// belongs to the owning application. Inspect just the main file without
     /// recovery, then recheck within the real transaction before migrating.
-    fn check_file_owner(path: &Path, space: Space, current: usize) -> Result<(), Error> {
+    fn check_file_owner(
+        path: &Path,
+        space: Space,
+        current: usize,
+        expected: Option<[u8; 16]>,
+    ) -> Result<(), Error> {
         let mut uri = url::Url::from_file_path(path).map_err(|_| Error::Unsupported)?;
         uri.set_query(Some("immutable=1"));
         let db = Connection::open_with_flags(
@@ -140,6 +169,11 @@ impl Database {
         )?;
         let (owner, version) = metadata(&db)?;
         if owner != space as i32 || !(1..=current).contains(&version) {
+            return Err(Error::Unsupported);
+        }
+        if let Some(id) = expected
+            && (version != current || instance(&db)? != id)
+        {
             return Err(Error::Unsupported);
         }
         Ok(())
@@ -205,12 +239,15 @@ impl Database {
         f: impl FnOnce(&Transaction<'_>) -> Result<T, E>,
     ) -> Result<T, E> {
         self.check_path().map_err(adapt)?;
-        Self::check_file_owner(&self.path, self.space, self.version).map_err(adapt)?;
+        Self::check_file_owner(&self.path, self.space, self.version, Some(self.instance))
+            .map_err(adapt)?;
         let mut db = Self::connect(&self.path, false).map_err(adapt)?;
         let sql = |e| adapt(Error::from(e));
         let tx = db.transaction_with_behavior(mode).map_err(sql)?;
         self.check_path().map_err(adapt)?;
-        if metadata(&tx).map_err(sql)? != (self.space as i32, self.version) {
+        if metadata(&tx).map_err(sql)? != (self.space as i32, self.version)
+            || instance(&tx).map_err(adapt)? != self.instance
+        {
             return Err(adapt(Error::Unsupported));
         }
         let result = f(&tx)?;
@@ -230,6 +267,7 @@ fn metadata(db: &Connection) -> rusqlite::Result<(i32, usize)> {
 mod tests {
     use super::*;
     fn first(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+        migrate_instance(tx)?;
         tx.execute_batch("CREATE TABLE entries(name TEXT); INSERT INTO entries VALUES('舊資料');")
     }
     fn upgrade(tx: &Transaction<'_>) -> rusqlite::Result<()> {

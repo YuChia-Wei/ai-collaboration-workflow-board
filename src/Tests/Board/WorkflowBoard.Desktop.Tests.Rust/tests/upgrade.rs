@@ -131,7 +131,7 @@ fn migration_failure_rolls_back_all_steps_then_the_original_can_upgrade() {
     old_workspace(root.path(), &case);
     let db = root.path().join(STORE);
     let query = |sql: &str| Connection::open(&db).unwrap().execute_batch(sql).unwrap();
-    // Reject the final table creation, after the account and earlier domains.
+    // Reject the restore table creation after the account and earlier domains.
     query("CREATE TABLE desktop_restores(collision INTEGER)");
     let before = fs::read(&db).unwrap();
     assert!(matches!(
@@ -141,4 +141,70 @@ fn migration_failure_rolls_back_all_steps_then_the_original_can_upgrade() {
     assert_eq!(fs::read(&db).unwrap(), before);
     query("DROP TABLE desktop_restores");
     recover(root.path(), &case);
+}
+
+#[test]
+fn instance_migration_is_atomic_and_a_missing_marker_is_not_regenerated() {
+    let root = tempfile::tempdir().unwrap();
+    let case: Value = serde_json::from_str(SCENARIO).unwrap();
+    old_workspace(root.path(), &case);
+    let db = root.path().join(STORE);
+    let query = |sql: &str| Connection::open(&db).unwrap().execute_batch(sql).unwrap();
+    query("CREATE TABLE board_instance(collision INTEGER)");
+    let before = fs::read(&db).unwrap();
+    assert!(matches!(
+        Session::open(root.path()),
+        Err(OpenError::Database(_))
+    ));
+    assert_eq!(fs::read(&db).unwrap(), before);
+
+    query("DROP TABLE board_instance");
+    recover(root.path(), &case);
+    let id = || {
+        Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT identifier FROM board_instance", [], |row| {
+                row.get::<_, [u8; 16]>(0)
+            })
+            .unwrap()
+    };
+    let issued = id();
+    drop(Session::open(root.path()).unwrap());
+    assert_eq!(id(), issued);
+    query("DELETE FROM board_instance");
+    let before = fs::read(&db).unwrap();
+    assert!(Session::open(root.path()).is_err());
+    assert_eq!(fs::read(&db).unwrap(), before);
+}
+
+#[test]
+fn restoring_another_workspace_in_place_cannot_inherit_the_active_session() {
+    let here = tempfile::tempdir().unwrap();
+    let backup = tempfile::tempdir().unwrap();
+    let original = Session::open(here.path()).unwrap();
+    let other = Session::open(backup.path()).unwrap();
+    assert_ne!(original.principal(), other.principal());
+    other.remember("transfer", "id", "private").unwrap();
+    let principal = other.principal().to_owned();
+    drop(other);
+    let snapshot = fs::read(backup.path().join(STORE)).unwrap();
+    let path = here.path().join(STORE);
+    fs::write(&path, &snapshot).unwrap();
+
+    assert!(matches!(
+        original.pending_in(""),
+        Err(OpenError::Unsupported)
+    ));
+    assert!(matches!(
+        original.remember("transfer", "op", "stale"),
+        Err(OpenError::Unsupported)
+    ));
+    assert_eq!(fs::read(&path).unwrap(), snapshot);
+    drop(original);
+    let reopened = Session::open(here.path()).unwrap();
+    assert_eq!(reopened.principal(), principal);
+    assert_eq!(
+        reopened.pending_counts().unwrap(),
+        vec![("transfer".to_owned(), 1)]
+    );
 }

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { copyFile, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -113,6 +113,58 @@ async function replaceWhileRunning(rust, managed) {
   await recovered(reference, database);
 }
 
+async function upgradeInstance(file) {
+  const legacy = join(folder, "version-seven.sqlite");
+  await copyFile(file, legacy);
+  // Web schema 7 has all domain tables but no persistent database identity.
+  const old = new DatabaseSync(legacy);
+  try { old.exec("DROP TABLE board_instance; PRAGMA user_version=7"); } finally { old.close(); }
+  await fixture(target, legacy);
+  function readMarker() {
+    const db = new DatabaseSync(legacy, { readOnly: true });
+    try {
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 8);
+      const row = db.prepare("SELECT hex(identifier) AS id FROM board_instance").get();
+      assert.match(row.id, /^[0-9A-F]{32}$/);
+      return row.id;
+    } finally { db.close(); }
+  }
+  const identity = readMarker();
+  await fixture(target, legacy);
+  assert.equal(readMarker(), identity);
+  const damaged = new DatabaseSync(legacy);
+  try { damaged.exec("DELETE FROM board_instance"); } finally { damaged.close(); }
+  await refuse(legacy);
+}
+
+async function overwriteSameFormat() {
+  const current = join(folder, "live.sqlite");
+  const restored = join(folder, "other-rust.sqlite");
+  await fixture(target, current, true);
+  await fixture(target, restored, true);
+  const snapshot = await readFile(restored);
+  const shutdown = new AbortController();
+  const api = launchApi({ apiExecutable: target, database: current, signal: shutdown.signal, env });
+  try {
+    const send = registryClient({ url: await api.address, headers: { "X-Board-Gateway-Key": key } });
+    assert.deepEqual(await send("/" + id), { status: 200, body: product });
+    // Simulate an accidental in-place restore between requests. The pathname,
+    // file identity, format, product, revision and even its original receipt match.
+    await writeFile(current, snapshot);
+    const before = await fingerprint();
+    const read = await send("/" + id);
+    const write = await send("/" + id + "/name", {
+      name: "過期的視窗", expectedRevision: 1, operationId: randomUUID()
+    });
+    assert.deepEqual([read.status, write.status], [503, 503]);
+    assert.deepEqual(await fingerprint(), before, "never write to the replacement database");
+  } finally {
+    shutdown.abort();
+    await api.exited;
+  }
+  await fixture(target, current);
+}
+
 async function concurrentHosts() {
   const database = join(folder, "shared-rust.sqlite");
   const shutdown = new AbortController();
@@ -200,6 +252,10 @@ try {
   console.log("PASS a live Rust host preserved a replacement .NET database and its journal");
   await recovered(reference, managed);
   console.log("PASS only .NET recovered the interrupted .NET database");
+  await upgradeInstance(rust);
+  console.log("PASS schema 7 upgraded once without losing the receipt and a missing identity was not regenerated");
+  await overwriteSameFormat();
+  console.log("PASS an in-place restore from another Rust board rejected the stale reader and writer");
   await concurrentHosts();
   console.log("PASS two Rust processes, one busy timeout, 32 races and cross-process receipt recovery");
 } finally {

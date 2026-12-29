@@ -55,6 +55,7 @@ impl Board {
         if matches!(space, Space::Desktop) {
             steps.push(desktop::migrate_binding);
         }
+        steps.push(sqlite_support::migrate_instance);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })
