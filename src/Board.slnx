@@ -137,6 +137,7 @@
     <File Path="Tests/Performance/allocation-report.mjs" />
     <File Path="Tests/Performance/browser.mjs" />
     <File Path="Tests/Performance/compare-desktop.mjs" />
+    <File Path="Tests/Performance/compare-directory.mjs" />
     <File Path="Tests/Performance/compare-memory.mjs" />
     <File Path="Tests/Performance/compare.mjs" />
     <File Path="Tests/Performance/fixture.mjs" />

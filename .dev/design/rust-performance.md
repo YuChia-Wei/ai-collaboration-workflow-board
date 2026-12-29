@@ -207,7 +207,7 @@ set -euo pipefail
 dotnet build Board.slnx -c Release
 cargo build --release --locked --workspace --features desktop-performance/window
 cargo build --release --locked -p desktop-performance --example desktop-allocations
-cargo build --release --locked -p board-performance --example api-allocations
+cargo build --release --locked -p board-performance --example api-allocations --example directory-allocations
 instrumented="$PWD/target/release/examples/api-allocations"
 api="$PWD/target/release/board-api"
 reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi"
@@ -219,6 +219,7 @@ node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${opti
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
 node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --retention > "$dir/direct-allocations.json"
 node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --retention --gateway > "$dir/gateway-allocations.json"
+node Tests/Performance/compare-directory.mjs --core "$PWD/target/release/examples/directory-allocations" --dotnet "${options[@]}" > "$dir/directory.json"
 # 與 Web 驗收使用同一個 BOARD_BROWSER_PATH 或預設 Chromium 通道
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --browser > "$dir/browser.json"
 node Tests/Performance/compare-desktop.mjs --allocations --desktop "$PWD/target/release/examples/desktop-allocations" --reference "$avalonia" "${options[@]}" > "$dir/desktop-allocations.json"

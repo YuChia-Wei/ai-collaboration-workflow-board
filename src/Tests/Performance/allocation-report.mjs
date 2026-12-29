@@ -1,6 +1,7 @@
 // Keep the raw readings for every HTTP operation. A batch and a rename
 // race are each one allocation window, even with multiple HTTP responses.
 import assert from "node:assert/strict";
+import { assessAllocations } from "./measurements.mjs";
 
 const rustFields = ["allocatedBytes", "allocations", "reallocations", "deallocations", "freedBytes",
   "sqlitePeakBytes", "sqlitePeakBlocks", "sqliteEndBytes", "sqliteEndBlocks"];
@@ -196,4 +197,66 @@ export function httpMemory(runs, summarize) {
     if (runs[0].retention) result[service].retention = retainedMemory(runs, service, rust, summarize);
   }
   return result;
+}
+
+function verifySample(sample, median, operations, reads) {
+  assert.equal(sample.iterations, operations);
+  for (const name of ["bytes", "allocations", "sqlitePeakBytes"]) {
+    assert.equal(sample[name].length, 7);
+    assert.ok(sample[name].every(natural));
+  }
+  assert.equal(sample.bytes.toSorted((a, b) => a - b)[3] / operations, median);
+  if (reads) {
+    assert.ok(sample.sqlitePeakBytes.every(positive));
+    assert.ok(sample.bytes.every(positive) && sample.allocations.every(positive));
+  }
+}
+
+export function verifyDirectory({ key, report, products, receipts }) {
+  assert.equal(products, 100);
+  assert.equal(receipts, products);
+  const { rounds, pages, control, samples } = report;
+  assert.equal(rounds, 7);
+  assert.deepEqual(pages.map(p => p.size), [1, 12, 100]);
+  for (const page of pages) {
+    for (const name of ["registry", "collaboration"]) assert.ok(Number.isFinite(page[name]) && page[name] > 0);
+  }
+  const assessment = assessAllocations(report);
+  if (key === "reference") {
+    assert.equal(report.tieredCompilation, false);
+    assert.ok(report.il.length && report.il.every(entry => entry.assembly && positive(entry.methods)));
+    assert.equal(samples, undefined);
+  } else {
+    assert.equal(key, "core");
+    assert.equal(report.configuration, "Release");
+    assert.equal(report.instrument, "stats_alloc::System");
+    assert.deepEqual(samples.pages.map(p => p.size), [1, 12, 100]);
+    for (const name of ["boxAndUnbox", "unbox", "validateName"]) {
+      verifySample(samples[name], control[name], 10000, false);
+    }
+    assert.ok(samples.boxAndUnbox.bytes.every(n => n === 40000));
+    assert.ok(samples.boxAndUnbox.allocations.every(n => n === 10000));
+    assert.ok(samples.unbox.bytes.every(n => n === 0) && samples.unbox.allocations.every(n => n === 0));
+    for (const [i, page] of pages.entries()) {
+      for (const name of ["registry", "collaboration"]) verifySample(samples.pages[i][name], page[name], 200, true);
+    }
+  }
+  return assessment;
+}
+
+export function directoryMemory(runs, summarize) {
+  const control = {};
+  for (const name of ["boxAndUnbox", "unbox", "validateName"]) {
+    control[name] = summarize(runs, r => r.report.control[name]);
+  }
+  const pages = [1, 12, 100].map((size, i) => ({
+    size, registry: summarize(runs, r => r.report.pages[i].registry),
+    collaboration: summarize(runs, r => r.report.pages[i].collaboration),
+  }));
+  const overBudget = runs.flatMap(run => {
+    const { exceeded } = assessAllocations(run.report);
+    return exceeded.length ? [{ round: run.round, exceeded }] : [];
+  });
+  const instrument = runs[0].key === "core" ? "stats_alloc::System" : "GC.GetAllocatedBytesForCurrentThread";
+  return { instrument, control, pages, overBudget };
 }

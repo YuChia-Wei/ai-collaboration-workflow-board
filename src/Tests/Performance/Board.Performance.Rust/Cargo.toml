@@ -18,9 +18,15 @@ libc.workspace = true
 [dev-dependencies]
 axum.workspace = true
 board-api.workspace = true
+board-composition.workspace = true
+uuid.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 
 [[example]]
 name = "api-allocations"
+test = true
+
+[[example]]
+name = "directory-allocations"
 test = true

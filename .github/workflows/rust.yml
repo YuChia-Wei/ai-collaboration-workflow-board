@@ -51,7 +51,8 @@ jobs:
           node Tests/Conformance/ProductRegistry/run.mjs --api "$PWD/target/release/board-api"
       - name: Verify HTTP allocation instrumentation with the same workloads
         run: |
-          cargo build --release --locked -p board-performance --example api-allocations
+          cargo build --release --locked -p board-performance --example api-allocations --example directory-allocations
+          node Tests/Performance/compare-directory.mjs --core "$PWD/target/release/examples/directory-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-directory.json"
           node Tests/Performance/compare-memory.mjs --retention --api "$PWD/target/release/examples/api-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-memory.json"
 
   desktop:

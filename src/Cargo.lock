@@ -670,12 +670,14 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "board-api",
+ "board-composition",
  "libc",
  "rusqlite",
  "serde_json",
  "stats_alloc",
  "tempfile",
  "tokio",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

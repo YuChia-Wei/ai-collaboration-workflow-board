@@ -296,6 +296,8 @@ node Tests/Performance/compare-memory.mjs --api ./target/release/examples/api-al
 
 加 `--retention` 會在每次配置測量結束後重新啟動程序，使用另一份空白資料庫建立相同資料，完成 2,000 次唯讀操作及 14,000 個 HTTP 回覆。檢查 `runs[].retention` 的基準與十個檢查點。已有 .NET Release 建置時加 `--dotnet --rounds 4` 交錯比較。另加 `--gateway` 使用已建置的 React 和 YARP，分程序保留計數。將配對輸出的 JSON 交給 `node Tests/Performance/pairs.mjs <file>`。這項觀測會改變執行成本，不取其延遲數字。
 
+同步的名稱與清單配置檢查直接呼叫 Rust 核心。在 `src/` 執行 `cargo build --locked --release -p board-performance --example directory-allocations`，再執行 `node Tests/Performance/compare-directory.mjs --core ./target/release/examples/directory-allocations`。已建置 .NET Release 時可加 `--dotnet --rounds 4`，將輸出交給 `pairs.mjs` 檢查各次中位數與提案值。
+
 下方為原有 .NET 探針量測。
 
 完成 `npm run build` 與 `npm test` 後，在 `src/` 選一個模式執行。npm 先建置 Release，再以獨立的服務與空白資料庫各跑一次計時與記憶體量測，最後另開程序檢查裝箱、名稱驗證及兩種清單查詢。結束後停止服務並移除測試資料。可用 `BOARD_TEST_SCRATCH` 指定暫存根目錄，省略時依序使用 `BOARD_BROWSER_SCRATCH` 與系統暫存目錄。

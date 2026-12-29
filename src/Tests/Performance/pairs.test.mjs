@@ -334,3 +334,65 @@ test("rejects incomplete repeated reads, changing samplers, unmatched pairs and 
     assert.throws(() => summarizePairs({ mode: "gateway-allocations", runs, profile }), String(mutate));
   }
 });
+
+function directoryRun(round, key, full = 32000) {
+  const rust = key === "core";
+  function sample(bytes, iterations) {
+    return { iterations, bytes: Array(7).fill(bytes * iterations), allocations: Array(7).fill(bytes ? iterations : 0),
+      sqlitePeakBytes: Array(7).fill(iterations === 200 ? 45000 : 0) };
+  }
+  const sizes = [1, 12, 100];
+  const control = { boxAndUnbox: rust ? 4 : 24, unbox: 0, validateName: 0 };
+  const pages = sizes.map(size => ({ size, registry: size === 100 ? full : 2048, collaboration: size * 1600 }));
+  const report = { rounds: 7, control, pages };
+  if (rust) {
+    report.configuration = "Release";
+    report.instrument = "stats_alloc::System";
+    report.samples = {
+      boxAndUnbox: sample(4, 10000), unbox: sample(0, 10000), validateName: sample(0, 10000),
+      pages: pages.map(p => ({ size: p.size, registry: sample(p.registry, 200), collaboration: sample(p.collaboration, 200) })),
+    };
+  } else {
+    report.tieredCompilation = false;
+    report.il = [{ assembly: "WorkflowBoard.Composition", methods: 120, sites: [] }];
+  }
+  return { round, key, report, products: 100, receipts: 100 };
+}
+
+test("reports synchronous seven-round medians, every population and individual budget misses", () => {
+  const runs = [directoryRun(1, "reference", 21000), directoryRun(1, "core"),
+    directoryRun(2, "core", 27000), directoryRun(2, "reference", 19000)];
+  const report = summarizePairs({ mode: "directory", runs });
+  assert.equal(report.core.instrument, "stats_alloc::System");
+  assert.equal(report.reference.control.boxAndUnbox, 24);
+  assert.equal(report.reference.pages[2].registry, 20000);
+  assert.equal(report.core.pages[2].registry, 29500);
+  assert.equal(report.core.pages[2].collaboration, 160000);
+  assert.deepEqual(report.core.overBudget, [{ round: 1, exceeded: ["registry"] }]);
+  assert.deepEqual(report.reference.overBudget, []);
+});
+
+test("directory counters reject bad controls, mixed sizes, unverified writes and invented medians", () => {
+  for (const mutate of [
+    a => a.report.rounds--,
+    a => a.report.il = [],
+    a => a.report.tieredCompilation = true,
+    a => a.report.pages[1].size = 1,
+    a => a.report.control.unbox++,
+    a => a.report.pages[0].registry = null,
+    (a, b) => b.receipts--,
+    (a, b) => b.report.samples.pages[0].registry.allocations.pop(),
+    (a, b) => b.report.samples.pages[0].collaboration.bytes.fill(0),
+    (a, b) => b.report.samples.pages[1].registry.sqlitePeakBytes[5] = 0,
+    (a, b) => b.report.samples.pages[2].collaboration.iterations--,
+    (a, b) => b.report.samples.pages[0].size = 100,
+    (a, b) => b.report.samples.boxAndUnbox.bytes[1] = 0,
+    (a, b) => b.report.samples.unbox.bytes[6] = 4,
+    (a, b) => b.report.samples.validateName.iterations++,
+    (a, b) => b.report.pages[1].registry++,
+  ]) {
+    const runs = [directoryRun(1, "reference"), directoryRun(1, "core")];
+    mutate(...runs);
+    assert.throws(() => summarizePairs({ mode: "directory", runs }), String(mutate));
+  }
+});
