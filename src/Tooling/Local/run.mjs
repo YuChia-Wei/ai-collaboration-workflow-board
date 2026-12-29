@@ -50,7 +50,7 @@ function launch(folder, command, args, env, signal, attach) {
       throw new Error(`${folder} exited before listening (exit ${code}).`);
     }),
   ]).finally(() => clearTimeout(timeout));
-  return { address, exited, monitor: attach?.(child, lines) };
+  return { address, exited, pid: child.pid, monitor: attach?.(child, lines) };
 }
 
 function dotnetHost(folder, assembly, port, env, signal, { configuration, probe }) {
@@ -113,6 +113,7 @@ export async function startBoard({
       url,
       backend,
       frontend,
+      pids: { api: board.pid, gateway: gateway.pid },
       monitors: { api: board.monitor, gateway: gateway.monitor },
       stop,
       exited: Promise.race(services.map((service) => service.exited)),

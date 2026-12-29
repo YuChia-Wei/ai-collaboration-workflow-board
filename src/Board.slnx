@@ -113,10 +113,13 @@
   <Folder Name="/Tests/Performance/">
     <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
     <Project Path="Tests/Performance/Board.Performance/Board.Performance.csproj" />
+    <File Path="Tests/Performance/compare.mjs" />
     <File Path="Tests/Performance/fixture.mjs" />
+    <File Path="Tests/Performance/http.mjs" />
     <File Path="Tests/Performance/managed.mjs" />
     <File Path="Tests/Performance/measurements.mjs" />
     <File Path="Tests/Performance/measurements.test.mjs" />
+    <File Path="Tests/Performance/process.mjs" />
     <File Path="Tests/Performance/run.mjs" />
     <File Path="Tests/Performance/workloads.mjs" />
   </Folder>
