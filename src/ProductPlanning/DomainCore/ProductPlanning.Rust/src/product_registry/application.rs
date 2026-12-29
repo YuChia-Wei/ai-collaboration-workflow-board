@@ -91,7 +91,7 @@ impl<S: Store> Registry<S> {
                 change.product_id,
                 current,
                 change.action,
-                change.request.expected_revision,
+                i64::from(change.request.expected_revision),
                 name,
             );
             let revision = match &decision {

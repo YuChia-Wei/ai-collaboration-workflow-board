@@ -104,17 +104,7 @@ impl Store for SqliteRegistry<'_> {
         let current = find(&tx, id)?;
         let receipt = decide(current.as_ref());
         if let Some(product) = &receipt.product {
-            let count = tx
-                .execute(
-                    "INSERT INTO products(id,name,revision) VALUES(?,?,?)
-                ON CONFLICT(id) DO UPDATE SET name=excluded.name,revision=excluded.revision
-                WHERE products.revision=excluded.revision-1",
-                    params![id.to_string(), product.name, product.revision],
-                )
-                .map_err(storage)?;
-            if count != 1 {
-                return Err(Error::Storage);
-            }
+            save(&tx, product)?;
         }
         let count=tx.execute("INSERT INTO registry_operations(product_id,operation_id,request,receipt) VALUES(?,?,?,?)",
             [id.to_string(),op.to_string(),serde_json::to_string(change).map_err(|_|Error::Storage)?,
@@ -127,35 +117,55 @@ impl Store for SqliteRegistry<'_> {
     }
     fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
         let db = self.0.connection().map_err(storage)?;
-        let after: String = match cursor {
-            None => String::new(),
-            Some(token) => db
-                .query_row(
-                    "SELECT after_id FROM registry_pages WHERE cursor=? AND page_size=?",
-                    params![token.to_string(), limit],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(storage)?
-                .ok_or(Error::Invalid("分頁位置無效，請重新開啟產品目錄。"))?,
-        };
-        let mut items = db
-            .prepare("SELECT id,name,revision FROM products WHERE id>? ORDER BY id LIMIT ?+1")
+        page(&db, limit, cursor)
+    }
+}
+pub fn page(db: &Connection, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
+    let after: String = match cursor {
+        None => String::new(),
+        Some(token) => db
+            .query_row(
+                "SELECT after_id FROM registry_pages WHERE cursor=? AND page_size=?",
+                params![token.to_string(), limit],
+                |row| row.get(0),
+            )
+            .optional()
             .map_err(storage)?
-            .query_map(params![after, limit], read_product)
-            .map_err(storage)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(storage)?;
-        let next_cursor = if items.len() > limit as usize {
-            items.pop();
-            let last = items.last().ok_or(Error::Storage)?.id.to_string();
-            let token:String=db.query_row("INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
+            .ok_or(Error::Invalid("分頁位置無效，請重新開啟產品目錄。"))?,
+    };
+    let mut items = db
+        .prepare("SELECT id,name,revision FROM products WHERE id>? ORDER BY id LIMIT ?+1")
+        .map_err(storage)?
+        .query_map(params![after, limit], read_product)
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?;
+    let next_cursor = if items.len() > limit as usize {
+        items.pop();
+        let last = items.last().ok_or(Error::Storage)?.id.to_string();
+        let token:String=db.query_row("INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
                 ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id RETURNING cursor",
                 params![Uuid::new_v4().to_string(),limit,last],|r|r.get(0)).map_err(storage)?;
-            Some(token.parse().map_err(|_| Error::Storage)?)
-        } else {
-            None
-        };
-        Ok(Page { items, next_cursor })
+        Some(token.parse().map_err(|_| Error::Storage)?)
+    } else {
+        None
+    };
+    Ok(Page { items, next_cursor })
+}
+
+pub fn save(tx: &Transaction<'_>, product: &Product) -> Result<()> {
+    let id = product.id;
+    let count = tx
+        .execute(
+            "INSERT INTO products(id,name,revision) VALUES(?,?,?)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name,revision=excluded.revision
+                WHERE products.revision=excluded.revision-1",
+            params![id.to_string(), product.name, product.revision],
+        )
+        .map_err(storage)?;
+    if count != 1 {
+        return Err(Error::Storage);
     }
+
+    Ok(())
 }

@@ -51,6 +51,7 @@ struct Replacement {
 }
 
 async fn replace(
+    axum::Extension(access): axum::Extension<board_composition::collaboration::Access>,
     State(app): State<App>,
     Path((product_id, operation_id)): Path<(Uuid, Uuid)>,
     body: Result<Json<Replacement>, JsonRejection>,
@@ -62,7 +63,7 @@ async fn replace(
             product_id,
             operation_id,
             expected_revision: input.expected_revision,
-            actor: "local-owner".into(),
+            actor: access.subject().into(),
             change: input.catalog,
         })?;
         Ok((

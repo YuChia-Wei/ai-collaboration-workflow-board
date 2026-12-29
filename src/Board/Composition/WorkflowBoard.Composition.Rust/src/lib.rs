@@ -1,4 +1,6 @@
 mod deliveries;
+mod workflows;
+pub use collaboration;
 pub mod desktop;
 pub use delivery;
 pub fn now() -> String {
@@ -38,6 +40,7 @@ impl Board {
         steps.push(planning_sqlite::product_backlog::migrate);
         steps.push(catalog::migrate);
         steps.push(delivery_sqlite::migrate);
+        steps.push(collaboration_sqlite::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })

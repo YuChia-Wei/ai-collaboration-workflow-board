@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+chrono.workspace = true
 board-wire.workspace = true
 board-composition.workspace = true
 axum.workspace = true

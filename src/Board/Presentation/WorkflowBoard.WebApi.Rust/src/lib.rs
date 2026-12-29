@@ -1,5 +1,6 @@
 mod backlog;
 mod catalog;
+mod collaboration;
 mod configuration;
 mod delivery;
 mod middleware;
@@ -21,6 +22,7 @@ struct App {
     board: Board,
     key: Arc<str>,
     planner: bool,
+    bindings: Arc<middleware::Bindings>,
 }
 
 pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
@@ -28,6 +30,7 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         board: Board::web(&config.database)?,
         key: config.gateway_key.into(),
         planner: config.planner,
+        bindings: Arc::new(middleware::Bindings::read()),
     };
     Ok(Router::new()
         .route("/api/local/access", get(middleware::access))
@@ -36,9 +39,11 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
             registry::routes()
                 .merge(backlog::routes())
                 .merge(catalog::routes())
-                .merge(delivery::routes()),
+                .merge(delivery::routes())
+                .merge(collaboration::workflows()),
         )
         .route("/api/local/products/", get(registry::list))
+        .merge(collaboration::routes())
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             middleware::authorize,

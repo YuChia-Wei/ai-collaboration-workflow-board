@@ -519,6 +519,7 @@ dependencies = [
  "axum",
  "board-composition",
  "board-wire",
+ "chrono",
  "serde",
  "serde_json",
  "subtle",
@@ -533,13 +534,17 @@ name = "board-composition"
 version = "0.1.0"
 dependencies = [
  "board-operations",
+ "board-wire",
  "chrono",
+ "collaboration",
+ "collaboration-sqlite",
  "delivery",
  "delivery-sqlite",
  "external-sources",
  "planning-sqlite",
  "product-planning",
  "rusqlite",
+ "serde_json",
  "sources-sqlite",
  "sqlite-support",
  "uuid",
@@ -745,6 +750,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe6d2e5af09e8c8ad56c969f2157a3d4238cebc7c55f0a517728c38f7b200f81"
 dependencies = [
  "unicode-width",
+]
+
+[[package]]
+name = "collaboration"
+version = "0.1.0"
+dependencies = [
+ "board-wire",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "collaboration-sqlite"
+version = "0.1.0"
+dependencies = [
+ "board-wire",
+ "collaboration",
+ "rusqlite",
+ "serde_json",
+ "sqlite-support",
+ "uuid",
+]
+
+[[package]]
+name = "collaboration-tests"
+version = "0.1.0"
+dependencies = [
+ "board-composition",
+ "board-wire",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]
@@ -3079,6 +3117,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",

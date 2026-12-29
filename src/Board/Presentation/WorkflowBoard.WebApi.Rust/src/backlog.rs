@@ -31,6 +31,7 @@ async fn receipt(
     .await
 }
 async fn execute(
+    axum::Extension(access): axum::Extension<board_composition::collaboration::Access>,
     State(app): State<App>,
     Path((product_id, operation_id)): Path<(Uuid, Uuid)>,
     body: Result<Json<Request>, JsonRejection>,
@@ -41,7 +42,7 @@ async fn execute(
         let r = app.board.plan(&Operation {
             product_id,
             operation_id,
-            actor: "local-owner".into(),
+            actor: access.subject().into(),
             request,
         })?;
         Ok((

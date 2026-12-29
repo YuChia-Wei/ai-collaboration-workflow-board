@@ -15,13 +15,18 @@ members = [
     "ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust",
     "Tests/Delivery/Delivery.Tests.Rust",
     "Tests/ExternalSources/ExternalSources.Tests.Rust",
-    "Tests/ProductPlanning/ProductPlanning.Tests.Rust"
+    "Tests/ProductPlanning/ProductPlanning.Tests.Rust",
+    "Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust",
+    "WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust",
+    "WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust"
 ]
 
 [workspace.package]
 edition = "2024"
 
 [workspace.dependencies]
+collaboration = { path = "WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust" }
+collaboration-sqlite = { path = "WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust" }
 board-wire = { path = "BuildingBlocks/BoardWire.Rust" }
 sha2 = "0.10"
 jsonschema = { version = "0.37", default-features = false }
@@ -43,7 +48,7 @@ planning-sqlite = { path = "ProductPlanning/Infrastructure/ProductPlanning.Sqlit
 board-composition = { path = "Board/Composition/WorkflowBoard.Composition.Rust" }
 product-planning = { path = "ProductPlanning/DomainCore/ProductPlanning.Rust" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["serde", "v4"] }
 thiserror = "2"
 rusqlite = { version = "0.44", features = ["bundled"] }

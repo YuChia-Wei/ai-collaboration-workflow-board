@@ -1,0 +1,194 @@
+use crate::{
+    Board, OpenError, now, planning_error,
+    product_registry::{Action, Product, Rejection, decide},
+    source_observation::Catalog,
+};
+use board_wire::Fault;
+use collaboration::{Access, Command, PROFILE, project_id};
+use collaboration_sqlite::{Products, execute, overview};
+use delivery_sqlite::DELIVERIES;
+use planning_sqlite::{product_backlog as backlog, product_registry as registry};
+use rusqlite::Transaction;
+use serde_json::{Value, json};
+use sources_sqlite::source_observation::CATALOG;
+use std::collections::HashSet;
+use uuid::Uuid;
+type Result<T> = std::result::Result<T, OpenError>;
+
+struct ProductView<'db, 'tx>(&'db Transaction<'tx>);
+impl Products for ProductView<'_, '_> {
+    fn selections(&self, id: Uuid, selections: &[Value]) -> Result<Vec<Value>> {
+        let native: HashSet<_> = selections
+            .iter()
+            .filter_map(|s| s["item_id"].as_str())
+            .collect();
+        let observed: HashSet<_> = selections
+            .iter()
+            .filter_map(|s| Some((s["repository_id"].as_str()?, s["issue_id"].as_str()?)))
+            .collect();
+        let mut list = vec![];
+        if !native.is_empty() {
+            for card in backlog::read(self.0, id)
+                .map_err(planning_error)?
+                .backlog
+                .items
+            {
+                if native.contains(card.id.to_string().as_str()) {
+                    list.push(json!({"source":"native","item_id":card.id,"kind":card.kind,"title":card.title,
+                        "status":card.status,"source_version":card.source_version,"updated_at":card.updated_at}))
+                }
+            }
+        }
+        if !observed.is_empty() {
+            let catalog: Catalog = CATALOG.load(self.0, id)?;
+            for row in catalog.observation.pbis {
+                if observed.contains(&(row.repository_id.as_str(), row.issue_id.as_str())) {
+                    list.push(json!(row))
+                }
+            }
+        }
+        Ok(list)
+    }
+    fn register(&self, cmd: &Command<'_>) -> Result<(i32, Option<&'static str>)> {
+        let current = registry::find(self.0, cmd.id).map_err(planning_error)?;
+        let action = if cmd.name() == "project.create" {
+            Action::Create
+        } else {
+            Action::Rename
+        };
+        let expected = cmd.request["expected_revision"]
+            .as_i64()
+            .ok_or(Fault::invalid("invalid_command"))?;
+        let name = cmd.request["payload"]["name"]
+            .as_str()
+            .ok_or(Fault::invalid("invalid_command"))?;
+        match decide(cmd.id, current.as_ref(), action, expected, name) {
+            Ok(next) => {
+                registry::save(self.0, &next).map_err(planning_error)?;
+                Ok((next.revision, None))
+            }
+            Err(reason) => Ok((
+                current.map_or(0, |p| p.revision),
+                Some(match reason {
+                    Rejection::ProductNotFound => "project_not_found",
+                    Rejection::ProductAlreadyExists => "project_already_exists",
+                    Rejection::RevisionConflict => "revision_conflict",
+                    Rejection::InvalidName => "invalid_name",
+                }),
+            )),
+        }
+    }
+}
+
+fn project_row(product: Product) -> Value {
+    json!({"project_ref":{"store_id":"local","namespace":"personal","project_id":product.id},
+        "name":product.name,"revision":product.revision,"workflow_contract":PROFILE})
+}
+
+impl Board {
+    pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
+        self.database.read(|tx| overview(tx, id))
+    }
+    pub fn planning(&self, id: Uuid, access: &Access) -> Result<Value> {
+        access.require("read")?;
+        self.database.read(|tx|{
+            let product=registry::find(tx,id).map_err(planning_error)?.ok_or(OpenError::Missing("找不到產品。"))?;
+            let catalog:Catalog=CATALOG.load(tx,id)?;
+            let plan=backlog::read(tx,id).map_err(planning_error)?;
+            let delivery:delivery::Delivery=DELIVERIES.load(tx,id)?;
+            let workflows=overview(tx,id)?;
+            Ok(json!({"product":product,"catalog":catalog,"backlog":plan,"delivery":delivery,"workflows":workflows,"can_plan":access.can("plan")}))
+        })
+    }
+    pub fn overview(&self, id: Uuid, access: &Access) -> Result<Value> {
+        access.require("read")?;
+        self.database.read(|tx|{
+            let catalog:Catalog=CATALOG.load(tx,id)?;
+            let workflows=overview(tx,id)?;
+            let active:Vec<_>=workflows.iter().filter(|w|w["status"]=="active").map(|w|json!({
+                 "workflow_ref":w["workflow_ref"],"title":w["title"],"source":w["source"],"status":w["status"],"updated_at":w["updated_at"],
+                 "pbi_count":w["pbis"].as_array().map_or(0,Vec::len),"blocked_tasks":w["blocked_tasks"],"pending_decisions":w["pending_decisions"]
+            })).collect();
+            Ok(json!({"product_id":id,"workflow_count":workflows.len(),"active_workflows":active,
+                "catalog":{"revision":catalog.revision,"coverage":catalog.observation.coverage,"observed_at":catalog.observation.observed_at},"can_plan":access.can("plan")}))
+        })
+    }
+    pub fn link(
+        &self,
+        id: Uuid,
+        workflow: &str,
+        operation: &str,
+        payload: Value,
+        access: &Access,
+    ) -> Result<Value> {
+        let cmd = Command::plan(id, workflow, operation, payload, access)?;
+        self.database
+            .write(|tx| execute(tx, &cmd, &ProductView(tx), &now()))
+    }
+    pub fn collaborate(&self, request: Value, access: &Access) -> Result<Value> {
+        let cmd = Command::parse(request, access)?;
+        self.database
+            .write(|tx| execute(tx, &cmd, &ProductView(tx), &now()))
+    }
+    pub fn query(&self, request: &Value, access: &Access) -> Result<Value> {
+        access.require("read")?;
+        collaboration::validate(request, true)?;
+        let name = request["query"]
+            .as_str()
+            .ok_or(Fault::invalid("invalid_command"))?;
+        let p = &request["payload"];
+        let reference = p
+            .get("workflow_ref")
+            .or_else(|| p.get("project_ref"))
+            .unwrap_or(p);
+        if reference["store_id"] != "local" || reference["namespace"] != "personal" {
+            return Err(Fault::forbidden("store_mismatch").into());
+        }
+        if name == "project.list" {
+            let invalid = || Fault::forbidden("invalid_cursor");
+            let limit = p["limit"].as_u64().ok_or_else(invalid)? as u32;
+            let cursor = p["cursor"]
+                .as_str()
+                .map(|s| s.parse().map_err(|_| invalid()))
+                .transpose()?;
+            return self.database.write(|tx|{
+                let page=registry::page(tx,limit,cursor).map_err(|e|match e{
+                    product_planning::Error::Invalid(_)=>OpenError::Refused(invalid()),
+                    e=>planning_error(e)
+                })?;
+                Ok(json!({"items":page.items.into_iter().map(project_row).collect::<Vec<_>>(),"has_more":page.next_cursor.is_some(),"cursor":page.next_cursor}))
+            });
+        }
+        let id = project_id(reference)?;
+        if matches!(name, "workflow.find" | "workflow.context" | "context.page") {
+            return self
+                .database
+                .write(|tx| collaboration_sqlite::read(tx, id, request, access));
+        }
+        self.database.read(|tx| match name {
+            "project.read" => Ok(project_row(
+                registry::find(tx, id)
+                    .map_err(planning_error)?
+                    .ok_or(Fault::missing("project_not_found"))?,
+            )),
+            "project.operation.get" | "operation.get" => collaboration_sqlite::lookup(
+                tx,
+                id,
+                reference,
+                p["operation_id"]
+                    .as_str()
+                    .ok_or(Fault::invalid("invalid_command"))?,
+                name == "project.operation.get",
+            ),
+            "document.read" => collaboration_sqlite::document(
+                tx,
+                id,
+                reference["workflow_id"]
+                    .as_str()
+                    .ok_or(Fault::invalid("invalid_command"))?,
+                &p["document_ref"],
+            ),
+            _ => collaboration_sqlite::read(tx, id, request, access),
+        })
+    }
+}
