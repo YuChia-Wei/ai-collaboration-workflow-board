@@ -1,7 +1,9 @@
 //! Transactions are supplied by Board composition after checking the registered product.
 mod pages;
 use board_wire::canonical;
-use external_sources::source_archive::{Archive, Chunk, Key, Manifest, Version};
+use external_sources::source_archive::{
+    Archive, Chunk, Key, Manifest, Version, VersionRequirement, check_receipt,
+};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::Value;
 use sqlite_support::Error;
@@ -40,11 +42,27 @@ pub struct Store<'a, 'tx> {
     pub project: &'a str,
 }
 impl Store<'_, '_> {
+    fn scope<'a>(&'a self, k: Key<'a>) -> [&'a str; 5] {
+        [self.owner, self.project, k.source, k.workflow, k.version]
+    }
+
     fn id(&self, k: Key<'_>) -> Result<i64> {
-        Ok(self.tx.query_row("SELECT id FROM replica_versions WHERE owner=? AND project=? AND source=? AND workflow=? AND version=?",
-         [self.owner,self.project,k.source,k.workflow,k.version],|r|r.get(0))?)
+        Ok(self.tx.query_row(
+            "SELECT id FROM replica_versions
+             WHERE owner=? AND project=? AND source=? AND workflow=? AND version=?",
+            self.scope(k),
+            |r| r.get(0),
+        )?)
     }
 }
+
+fn one(affected: usize) -> Result<()> {
+    if affected != 1 {
+        return Err(Error::Incomplete);
+    }
+    Ok(())
+}
+
 fn read_chunk(r: &rusqlite::Row<'_>) -> rusqlite::Result<Chunk> {
     Ok(Chunk {
         index: r.get::<_, u32>(0)? as usize,
@@ -63,23 +81,63 @@ impl Archive for Store<'_, '_> {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(result.map(|s| serde_json::from_str(&s)).transpose()?)
+        let Some(raw) = result else { return Ok(None) };
+        let receipt: Value = serde_json::from_str(&raw)?;
+        let (key, expected) =
+            match check_receipt(self.project, id, &receipt).ok_or(Error::Incomplete)? {
+                VersionRequirement::Rejected => return Ok(Some(receipt)),
+                VersionRequirement::Exists(k) => (k, None),
+                VersionRequirement::Published(k, revision) => (k, Some(revision)),
+            };
+        // Read only the historical version's publication number. Neither
+        // today's head nor the manifest body is needed to replay a decision.
+        let actual: Option<i64> = self
+            .tx
+            .query_row(
+                "SELECT revision FROM replica_versions
+             WHERE owner=? AND project=? AND source=? AND workflow=? AND version=?",
+                self.scope(key),
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(Error::Incomplete)?;
+        if expected.is_some() && expected != actual {
+            return Err(Error::Incomplete);
+        }
+        Ok(Some(receipt))
     }
     fn record(&self, id: &str, receipt: &Value) -> Result<()> {
-        self.tx.execute(
+        one(self.tx.execute(
             "INSERT INTO replica_operations VALUES (?,?,?,?)",
             [self.owner, self.project, id, &receipt.to_string()],
-        )?;
+        )?)?;
+        if self.receipt(id)?.as_ref() != Some(receipt) {
+            return Err(Error::Incomplete);
+        }
         Ok(())
     }
     fn head(&self, k: Key<'_>) -> Result<i64> {
-        Ok(self.tx.query_row("SELECT revision FROM replica_versions WHERE owner=? AND project=? AND source=? AND workflow=? AND current=1",
-            [self.owner,self.project,k.source,k.workflow],|r|r.get(0)).optional()?.unwrap_or(0))
+        Ok(self
+            .tx
+            .query_row(
+                "SELECT revision FROM replica_versions
+             WHERE owner=? AND project=? AND source=? AND workflow=? AND current=1",
+                [self.owner, self.project, k.source, k.workflow],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
     }
     fn version(&self, k: Key<'_>) -> Result<Option<Version>> {
-        let row:Option<(String,String,Option<i64>)>=self.tx.query_row(
-            "SELECT manifest,hash,revision FROM replica_versions WHERE owner=? AND project=? AND source=? AND workflow=? AND version=?",
-            [self.owner,self.project,k.source,k.workflow,k.version],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row: Option<(String, String, Option<i64>)> = self
+            .tx
+            .query_row(
+                "SELECT manifest,hash,revision FROM replica_versions
+             WHERE owner=? AND project=? AND source=? AND workflow=? AND version=?",
+                self.scope(k),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
         row.map(|(manifest, hash, revision)| {
             Ok(Version {
                 manifest: serde_json::from_str(&manifest)?,
@@ -90,12 +148,13 @@ impl Archive for Store<'_, '_> {
         .transpose()
     }
     fn stage(&self, k: Key<'_>, m: &Manifest<'_>) -> Result<()> {
-        self.tx.execute("INSERT INTO replica_versions(owner,project,source,workflow,version,manifest,hash) VALUES (?,?,?,?,?,?,?)",
-            [self.owner,self.project,k.source,k.workflow,k.version,&canonical(m.original),m.hash])?;
-        Ok(())
+        one(self.tx.execute(
+            "INSERT INTO replica_versions(owner,project,source,workflow,version,manifest,hash) VALUES (?,?,?,?,?,?,?)",
+            [self.owner,self.project,k.source,k.workflow,k.version,&canonical(m.original),m.hash]
+        )?)
     }
     fn put(&self, k: Key<'_>, path: &str, chunk: &Chunk) -> Result<()> {
-        self.tx.execute(
+        one(self.tx.execute(
             "INSERT INTO replica_chunks VALUES (?,?,?,?,?)",
             params![
                 self.id(k)?,
@@ -104,28 +163,38 @@ impl Archive for Store<'_, '_> {
                 chunk.hash,
                 chunk.content
             ],
-        )?;
-        Ok(())
+        )?)
     }
     fn chunk(&self, k: Key<'_>, path: &str, index: usize) -> Result<Option<Chunk>> {
-        Ok(self.tx.query_row("SELECT part,hash,content FROM replica_chunks WHERE version_id=? AND path=? AND part=?",
-            params![self.id(k)?,path,index as i64],read_chunk).optional()?)
+        Ok(self
+            .tx
+            .query_row(
+                "SELECT part,hash,content FROM replica_chunks
+             WHERE version_id=? AND path=? AND part=?",
+                params![self.id(k)?, path, index as i64],
+                read_chunk,
+            )
+            .optional()?)
     }
     fn chunks(&self, k: Key<'_>, path: &str) -> Result<Vec<Chunk>> {
-        Ok(self.tx.prepare_cached("SELECT part,hash,content FROM replica_chunks WHERE version_id=? AND path=? ORDER BY part")?
-            .query_map(params![self.id(k)?,path],read_chunk)?.collect::<rusqlite::Result<_>>()?)
+        let mut chunks = self.tx.prepare_cached(
+            "SELECT part,hash,content FROM replica_chunks
+             WHERE version_id=? AND path=? ORDER BY part",
+        )?;
+        Ok(chunks
+            .query_map(params![self.id(k)?, path], read_chunk)?
+            .collect::<rusqlite::Result<_>>()?)
     }
     fn publish(&self, k: Key<'_>, revision: i64) -> Result<()> {
-        self.tx.execute("UPDATE replica_versions SET current=0 WHERE owner=? AND project=? AND source=? AND workflow=? AND current=1",
-            [self.owner,self.project,k.source,k.workflow])?;
-        if self.tx.execute(
+        self.tx.execute(
+            "UPDATE replica_versions SET current=0
+             WHERE owner=? AND project=? AND source=? AND workflow=? AND current=1",
+            [self.owner, self.project, k.source, k.workflow],
+        )?;
+        one(self.tx.execute(
             "UPDATE replica_versions SET current=1,revision=? WHERE id=? AND revision IS NULL",
             params![revision, self.id(k)?],
-        )? != 1
-        {
-            return Err(Error::Incomplete);
-        }
-        Ok(())
+        )?)
     }
     fn page(&self, reference: &Value, limit: usize, cursor: Option<&str>) -> Result<Value> {
         self.heads(reference, limit, cursor)

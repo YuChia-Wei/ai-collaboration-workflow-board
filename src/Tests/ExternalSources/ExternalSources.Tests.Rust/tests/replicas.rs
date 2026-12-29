@@ -312,3 +312,181 @@ fn canonical_task_cards_win_and_projection_diagnostics_remain_bounded() {
         200
     );
 }
+
+fn lookup(id: Uuid, command: &Value) -> Value {
+    let mut query = example(id, "replica.operation.get");
+    query["payload"]["operation_id"] = command["operation_id"].clone();
+    query
+}
+
+#[test]
+fn readback_checks_the_original_project_and_published_revision_after_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("archive");
+    let board = Board::web(&file).unwrap();
+    let id = product(&board);
+    let peer = product(&board);
+    let sequence = version(id, "first", "origin", 0);
+    let accepted: Vec<_> = sequence.iter().map(|req| send(&board, req)).collect();
+    let refused = version(id, "not-staged", "origin", 0)[2].clone();
+    let rejected = send(&board, &refused);
+    assert_eq!(rejected["accepted"], false);
+    for command in version(id, "later", "origin", 1) {
+        send(&board, &command);
+    }
+    for command in version(peer, "first", "origin", 0) {
+        send(&board, &command);
+    }
+    drop(board);
+    let board = Board::web(&file).unwrap();
+    let db = rusqlite::Connection::open(file).unwrap();
+    let change = |op: &Value, stored: &Value| {
+        assert_eq!(
+            db.execute(
+                "UPDATE replica_operations SET result=? WHERE project=? AND operation=?",
+                [
+                    &stored.to_string(),
+                    &id.to_string(),
+                    op["operation_id"].as_str().unwrap()
+                ]
+            )
+            .unwrap(),
+            1
+        );
+    };
+    let decision = &accepted[2];
+    let activate = &sequence[2];
+    let get = lookup(id, activate);
+    let peer_lookup = lookup(peer, activate);
+    for (cmd, original) in sequence
+        .iter()
+        .zip(&accepted)
+        .chain([(&refused, &rejected)])
+    {
+        assert_eq!(&send(&board, cmd), original);
+        assert_eq!(&send(&board, &lookup(id, cmd))["receipt"], original);
+    }
+    for (field, wrong) in [
+        ("operation_id", json!("other")),
+        ("request_digest", json!("other")),
+        ("source_id", json!("elsewhere")),
+        ("workflow_id", json!("changed")),
+        ("source_revision", json!("later")),
+        ("command", json!("replica.chunk.put")),
+        ("revision", json!(2)),
+        ("expected_revision", json!(1)),
+        ("accepted", json!(false)),
+        ("error", json!("revision_conflict")),
+        ("additional", Value::Null),
+        ("project_ref", peer_lookup["project_ref"].clone()),
+    ] {
+        let mut altered = decision.clone();
+        altered[field] = wrong;
+        change(activate, &altered);
+        assert!(
+            matches!(run(&board, &get), Err(OpenError::Incomplete)),
+            "{field}"
+        );
+        assert!(
+            matches!(run(&board, activate), Err(OpenError::Incomplete)),
+            "{field}"
+        );
+        assert_eq!(
+            send(&board, &peer_lookup)["receipt"]["project_ref"],
+            peer_lookup["project_ref"]
+        );
+        change(activate, decision);
+    }
+    for (field, wrong) in [("revision", json!(0)), ("error", json!("changed"))] {
+        let mut altered = rejected.clone();
+        altered[field] = wrong;
+        change(&refused, &altered);
+        assert!(matches!(
+            run(&board, &lookup(id, &refused)),
+            Err(OpenError::Incomplete)
+        ));
+        assert!(matches!(run(&board, &refused), Err(OpenError::Incomplete)));
+        change(&refused, &rejected);
+    }
+    for index in 0..=1 {
+        let mut altered = accepted[index].clone();
+        altered["revision"] = json!(1);
+        change(&sequence[index], &altered);
+        assert!(matches!(
+            run(&board, &sequence[index]),
+            Err(OpenError::Incomplete)
+        ));
+        change(&sequence[index], &accepted[index]);
+    }
+    assert_eq!(send(&board, activate), *decision);
+    assert_eq!(send(&board, &refused), rejected);
+    assert_eq!(
+        send(&board, &example(id, "replica.list"))["items"][0]["revision"],
+        2
+    );
+}
+
+#[test]
+fn ignored_writes_cannot_pass_as_complete_or_leave_a_published_version_without_a_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copied");
+    let board = Board::web(&file).unwrap();
+    let db = rusqlite::Connection::open(&file).unwrap();
+    let id = product(&board);
+    let commands = version(id, "v", "source", 0);
+    for (i, table) in ["replica_versions", "replica_chunks", "replica_operations"]
+        .iter()
+        .enumerate()
+    {
+        let cmd = &commands[i];
+        db.execute_batch(&format!(
+            "CREATE TRIGGER ignore_write BEFORE INSERT ON {table} BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert!(
+            matches!(run(&board, cmd), Err(OpenError::Incomplete)),
+            "{table}"
+        );
+        db.execute_batch("DROP TRIGGER ignore_write;").unwrap();
+        assert_eq!(send(&board, &lookup(id, cmd))["outcome"], "unknown");
+        assert!(
+            send(&board, &example(id, "replica.list"))["items"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(send(&board, cmd)["accepted"], true);
+    }
+    drop(board);
+    let board = Board::web(&file).unwrap();
+    for req in commands {
+        assert_eq!(
+            send(&board, &lookup(id, &req))["receipt"],
+            send(&board, &req)
+        );
+    }
+}
+
+#[test]
+fn a_lost_activation_receipt_rolls_back_even_after_an_insert() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("archive");
+    let board = Board::web(&file).unwrap();
+    let db = rusqlite::Connection::open(&file).unwrap();
+    let id = product(&board);
+    let [begin, put, activate] = version(id, "v1", "source", 0);
+    send(&board, &begin);
+    send(&board, &put);
+    db.execute_batch("CREATE TRIGGER lose_receipt AFTER INSERT ON replica_operations
+        BEGIN DELETE FROM replica_operations WHERE operation=NEW.operation AND owner=NEW.owner AND project=NEW.project; END;").unwrap();
+    assert!(matches!(run(&board, &activate), Err(OpenError::Incomplete)));
+    db.execute_batch("DROP TRIGGER lose_receipt;").unwrap();
+    assert_eq!(send(&board, &lookup(id, &activate))["outcome"], "unknown");
+    assert!(
+        send(&board, &example(id, "replica.list"))["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(send(&board, &activate)["revision"], 1);
+}

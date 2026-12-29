@@ -36,6 +36,9 @@ pub fn execute<S: Archive>(
         if previous["request_digest"] != fingerprint {
             return Err(Fault::conflict("operation_payload_conflict").into());
         }
+        if !cmd.matches_receipt(reference, &previous) {
+            return Err(Fault::new("storage_unavailable", "unavailable").into());
+        }
         return Ok(previous);
     }
     let key = cmd.key;

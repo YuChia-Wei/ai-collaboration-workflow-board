@@ -5,11 +5,13 @@ pub mod fixed;
 mod projection;
 mod protocol;
 mod publication;
+mod receipt;
 pub use application::*;
 pub use domain::*;
 pub use projection::project;
 pub use protocol::*;
 pub use publication::*;
+pub use receipt::{VersionRequirement, check_receipt};
 
 pub const SCHEMA: &str = include_str!("../../../../../BC-Contracts/SourceReplica/schema.json");
 pub const PROFILE: &str = "workflow-board/source-replica/1";

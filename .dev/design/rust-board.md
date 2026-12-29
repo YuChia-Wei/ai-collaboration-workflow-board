@@ -236,3 +236,9 @@ Web 第 9 版、桌面第 11 版對 `record_events` 的範圍與頂層操作識�
 重啟後若只剩回條，原先會看見缺少事件的「接受」。若只剩事件，另一個工作流可能重用同一產品下的操作識別。[回條查詢](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/lib.rs)改用同一個查詢取得兩側。[領域核對](../../src/WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust/src/decision.rs)檢查契約、產品、工作流、操作、前後修訂、操作者、時間與效果，拒絕不一致的資料。已拒絕命令不可有事件。產品命令使用登錄修訂，亦不建立工作流事件。此處不以目前的工作流狀態重算過去決定。
 
 Web 第 10 版與桌面第 12 版對協作事件建立產品與操作識別的唯一索引。[升級及損壞測試](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust/tests/transactions.rs)涵蓋跨產品重用、同產品重複回滾與部分遺失。另以舊版 Release 建立第 11 版桌面工作區，內含三筆協作與兩筆工作紀錄事件。升級副本後逐列比對 30 張表、可攜 payload 與 SHA-256 相同，查詢計畫以兩欄查找 `collaboration_event_by_operation`。舊程式開啟第 12 版回報不支援，目錄內檔案摘要不變。另在 Linux Xvfb 開啟有交接的舊版副本，第二人承接後工作修訂為 8，仍可見第一人的進度、證據與交接。
+
+### 來源副本確認與歷史回條
+
+[SQLite 驗證](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/tests/replicas.rs)用一次性資料庫分別忽略版本、分塊、回條的寫入，或在同一交易新增後立刻刪除回條。原先可能遺失發布的待確認內容，或讓已生效的版本缺少回條。現在[副本儲存](../../src/ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust/src/source_archive/mod.rs)核對影響列數與原始決定，在交易內讀回後提交。登錄與分塊不改修訂，啟用才加一。[歷史核對](../../src/ExternalSources/DomainCore/ExternalSources.Rust/src/source_archive/receipt.rs)依契約檢查產品、操作、接受或拒絕及修訂組合。已接受的版本必須存在，啟用修訂須與該版吻合。拒絕不要求已有版本。持有命令的重送及確認端另核對來源、工作流、指定版本與輸入摘要。
+
+[桌面測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/sources.rs)重現分塊被忽略，第一次未生效。移除原始測試目錄再重開，以保存的意圖取回相同位元組。替換已接受回條的版本及已拒絕回條的來源均無法確認，修復測試資料後以原決定完成。檢查範圍限於局部不一致及交易失敗，未針對外部整庫改寫提供驗真保證。檔案讀取仍另核對分塊及檔案摘要。

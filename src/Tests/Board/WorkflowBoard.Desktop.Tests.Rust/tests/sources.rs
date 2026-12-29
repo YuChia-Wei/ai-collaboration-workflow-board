@@ -177,3 +177,78 @@ fn folder_does_not_follow_links() {
     symlink(other.path(), tmp.path().join("link")).unwrap();
     assert!(prepare_publication(tmp.path(), settings(Uuid::new_v4(), "v", 0)).is_err());
 }
+
+#[test]
+fn activation_with_unconfirmed_write_keeps_the_exact_bundle_across_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = tempfile::tempdir().unwrap();
+    fs::write(input.path().join("card"), "甲").unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let id = product(&work);
+    let first = settings(id, "v1", 0);
+    let intent = prepare(input.path(), first.clone());
+    let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    db.execute_batch("CREATE TRIGGER skip_chunk BEFORE INSERT ON replica_chunks BEGIN SELECT RAISE(IGNORE); END;").unwrap();
+    assert!(work.submit(&intent).is_err());
+    db.execute_batch("DROP TRIGGER skip_chunk;").unwrap();
+    assert_eq!(work.intents(id).unwrap(), vec![intent.clone()]);
+    assert!(work.versions(id).unwrap().is_empty());
+    drop(input);
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    let pending = work.intents(id).unwrap().pop().unwrap();
+    let receipt = work.submit(&pending).unwrap();
+    assert_eq!(
+        work.version_file(id, &first.identity, "card").unwrap(),
+        "甲".as_bytes()
+    );
+
+    let mut forged = receipt.clone();
+    forged["source_revision"] = "v2".into();
+    db.execute(
+        "UPDATE replica_operations SET result=?",
+        [forged.to_string()],
+    )
+    .unwrap();
+    assert!(work.lookup(&pending).is_err());
+    assert!(work.acknowledge(&pending, &forged).is_err());
+    assert_eq!(work.intents(id).unwrap(), vec![intent.clone()]);
+    db.execute(
+        "UPDATE replica_operations SET result=?",
+        [receipt.to_string()],
+    )
+    .unwrap();
+    work.acknowledge(&pending, &receipt).unwrap();
+
+    // Refused publication never staged this version, so only the saved
+    // command can establish which source was originally refused.
+    let input = tempfile::tempdir().unwrap();
+    fs::write(input.path().join("card"), "乙").unwrap();
+    let stale = prepare(input.path(), settings(id, "late", 0));
+    let rejection = work.submit(&stale).unwrap();
+    assert_eq!(rejection["accepted"], false);
+    let mut wrong = rejection.clone();
+    wrong["source_id"] = "another".into();
+    let set = |value: &serde_json::Value| {
+        assert_eq!(
+            db.execute(
+                "UPDATE replica_operations SET result=? WHERE operation=?",
+                [
+                    value.to_string(),
+                    rejection["operation_id"].as_str().unwrap().to_owned()
+                ]
+            )
+            .unwrap(),
+            1
+        );
+    };
+    set(&wrong);
+    assert!(work.lookup(&stale).is_err());
+    assert!(work.acknowledge(&stale, &wrong).is_err());
+    assert!(work.submit(&stale).is_err());
+    assert_eq!(work.intents(id).unwrap(), vec![stale.clone()]);
+    set(&rejection);
+    work.acknowledge(&stale, &rejection).unwrap();
+    assert!(work.intents(id).unwrap().is_empty());
+    assert_eq!(work.versions(id).unwrap().len(), 1);
+}

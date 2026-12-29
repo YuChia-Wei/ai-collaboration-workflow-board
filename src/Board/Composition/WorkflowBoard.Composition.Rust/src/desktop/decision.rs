@@ -134,9 +134,7 @@ impl Decision<'_> {
             replicas::on_project(tx, req.project, access, |store| {
                 let saved = store.receipt(cmd.id)?;
                 if saved.as_ref().is_some_and(|r| {
-                    r["project_ref"] != *req.reference
-                        || r["request_digest"] != digest
-                        || r["command"] != cmd.name
+                    !cmd.matches_receipt(req.reference, r) || r["request_digest"] != digest
                 }) {
                     return Err(OpenError::Incomplete);
                 }
