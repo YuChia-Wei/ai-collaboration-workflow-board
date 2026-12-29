@@ -349,3 +349,203 @@ fn a_workflow_acknowledgement_depends_on_its_original_decision() {
         }
     });
 }
+
+#[test]
+fn a_damaged_registry_decision_is_not_a_recoverable_confirmation_or_a_payload_conflict() {
+    use board_desktop::windows::Task;
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (mut change, _) = register(&work);
+    change.action = registry::Action::Rename;
+    change.request.operation_id = Uuid::new_v4();
+    change.request.expected_revision = 1;
+    change.request.name = "  早診  ".into();
+    let product = change.product_id;
+    let operation = change.request.operation_id;
+    let receipt = work
+        .perform(Task::Submit(change.clone()))
+        .decision
+        .unwrap()
+        .unwrap();
+    drop(work);
+
+    let file = dir.path().join("desktop-rust.sqlite");
+    let store = |request: &registry::Change, answer: &registry::Receipt| {
+        let db = Connection::open(&file).unwrap();
+        assert_eq!(
+            db.execute(
+                "UPDATE registry_operations SET request=?,receipt=? WHERE operation_id=?",
+                params![
+                    serde_json::to_string(request).unwrap(),
+                    serde_json::to_string(answer).unwrap(),
+                    operation.to_string()
+                ]
+            )
+            .unwrap(),
+            1
+        )
+    };
+    let mut other = change.clone();
+    other.request.name = "另一份內容".into();
+    let mut misfiled = change.clone();
+    misfiled.product_id = Uuid::new_v4();
+    let mut wrong_name = receipt.clone();
+    wrong_name.product.as_mut().unwrap().name = "晚診".into();
+    let mut wrong_revision = receipt.clone();
+    wrong_revision.revision += 1;
+    wrong_revision.product.as_mut().unwrap().revision += 1;
+    let mut wrong_action = change.clone();
+    wrong_action.action = registry::Action::Create;
+    let mut invalid_rejection = receipt.clone();
+    invalid_rejection.accepted = false;
+    invalid_rejection.product = None;
+    invalid_rejection.error = Some(registry::Rejection::ProductNotFound);
+    for (request, damaged) in [
+        (&change, &wrong_name),
+        (&change, &wrong_revision),
+        (&change, &invalid_rejection),
+        (&wrong_action, &receipt),
+        (&misfiled, &receipt),
+        (&other, &receipt),
+    ] {
+        store(request, damaged);
+        let work = Workspace::open(dir.path()).unwrap();
+        assert!(
+            work.receipt(product, operation).is_err(),
+            "damaged receipt exposed {damaged:?}"
+        );
+        assert!(work.check(&change).is_err());
+        assert!(matches!(
+            work.change(&change),
+            Err(board_desktop::workspace::Error::Registry(
+                registry::Error::Storage
+            ))
+        ));
+        assert_eq!(work.pending().unwrap(), std::slice::from_ref(&change));
+        assert_eq!(
+            work.product(product).unwrap(),
+            receipt.product.clone().unwrap()
+        );
+    }
+    store(&change, &receipt);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.check(&change).unwrap(), Some(receipt));
+    assert!(work.pending().unwrap().is_empty());
+    assert!(matches!(
+        work.change(&other),
+        Err(board_desktop::workspace::Error::Registry(
+            registry::Error::PayloadConflict
+        ))
+    ));
+    assert!(work.pending().unwrap().is_empty());
+}
+
+#[test]
+fn a_damaged_planning_decision_cannot_be_accepted_after_reopening() {
+    let root = tempfile::tempdir().unwrap();
+    let work = Workspace::open(root.path()).unwrap();
+    let (product, _) = register(&work);
+    let id = product.product_id;
+    let request = add_card(id);
+    let original = work.submit_plan(&request).unwrap();
+    let refused = add_card(id);
+    let conflict = work.submit_plan(&refused).unwrap();
+    assert!(original.accepted && !conflict.accepted);
+    let before = work.plan(id).unwrap();
+    drop(work);
+
+    let replace = |request: &backlog::Operation, receipt: &backlog::Receipt| {
+        let db = Connection::open(root.path().join("desktop-rust.sqlite")).unwrap();
+        assert_eq!(
+            db.execute(
+                "UPDATE planning_operations SET receipt=? WHERE operation_id=?",
+                params![
+                    serde_json::to_string(receipt).unwrap(),
+                    request.operation_id.to_string()
+                ]
+            )
+            .unwrap(),
+            1
+        );
+    };
+    for (op, saved, damaged) in [
+        (
+            &request,
+            &original,
+            backlog::Receipt {
+                revision: 20,
+                ..original.clone()
+            },
+        ),
+        (
+            &request,
+            &original,
+            backlog::Receipt {
+                status: 409,
+                ..original.clone()
+            },
+        ),
+        (
+            &request,
+            &original,
+            backlog::Receipt {
+                error: Some("failed".into()),
+                ..original.clone()
+            },
+        ),
+        (
+            &refused,
+            &conflict,
+            backlog::Receipt {
+                status: 200,
+                ..conflict.clone()
+            },
+        ),
+        (
+            &refused,
+            &conflict,
+            backlog::Receipt {
+                revision: 0,
+                ..conflict.clone()
+            },
+        ),
+        (
+            &refused,
+            &conflict,
+            backlog::Receipt {
+                error: None,
+                ..conflict.clone()
+            },
+        ),
+        (
+            &refused,
+            &conflict,
+            backlog::Receipt {
+                error: Some("其他錯誤".into()),
+                ..conflict.clone()
+            },
+        ),
+    ] {
+        replace(op, &damaged);
+        let work = Workspace::open(root.path()).unwrap();
+        assert!(
+            work.check_plan(op).is_err(),
+            "damaged receipt exposed {damaged:?}"
+        );
+        assert!(work.submit_plan(op).is_err());
+        assert!(work.confirm_plan(op, &damaged).is_err());
+        assert_eq!(
+            work.planning_pending(id).unwrap(),
+            [request.clone(), refused.clone()]
+        );
+        assert_eq!(work.plan(id).unwrap(), before);
+        drop(work);
+        replace(op, saved);
+    }
+    let work = Workspace::open(root.path()).unwrap();
+    for (op, decision) in [(&request, &original), (&refused, &conflict)] {
+        assert_eq!(work.check_plan(op).unwrap().as_ref(), Some(decision));
+        work.confirm_plan(op, decision).unwrap();
+    }
+    assert!(work.planning_pending(id).unwrap().is_empty());
+}

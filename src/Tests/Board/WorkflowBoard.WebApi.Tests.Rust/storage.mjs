@@ -225,6 +225,55 @@ async function concurrentHosts() {
   }
 }
 
+// Simulate damage in a *copy* of the Rust store. The original request is
+// also needed on GET, where the client knows only the two identifiers.
+async function inconsistentDecisions(source) {
+  const file = join(folder, "damaged.sqlite");
+  await copyFile(source, file);
+  const shutdown = new AbortController();
+  const api = launchApi({ apiExecutable: target, database: file, signal: shutdown.signal, env });
+  const location = "/" + id;
+  const db = new DatabaseSync(file);
+  try {
+    const send = registryClient({ url: await api.address, headers: { "X-Board-Gateway-Key": key } });
+    const operations = [
+      ["registry_operations", body, body.operationId, location],
+      ["planning_operations", { type: "create", expectedRevision: 0,
+        data: { itemId: randomUUID(), title: "排班", kind: "Epic" } }, randomUUID(), location + "/backlog"],
+    ];
+    for (const [table, input, operation, area] of operations) {
+      const lookup = area + "/operations/" + operation;
+      const command = area === location ? area : lookup;
+      const first = await send(command, input);
+      assert.equal(first.status, 200);
+      assert.equal(first.body.accepted, true);
+      assert.equal(first.body.revision, 1);
+      assert.deepEqual(await send(lookup), first);
+      const current = await send(area);
+      assert.equal(current.status, 200);
+      const write = db.prepare("UPDATE " + table + " SET receipt=? WHERE product_id=? AND operation_id=?");
+      const original = db.prepare("SELECT receipt FROM " + table + " WHERE product_id=? AND operation_id=?")
+        .get(id, operation).receipt;
+      const failure = { status: 503, body: { error: "storage_unavailable" } };
+      for (const change of [{ revision: 20 }, { accepted: false }]) {
+        assert.equal(write.run(JSON.stringify({ ...JSON.parse(original), ...change }), id, operation).changes, 1);
+        const before = await readFile(file);
+        assert.deepEqual(await send(lookup), failure);
+        assert.deepEqual(await send(command, input), failure);
+        assert.deepEqual(await send(area), current);
+        assert.ok((await readFile(file)).equals(before));
+      }
+      assert.equal(write.run(original, id, operation).changes, 1);
+      assert.deepEqual(await send(lookup), first);
+      assert.deepEqual(await send(command, input), first);
+    }
+  } finally {
+    db.close();
+    shutdown.abort();
+    await api.exited;
+  }
+}
+
 async function recovered(api, file) {
   await fixture(api, file);
   const db = new DatabaseSync(file, { readOnly: true });
@@ -256,6 +305,8 @@ try {
   console.log("PASS a live Rust host preserved a replacement .NET database and its journal");
   await recovered(reference, managed);
   console.log("PASS only .NET recovered the interrupted .NET database");
+  await inconsistentDecisions(rust);
+  console.log("PASS a damaged registry or planning decision cannot produce a receipt or a replay");
   await upgradeInstance(rust);
   console.log("PASS schema 7 upgraded once without losing the receipt and a missing identity was not regenerated");
   await overwriteSameFormat();

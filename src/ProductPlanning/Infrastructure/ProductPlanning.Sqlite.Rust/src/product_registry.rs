@@ -1,3 +1,4 @@
+use crate::decision::storage;
 use product_planning::product_registry::{Change, Error, Page, Product, Receipt, Result, Store};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use sqlite_support::Database;
@@ -13,14 +14,6 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 }
 
 pub struct SqliteRegistry<'a>(pub &'a Database);
-
-pub(crate) fn storage(error: impl Into<sqlite_support::Error>) -> Error {
-    match error.into() {
-        sqlite_support::Error::Busy => Error::Busy,
-        error if error.is_storage_full() => Error::StorageFull,
-        _ => Error::Storage,
-    }
-}
 
 pub(crate) fn read_product(row: &rusqlite::Row<'_>) -> rusqlite::Result<Product> {
     let id = row
@@ -52,27 +45,16 @@ fn previous(
     op: Uuid,
     change: Option<&Change>,
 ) -> Result<Option<Receipt>> {
-    let record: Option<(String, String)> = db
-        .query_row(
-            "SELECT request,receipt FROM registry_operations WHERE product_id=? AND operation_id=?",
-            [id.to_string(), op.to_string()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(storage)?;
-    let Some((request, receipt)) = record else {
-        return Ok(None);
-    };
-    if let Some(change) = change
-        && *change != serde_json::from_str::<Change>(&request).map_err(|_| Error::Storage)?
-    {
-        return Err(Error::PayloadConflict);
-    }
-    let receipt: Receipt = serde_json::from_str(&receipt).map_err(|_| Error::Storage)?;
-    if receipt.product_id != id || receipt.operation_id != op {
-        return Err(Error::Storage);
-    }
-    Ok(Some(receipt))
+    crate::decision::lookup(
+        db,
+        "SELECT request,receipt FROM registry_operations WHERE product_id=? AND operation_id=?",
+        id,
+        op,
+        change,
+        |receipt: &Receipt, original| {
+            (receipt.product_id, receipt.operation_id) == (id, op) && receipt.matches(original)
+        },
+    )
 }
 
 pub fn matching_receipt(db: &Connection, change: &Change) -> Result<Option<Receipt>> {

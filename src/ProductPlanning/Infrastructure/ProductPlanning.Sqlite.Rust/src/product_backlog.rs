@@ -1,10 +1,10 @@
-use crate::product_registry::{read_product, storage};
+use crate::{decision::storage, product_registry::read_product};
 use product_planning::{
     Error, Result,
     product_backlog::{Operation, Plan, Receipt, Store},
     product_registry::Product,
 };
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use sqlite_support::{Database, snapshots::snapshot};
 use uuid::Uuid;
 
@@ -18,9 +18,6 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 
 pub struct SqlitePlanning<'a>(pub &'a Database);
 
-fn decode<T: serde::de::DeserializeOwned>(text: &str) -> Result<T> {
-    serde_json::from_str(text).map_err(|_| Error::Storage)
-}
 fn encode<T: serde::Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(|_| Error::Storage)
 }
@@ -60,27 +57,16 @@ fn previous(
     op: Uuid,
     input: Option<&Operation>,
 ) -> Result<Option<Receipt>> {
-    let saved: Option<(String, String)> = db
-        .query_row(
-            "SELECT payload,receipt FROM planning_operations WHERE product_id=? AND operation_id=?",
-            [id.to_string(), op.to_string()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(storage)?;
-    let Some((payload, receipt)) = saved else {
-        return Ok(None);
-    };
-    if let Some(input) = input
-        && decode::<Operation>(&payload)? != *input
-    {
-        return Err(Error::PayloadConflict);
-    }
-    let receipt: Receipt = decode(&receipt)?;
-    if (receipt.product_id, receipt.operation_id) != (id, op) {
-        return Err(Error::Storage);
-    }
-    Ok(Some(receipt))
+    crate::decision::lookup(
+        db,
+        "SELECT payload,receipt FROM planning_operations WHERE product_id=? AND operation_id=?",
+        id,
+        op,
+        input,
+        |receipt: &Receipt, original| {
+            (receipt.product_id, receipt.operation_id) == (id, op) && receipt.matches(original)
+        },
+    )
 }
 
 pub fn matching_receipt(db: &Connection, op: &Operation) -> Result<Option<Receipt>> {

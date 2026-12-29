@@ -28,6 +28,24 @@ pub fn valid_name(name: &str) -> Option<&str> {
     (!name.is_empty() && name.chars().nth(160).is_none()).then_some(name)
 }
 
+pub(super) fn check_target(
+    action: Action,
+    current: Option<i32>,
+    expected: i64,
+) -> Result<i32, Rejection> {
+    let revision = current.unwrap_or(0);
+    match (action, current) {
+        (Action::Create, Some(_)) => Err(Rejection::ProductAlreadyExists),
+        (Action::Rename, None) => Err(Rejection::ProductNotFound),
+        _ if i64::from(revision) != expected => Err(Rejection::RevisionConflict),
+        _ => Ok(revision),
+    }
+}
+
+pub(super) fn advance(revision: i32) -> Result<i32, Rejection> {
+    revision.checked_add(1).ok_or(Rejection::RevisionConflict)
+}
+
 pub fn decide(
     id: Uuid,
     current: Option<&Product>,
@@ -35,17 +53,12 @@ pub fn decide(
     expected: i64,
     name: &str,
 ) -> Result<Product, Rejection> {
-    let revision = current.map_or(0, |p| p.revision);
-    match (action, current) {
-        (Action::Create, Some(_)) => Err(Rejection::ProductAlreadyExists),
-        (Action::Rename, None) => Err(Rejection::ProductNotFound),
-        _ if i64::from(revision) != expected => Err(Rejection::RevisionConflict),
-        _ => Ok(Product {
-            id,
-            name: valid_name(name).ok_or(Rejection::InvalidName)?.to_owned(),
-            revision: revision.checked_add(1).ok_or(Rejection::RevisionConflict)?,
-        }),
-    }
+    let revision = check_target(action, current.map(|p| p.revision), expected)?;
+    Ok(Product {
+        id,
+        name: valid_name(name).ok_or(Rejection::InvalidName)?.to_owned(),
+        revision: advance(revision)?,
+    })
 }
 
 #[cfg(test)]

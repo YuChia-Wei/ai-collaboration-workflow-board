@@ -169,6 +169,13 @@ pub enum Change {
     },
 }
 impl Change {
+    pub(super) fn stale_revision(&self) -> Fault {
+        Conflict(if self.is_calendar() {
+            "Sprint 行事曆已更新，請重新讀取。"
+        } else {
+            "待辦已更新，請重新讀取。"
+        })
+    }
     pub fn is_calendar(&self) -> bool {
         matches!(
             self,
@@ -414,11 +421,7 @@ impl Plan {
         actor: &str,
     ) -> Decision<Self> {
         if self.revision_for(change) != expected {
-            return Err(Conflict(if change.is_calendar() {
-                "Sprint 行事曆已更新，請重新讀取。"
-            } else {
-                "待辦已更新，請重新讀取。"
-            }));
+            return Err(change.stale_revision());
         }
         let b = &mut self.backlog;
         let cal = &mut self.calendar;

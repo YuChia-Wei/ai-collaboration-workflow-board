@@ -219,3 +219,63 @@ fn same_operation_binds_raw_name_action_and_revision() {
     );
     assert_eq!(Some(registry.get(id).unwrap()), original.product);
 }
+
+#[test]
+fn refusals_for_a_missing_or_existing_product_keep_the_original_revision_and_reason() {
+    use product_planning::product_registry::{Error, Rejection};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("decisions");
+    let case = given_history();
+    let id = serde_json::from_value(case["target"].clone()).unwrap();
+    let missing = command(id, Action::Rename, &case["race"][0]);
+    let mut wrong_start = command(id, Action::Create, &case["race"][1]);
+    let create = command(id, Action::Create, &case["create"]);
+    let board = Board::web(&path).unwrap();
+    let registry = board.registry();
+    let absent = registry.change(&missing).unwrap();
+    let stale = registry.change(&wrong_start).unwrap();
+    assert_eq!(absent.error, Some(Rejection::ProductNotFound));
+    assert_eq!(stale.error, Some(Rejection::RevisionConflict));
+    assert_eq!((absent.revision, stale.revision), (0, 0));
+    let accepted = registry.change(&create).unwrap();
+    assert!(accepted.accepted);
+    wrong_start.request.operation_id = Uuid::new_v4();
+    let duplicate = registry.change(&wrong_start).unwrap();
+    assert_eq!(duplicate.error, Some(Rejection::ProductAlreadyExists));
+    assert_eq!(duplicate.revision, accepted.revision);
+    let copy = Board::web(&path).unwrap();
+    let checked = copy.registry();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    for (op, original, wrong) in [
+        (&missing, &absent, Rejection::RevisionConflict),
+        (&wrong_start, &duplicate, Rejection::ProductNotFound),
+    ] {
+        let store = |r: &Receipt| {
+            assert_eq!(
+                db.execute(
+                    "UPDATE registry_operations SET receipt=? WHERE operation_id=?",
+                    [
+                        serde_json::to_string(r).unwrap(),
+                        op.request.operation_id.to_string()
+                    ]
+                )
+                .unwrap(),
+                1
+            )
+        };
+        store(&Receipt {
+            error: Some(wrong),
+            ..original.clone()
+        });
+        assert!(matches!(
+            checked.receipt(id, op.request.operation_id),
+            Err(Error::Storage)
+        ));
+        assert!(matches!(checked.change(op), Err(Error::Storage)));
+        store(original);
+        assert_eq!(&checked.change(op).unwrap(), original);
+    }
+    let op = serde_json::from_value(case["race"][1]["operationId"].clone()).unwrap();
+    assert_eq!(checked.receipt(id, op).unwrap(), Some(stale));
+    assert_eq!(checked.get(id).unwrap(), accepted.product.unwrap());
+}

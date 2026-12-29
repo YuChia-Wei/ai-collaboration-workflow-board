@@ -28,6 +28,41 @@ pub struct Receipt {
     pub error: Option<Rejection>,
 }
 
+/// A receipt is historical. Validate it against the stored command, never
+/// against a product which another operation may already have renamed.
+impl Receipt {
+    pub fn matches(&self, change: &Change) -> bool {
+        if self.product_id != change.product_id
+            || self.operation_id != change.request.operation_id
+            || self.revision < i32::from(self.accepted)
+        {
+            return false;
+        }
+        let Ok(name) = change.validate() else {
+            return false;
+        };
+        let before = self.revision - i32::from(self.accepted);
+        let target = domain::check_target(
+            change.action,
+            (before > 0).then_some(before),
+            i64::from(change.request.expected_revision),
+        );
+        match (&self.product, self.accepted, self.error) {
+            (Some(product), true, None) => {
+                target.is_ok()
+                    && product.id == self.product_id
+                    && product.revision == self.revision
+                    && product.name == name
+            }
+            (None, false, Some(error)) => {
+                let result = target.and_then(domain::advance);
+                result == Err(error)
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {

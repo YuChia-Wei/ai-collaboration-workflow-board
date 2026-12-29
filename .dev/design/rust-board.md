@@ -300,3 +300,11 @@ Debian 13 x64、bubblewrap 0.12.0。從 [quota-linux.mjs](../../src/Tests/Board/
 已有且可識別的舊庫，在取得寫入權並核對版本後，升級會先確認可用空間至少能記下一張舊的標頭頁（頁面大小加 512 位元組的日誌標頭下限、4 位元組頁號與 4 位元組校驗碼）。[Unix 查詢 statvfs，Windows 查詢 GetDiskFreeSpaceExW](../../src/BuildingBlocks/SqliteSupport.Rust/src/space.rs)，統計呼叫者可用空間。相同格式的開啟和一般查詢不受此門檻阻擋。這只是必要下限，無法預留空間或保證遷移可以完成。
 
 追加的零空間升級測試修正前進入 SQLite 才回 `DiskFull`，現在於執行遷移前回報空間不足，檔案清單與主檔不變。仍另用 32 KiB 觸發 SQLite 交易中的空間不足。Linux 本機通過，Windows GNU 與 macOS ARM64 的 SQLite 支援及桌面測試套件已交叉執行 Clippy，待實機驗收。
+
+## DT-06 重新開啟後的回條核對
+
+[兩個反例](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/receipts.rs)在程序關閉後把改名回條的「早診」換成「晚診」，把待辦回條修訂 1 改成 20，保持產品及操作識別不變。修正前可讀到這兩個結果。現在[同一個 SQLite 查詢](../../src/ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust/src/decision.rs)先核對鍵值、原操作與回條，之後才決定是否為不同內容的重送。若原決定本身不可信，保留待確認意圖，禁止當成操作衝突而清除。
+
+產品登錄檢查接受時的名稱、目標、前後修訂，及拒絕時的操作種類與當時修訂。待辦與行事曆分別檢查當時的預期修訂、結果、狀態及錯誤。沒有以最新名稱、最新修訂或目前仍存在的 Sprint 重新決定。此檢查能辨認矛盾的欄位，不能驗證被一併改寫成自洽結果的整份檔案。
+
+Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試庫](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)另改動已保存的接受旗標及修訂，查詢與重送都回 503，狀態和主檔不變，放回原回條後可正常重送。PR-01～03、ReadOnly、32 輪跨程序競爭及 DT-10 的舊版資料回復也通過。

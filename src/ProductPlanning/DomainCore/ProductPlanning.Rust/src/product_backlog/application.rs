@@ -30,6 +30,34 @@ pub struct Receipt {
     pub error: Option<String>,
 }
 
+impl Receipt {
+    /// The rejection may involve an earlier calendar or hierarchy that has
+    /// since changed. Check only the invariants carried by this decision.
+    pub fn matches(&self, op: &Operation) -> bool {
+        if self.product_id != op.product_id
+            || self.operation_id != op.operation_id
+            || self.revision < 0
+            || op.validate().is_err()
+        {
+            return false;
+        }
+        let expected = op.request.expected_revision;
+        if self.accepted {
+            // Validation excludes i32::MAX.
+            return self.revision == expected + 1 && self.status == 200 && self.error.is_none();
+        }
+        let Some(reason) = self.error.as_deref() else {
+            return false;
+        };
+        let stale = op.request.change.stale_revision().message();
+        if self.revision != expected {
+            self.status == 409 && reason == stale
+        } else {
+            matches!(self.status, 400 | 404 | 409) && !reason.trim().is_empty() && reason != stale
+        }
+    }
+}
+
 pub trait Store {
     fn get(&self, product: Uuid) -> Result<Plan>;
     fn receipt(&self, product: Uuid, operation: Uuid) -> Result<Option<Receipt>>;
