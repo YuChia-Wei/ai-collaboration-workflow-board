@@ -47,3 +47,9 @@ npm start
 | 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) · [本機效能量測](src/README.md#本機效能量測) |
 | 開發與設定 | [前後端、資料與客戶端](src/README.md) · [Framework 選配](FRAMEWORK-INSTALLATION.md) |
 | 評估未來的原生桌面版 | [Windows 與 macOS 可行性](.dev/design/decisions/rust-desktop.md) · [Rust 開發規格](.dev/specs/desktop/rust.spec.md)，尚未實作 |
+
+## 授權
+
+Workflow Board 自有的程式碼與文件採用 [MIT License](LICENSE)。
+
+第三方套件依各自的授權條款使用。本授權不涵蓋由 [AI Collaboration Framework](FRAMEWORK-INSTALLATION.md) 安裝的 `.ai/core/` 與 `.agents/skills/` 資源。
