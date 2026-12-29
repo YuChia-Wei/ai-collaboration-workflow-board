@@ -53,6 +53,10 @@ impl Workspace {
         })
     }
 
+    pub fn product(&self, id: Uuid) -> Result<Product> {
+        Ok(self.session.board().registry().get(id)?)
+    }
+
     pub fn plan(&self, id: Uuid) -> Result<Plan> {
         Ok(self.session.board().backlog().get(id)?)
     }

@@ -999,6 +999,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "desktop-performance"
+version = "0.1.0"
+dependencies = [
+ "board-composition",
+ "board-desktop",
+ "eframe",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "desktop-tests"
 version = "0.1.0"
 dependencies = [

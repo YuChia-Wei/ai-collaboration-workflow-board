@@ -17,6 +17,7 @@ members = [
     "Tests/Board/WorkflowBoard.Desktop.Tests.Rust",
     "Tests/Delivery/Delivery.Tests.Rust",
     "Tests/ExternalSources/ExternalSources.Tests.Rust",
+    "Tests/Performance/Board.Desktop.Performance.Rust",
     "Tests/ProductPlanning/ProductPlanning.Tests.Rust",
     "Tests/WorkRecords/WorkRecords.Tests.Rust",
     "Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust",
