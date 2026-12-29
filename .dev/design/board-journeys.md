@@ -4,7 +4,7 @@
 
 桌面版請另看[多視窗、草稿與回條核對](desktop-baseline.md)及[離線時序圖](desktop-baseline.html#N02)。下列 Web、CLI、MCP 路徑不代表桌面 UI 已涵蓋全部動作。
 
-用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
+用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
 
 產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。
 
@@ -15,6 +15,7 @@
 5. [交付追蹤與環境版本](#delivery)
 6. [工作紀錄雙主機切換](#cutover)
 7. [來源觀察與不可變副本](#sources)
+8. [外部 Sprint 快速開 Task](#sprint-tasks)
 
 <a id="registry"></a>
 
@@ -334,6 +335,43 @@ flowchart TD
 **規格**　[觀察與選卡](../specs/portfolio/product-board.spec.md) · [目錄查詢](../specs/source-catalog/queries/catalog.spec.md) · [副本發布](../specs/source-catalog/replica.spec.md)
 
 **驗證**　[下一步優先序](../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs) · [瀏覽器讀回](../../src/Tests/Acceptance/SourceArchive/browser.mjs)
+
+<a id="sprint-tasks"></a>
+
+## 08　用同一份範本補齊 Story 或 Bug 的 Task
+
+預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。GitHub Issues 與 Projects 僅供查閱。工作區內的原生 Sprint 不受影響。
+
+```mermaid
+sequenceDiagram
+    participant U as 桌面或 wb-sprint
+    participant Q as QuickTasks
+    participant L as 共用資料夾
+    participant A as Azure DevOps Server
+    U->>Q: 預覽父項與範本欄位
+    Q->>A: 查父項、直接子項與修訂
+    Q-->>U: 列出新增、同名略過及待核對項
+    U->>Q: 確認同一份內容
+    Q->>L: 取得寫入鎖
+    Q->>A: 重讀父項和子項
+    alt 唯讀、過期或仍待核對
+        Q-->>U: 拒絕開單
+    else 比對相符
+        Q->>A: 逐筆 validateOnly
+        loop 全部驗證通過才依序執行
+            Q->>L: 標記待核對
+            Q->>A: 建立子 Task
+            alt 確認成功或明確拒絕
+                Q->>L: 移除標記
+            else 結果不明
+                Q-->>U: 保留標記，停止後續開單
+            end
+        end
+        Q-->>U: 已建立編號、略過、拒絕、未明與未送出項
+    end
+```
+
+任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見[桌面及 CLI 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)與[重送案例](../../src/Tests/ExternalSources/SourceObservation.Tests/QuickTaskTests.cs)。
 
 ## 如何重跑
 

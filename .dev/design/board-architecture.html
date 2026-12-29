@@ -44,7 +44,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <body>
 <header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>Web 使用者從 YARP 開啟 Board。單一 Web API 組裝五個業務範圍，每項事實由自己的擁有者管理，跨範圍操作透過共享交易維持一致。</p><p>桌面視窗直接在程序內執行應用服務。<a style="color:inherit" href="desktop-baseline.html#N01">.NET 桌面版的程序邊界與 SQLite</a></p></div></header>
 <main>
-<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
+<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#sprint">外部 Sprint</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">八個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
 
 <section id="request"><h2>請求路徑</h2>
 <figure>
@@ -77,8 +77,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
-<section id="projects"><h2>29 個 .NET 專案如何組成</h2>
-<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span><span><strong>1</strong> 效能量測工具</span></div>
+<section id="projects"><h2>34 個 .NET 專案如何組成</h2>
+<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>10</strong> 主機與支援</span><span><strong>7</strong> xUnit 測試</span><span><strong>2</strong> 效能量測工具</span></div>
 <figure>
 <div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
 <div class="layers">
@@ -92,7 +92,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </figure>
 <dl class="dependencies">
 <dt>入口與檔案</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考唯讀 <code>SourceArchive.Files</code>。</dd>
-<dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
+<dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 WorkRecords 的 Applications 與 Domains。React 靜態主機與 Node.js 用戶端另行建置。</dd>
+<dt>桌面</dt><dd>WorkflowBoard.Desktop 參考五個 Applications、Composition 和 SprintSources.Http。另有 WorkflowBoard.Desktop.Tests 及 Board.Desktop.Performance。</dd>
 <dt>測試專案</dt><dd><code>ProductPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
 <dt>效能量測</dt><dd><code>Board.Performance</code> 透過 Composition 取得登錄與協作的應用介面。只有記憶體測試在 Web API 與 Gateway 子程序載入計數器，正式服務不參考或發行此工具。</dd>
 </dl>
@@ -104,6 +105,10 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </div>
 </section>
 
+<section id="sprint"><h2>外部 Sprint 的連線與權限</h2>
+<div class="node gateway"><strong>WorkflowBoard.Desktop、WorkflowBoard.SprintCli → SprintSources.Http → ExternalSources.Applications</strong><small>編譯參考。CLI 不載入桌面、SQLite 或 Web 主機。</small></div>
+<ol class="steps"><li><strong>用例</strong>SourceObservation 的 Sprint 用例處理範本、預覽、重送與部分結果。</li><li><strong>連線選擇</strong>預設只使用模擬資料。真實 PAT 可留在視窗內，或選用 Windows 認證管理員。</li><li><strong>HTTPS</strong>Azure DevOps Server 可讀取或開子 Task。GitHub.com 僅讀取 Issues 與 Projects。</li><li><strong>結果</strong>來源決定開單結果。待核對標記僅阻擋重送，不改本機 SQLite 或觀察修訂。</li></ol>
+<a href="board-journeys.html#sprint-tasks">核對未明結果</a></section>
 <section id="external-sources"><h2>ExternalSources 的兩個限界上下文</h2>
 <p>外部來源管理是獨立的支援子領域。以下是執行時的讀寫路徑，兩邊各自解讀原始資料，不會互相發布或推進修訂。</p>
 <div class="split">

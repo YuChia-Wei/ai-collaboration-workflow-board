@@ -11,7 +11,9 @@
 
 Scrum Board 提供 GitHub Issue 的建立、編輯、關閉、重開、原生父子階層讀取，以及將 Issue 加入選定 Project、更新可寫欄位與排序。Issue 開關、Project 狀態、迭代和 workflow 執行狀態各自有權威來源。Board 保存當時所選 PBI 的識別、標題和觀察版本，之後能向 GitHub 重新讀取實際現況。顯示號碼與正文提及均不足以建立穩定關聯。
 
-建立 Issue 與加入 Project 是獨立外部效果。只有第二步失敗時，保留已建立的 Issue、失敗原因及下一步，只重試 Project 操作。回覆遺失先對帳；無法確認結果時保留查回線索和未送出內容。只有 repository Issues 的產品也能規劃工作並接手。Azure DevOps Server／Services 的整合排在 GitHub 讀寫及產品驗收之後。[七個驗收情境](github-work-and-delivery.md)
+建立 Issue 與加入 Project 是獨立外部效果。只有第二步失敗時，保留已建立的 Issue、失敗原因及下一步，只重試 Project 操作。回覆遺失先對帳，無法確認結果時保留查回線索和未送出內容。只有 repository Issues 的產品也能規劃工作並接手。[七個驗收情境](github-work-and-delivery.md)
+
+上述順序適用於完整的 Web 整合規劃。[Windows 桌面與 CLI](../../../src/Clients/WorkflowBoard.SprintCli/README.md)優先支援 Azure DevOps Server 的 Sprint 與子 Task。GitHub Issues 與 Project 在這個入口限唯讀。模擬測試不代表公司伺服器或 GitHub 供應端已驗收。
 
 ## 協作與平台待決事項
 

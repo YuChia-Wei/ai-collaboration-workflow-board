@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <header><div class="wrap">
 <p class="kicker">WORKFLOW BOARD　/　產品互動設計</p>
 <h1>從產品規劃到交付與接手</h1>
-<p>用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
+<p>用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
 <div class="toolbar"><a href="board-architecture.html">系統架構圖</a><a href="board-journeys.md">Mermaid 原稿</a><a href="#verify">如何重跑驗收</a><a href="desktop-baseline.html#N02">桌面多視窗與回條核對</a></div>
 </div></header>
 <div class="wrap page">
@@ -138,6 +138,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a href="#delivery"><span>05</span>交付追蹤與環境版本</a>
 <a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
 <a href="#sources"><span>07</span>來源觀察與不可變副本</a>
+<a href="#sprint-tasks"><span>08</span>外部 Sprint 快速開 Task</a>
 <a href="#verify"><span>↳</span>驗收入口</a></nav>
 <main>
 <p>產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。</p>
@@ -312,6 +313,15 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div class="ref"><b>驗證</b><div><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs">發布與回條</a><a href="../../src/Tests/Acceptance/SourceArchive/browser.mjs">瀏覽器讀回</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
 </section>
+<section id="sprint-tasks" aria-labelledby="name-7">
+<p class="meta"><span class="number">08</span>桌面與 wb-sprint · Azure DevOps Server</p>
+<h2 id="name-7">用同一份範本補齊 Story 或 Bug 的 Task</h2>
+<p class="lead">預設離線模擬。使用者另行開啟實際連線才能操作 Azure DevOps。GitHub Issues 與 Projects 僅供查閱。</p>
+<figure aria-label="預覽、送出與核對"><ol class="path" style="--n:3"><li><b>預覽</b><span>QuickTasks 查修訂與所有直接子項，略過同名 Task。</span></li><li><b>確認</b><span>取得共用資料夾寫入鎖並重讀。唯讀、過期或有未明結果時拒絕。</span></li><li><b>逐張建立</b><span>全批 validateOnly 通過，才在每次建立前標記待核對。</span></li></ol>
+<p class="guard">是否收到確定的結果？</p>
+<div class="split"><div><b>成功或明確拒絕</b><span>清除標記，列出編號或失敗項。遇到拒絕停止後續開單。</span></div><div><b>結果不明</b><span>保留標記並停止。重讀已有同名 Task 就略過。人工核對未建立後才能解除，解除不會開單。</span></div></div></figure>
+<p>不影響本機待辦。不同機器或其他工具仍可能造成重複。<a href="../../src/Clients/WorkflowBoard.SprintCli/README.md">桌面及 CLI 指南</a></p>
+<a class="back" href="#index">↑ 回到情境目錄</a></section>
 <section id="verify">
 <h2>如何重跑</h2>
 <p>從 <code>src</code> 目錄依序執行 <code>npm run build</code> 與 <code>npm test</code>。前者建置前後端，後者包含 .NET、架構檢查與瀏覽器等驗收。每節連結指向規格或測試原始碼，輔助函式由對應的主腳本帶入。</p>

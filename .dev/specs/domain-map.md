@@ -33,6 +33,7 @@ ExternalSources 是獨立的支援子領域（Supporting Subdomain）。[決策�
 | --- | --- | --- |
 | 需求看板（Scrum Board） | 規劃產品需求、逐層分解、排序與排期。 | ProductBacklog 維護父子與同層順序，SprintCalendar 管理日期。 |
 | 來源觀察 | 核對外部需求的來源、觀察時間與涵蓋程度。 | SourceObservation 保存觀察，WorkflowCollaboration 保存連結時的快照。 |
+| 外部 Sprint 看板 | 查閱團隊迭代與 Issue，套用範本開子 Task。 | Azure DevOps 決定父子關聯、欄位與開單結果。GitHub 決定 Issue 和 Project 各自的狀態。SourceObservation 下的 Sprint 用例不改本機目錄、待辦或副本。未明標記只阻止重送，不能證明遠端已成功。[操作時序](../design/board-journeys.md#sprint-tasks) |
 | 固定來源目錄、來源副本 | 閱讀指定資料集，或保存及核對一份外部工作。 | SourceArchive 依所選範圍呈現原文與任務。只有專案副本能在 Board 暫存與發布。 |
 | 狀態流程設定 | 定義某種需求可以經過哪些階段、如何轉換。 | ProductBacklog 依需求類型驗證轉換。調整規則不會建立工作流。 |
 | 工作流（Workflow） | 為一份工作訂定目標與計畫，分派、認領任務或交接，按需連結需求。 | WorkflowCollaboration 保存各工作流的修訂、任務與決策。 |

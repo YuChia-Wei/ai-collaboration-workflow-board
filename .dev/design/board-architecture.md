@@ -28,7 +28,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 ## 專案與依賴方向
 
-方案與磁碟依同一業務範圍分組。29 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、7 個主機與支援專案、6 個 xUnit 測試專案及 1 個效能量測工具。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
+方案與磁碟依同一業務範圍分組。34 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、10 個主機與支援專案、7 個 xUnit 測試專案及 2 個效能量測工具。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
 
 ```mermaid
 flowchart LR
@@ -60,6 +60,12 @@ flowchart LR
   RS --> R --> RD["WorkRecords.Domains"]
   SS --> S --> SD["ExternalSources.Domains"]
   Client["WorkRecords.Client"] --> RD
+  Client --> R
+  Desktop["WorkflowBoard.Desktop"] --> Apps
+  Desktop --> Compose
+  Desktop --> Http["SprintSources.Http"]
+  Cli["WorkflowBoard.SprintCli"] --> Http
+  Http --> S
 ```
 
 每組 `.Sqlite` 只直接參考同組 `.Applications` 及 [SqliteSupport](../../src/BuildingBlocks/SqliteSupport)。後者提供連線和交易中的命令。各組自己管理資料表、回條和狀態。Web API 取得應用介面，跨範圍的讀取和登錄變更由 [Board/Composition](../../src/Board/Composition/WorkflowBoard.Composition) 接到擁有者的方法。五個 SQLite 專案之間沒有編譯參考。
@@ -76,9 +82,15 @@ flowchart LR
 
 [SprintCalendar](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) 與 [Backlog](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) 是同一產品規劃語境中的兩個聚合根，共用 ProductBacklog 目錄與 Web API。
 
-圖中 7 個主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests。
+主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests、WorkflowBoard.Desktop.Tests。Board.Desktop.Performance 參考桌面程式。
 
 [Board.Performance](../../src/Tests/Performance/Board.Performance) 僅供測試。它透過 Composition 取得登錄和協作的應用介面。記憶體量測時，由測試啟動器在兩個受測的 .NET 子程序載入計數器。正式服務不參考或發行此工具。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
+
+## 外部 Sprint 的連線與權限
+
+桌面與獨立 CLI 共用 [SourceObservation 的 Sprint 用例](../../src/ExternalSources/DomainCore/ExternalSources.Applications/SourceObservation/Sprints)。兩個程序都能呼叫 [SprintSources.Http](../../src/ExternalSources/Infrastructure/SprintSources.Http)。選用獨立專案讓 CLI 只需引用此配接器，不載入 Avalonia、BoardStorage 或 SQLite，並以架構檢查限制引用。若將 HTTP 與憑證放進桌面組件，CLI 會連帶引入 UI，若放進 Applications 則核心需處理 Windows 認證。日後若改由多人服務共用，必須重審身分、鎖定範圍及失敗後的對帳。
+
+預設模擬使用本機資料。實際連線由使用者分別啟用，HTTPS 直接到 Azure DevOps Server 或 GitHub.com，GitHub 限唯讀。Windows 認證管理員可選用。開單意圖與待核對標記不進原生 SQLite 交易，亦不產生本機工作流或變更來源觀察修訂。詳見[外部開單流程](board-journeys.md#sprint-tasks)。
 
 ## ExternalSources 的邊界與相容性
 
