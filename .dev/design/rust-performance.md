@@ -333,3 +333,32 @@ NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，�
 - `directory` 直接量 Workspace 目錄查詢，不含結果驗證。
 - `backlog`、`calendar` 和 `selection` 分別量 1,280 × 800 點下的待辦清單、排程及新增工作流的來源選擇。待 SQLite 回應後再開始。每次由相同的 egui 入口建立一幀，開啟 AccessKit 並計入曲面細分。計時不含資料建立、繪圖驅動、OS 視窗、驗證或使用者輸入。
 - `maxAccessibleNodes` 是單次回覆中節點數的最大值，僅用來確認畫面是否仍在產生視窗以外的控制項。此項未量讀屏品質、操作延遲或 .NET 相對成本。
+
+### 同機交錯四輪
+
+[原始 1,600 筆與執行順序](rust-samples/desktop-layout.json)取自同一台 Debian x86_64 主機，四輪中的奇數輪先跑 `c7db5c4`，偶數輪先跑 `8d63a0b`，每次新程序和新資料庫。兩版使用同一份量測程式。下表先在每輪取最近秩分位數，再取四輪的中位數。單位為毫秒，節點為各輪最大值，四輪一致。
+
+| 階段 | 變更前 P50 / P95 / P99 | 變更後 P50 / P95 / P99 | 節點前後 |
+| --- | ---: | ---: | ---: |
+| 目錄查詢 | 0.735 / 0.875 / 0.975 | 0.747 / 0.870 / 0.992 | 不適用 |
+| 待辦畫面（含產品列） | 4.160 / 4.670 / 5.121 | 0.443 / 0.506 / 0.658 | 3,262 → 313 |
+| 排程 | 11.126 / 12.026 / 14.957 | 0.305 / 0.375 / 0.417 | 9,088 → 204 |
+| 工作流來源選取 | 6.813 / 8.461 / 9.871 | 0.311 / 0.393 / 0.498 | 4,101 → 179 |
+
+變更後產品只建立鄰近可視範圍的控制項，排程和來源選取每頁顯示十列。兩者都要另驗換頁、鍵盤搜尋與跨頁選取。這些數字未反映使用者操作次數的變化。每輪只有 50 次，P99 等於該輪最大值。目錄讀取 P50 略升，不能推論查詢變快。
+
+```bash
+# 由 src/ 重現，先建好兩份執行檔，再分別用新的 SQLite 工作區跑八次。
+set -eo pipefail
+out=$(mktemp -d)
+for rev in c7db5c47f395afe971e22f930127695008a64923 8d63a0bdbc07d35833f63673cb2d7ee0ddd042d5; do
+  mkdir "$out/$rev"
+  git -C .. archive "$rev" src LICENSE | tar -x -C "$out/$rev"
+  (cd "$out/$rev/src" && cargo build --locked --release --target-dir "$out/target" -p desktop-performance --features window --example desktop-layout)
+  cp "$out/target/release/examples/desktop-layout" "$out/${rev:0:7}"
+done
+for round in 1 2 3 4; do
+  if (( round % 2 )); then order="c7db5c4 8d63a0b"; else order="8d63a0b c7db5c4"; fi
+  for rev in $order; do "$out/$rev" > "$out/$round-$rev.json"; done
+done
+```
