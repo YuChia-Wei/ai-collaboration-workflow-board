@@ -49,6 +49,26 @@
 | PF-06 原樣重送 | 1.39 / 2.27 / 4.70 | 1.63 / 2.57 / 2.86 | 641.30 / 573.81 | 604 / 604 |
 | PF-07 競爭改名 | 157.39 / 199.76 / 240.61 | 8.41 / 15.53 / 24.57 | 11.90 / 136.51 | 548 / 548 |
 
+### API 與閘道的配置計數
+
+`6d39739` 在同一 Linux 主機、磁碟與工具版本，沿用 `board-local-v2` 的資料與驗證。[直接量測](rust-samples/direct-allocations.json)和[經 YARP 量測](rust-samples/gateway-allocations.json)各四輪，按 AB、BA、AB、BA 交錯。每次啟動全新服務、資料庫及連接埠。在前述正常計時之外，兩版每輪另對 350 次操作、1,600 份 HTTP 回覆取樣。共 5,600 個操作和 25,600 份正式回覆。全部通過請求數、回條、工作與修訂核對。同期沒有其他建置或負載測試。
+
+[測試主機](../../src/Tests/Performance/Board.Performance.Rust/examples/api-allocations.rs)直接組裝正式 Rust API 路由，與桌面共用測試計數器。.NET 參考 API 和兩邊的 YARP 使用原 [StartupHook](../../src/Tests/Performance/Board.Performance/StartupHook.cs)。標準串流以 B、E 界定單一區間。由送出第一筆前，到讀完全部回覆及解讀 JSON，涵蓋程序全部執行緒、測試通訊與背景工作。多請求批次算一次操作。PF-07 的三筆核對讀取在區間之外。暖身 5 次、正式 50 次。另於區間外取 H 讀值，含 .NET 強制回收後的存活量或 Rust 配置減去釋放的用量。所有空白區間讀到 0 bytes，未作扣除。一般產品的正常相依樹不得連入此計數器。
+
+表中每欄為 50 次 B/op 平均值的四輪中位數，兩個數字依序對應 .NET 與 Rust 後端。API 兩欄分別為 .NET 受控配置與 Rust System 要求的位元組，兩者都未計入 SQLite 的原生配置。YARP 兩項皆為相同 .NET 程序類型。不同計數器測得的值不相加，不以這些儀器的耗時評斷延遲。
+
+| 操作 | 直接 API 之 .NET / Rust | 經 YARP 之 API .NET / Rust | YARP 自身的 .NET 受控配置 |
+| --- | ---: | ---: | ---: |
+| PF-01 | 720,636.80 / 1,355,397.28 | 724,436.48 / 1,355,108.28 | 83,229.44 / 88,682.08 |
+| PF-02 | 1,483,393.68 / 2,940,606.75 | 1,490,674.96 / 2,941,372 | 88,025.76 / 85,497.52 |
+| PF-03 | 56,208 / 50,774 | 56,636 / 50,833 | 6,768.24 / 6,884 |
+| PF-04 | 28,260.32 / 38,340 | 28,692.32 / 38,807 | 6,583.28 / 6,676 |
+| PF-05 | 308,658.16 / 146,165.64 | 309,229.36 / 150,478.24 | 7,471.92 / 7,564.08 |
+| PF-06 | 44,056.32 / 44,800.70 | 44,522.56 / 47,549.22 | 7,470.40 / 7,574.40 |
+| PF-07 | 114,420.56 / 53,966.97 | 115,292.16 / 60,718.86 | 13,974.72 / 13,941.12 |
+
+PF-02 直接 HTTP 的 Rust 版每次約有 30,308 份新配置和 1,027 次重配。每批可能有六個並行查詢，SQLite 全程序的區間最大值為 1,051,232 bytes。正常計時的程序峰值涵蓋所有配置來源，和上述兩種讀值均不可互換。每輪 API 和閘道各自的存活量、工作集、世代計數、暫停、Rust 釋放量和 SQLite 峰值保留於原檔。另以 `node Tests/Performance/run.mjs` 跑原有 .NET 基準，`exceeded` 和 `allocations.exceeded` 都是空陣列。
+
 ### 大量資料與重複查詢
 
 - 直接 HTTP 另起新程序與新庫，依序建立 1,000 張 Epic，每次都核對成功及修訂。單筆完整建立 P95 為 .NET 21.06 ms、Rust 11.26 ms。前 100 筆各為 11.38 / 5.10 ms，後 100 筆各為 22.86 / 14.83 ms。包含網路、業務、序列化、交易及持久化。內部使用快照的改寫成本隨卡片數增加。
@@ -152,6 +172,8 @@ set -euo pipefail
 dotnet build Board.slnx -c Release
 cargo build --release --locked --workspace --features desktop-performance/window
 cargo build --release --locked -p desktop-performance --example desktop-allocations
+cargo build --release --locked -p board-performance --example api-allocations
+instrumented="$PWD/target/release/examples/api-allocations"
 api="$PWD/target/release/board-api"
 reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi"
 desktop="$PWD/target/release/desktop-performance"
@@ -160,6 +182,8 @@ dir="$(mktemp -d "$PWD/target/compare.XXXXXXXX")"
 options=(--scratch "$dir" --rounds 4)
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --large --retention > "$dir/direct-http.json"
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
+node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" > "$dir/direct-allocations.json"
+node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --gateway > "$dir/gateway-allocations.json"
 # 與 Web 驗收使用同一個 BOARD_BROWSER_PATH 或預設 Chromium 通道
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --browser > "$dir/browser.json"
 node Tests/Performance/compare-desktop.mjs --allocations --desktop "$PWD/target/release/examples/desktop-allocations" --reference "$avalonia" "${options[@]}" > "$dir/desktop-allocations.json"
