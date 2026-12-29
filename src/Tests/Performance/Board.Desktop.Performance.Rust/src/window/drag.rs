@@ -1,12 +1,12 @@
 //! Board-only workload. Inject one pointer sample per native frame.
 //! Read the visual column and revision before measuring the next transition.
 use super::{READY, Screen, action, label};
-use crate::{
+use board_desktop::workspace::Workspace;
+use desktop_performance::{
     TIMEOUT, TOTAL, WARMUP,
     fixture::{self, LARGE, id, title},
     footprint, latency, ms,
 };
-use board_desktop::workspace::Workspace;
 use eframe::egui::{
     self, Event, FullOutput, Plugin, Pos2, RawInput,
     accesskit::{Action, Role},

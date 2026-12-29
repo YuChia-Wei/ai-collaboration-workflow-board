@@ -69,7 +69,111 @@ function http(runs) {
   return summary;
 }
 
+const desktopOperations = ["directory", "read", "edit", "replay", "renamePair"];
+const mean = samples => samples.reduce((sum, n) => sum + n, 0) / samples.length;
+const natural = n => Number.isSafeInteger(n) && n >= 0;
+const positive = n => natural(n) && n > 0;
+
+// Keep the managed heap, the Rust allocator, SQLite high water marks and RSS
+// separate. Neither runtime should appear to have zero unobserved allocations.
+export function verifyAllocations(report, rust) {
+  assert.equal(report.version, "board-desktop-v1");
+  assert.equal(report.mode, rust ? "allocations" : "workspace");
+  assert.equal(report.warmup, 5);
+  assert.equal(report.samples, 50);
+  const { controls, allocations, retention } = report.result;
+  if (rust) {
+    assert.equal(controls.emptyRounds, 10000);
+    assert.equal(controls.emptyBytes, 0);
+    assert.ok(positive(controls.emptyIntervalNs) && positive(controls.sqlitePeakBytes));
+    assert.deepEqual([controls.allocationBytes, controls.grownBytes, controls.releasedBytes], [8192, 16384, 16384]);
+    assert.equal(allocations.recoveredReceipts, 110);
+  }
+  for (const name of desktopOperations) {
+    const op = allocations[name];
+    assert.equal(op.samplesBytes.length, report.samples);
+    assert.ok(op.samplesBytes.every(natural) && op.bytesPerOperation > 0, name);
+    assert.equal(mean(op.samplesBytes), op.bytesPerOperation);
+    if (!rust) {
+      for (const key of ["gen0", "gen1", "gen2"]) assert.ok(natural(op[key]), key);
+      assert.ok(Number.isFinite(op.pauseMs) && op.pauseMs >= 0);
+      continue;
+    }
+    for (const key of ["allocations", "reallocations", "deallocations", "freedBytes",
+      "sqlitePeakBytes", "sqliteEndBytes", "sqlitePeakBlocks", "sqliteEndBlocks"]) {
+      assert.equal(op[key].length, report.samples, key);
+      assert.ok(op[key].every(natural), key);
+    }
+    for (const key of ["Bytes", "Blocks"]) {
+      const end = op["sqliteEnd" + key];
+      assert.ok(op["sqlitePeak" + key].every((peak, i) => peak > 0 && peak >= end[i]), key);
+    }
+  }
+  assert.equal(retention.length, 11);
+  for (const [index, point] of retention.entries()) {
+    if (rust) {
+      assert.equal(point.reads, 200 * index);
+      assert.ok(positive(point.liveRustBytes) && positive(point.liveRustBlocks));
+      assert.ok(natural(point.sqliteBytes) && natural(point.sqliteBlocks));
+      if (report.platform === "linux") assert.ok(positive(point.fileDescriptors));
+      else assert.equal(point.fileDescriptors, null);
+    } else {
+      assert.ok(positive(point.liveManagedBytes));
+      assert.ok(point.handles === null || positive(point.handles));
+    }
+    if (!rust || report.platform === "linux") {
+      assert.ok(positive(point.workingSetBytes));
+      if (rust) assert.ok(positive(point.processPeakBytes));
+      else assert.ok(point.processPeakBytes === null || positive(point.processPeakBytes));
+    } else {
+      assert.equal(point.workingSetBytes, null);
+      assert.equal(point.processPeakBytes, null);
+    }
+  }
+}
+
+function allocationReport(runs) {
+  const rust = runs[0].key === "desktop";
+  const reports = runs.map(run => run.report.result);
+  const output = {
+    instrument: rust ? "stats_alloc::System" : "GC.GetTotalAllocatedBytes(true)",
+    measurements: {},
+    checkpoints: [],
+  };
+  if (rust) output.emptyIntervalNs = summarize(reports, r => r.controls.emptyIntervalNs);
+  for (const name of desktopOperations) {
+    const samples = reports.map(r => r.allocations[name]);
+    const details = { bytesPerOperation: summarize(samples, s => s.bytesPerOperation) };
+    if (rust) {
+      for (const key of ["allocations", "reallocations", "deallocations", "freedBytes"]) {
+        details[key + "PerOperation"] = summarize(samples, s => mean(s[key]));
+      }
+      for (const key of ["sqlitePeakBytes", "sqlitePeakBlocks", "sqliteEndBytes", "sqliteEndBlocks"]) {
+        details[key] = Math.max(...samples.map(s => Math.max(...s[key])));
+      }
+    } else {
+      for (const key of ["gen0", "gen1", "gen2", "pauseMs"]) {
+        details[key] = summarize(samples, s => s[key]);
+      }
+    }
+    output.measurements[name] = details;
+  }
+  for (let i = 0; i <= 10; i++) {
+    const all = reports.map(r => r.retention[i]);
+    const point = { reads: i * 200 };
+    const fields = rust
+      ? ["liveRustBytes", "liveRustBlocks", "sqliteBytes", "sqliteBlocks", "fileDescriptors"]
+      : ["liveManagedBytes", "handles"];
+    for (const key of [...fields, "workingSetBytes", "processPeakBytes"]) {
+      point[key] = all.every(row => natural(row[key])) ? summarize(all, row => row[key]) : null;
+    }
+    output.checkpoints.push(point);
+  }
+  return output;
+}
+
 function desktop(runs, mode) {
+  if (mode === "allocations") return allocationReport(runs);
   const results = runs.map(r => r.report.result);
   if (mode === "window" || mode === "large-window") {
     return {
@@ -81,7 +185,7 @@ function desktop(runs, mode) {
       filterItems: times(results, r => r.interaction.filterItems),
     };
   }
-  const operations = ["directory", "read", "edit", "replay", "renamePair"];
+  const operations = desktopOperations;
   return {
     openMs: summarize(results, r => r.latency.openMs),
     readStartMiB: summarize(results, r => mib(r.retention[0].workingSetBytes)),
@@ -103,7 +207,7 @@ function browser(runs) {
 }
 
 export function summarizePairs({ mode, runs }) {
-  assert.ok(["direct-http", "gateway-http", "browser", "workspace", "window", "large-window"].includes(mode));
+  assert.ok(["direct-http", "gateway-http", "browser", "workspace", "window", "large-window", "allocations"].includes(mode));
   assert.ok(runs.length && runs.length % 2 === 0, "Require complete paired rounds");
   const api = mode.endsWith("-http");
   const keys = ["reference", api || mode === "browser" ? "api" : "desktop"];
@@ -124,7 +228,8 @@ export function summarizePairs({ mode, runs }) {
         assert.equal(run.browser.rename.apiRequests, 100);
         continue;
       }
-      assert.equal(run.report.mode, mode);
+      if (mode === "allocations") verifyAllocations(run.report, run.key === "desktop");
+      else assert.equal(run.report.mode, mode);
       assert.equal(run.report.configuration, "Release");
       assert.deepEqual(run.report.dataset, mode === "large-window"
         ? { products: 2, itemsPerProduct: 1000 } : { products: 12, itemsPerProduct: 8 });

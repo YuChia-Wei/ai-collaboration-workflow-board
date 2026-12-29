@@ -7,17 +7,18 @@ import { availableParallelism, cpus, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, promisify } from "node:util";
+import { verifyAllocations } from "./pairs.mjs";
 import { latency } from "./measurements.mjs";
 
 const { values } = parseArgs({ options: {
   desktop: { type: "string" }, reference: { type: "string" },
   rounds: { type: "string", default: "1" }, scratch: { type: "string", default: tmpdir() },
-  window: { type: "boolean" }, "large-window": { type: "boolean" },
+  allocations: { type: "boolean" }, window: { type: "boolean" }, "large-window": { type: "boolean" },
 } });
 const large = values["large-window"];
-assert.ok(!(large && values.window), "Select only one window workload");
-const mode = large ? "large-window" : values.window ? "window" : "workspace";
-const window = mode !== "workspace";
+assert.ok([large, values.window, values.allocations].filter(Boolean).length <= 1, "Select only one workload");
+const mode = large ? "large-window" : values.window ? "window" : values.allocations ? "allocations" : "workspace";
+const window = large || values.window;
 const dataset = large ? { products: 2, itemsPerProduct: 1000 } : { products: 12, itemsPerProduct: 8 };
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0);
@@ -28,13 +29,16 @@ const runners = [
 ];
 assert.notEqual(runners[0][1], runners[1][1]);
 
-function verify(report) {
+function verify(report, rust) {
   assert.equal(report.version, "board-desktop-v1");
   assert.equal(report.configuration, "Release");
-  assert.equal(report.mode, mode);
+  if (values.allocations) verifyAllocations(report, rust);
+  else assert.equal(report.mode, mode);
   assert.deepEqual(report.dataset, dataset);
   assert.equal(report.warmup, 5);
   assert.equal(report.samples, 50);
+  // The separate instrumented binary never supplies latency results.
+  if (values.allocations && rust) return;
   const result = report.result;
   const section = window ? result.interaction : result.latency;
   const operations = window ? ["selectProduct", "filterItems"] : ["directory", "read", "edit", "replay", "renamePair"];
@@ -80,7 +84,7 @@ async function run(folder, [key, executable], round) {
   if (window) args.push("--" + mode);
   const { stdout } = await promisify(execFile)(executable, args, { timeout: 210000, windowsHide: !window });
   const report = JSON.parse(stdout);
-  verify(report);
+  verify(report, key === "desktop");
   const roots = await readdir(path);
   assert.equal(roots.length, 1);
   const data = join(path, roots[0]);
@@ -89,7 +93,7 @@ async function run(folder, [key, executable], round) {
   if (window) {
     databases.window = await inspect(data, rust, false);
   } else {
-    for (const name of ["latency", rust ? "repeat" : "allocations", "retention"]) {
+    for (const name of ["latency", rust && !values.allocations ? "repeat" : "allocations", "retention"]) {
       databases[name] = await inspect(join(data, name), rust, name !== "retention");
     }
   }

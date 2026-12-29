@@ -1,11 +1,11 @@
 //! Exercise the real eframe app in a new process. The AccessKit driver and the
 //! ready/report protocol are confined to this measurement executable.
-use super::{Result, TIMEOUT, TOTAL, WARMUP, footprint, latency, ms};
-use crate::fixture::{self, name, title};
 use board_desktop::{
     platform::{self, Desktop},
     workspace::Workspace,
 };
+use desktop_performance::fixture::{self, name, title};
+use desktop_performance::{Result, TIMEOUT, TOTAL, WARMUP, footprint, latency, ms};
 use eframe::egui::{
     self, Event, FullOutput, Plugin, RawInput, ViewportCommand,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},

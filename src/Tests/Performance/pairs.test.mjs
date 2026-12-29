@@ -94,3 +94,69 @@ test("browser timing requires matching Chromium, complete interactions and check
   runs[1].browser.rename.samplesMs.splice(2, 1);
   assert.throws(summarize);
 });
+
+function allocationRun(round, key, bytes) {
+  const rust = key === "desktop";
+  const sample = n => Array(50).fill(n);
+  const operation = () => ({
+    bytesPerOperation: bytes, samplesBytes: sample(bytes),
+    ...rust ? {
+      allocations: sample(5), reallocations: sample(2), deallocations: sample(4), freedBytes: sample(80),
+      sqlitePeakBytes: sample(100 * round), sqliteEndBytes: sample(90),
+      sqlitePeakBlocks: sample(10), sqliteEndBlocks: sample(5),
+    } : { gen0: 1, gen1: 0, gen2: 0, pauseMs: 0.2 },
+  });
+  const retention = Array.from({ length: 11 }, (_, i) => ({
+    workingSetBytes: 2048, processPeakBytes: 4096,
+    ...rust ? {
+      reads: i * 200, liveRustBytes: 1000 + i, liveRustBlocks: 8,
+      sqliteBytes: 0, sqliteBlocks: 0, fileDescriptors: 5,
+    } : { liveManagedBytes: 500 + i, handles: null },
+  }));
+  const allocations = { directory: operation(), read: operation(), edit: operation(), replay: operation(), renamePair: operation() };
+  const result = { allocations, retention };
+  if (rust) {
+    result.controls = { emptyRounds: 10000, emptyIntervalNs: 120, emptyBytes: 0,
+      allocationBytes: 8192, grownBytes: 16384, releasedBytes: 16384, sqlitePeakBytes: 10000 };
+    allocations.recoveredReceipts = 110;
+  }
+  return { round, key, report: { version: "board-desktop-v1", mode: rust ? "allocations" : "workspace",
+    configuration: "Release", platform: "linux", warmup: 5, samples: 50,
+    dataset: { products: 12, itemsPerProduct: 8 }, result } };
+}
+
+test("keeps per-runtime allocation means, native peaks and unobserved counters distinct", () => {
+  const runs = [allocationRun(1, "reference", 700), allocationRun(1, "desktop", 500),
+    allocationRun(2, "desktop", 100), allocationRun(2, "reference", 400)];
+  const { desktop, reference } = summarizePairs({ mode: "allocations", runs });
+  assert.equal(desktop.measurements.edit.bytesPerOperation, 300);
+  assert.equal(reference.measurements.read.bytesPerOperation, 550);
+  assert.equal(desktop.measurements.renamePair.sqlitePeakBytes, 200);
+  assert.equal(desktop.measurements.replay.gen1, undefined);
+  assert.equal(reference.measurements.replay.sqlitePeakBlocks, undefined);
+  assert.equal(reference.checkpoints.at(-1).handles, null);
+  assert.deepEqual(desktop.checkpoints.at(-1), { reads: 2000, liveRustBytes: 1010, liveRustBlocks: 8,
+    sqliteBytes: 0, sqliteBlocks: 0, fileDescriptors: 5, workingSetBytes: 2048, processPeakBytes: 4096 });
+});
+
+test("refuses partial, inconsistent or uncalibrated allocation reports", () => {
+  for (const mutate of [
+    (a, b) => b.controls.grownBytes--,
+    (a, b) => b.controls.emptyBytes++,
+    (a, b) => b.allocations.recoveredReceipts--,
+    (a, b) => b.allocations.read.allocations.pop(),
+    (a, b) => b.allocations.edit.reallocations[1] = -1,
+    (a, b) => b.allocations.replay.samplesBytes[2]++,
+    (a, b) => b.allocations.directory.sqliteEndBytes[3] = 101,
+    (a, b) => b.retention[1].reads = 800,
+    (a, b) => b.retention[5].fileDescriptors = 0,
+    a => a.allocations.read.gen2 = null,
+    a => a.allocations.renamePair.pauseMs = -1,
+    a => a.retention[0].handles = 0,
+    a => a.retention.pop(),
+  ]) {
+    const runs = [allocationRun(1, "reference", 100), allocationRun(1, "desktop", 300)];
+    mutate(...runs.map(r => r.report.result));
+    assert.throws(() => summarizePairs({ mode: "allocations", runs }), String(mutate));
+  }
+});

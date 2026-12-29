@@ -8,19 +8,44 @@ use board_desktop::{windows::Worker, workspace::Workspace};
 use serde_json::{Value, json};
 use std::{path::Path, time::Instant};
 
-fn measure<T>(mut perform: impl FnMut(i32) -> T, mut check: impl FnMut(i32, T)) -> Value {
-    let mut samples = vec![];
+/// Both instruments cover the call through the worker, excluding verification.
+/// The timing executable never links the instrumented global allocator.
+pub trait Meter {
+    type Start;
+    type Observation;
+    fn begin() -> Self::Start;
+    fn finish(begin: Self::Start, elapsed_ms: f64) -> Self::Observation;
+    fn report(observations: &[Self::Observation]) -> Value;
+}
+
+pub struct Elapsed;
+impl Meter for Elapsed {
+    type Start = ();
+    type Observation = f64;
+    fn begin() {}
+    fn finish(_: (), elapsed_ms: f64) -> f64 {
+        elapsed_ms
+    }
+    fn report(times: &[f64]) -> Value {
+        latency(times)
+    }
+}
+
+fn measure<M: Meter, T>(mut perform: impl FnMut(i32) -> T, mut check: impl FnMut(i32, T)) -> Value {
+    let mut samples = Vec::with_capacity(crate::SAMPLES as usize);
     for index in 0..TOTAL {
+        let before = M::begin();
         let start = Instant::now();
         let result = perform(index);
         let elapsed = ms(start);
+        let observation = M::finish(before, elapsed);
         assert!(elapsed <= TIMEOUT.as_secs_f64() * 1000.);
         check(index, result);
         if index >= WARMUP {
-            samples.push(elapsed);
+            samples.push(observation);
         }
     }
-    latency(&samples)
+    M::report(&samples)
 }
 
 fn call<T: Send + 'static>(
@@ -66,17 +91,17 @@ fn pair(i: i32) -> [Change; 2] {
     })
 }
 
-fn pass(path: &Path) -> Result<Value> {
+pub fn pass<M: Meter>(path: &Path) -> Result<Value> {
     let start = Instant::now();
     let work = Workspace::open(path)?;
     let open_ms = ms(start);
     seed(&work, STANDARD);
     let worker = Worker::start(work);
-    let directory = measure(
+    let directory = measure::<M, _>(
         |_| call(&worker, |w| w.products().unwrap()),
         |_, products| check_directory(&products, PRODUCTS),
     );
-    let read_product = measure(
+    let read_product = measure::<M, _>(
         |i| call(&worker, move |w| read(w, i % PRODUCTS + 1)),
         |i, snapshot| check_snapshot(i % PRODUCTS + 1, snapshot, CARDS),
     );
@@ -92,7 +117,7 @@ fn pass(path: &Path) -> Result<Value> {
         })
     };
     let mut receipts = vec![];
-    let edit = measure(apply, |i, receipt| {
+    let edit = measure::<M, _>(apply, |i, receipt| {
         assert!(receipt.accepted);
         assert_eq!(
             (receipt.product_id, receipt.operation_id, receipt.revision),
@@ -100,14 +125,14 @@ fn pass(path: &Path) -> Result<Value> {
         );
         receipts.push(receipt);
     });
-    let replay = measure(apply, |i, receipt| {
+    let replay = measure::<M, _>(apply, |i, receipt| {
         assert_eq!(receipts[i as usize], receipt)
     });
 
     // Submit both jobs before reading either reply, just like two windows sharing the workspace.
     let changes: Vec<_> = (0..TOTAL).map(pair).collect();
     let mut expected = vec![];
-    let rename_pair = measure(
+    let rename_pair = measure::<M, _>(
         |i| {
             let answers = changes[i as usize]
                 .clone()
@@ -177,19 +202,27 @@ fn pass(path: &Path) -> Result<Value> {
 }
 
 pub fn run(root: &Path) -> Result<Value> {
-    let latency = pass(&root.join("latency"))?;
+    let latency = pass::<Elapsed>(&root.join("latency"))?;
     // Match the reference's second population. No CLR allocation counters are claimed for Rust.
-    let repeat = pass(&root.join("repeat"))?;
-    let workspace = Workspace::open(&root.join("retention"))?;
+    let repeat = pass::<Elapsed>(&root.join("repeat"))?;
+    let retention = retention(&root.join("retention"), |_| footprint())?;
+    Ok(json!({"latency":latency,"repeat":repeat,"retention":retention}))
+}
+
+/// Baseline and ten checkpoints. Keep bookkeeping outside the allocation
+/// measurements and reserve result space before observing the first sample.
+pub fn retention<T>(path: &Path, sample: impl Fn(&Worker) -> T) -> Result<Vec<T>> {
+    let workspace = Workspace::open(path)?;
     seed(&workspace, STANDARD);
     let worker = Worker::start(workspace);
-    let mut retention = vec![footprint()];
+    let mut states = Vec::with_capacity(11);
+    states.push(sample(&worker));
     for _ in 0..10 {
         for _ in 0..100 {
             check_directory(&call(&worker, |w| w.products().unwrap()), PRODUCTS);
             check_snapshot(1, call(&worker, |w| read(w, 1)), CARDS);
         }
-        retention.push(footprint());
+        states.push(sample(&worker));
     }
-    Ok(json!({"latency":latency,"repeat":repeat,"retention":retention}))
+    Ok(states)
 }
