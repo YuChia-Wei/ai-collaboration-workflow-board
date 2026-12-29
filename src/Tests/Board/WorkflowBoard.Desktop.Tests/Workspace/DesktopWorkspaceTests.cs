@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Microsoft.Data.Sqlite;
 using ProductBacklog.Applications;
 using ProductBacklog.Domains;
@@ -8,7 +10,7 @@ using Xunit;
 
 namespace WorkflowBoard.Desktop.Tests.Workspace;
 
-public sealed class DesktopWorkspaceTests : IDisposable
+public sealed partial class DesktopWorkspaceTests : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("board-desktop-");
     private DesktopWorkspace? _workspace;
@@ -24,6 +26,52 @@ public sealed class DesktopWorkspaceTests : IDisposable
         ThenTheOriginalLeaseStillProtectsTheDatabase(path, failure);
         WhenReopening();
         ThenTheSameDatabaseIsAvailable(path);
+    }
+
+    [Fact]
+    public async Task A_second_process_cannot_acquire_the_active_workspace()
+    {
+        const string probe = "BOARD_TEST_SECOND_WRITER";
+        // Run this one test in a second process, without starting a graphical desktop.
+        if (Environment.GetEnvironmentVariable(probe) is { Length: > 0 } path)
+        {
+            Assert.True(File.Exists(Path.Combine(path, "desktop.json")));
+            var refusal = Assert.Throws<IOException>(() => { using var duplicate = DesktopWorkspace.Open(path); });
+            Assert.IsAssignableFrom<IOException>(refusal.InnerException);
+            return;
+        }
+
+        var id = await GivenProduct("只有一個寫入程序");
+        var report = Path.Combine(_directory.FullName, "second-writer.xml");
+        await WhenAnotherProcessOpensTheWorkspace(probe, report);
+
+        // xUnit can exit successfully with zero matching tests.
+        var result = Assert.Single(XDocument.Load(report).Descendants("test"));
+        Assert.Equal("Pass", (string?)result.Attribute("result"));
+        WhenReopening();
+        Assert.Equal(id, Assert.Single(await Current.ListProductsAsync()).Id);
+    }
+
+    private async Task WhenAnotherProcessOpensTheWorkspace(string probe, string report)
+    {
+        var type = typeof(DesktopWorkspaceTests);
+        var method = type.FullName + "." + nameof(A_second_process_cannot_acquire_the_active_workspace);
+        using var child = Process.Start(new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            ArgumentList = { type.Assembly.Location, "-method", method, "-result-xml", report, "-noLogo" },
+            Environment = { [probe] = _directory.FullName }
+        })!;
+        try { await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                await child.WaitForExitAsync();
+            }
+        }
+        Assert.Equal(0, child.ExitCode);
     }
 
     [Fact]
