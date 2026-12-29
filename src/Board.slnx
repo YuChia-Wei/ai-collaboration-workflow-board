@@ -78,6 +78,7 @@
   <Folder Name="/Tests/Conformance/Board/">
     <File Path="Tests/Conformance/Board/http-boundaries.mjs" />
     <File Path="Tests/Conformance/Board/mcp-http.mjs" />
+    <File Path="Tests/Conformance/Board/operation-shapes.mjs" />
     <File Path="Tests/Conformance/Board/sqlite.mjs" />
   </Folder>
   <Folder Name="/Tests/Conformance/LocalRecords/">

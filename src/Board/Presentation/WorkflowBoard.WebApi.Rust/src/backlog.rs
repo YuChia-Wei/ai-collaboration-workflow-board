@@ -1,4 +1,4 @@
-use crate::binding::{Path, Payload};
+use crate::binding::{Path, Payload, typed_command};
 use crate::{ApiResult, App, Failure, blocking};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use board_composition::product_backlog::{Operation, Plan, Receipt, Request};
@@ -31,14 +31,17 @@ async fn execute(
     Path((product_id, operation_id)): Path<(Uuid, Uuid)>,
     body: Payload,
 ) -> ApiResult<(StatusCode, Json<Receipt>)> {
-    let request: Request = body.decode().map_err(|error| {
-        let message = if error.to_string().starts_with("unknown variant") {
-            "不支援的待辦操作。"
-        } else {
-            "待辦操作欄位不正確。"
-        };
-        Failure::message(StatusCode::BAD_REQUEST, message)
-    })?;
+    let request: Request = body
+        .fields()
+        .and_then(|v| typed_command(&v))
+        .map_err(|error| {
+            let message = if error.to_string().starts_with("unknown variant") {
+                "不支援的待辦操作。"
+            } else {
+                "待辦操作欄位不正確。"
+            };
+            Failure::message(StatusCode::BAD_REQUEST, message)
+        })?;
     blocking(move || {
         let r = app.board.plan(&Operation {
             product_id,

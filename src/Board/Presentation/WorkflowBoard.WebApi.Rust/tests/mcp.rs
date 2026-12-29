@@ -141,6 +141,18 @@ async fn same_product_command_yields_one_receipt_across_mcp_and_http() {
     let op = Uuid::new_v4();
     let data = json!({"itemId":Uuid::new_v4(),"title":"檢查","kind":"Epic"});
     let params = json!({"name":"board_backlog_create","arguments":{"project_id":product,"expected_revision":0,"operation_id":op,"data":data}});
+    for (path, value) in [
+        ("/arguments/data/itemId", json!(op.simple().to_string())),
+        ("/arguments/operation_id", json!(op.braced().to_string())),
+        ("/arguments/project_id", json!(product.urn().to_string())),
+        ("/arguments/data", json!([op, "Epic", "檢查"])),
+    ] {
+        let mut bad = params.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        let r = call(&app, "product", "tools/call", bad).await;
+        assert_eq!(r["isError"], true, "{r}");
+        assert_eq!(r["structuredContent"]["error"], "invalid_json", "{r}");
+    }
     let r = call(&app, "product", "tools/call", params).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(

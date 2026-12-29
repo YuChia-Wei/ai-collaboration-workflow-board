@@ -1,4 +1,5 @@
 use super::{Tool, failure, planning_failure};
+use crate::binding::typed_command;
 use board_composition::{Board, Operation, collaboration::Access, delivery, product_backlog};
 use board_wire::{Fault, Result};
 use serde_json::{Value, json};
@@ -8,7 +9,10 @@ fn invalid() -> Fault {
     Fault::invalid("invalid_json")
 }
 fn uuid(v: &Value) -> Result<Uuid> {
-    v.as_str().and_then(|s| s.parse().ok()).ok_or_else(invalid)
+    v.as_str()
+        .filter(|s| s.len() == 36)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(invalid)
 }
 fn optional<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>> {
     if args[key].is_null() {
@@ -49,8 +53,8 @@ pub(super) fn invoke(board: &Board, access: &Access, tool: &Tool, args: &Value) 
                 .ok_or_else(unknown)?
         ),
         ("backlog", kind) => {
-            let request: product_backlog::Request = serde_json::from_value(
-                json!({"expectedRevision":expected()?,"type":kind,"data":args["data"]}),
+            let request: product_backlog::Request = typed_command(
+                &json!({"expectedRevision":expected()?,"type":kind,"data":args["data"]}),
             )
             .map_err(|_| invalid())?;
             json!(
@@ -88,8 +92,8 @@ pub(super) fn invoke(board: &Board, access: &Access, tool: &Tool, args: &Value) 
                 .map_err(failure)?
         ),
         ("delivery", kind) => {
-            let change: delivery::Change = serde_json::from_value(
-                json!({"command":format!("delivery.{kind}"),"payload":args["payload"]}),
+            let change: delivery::Change = typed_command(
+                &json!({"command":format!("delivery.{kind}"),"payload":args["payload"]}),
             )
             .map_err(|_| invalid())?;
             json!(

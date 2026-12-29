@@ -1,4 +1,4 @@
-use crate::binding::{Path, Payload};
+use crate::binding::{Path, Payload, typed_command};
 use crate::{ApiResult, App, Failure, blocking};
 use axum::{
     Json, Router,
@@ -76,7 +76,7 @@ async fn receipt(
 struct Request {
     expected_revision: i32,
     command: String,
-    payload: board_wire::Strict,
+    payload: serde_json::Value,
 }
 
 async fn execute(
@@ -86,16 +86,18 @@ async fn execute(
     body: Payload,
 ) -> ApiResult<(StatusCode, Json<Receipt>)> {
     let invalid = || Failure::message(StatusCode::BAD_REQUEST, "invalid_delivery_command");
-    let input: Request = body.decode().map_err(|_| invalid())?;
-    let change: Change =
-        serde_json::from_value(json!({"command":input.command,"payload":input.payload.0}))
-            .map_err(|e| {
-                if e.to_string().starts_with("unknown variant") {
-                    Failure::message(StatusCode::BAD_REQUEST, "unsupported_delivery_command")
-                } else {
-                    invalid()
-                }
-            })?;
+    let input: Request = body
+        .fields()
+        .and_then(serde_json::from_value)
+        .map_err(|_| invalid())?;
+    let change: Change = typed_command(&json!({"command":input.command,"payload":input.payload}))
+        .map_err(|e| {
+        if e.to_string().starts_with("unknown variant") {
+            Failure::message(StatusCode::BAD_REQUEST, "unsupported_delivery_command")
+        } else {
+            invalid()
+        }
+    })?;
     blocking(move || {
         let receipt = app.board.deliver(&Operation {
             product_id,

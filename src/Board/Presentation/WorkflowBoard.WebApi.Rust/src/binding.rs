@@ -11,6 +11,7 @@ use axum::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
+use std::borrow::Cow;
 
 pub(super) async fn normalize(mut request: Request, next: Next) -> Response {
     // Normalize before routing so writes never require a redirect or another body.
@@ -72,6 +73,100 @@ impl FromRequest<App> for Payload {
 
 impl Payload {
     pub fn decode<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
-        serde_json::from_str(self.0.get())
+        let text = self.0.get();
+        if !text.starts_with('{') {
+            return Err(serde::de::Error::custom("expected a JSON object"));
+        }
+        serde_json::from_slice(&integer_tokens(text))
+    }
+
+    pub fn fields(&self) -> serde_json::Result<serde_json::Value> {
+        let board_wire::Strict(value) = self.decode::<board_wire::Strict<false>>()?;
+        Ok(value)
+    }
+}
+
+// Json<RawValue> has already validated the syntax. Web integer fields admit the
+// JSON token -0, which serde_json would deserialize as a float. Leave strings,
+// decimals and exponents untouched, including exponent signs in 1e-0.
+fn integer_tokens(text: &str) -> Cow<'_, [u8]> {
+    let bytes = text.as_bytes();
+    let mut output = Cow::Borrowed(bytes);
+    if !text.contains("-0") {
+        return output;
+    }
+    let mut quoted = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => quoted = !quoted,
+            b'\\' if quoted => i += 1,
+            b'-' if !quoted
+                && i > 0
+                && bytes[i + 1..].starts_with(b"0")
+                && !matches!(bytes[i - 1], b'e' | b'E')
+                && bytes.get(i + 2).is_some_and(|b| {
+                    matches!(b, b',' | b']' | b'}') || b.is_ascii_whitespace()
+                }) =>
+            {
+                output.to_mut()[i] = b' ';
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    output
+}
+
+/// The planning and delivery commands use named JSON records. Serde also accepts
+/// positional tuples for structs, relaxed UUID/date spellings and extra keys in
+/// flattened enums. Only compare supplied fields so optional defaults stay optional.
+pub(super) fn typed_command<T>(input: &serde_json::Value) -> serde_json::Result<T>
+where
+    T: DeserializeOwned + serde::Serialize,
+{
+    let command = T::deserialize(input)?;
+    if !matches_fields(input, &serde_json::to_value(&command)?) {
+        return Err(serde::de::Error::custom("invalid command fields"));
+    }
+    Ok(command)
+}
+
+fn matches_fields(input: &serde_json::Value, output: &serde_json::Value) -> bool {
+    use serde_json::Value::{Array, Object, String};
+    match (input, output) {
+        (Object(fields), Object(record)) => fields.iter().all(|(key, value)| {
+            // DateOnly spans 0001-01-01 through 9999-12-31. Chrono also represents year zero.
+            if key == "startDate"
+                && !value
+                    .as_str()
+                    .is_some_and(|s| s.len() == 10 && !s.starts_with("0000"))
+            {
+                return false;
+            }
+            record.get(key).is_some_and(|v| matches_fields(value, v))
+        }),
+        (Array(a), Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| matches_fields(a, b))
+        }
+        (String(a), String(b)) => a.eq_ignore_ascii_case(b), // uppercase UUIDs are valid
+        _ => input == output,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::integer_tokens;
+
+    #[test]
+    fn web_integer_conversion_preserves_strings_and_fractional_tokens() {
+        let raw =
+            br#"{"a":-0,"b":[-0 ,-0.0,-0e1,0E-0,1.2e-0,10e-0,-0],"-0":"\"-0, \\[-0]","c":-0}"#;
+        let expected =
+            br#"{"a": 0,"b":[ 0 ,-0.0,-0e1,0E-0,1.2e-0,10e-0, 0],"-0":"\"-0, \\[-0]","c": 0}"#;
+        assert_eq!(
+            &*integer_tokens(std::str::from_utf8(raw).unwrap()),
+            expected
+        );
     }
 }

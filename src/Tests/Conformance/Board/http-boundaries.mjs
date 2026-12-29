@@ -5,6 +5,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
 import { commands, products, seed } from "../../Performance/fixture.mjs";
 import { workloads } from "../../Performance/workloads.mjs";
@@ -147,6 +148,19 @@ try {
   assert.equal(requests, 243);
   await boundaries(send);
   assert.equal(requests, 346);
+  const cases = await operationShapes(send);
+  assert.equal(cases, 279 + 17 * 5 + 1);
+  assert.equal(requests, 346 + cases * 5);
+  for (const token of ["-0", "-0.0", "0e-0", '"-0"', '"00"', '" 0"']) {
+    const path = products + "/" + randomUUID();
+    const operationId = randomUUID();
+    const input = JSON.stringify({ operationId, expectedRevision: 0, name: '看板 "-0", [-0] 與 \\ -0' })
+      .replace(":0,", ":" + token + ",");
+    await send(path, "PUT", input, { label: "register " + token });
+    await send(path + "/operations/" + operationId);
+    await send(path);
+  }
+  assert.equal(requests, 346 + cases * 5 + 18);
   assert.equal(failures.length, 0, failures.length + " divergent responses\n" + failures.slice(0, 15).join("\n"));
   console.log("PASS", requests, "paired HTTP responses, including invalid inputs and full planning projections");
 } finally {
