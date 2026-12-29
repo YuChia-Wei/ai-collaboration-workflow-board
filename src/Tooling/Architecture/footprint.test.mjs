@@ -42,3 +42,19 @@ test("includes build-time macros and counts distinct external versions once", ()
     "thiserror v2.0.27 (*)",
   ].join("\n")), 3);
 });
+
+test("counts a private test module, conditional fixture variants and a Unix-only test separately", () => {
+  const files = {
+    "Feature.Rust/src/access.rs": [
+      "mod policy;", "#[cfg(test)]", "mod tests;", "enum Source {", "    System,",
+      "    #[cfg(test)]", "    Fixture(std::path::PathBuf),", "}",
+      "fn read(source: Source) {", "    match source {", "        Source::System => machine(),",
+      "        #[cfg(test)]", "        Source::Fixture(path) => fixture(path),", "    }", "}",
+      "#[cfg(all(unix, test))]", "#[test]", "fn policy_directory() {", "    test_directory();", "}",
+    ].join("\n"),
+    "Feature.Rust/src/access/tests.rs": "#[test]\nfn read_scope() {}",
+  };
+  assert.deepEqual(measure(Object.keys(files), name => files[name]), {
+    rust: { shared: { projects: 0, nonemptyLines: 9 }, tests: { projects: 0, nonemptyLines: 13 } },
+  });
+});

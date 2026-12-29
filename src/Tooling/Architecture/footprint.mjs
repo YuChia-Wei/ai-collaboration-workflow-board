@@ -12,7 +12,7 @@ const invoke = (file, ...args) => execFileSync(file, args, { cwd: src, encoding:
 
 function kind(path) {
   if (path.startsWith("Tests/Performance/")) return "performance";
-  if (path.startsWith("Tests/") || /\.Rust\/(tests|examples)\//.test(path)) return "tests";
+  if (path.startsWith("Tests/") || /\.Rust\/(?:(tests|examples)\/|src\/(?:.*\/)?tests\.rs$)/.test(path)) return "tests";
   if (/^(Gateway|WorkRecords\/Presentation)\//.test(path)) return "otherClients";
   if (path.startsWith("Board/Presentation/WorkflowBoard.Desktop")) return "desktop";
   if (path.startsWith("Board/Presentation/WorkflowBoard.WebApi")) return "api";
@@ -27,13 +27,20 @@ function splitSource(path, source, add) {
   let close;
   for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
-    if (group !== "tests" && path.endsWith(".rs") && line.trim() === "#[cfg(test)]") {
+    if (group !== "tests" && path.endsWith(".rs") && /^#\[cfg\((?:test|all\(unix, test\))\)\]$/.test(line.trim())) {
       assert.equal(close, undefined, path);
-      assert.match(lines[index + 1], /^\s*(?:mod|fn) \w+.*\{$/, path);
-      close = line.slice(0, line.indexOf("#")) + "}";
+      const next = lines[index + 1]?.trim();
+      // A separate tests.rs, enum variant or single-line match arm ends on the next line.
+      if (/^(?:mod tests;|\w+\([^{]+\),|\w+::\w+\([^)]+\) => [^{]+,)$/.test(next)) {
+        close = index + 1;
+      } else {
+        const header = next === "#[test]" ? lines[index + 2] : next;
+        assert.match(header, /^\s*(?:mod|fn) \w+.*\{$/, path);
+        close = line.slice(0, line.indexOf("#")) + "}";
+      }
     }
     add(close ? "tests" : group);
-    if (line === close) close = undefined;
+    if (index === close || line === close) close = undefined;
   }
   assert.equal(close, undefined, path);
 }
