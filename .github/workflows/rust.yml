@@ -66,11 +66,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Install X11 test and runtime dependencies
+      - name: Install X11 and Wayland test and runtime dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool at-spi2-core dbus-daemon systemd fonts-noto-cjk libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libwayland-dev
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool weston at-spi2-core dbus-daemon systemd fonts-noto-cjk libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libwayland-dev
       - name: Compile all targets and test the workspace
         run: |
           rustc -vV
@@ -89,6 +89,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/window_check
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/registry_check
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_lifetime --workspace 32
+          node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/*.zip
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop
       - name: Check macOS app layout and Mach-O architecture

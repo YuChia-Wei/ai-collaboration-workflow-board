@@ -59,6 +59,7 @@ board-operations = { path = "BuildingBlocks/BoardOperations.Rust" }
 external-sources = { path = "ExternalSources/DomainCore/ExternalSources.Rust" }
 sources-sqlite = { path = "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust" }
 eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
+raw-window-handle = "0.6"
 directories = "6"
 chrono = { version = "0.4", features = ["serde"] }
 axum = "0.8"

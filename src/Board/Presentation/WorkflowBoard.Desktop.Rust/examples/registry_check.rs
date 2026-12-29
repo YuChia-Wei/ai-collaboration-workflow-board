@@ -1,5 +1,6 @@
 //! Drive the shipping multi-viewport app through its egui accessibility tree.
 //! Runs with a real event loop, display and renderer, not an OS screen reader.
+mod support;
 use board_composition::product_registry::{Action as ProductAction, Change};
 use board_desktop::{
     platform::{self, Desktop},
@@ -83,6 +84,7 @@ impl Step {
 }
 
 struct Driver {
+    system: support::WindowSystem,
     step: Step,
     data: Value,
     target: Option<Uuid>,
@@ -214,8 +216,7 @@ impl Plugin for Driver {
         }
     }
     fn on_end_pass(&mut self, ctx: &egui::Context) {
-        self.native_peer = ctx.viewport_id() != ViewportId::ROOT
-            && ctx.input(|i| i.viewport().inner_rect.is_some());
+        self.native_peer = self.system.is_native_peer(ctx);
         self.one_window =
             ctx.viewport_id() == ViewportId::ROOT && ctx.input(|i| i.raw.viewports.len() == 1);
     }
@@ -282,6 +283,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             platform::style(&cc.egui_ctx);
             cc.egui_ctx.enable_accesskit();
             cc.egui_ctx.add_plugin(Driver {
+                system: support::WindowSystem::detect(cc),
                 step: Step::Create,
                 data: scenario(),
                 target: None,

@@ -1,3 +1,4 @@
+mod support;
 use board_desktop::{
     platform, views,
     windows::{Task, Window, Worker},
@@ -13,6 +14,7 @@ use std::{
 };
 
 struct Check {
+    system: support::WindowSystem,
     worker: Worker,
     left: Window,
     right: Window,
@@ -27,8 +29,7 @@ impl eframe::App for Check {
             platform::viewport(),
             |ctx, class| {
                 views::show(ctx, &mut self.right, &self.worker);
-                class == egui::ViewportClass::Immediate
-                    && ctx.input(|i| i.viewport().inner_rect.is_some())
+                class == egui::ViewportClass::Immediate && self.system.is_native_peer(ctx)
             },
         );
         if native && self.left.loaded && self.right.loaded {
@@ -55,13 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     left.send(&worker, Task::Refresh);
     right.send(&worker, Task::Refresh);
     let observed = Arc::new(AtomicBool::new(false));
-    let check = Check {
-        worker,
-        left,
-        right,
-        start,
-        observed: observed.clone(),
-    };
+    let complete = observed.clone();
     eframe::run_native(
         "Workflow Board window check",
         eframe::NativeOptions {
@@ -70,7 +65,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
-            Ok(Box::new(check))
+            Ok(Box::new(Check {
+                system: support::WindowSystem::detect(cc),
+                worker,
+                left,
+                right,
+                start,
+                observed: complete,
+            }))
         }),
     )?;
     assert!(

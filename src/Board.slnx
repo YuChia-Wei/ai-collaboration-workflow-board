@@ -119,6 +119,7 @@
   <Folder Name="/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/">
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs" />
   </Folder>
   <Folder Name="/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/">
     <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs" />

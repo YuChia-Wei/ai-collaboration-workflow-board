@@ -1,6 +1,7 @@
 //! DT-06 diagnostic. Compare the same native open/close sequence with and
 //! without loading the workspace, keeping the renderer and fonts unchanged.
 //! --early-worker reproduces the original diagnostic’s earlier thread start.
+mod support;
 use board_desktop::{
     platform, views,
     windows::{Task, Window, Worker},
@@ -16,6 +17,7 @@ use std::{
 };
 
 struct Life {
+    system: support::WindowSystem,
     worker: Option<Worker>,
     main: Window,
     peer: Option<Window>,
@@ -77,7 +79,7 @@ impl eframe::App for Life {
             let ready = ctx.show_viewport_immediate(id, platform::viewport(), |ctx, class| {
                 assert!(class == ViewportClass::Immediate);
                 let loaded = render(ctx, peer, worker);
-                loaded && ctx.input(|i| i.viewport().inner_rect.is_some())
+                loaded && self.system.is_native_peer(ctx)
             });
             if ready {
                 self.peer.take();
@@ -124,6 +126,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 main.send(worker, Task::Refresh);
             }
             Ok(Box::new(Life {
+                system: support::WindowSystem::detect(cc),
                 worker,
                 main,
                 peer: None,

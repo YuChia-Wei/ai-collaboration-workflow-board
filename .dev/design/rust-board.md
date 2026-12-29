@@ -108,6 +108,12 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 這些測試在已安裝開發工具的主機上限制可見的檔案與程序，未驗證乾淨實機安裝、套件簽章或實機驅動。沒有將測試工具、開發套件或系統函式庫一起封入產品。
 
+### Wayland 視窗驗證
+
+在 Debian 13、Weston 14.0.2 的 headless backend、Pixman 合成與 Mesa 軟體 OpenGL 上，以無 X11、無網路的隔離程序執行 Release 範例。舊版兩項檢查分別在 20 與 12 秒逾時。Wayland 訊息已建立兩個 `xdg_toplevel`，但 winit 無法取得全域位置，所以 egui 的 `inner_rect` 為空。現在從原生視窗控制代碼辨識 Wayland，並核對兩個視窗的不同識別碼、winit 焦點與縮放資訊及實際可用視圖尺寸。其他平台保留有位置的矩形檢查。[共用判定](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/mod.rs) 只在測試範例編譯。
+
+[獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、32 輪關閉次窗分別觀察到 2、2、33 扇視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
+
 ## DT-05 桌面輸入及無障礙介面
 
 [Linux 測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs)從獨立 D-Bus 工作階段透過 AT-SPI 找到工作區、建立產品，直接呼叫按鈕動作。原先視窗缺少可用名稱，欄位驗證有重複的錯誤標籤。修正後視窗以動作或已儲存名稱及短識別碼標記，草稿不進入標題。空名稱只產生一個錯誤通知，焦點停在有標籤和長度說明的欄位，成功後另有登錄修訂狀態。測試對照 X11 視窗名稱和無障礙名稱，關窗後以 SQLite 核對一筆回條及零筆未確認意圖。

@@ -640,6 +640,7 @@ dependencies = [
  "chrono",
  "directories",
  "eframe",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
