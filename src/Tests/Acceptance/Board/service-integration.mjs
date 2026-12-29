@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 import scenario from "../../../BC-Contracts/Planning/selection-recovery.json" with { type: "json" };
 
 const { product, other_product, product_name, workflow_id, operation_id, title, goal, native, observation, expected } = scenario;

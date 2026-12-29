@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 
 const scratch = process.env.BOARD_BROWSER_SCRATCH || tmpdir();
 await mkdir(scratch, {recursive:true});

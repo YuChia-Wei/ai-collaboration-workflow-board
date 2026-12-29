@@ -95,3 +95,13 @@ Board/Composition connects these adapters within the calling operation's transac
 BuildingBlocks/SqliteSupport holds connection helpers. See the [product specification index](.dev/specs/README.md).
 Tests are grouped under `src/Tests/<group>`. Use the [Given–When–Then conventions](.dev/standards/development.md#用方法描述測試情境).
 Frontend/Web builds and serves React independently.
+
+## Rust comparison work
+
+Start with the [Rust development handoff](.dev/guides/rust-development.md) and
+[shared ProductRegistry cases](.dev/specs/tests/product-registry-conformance.test-spec.md).
+Keep Rust modules beside the corresponding domain or entry point under `src/`
+in Rust-suffixed directories. The two comparison targets are a Rust Web API
+and a native desktop application with both core and UI in Rust. Keep .NET
+independent as the reference. Use the same fixtures and separate data spaces.
+Report direct HTTP, Gateway/browser, desktop core and platform UI evidence separately.

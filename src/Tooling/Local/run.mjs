@@ -1,21 +1,29 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { dirname, isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Launch each service directly so shutdown releases its listener and database handles.
 function launch(folder, command, args, env, signal, attach) {
+  const external = isAbsolute(folder);
   const child = spawn(
     command,
     args,
     {
-      cwd: fileURLToPath(new URL(`../../${folder}/`, import.meta.url)),
+      cwd: external ? folder : fileURLToPath(new URL(`../../${folder}/`, import.meta.url)),
       env: { ...process.env, ...env },
       windowsHide: true,
       stdio: [attach ? "pipe" : "ignore", "pipe", "inherit"],
     },
   );
-  const stop = () => child.kill();
+  const stop = () => {
+    child.kill();
+    if (!external) return;
+    const force = setTimeout(() => child.kill("SIGKILL"), 5000);
+    force.unref();
+    child.once("close", () => clearTimeout(force));
+  };
   signal.addEventListener("abort", stop, { once: true });
   if (signal.aborted) stop();
   const exited = new Promise((resolve, reject) => {
@@ -26,22 +34,22 @@ function launch(folder, command, args, env, signal, attach) {
     });
   });
   const lines = createInterface({ input: child.stdout });
-  const ready = new Promise((resolve) =>
+  let timeout;
+  const ready = new Promise((resolve, reject) => {
+    if (external) timeout = setTimeout(() => reject(new Error(`${command} did not announce a loopback port within 30s`)), 30000);
     lines.on("line", (line) => {
-      const match = /Now listening on: (http:\/\/127\.0\.0\.1:\d+)\s*$/.exec(
-        line,
-      );
-      if (match) resolve(match[1]);
-    }),
-  );
+      const match = /Now listening on: http:\/\/127\.0\.0\.1:(\d{1,5})\s*$/.exec(line)
+        ?? (external ? /^BOARD_TEST_URL=http:\/\/127\.0\.0\.1:(\d{1,5})\s*$/.exec(line) : null);
+      if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535)
+        resolve("http://127.0.0.1:" + match[1]);
+    });
+  });
   const address = Promise.race([
     ready,
     exited.then((code) => {
-      throw new Error(
-        `${folder} exited before listening (exit ${code}). Build Board.slnx first.`,
-      );
+      throw new Error(`${folder} exited before listening (exit ${code}).`);
     }),
-  ]);
+  ]).finally(() => clearTimeout(timeout));
   return { address, exited, monitor: attach?.(child, lines) };
 }
 
@@ -51,12 +59,26 @@ function dotnetHost(folder, assembly, port, env, signal, { configuration, probe 
     { ...env, ...probe?.env }, signal, probe?.attach);
 }
 
+// Test callers may supply a standalone backend. Keep the same listener, credential
+// and storage inputs whether the test uses the API directly or through YARP.
+export function launchApi({ apiExecutable, database, env, signal, configuration = "Debug", probe }) {
+  const settings = database ? { ...env, Board__Database: database } : env;
+  if (apiExecutable !== undefined) {
+    if (!isAbsolute(apiExecutable) || !database || !isAbsolute(database) || probe)
+      throw new Error("A standalone test API requires an absolute executable, isolated storage and no .NET probe.");
+    return launch(dirname(apiExecutable), apiExecutable, ["--urls", "http://127.0.0.1:0"], settings, signal);
+  }
+  return dotnetHost("Board/Presentation/WorkflowBoard.WebApi", "WorkflowBoard.WebApi", 0,
+    settings, signal, { configuration, probe });
+}
+
 export async function startBoard({
   port = 5180,
   database,
   shutdown = new AbortController(),
   configuration = "Debug",
   probe,
+  apiExecutable,
 } = {}) {
   const host = { configuration, probe };
   const env = {
@@ -71,14 +93,7 @@ export async function startBoard({
     await Promise.allSettled(services.map((service) => service.exited));
   }
   try {
-    const board = dotnetHost(
-      "Board/Presentation/WorkflowBoard.WebApi",
-      "WorkflowBoard.WebApi",
-      0,
-      database ? { ...env, Board__Database: database } : env,
-      shutdown.signal,
-      host,
-    );
+    const board = launchApi({ apiExecutable, database, env, signal: shutdown.signal, configuration, probe });
     services.push(board);
     const backend = await board.address;
     const web = launch("Frontend/Web", process.execPath, ["serve.mjs"], { PORT: "0" }, shutdown.signal);

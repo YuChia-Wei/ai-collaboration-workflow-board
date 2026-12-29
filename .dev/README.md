@@ -9,6 +9,7 @@
 [本機系統規格](specs/system.spec.md) · [系統說明書](../Docs/system.md) · [七個使用情境](../Docs/scenarios.md) · [服務整合測試](specs/tests/service-integration.test-spec.md)
 
 - [.NET 跨平台桌面基礎版](design/desktop-baseline.md) · [自含式封裝](design/desktop-publishing.md) · [桌面效能基準](design/desktop-performance.md)
+- [Rust Web API 與原生桌面開發交接](guides/rust-development.md) · [跨實作共同驗收](specs/tests/product-registry-conformance.test-spec.md)
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
 - 原生桌面提案 · [Rust 可行性評估](design/decisions/rust-desktop.md) · [離線與遠端、UX 和業務一致性](design/decisions/desktop-modes.md) · [Gateway 選型](design/decisions/gateway-deployment.md) · [離線架構圖集](design/decisions/desktop-atlas.html)
 - [Rust 共用業務規則、PostgreSQL 與 macOS](design/decisions/shared-rust-domain.md) · [.NET 呼叫 Rust 的量測](design/decisions/ffi-probe.md)

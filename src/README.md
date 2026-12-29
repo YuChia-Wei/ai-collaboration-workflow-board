@@ -92,10 +92,10 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 
 | 步驟 | 驗證範圍 |
 | --- | --- |
-| `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行六個 xUnit v3 測試專案 |
+| `dotnet test --solution Board.slnx` | 由 [global.json](global.json) 選用 Microsoft.Testing.Platform（MTP），執行含桌面版的七個 xUnit v3 測試專案 |
 | `npm run check:architecture` | 專案參考、寫入權、還原版本及本次建置的 SARIF。依[架構驗收](../.dev/specs/tests/architecture/dependencies.test-spec.md#編譯與機械檢查)判讀預期角色與方法檢查證據。 |
-| `node --test` 加上右列測試檔路徑 | [Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[協作契約必填欄位](Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
-| `npm run test:acceptance` | 實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
+| `node --test` 加上右列測試檔路徑 | [API 測試目標](Tests/Conformance/api-target.test.mjs)、[桌面 ZIP](Tooling/Desktop/zip.test.mjs)、[Git 訊息](Tooling/Git/commits.test.mjs)、[架構規則](Tooling/Architecture/rules.test.mjs)、[協作契約必填欄位](Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs)、[交付結案提醒](Tests/Delivery/Web/closure-reminders.test.mjs)、[來源副本用戶端](Tests/ExternalSources/Web/source-replica-client.test.mjs)與[效能統計](Tests/Performance/measurements.test.mjs) |
+| `npm run test:acceptance` | 先跑[直接 API 驗收](#跨實作驗收)，再跑實際 YARP、HTTP、瀏覽器、CLI 與 MCP 的[驗收情境](../.dev/specs/tests/internal-mvp.md) |
 
 要單獨核對兩個同名產品的關聯、重啟與回條，在建置後執行 `npm run test:integration`。這會啟動獨立的本機服務與資料庫，經 HTTP 建立工作，再由 CLI 經 MCP 重送及解除。見[案例與失敗判定](../.dev/specs/tests/service-integration.test-spec.md)。上述 `test:acceptance` 已包含這組案例。
 
@@ -104,6 +104,32 @@ stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作�
 [CI](../.github/workflows/ci.yml) 在 `npm test` 之後另跑 `node Tooling/Architecture/probe.mjs <既有暫存目錄>`。本機還原後也可單獨執行這項隔離的 `APDDD1031` 正反例。
 
 驗收使用自己的資料庫並關閉本機服務。Windows 預設使用 Edge，其他平台使用 Chrome。可設定 `BOARD_BROWSER_PATH` 指定 Chromium 系瀏覽器、`BOARD_BROWSER_SCRATCH` 指定測試資料目錄。
+
+## 跨實作驗收
+
+在 `src/` 執行。[PR-01～03](../.dev/specs/tests/product-registry-conformance.test-spec.md) 用[同一份資料](Tests/Conformance/ProductRegistry/rename-recovery.json)檢查產品隔離、改名競爭及重開後的回條。若只驗 .NET 核心入口，可省略 React 和瀏覽器安裝。
+
+```sh
+dotnet build Board/Presentation/WorkflowBoard.WebApi
+npm run test:conformance
+dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj --filter-method "*Product_registry_conformance*"
+```
+
+對另一個已建置的後端（例如 Rust），直接傳入**受信任的本機執行檔**。下列第一個命令只需要 Node.js 22.13 以上與受測程式，無須 npm 套件、.NET 或瀏覽器。路徑請換成實際產物，Windows 請包含 `.exe`。
+
+```sh
+node Tests/Conformance/ProductRegistry/run.mjs --api "/path/to/board-api"
+```
+
+以下各項另需完成上方 Web 版的安裝與建置，保留 YARP、React、CLI 及 MCP 客戶端，只替換後端。瀏覽器案例還需要規劃及工作流等 API，SI-01～03 則需要 [MCP 與跨領域行為](../.dev/specs/tests/service-integration.test-spec.md)。最後一行執行全部可替換後端的腳本。
+
+```sh
+node Tests/Acceptance/ProductRegistry/registry.mjs --api "/path/to/board-api"
+node Tests/Acceptance/Board/service-integration.mjs --api "/path/to/board-api"
+node Tests/Acceptance/run.mjs --api "/path/to/board-api"
+```
+
+省略 `--api` 時，前三支腳本依序對應 `npm run test:conformance`、`npm run test:registry:web`、`npm run test:integration` 的 .NET Debug 基準。[整批入口](Tests/Acceptance/run.mjs)預設執行 15 支，指定執行檔時執行其中 13 支。[驗收對照](../.dev/specs/tests/internal-mvp.md#後端替換範圍)列出差異。比較兩種後端時，兩邊都傳 `--api`，核對輸出的 `API target`、各段 PASS、腳本數及退出碼。請直接用 `node` 傳參數，避免 npm 吸收 `--api`。選定執行檔後啟動失敗會終止測試。`npm test` 仍驗證整套 .NET 專案。啟動介面及開發順序見 [Rust 開發交接](../.dev/guides/rust-development.md)。
 
 ## 本機效能量測
 

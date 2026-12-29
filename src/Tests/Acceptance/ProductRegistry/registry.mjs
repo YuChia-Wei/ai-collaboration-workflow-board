@@ -1,80 +1,27 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
+import { checkRegistry, registryClient } from "../../Conformance/ProductRegistry/http.mjs";
+import history from "../../Conformance/ProductRegistry/rename-recovery.json" with { type: "json" };
 
 const scratch = process.env.BOARD_BROWSER_SCRATCH || tmpdir();
 await mkdir(scratch, { recursive: true });
 const fixture = await mkdtemp(join(scratch, "registry-"));
 const options = { port: 0, database: join(fixture, "board.sqlite") };
-const id = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 let board, browser;
 
-async function request(path, body) {
-  const options = body ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
-  const response = await fetch(board.url + "/api/local/products" + path, options);
-  return { status: response.status, body: await response.json().catch(() => null) };
-}
-
-function change(name, expectedRevision) {
-  return { name, expectedRevision, operationId: crypto.randomUUID() };
+async function start() {
+  await board?.stop();
+  board = await startBoard(options);
+  return board;
 }
 
 try {
-  board = await startBoard(options);
-  assert.deepEqual((await request("")).body, { items: [], nextCursor: null });
-  const create = change(" 登錄產品 ", 0);
-  const accepted = await request("/" + id(2), create);
-  assert.equal(accepted.status, 200);
-  assert.deepEqual(accepted.body.product, { id: id(2), name: "登錄產品", revision: 1 });
-  assert.deepEqual(await request("/" + id(2), create), accepted);
-  assert.equal((await request("/" + id(2), { ...create, name: "變更請求" })).body.error, "operation_payload_conflict");
-  assert.equal((await request("/" + id(1) + "/operations/" + create.operationId)).status, 404);
-  assert.equal((await request("/" + id(9))).status, 404);
-  assert.equal((await request("/" + id(9), change("   ", 0))).status, 400);
-  assert.equal((await request("/" + id(9), change("本".repeat(161), 0))).status, 400);
-  const missing = change("查無產品", 1);
-  assert.equal((await request("/" + id(9) + "/name", missing)).status, 404);
-  assert.equal((await request("/" + id(9) + "/operations/" + missing.operationId)).body.error, "product_not_found");
-
-  for (const number of [3, 1]) {
-    const data = await request("/" + id(number), change("登錄產品", 0));
-    assert.equal(data.status, 200);
-  }
-  const firstPage = (await request("?limit=2")).body;
-  assert.deepEqual(firstPage.items.map(p => p.id), [id(1), id(2)]);
-  assert.ok(firstPage.nextCursor);
-  assert.equal((await request("?limit=1&cursor=" + firstPage.nextCursor)).status, 400);
-  assert.equal((await request("?limit=0")).status, 400);
-  assert.equal((await request("?limit=101")).status, 400);
-  assert.equal((await request("?cursor=" + crypto.randomUUID())).status, 400);
-  const lastPage = (await request("?limit=2&cursor=" + firstPage.nextCursor)).body;
-  assert.deepEqual(lastPage.items.map(p => p.id), [id(3)]);
-  assert.equal(lastPage.nextCursor, null);
-
-  const edits = [change("第一個名稱", 1), change("第二個名稱", 1)];
-  const results = await Promise.all(edits.map(cmd => request("/" + id(2) + "/name", cmd)));
-  assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
-  const won = results.find(r => r.body.accepted).body;
-  const lost = results.find(r => !r.body.accepted).body;
-  assert.equal(won.revision, 2);
-  assert.equal(lost.revision, 2);
-  assert.equal(lost.error, "revision_conflict");
-  assert.deepEqual((await request("/" + id(2))).body, won.product);
-  assert.deepEqual((await request("/" + id(1))).body, { id: id(1), name: "登錄產品", revision: 1 });
-
-  await board.stop();
-  board = await startBoard(options);
-  for (const [index, original] of results.entries()) {
-    const stored = await request("/" + id(2) + "/operations/" + edits[index].operationId);
-    assert.equal(stored.status, 200);
-    assert.deepEqual(stored.body, original.body);
-    assert.deepEqual(await request("/" + id(2) + "/name", edits[index]), original);
-  }
-  assert.deepEqual((await request("/" + id(2), create)).body, accepted.body);
-  assert.deepEqual((await request("/" + id(2))).body, won.product);
+  await checkRegistry(start);
+  const request = registryClient(board);
 
   browser = await chromium.launch(process.env.BOARD_BROWSER_PATH
     ? { executablePath: process.env.BOARD_BROWSER_PATH }
@@ -140,7 +87,7 @@ try {
     assert.equal(result.status(), 200);
     // A reply for a different operation cannot settle this rename.
     await route.fulfill({ status: 409, json: {
-      productId: id(2), operationId: crypto.randomUUID(),
+      productId: history.target, operationId: crypto.randomUUID(),
       accepted: false, revision: 1, error: "revision_conflict",
     } });
   }, { times: 1 });
@@ -168,11 +115,11 @@ try {
   assert.equal((await request("/" + productId)).body.revision, 2);
   await page.getByRole("button", {name:/切換產品/}).click();
   await page.getByLabel("搜尋關鍵字").fill("登錄產品");
-  await page.getByRole("dialog").getByText(id(3), {exact:true}).waitFor();
+  await page.getByRole("dialog").getByText(history.peers[0], {exact:true}).waitFor();
   assert.equal(await page.getByRole("dialog").getByRole("link",{name:/登錄產品/}).count(), 2);
-  await page.getByRole("dialog").getByRole("link", {name:"登錄產品 " + id(1),exact:true}).click();
+  await page.getByRole("dialog").getByRole("link", {name:"登錄產品 " + history.peers[1],exact:true}).click();
   await page.getByRole("heading", {name:"登錄產品",exact:true}).waitFor();
-  assert.equal(new URL(page.url()).hash, "#" + id(1));
+  assert.equal(new URL(page.url()).hash, "#" + history.peers[1]);
   await page.setViewportSize({width:390,height:844});
   await page.getByRole("button", {name:"開啟導覽"}).click();
   await page.getByRole("dialog").getByRole("link", {name:"工作首頁"}).click();
@@ -203,5 +150,8 @@ try {
   console.log("PASS product registration, bounded catalog, revision conflict, receipts across restart, browser rename recovery and bookmark");
 } finally {
   try { await browser?.close(); }
-  finally { await board?.stop(); }
+  finally {
+    await board?.stop();
+    await rm(fixture, { recursive: true, force: true });
+  }
 }

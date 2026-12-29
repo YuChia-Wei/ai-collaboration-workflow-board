@@ -4,6 +4,10 @@
 
 ## 目前優先驗證的方向
 
+**兩組獨立對照。** .NET 桌面基礎版建立後，下一步以 Rust 開發原生桌面（核心與 UI）及 Web API。用[同一批業務案例](../../specs/tests/product-registry-conformance.test-spec.md)核對兩個版本，再依[開發交接](../../guides/rust-development.md)比較。初次比較保留 .NET 核心，避免先把兩端都換成 Rust 規則而無法區分實作差異。
+
+## 先前評估與保留選項
+
 **2026-12-29 更新**　開發順序改為先完成跨平台 .NET 與 SQLite 桌面基礎版，取得可以重跑的效能基準，後續再評估 Rust 及共用領域。下列技術方案均保留供比較，並收錄[操作、跨語言與部署補圖](desktop-supplement.md)。
 
 **本機效能與記憶體效率優先。** 以 Rust 實作原生桌面、同程序業務核心與獨立本機庫，先評估 SQLite。桌面也評估連到遠端 .NET Web API，與 React 共用服務。斷網時本機資料仍可操作。遠端連線與雙向同步分開決策。自行維護的應用程式碼盡量限於 Rust、.NET 和 React 前端，macOS 先驗 Rust 直接呼叫 AppKit。原先的 Swift 適配方案保留作比較。
@@ -18,7 +22,7 @@
 | 前期比較了哪些技術和效能資料 | [桌面四案與 Rust Web API](desktop-options.md) | [A01–A04](desktop-atlas.html#A01) · [C01–C03](desktop-atlas.html#C01) |
 | 如何在單一程序沿用 .NET 核心 | [跨語言呼叫、交易與外部工具](desktop-interop.md) | [B01–B12](desktop-atlas.html#B01) |
 
-下文保留原始評估與交付順序。既有[桌面開發規格](../../specs/desktop/rust.spec.md)的 macOS Swift 介面仍是舊提案。若改採直接呼叫 AppKit，需在實作前對齊規格與平台驗收，保留主執行緒、資源釋放與過期回覆檢查。未核定新框架、遠端同步、資料庫或 Gateway。
+下文保留原始評估與交付順序。現行範圍以[桌面開發規格](../../specs/desktop/rust.spec.md)為準。Swift 與 .NET 呼叫 Rust 的選項留供後續比較。尚未指定 UI 框架、遠端同步、資料庫或 Gateway 替換方案。
 
 **建議先把 .NET 本機版作為共同驗收基準。若啟動 Rust 開發，先驗證原生雙視窗、版本衝突和中斷復原，再決定是否擴大功能。** 初步判斷有可行的技術路徑。尚無 Board 的 Rust 產品程式、桌面安裝包或跨平台實測。已有獨立的 .NET 與 Rust 呼叫成本量測。這份提案不變更現行 [.NET 架構](../board-architecture.md)。
 

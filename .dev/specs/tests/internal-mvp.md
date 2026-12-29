@@ -16,7 +16,20 @@ dotnet test --project Tests/WorkflowCollaboration/WorkflowCollaboration.Tests/Wo
 
 [Web 驗收情境](board-web/browser.test-spec.md)列出畫面操作、預期結果及[仍須另驗的變體](board-web/browser.test-spec.md#測試入口與尚待核對的變體)。例如 320 像素寬的來源副本空清單已有腳本，載有資料的窄版仍需另驗。
 
+## 後端替換範圍
+
+[整批入口](../../../src/Tests/Acceptance/run.mjs)預設執行直接 HTTP 加上原有 14 支驗收。傳入 [`--api`](../../../src/README.md#跨實作驗收)時，直接 HTTP 與原有 12 支共用指定執行檔，包含各腳本中的重啟。每支仍使用自己的測試資料與權限。下表按 `src/Tests/` 下的入口分類，未將輔助檔另算一次。
+
+| 範圍 | 腳本 | 判讀 |
+| --- | --- | --- |
+| 直接後端（1） | `Conformance/ProductRegistry/run.mjs` | 只需後端與 Node，未經 YARP 或 UI。 |
+| 登錄、規劃與交付（6） | `Acceptance/` 下的 `ProductRegistry/registry.mjs`、`ProductBacklog/` 內的 `backlog.mjs`、`browser.mjs`、`status-board.mjs`、`calendar-browser.mjs` 及 `Delivery/browser.mjs` | 保留 YARP 和現有前端。依案例切換規劃與唯讀身分，或模擬回應遺失。 |
+| 入口、工作流與來源（6） | `Acceptance/` 下的 `Board/smoke.mjs`、`Board/clients.mjs`、`Board/core.mjs`、`Board/service-integration.mjs`、`WorkflowCollaboration/browser.mjs`、`SourceArchive/browser.mjs` | 依案例驗證 Gateway、現有客戶端、授權綁定、固定來源或 MCP。單項通過只支持該入口。 |
+| 只適用現有 .NET 儲存（2） | [Board/mcp-http.mjs](../../../src/Tests/Acceptance/Board/mcp-http.mjs)、[WorkRecords/gateway.mjs](../../../src/Tests/Acceptance/WorkRecords/gateway.mjs) | 直接對 SQLite 內部表建立觸發器，後者也啟動 .NET 客戶端。整批替換時列明排除，單獨指定替換時拒絕。其餘 13 支通過不能代替這兩支的故障及復原證據。 |
+
 ## 登錄、待辦與交付
+
+[PR-01～03](product-registry-conformance.test-spec.md) 以同一份操作歷史檢查桌面與 Web API。桌面工作區由方案測試執行，直接 HTTP 與經 YARP 的驗收由 `test:acceptance` 執行。單獨替換後端見[跨實作驗收](../../../src/README.md#跨實作驗收)。
 
 [產品登錄瀏覽器案例](../../../src/Tests/Acceptance/ProductRegistry/registry.mjs)依 [FT-U05](board-web/browser.test-spec.md#ft-u05) 檢查同名產品切換、窄版導覽、從新產品直接建立無關聯草稿及從最近開啟返回。依 [FT-U06](board-web/browser.test-spec.md#ft-u06) 檢查搜尋關閉後的焦點、選字跨出視窗、點遮罩保留編輯及回條未確認時的改名鎖定。[跨產品情境](../../../src/Tests/Acceptance/Board/core.mjs)核對部分讀取、待決篩選及搜尋直達連結。[待辦操作](../../../src/Tests/Acceptance/ProductBacklog/browser.mjs)涵蓋規劃入口、父子卡、排期及前進返回。協作與交付的真實提交、未確認回覆及復原仍分別驗證。
 

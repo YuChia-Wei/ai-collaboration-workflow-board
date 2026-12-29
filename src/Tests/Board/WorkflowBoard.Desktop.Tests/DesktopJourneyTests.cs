@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
+using ProductRegistry.Applications;
 using Xunit;
 
 namespace WorkflowBoard.Desktop.Tests;
@@ -63,6 +64,7 @@ public sealed partial class DesktopJourneyTests
                 Assert.Equal("週末門診", Assert.Single(snapshot.Backlog.Items).Title);
                 Assert.Equal(2, snapshot.Backlog.Revision);
                 await ExerciseTwoWindowsAsync(reopened, product.Id);
+                await ExerciseSameNameSwitchAsync(reopened, product.Id);
                 await ExerciseSampleAsync();
                 await ExerciseSprintScheduleAsync();
                 await ExerciseFeaturesAsync();
@@ -123,6 +125,33 @@ public sealed partial class DesktopJourneyTests
         Assert.Equal(4, merged.Backlog.Revision);
         a.Close();
         b.Close();
+    }
+
+    private static async Task ExerciseSameNameSwitchAsync(DesktopWorkspace workspace, Guid originalId)
+    {
+        var window = new MainWindow(workspace);
+        window.Show();
+        try
+        {
+            await Until(() => Find<ListBox>(window, "BacklogList")?.ItemCount == 1);
+            var catalog = Widget<ListBox>(window, "Products");
+            var original = Assert.IsType<ProductSummary>(catalog.SelectedItem);
+            Assert.Equal(originalId, original.Id);
+
+            await WhenSubmitting(window, "NewProduct", "ProductName", original.Name);
+            await Until(() => catalog.ItemCount == 2 && Find<ListBox>(window, "BacklogList")?.ItemCount == 0);
+            var other = Assert.IsType<ProductSummary>(catalog.SelectedItem);
+            Assert.Equal(original.Name, other.Name);
+            Assert.NotEqual(original.Id, other.Id);
+
+            catalog.SelectedItem = catalog.Items.OfType<ProductSummary>().Single(item => item.Id == originalId);
+            await Until(() => Find<ListBox>(window, "BacklogList")?.ItemCount == 1);
+            await Until(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "合併兩個視窗的內容"));
+            catalog.SelectedItem = other;
+            await Until(() => Find<ListBox>(window, "BacklogList")?.ItemCount == 0);
+            Assert.Empty((await workspace.ReadAsync(other.Id)).Backlog.Items);
+        }
+        finally { window.Close(); }
     }
 
     private static void Click(Window window, string id) =>

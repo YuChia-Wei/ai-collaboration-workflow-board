@@ -5,7 +5,7 @@ import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {DatabaseSync} from "node:sqlite";
 import {join} from "node:path";
-import {startBoard} from "../../../Tooling/Local/run.mjs";
+import { startReferenceBoard as startBoard } from "../board.mjs";
 import {productTools} from "../../../Clients/WorkflowBoard.Cli/product-tools.mjs";
 import examples from "../../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
 import replicas from "../../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};

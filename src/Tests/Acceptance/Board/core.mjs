@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 import examples from "../../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
 import replicaExamples from "../../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 
