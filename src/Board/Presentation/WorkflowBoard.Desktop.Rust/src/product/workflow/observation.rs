@@ -133,7 +133,14 @@ impl ObservationForm {
                         if ui
                             .selectable_label(
                                 self.selected == Some(i),
-                                format!("{} · {}", i + 1, item.title),
+                                format!(
+                                    "{} · {} / {} #{} · {}",
+                                    i + 1,
+                                    item.repository_id,
+                                    item.issue_id,
+                                    item.number,
+                                    item.title
+                                ),
                             )
                             .clicked()
                         {
@@ -152,8 +159,9 @@ impl ObservationForm {
             field(&mut cols[1], "議題識別碼", &mut row.issue_id);
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("議題編號");
-            ui.add(egui::DragValue::new(&mut row.number).range(1..=9_007_199_254_740_991_i64));
+            let label = ui.label("議題編號");
+            ui.add(egui::DragValue::new(&mut row.number).range(1..=9_007_199_254_740_991_i64))
+                .labelled_by(label.id);
             pick(
                 ui,
                 &mut row.issue_state,
@@ -177,6 +185,25 @@ impl ObservationForm {
             self.select((!self.data.pbis.is_empty()).then_some(0));
         }
     }
+    fn review_rows(&self, ui: &mut Ui) {
+        ScrollArea::vertical()
+            .id_salt("observation-review")
+            .max_height(250.)
+            .show(ui, |ui| {
+                for p in &self.data.pbis {
+                    ui.label(format!(
+                        "{} / {} #{} · {} · {} · {}",
+                        p.repository_id,
+                        p.issue_id,
+                        p.number,
+                        p.title,
+                        p.source_version,
+                        p.issue_state
+                    ));
+                    tag(ui, &p.observed_at);
+                }
+            });
+    }
     pub(super) fn show(&mut self, ui: &mut Ui, data: &PlanningSnapshot) -> Option<Intent> {
         ui.heading("更新外部觀察");
         ui.label("將替換整份觀察清單。請保留仍要參考的項目，已固定的工作流不受影響。");
@@ -184,12 +211,7 @@ impl ObservationForm {
             ui.strong("其他視窗已更新清單");
             catalog(ui, &data.catalog);
             ui.label("目前的草稿");
-            for p in &self.data.pbis {
-                ui.label(format!(
-                    "{} · {} · {}",
-                    p.repository_id, p.title, p.source_version
-                ));
-            }
+            self.review_rows(ui);
             if ui.button("捨棄草稿，載入最新清單").clicked() {
                 *self = Self::new(&data.catalog);
             }
@@ -202,13 +224,7 @@ impl ObservationForm {
                 self.data.pbis.len(),
                 self.revision
             ));
-            for p in &self.data.pbis {
-                ui.label(format!(
-                    "{} / {} #{} · {} · {} · {}",
-                    p.repository_id, p.issue_id, p.number, p.title, p.source_version, p.issue_state
-                ));
-                tag(ui, &p.observed_at);
-            }
+            self.review_rows(ui);
             if ui.add(primary("確認替換清單")).clicked() {
                 return Some(Intent::Observe(Operation {
                     product_id: data.product.id,

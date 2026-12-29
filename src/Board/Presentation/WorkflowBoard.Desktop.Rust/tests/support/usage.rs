@@ -358,6 +358,68 @@ pub fn check_delivery(path: &Path, id: Uuid) {
     assert!(work.intents(id).unwrap().is_empty());
 }
 
+pub fn same_number_in_two_repositories<C: Controls>(ui: &mut C) {
+    ui.click("工作流與觀察");
+    ui.click("更新外部觀察");
+    for repo in ["hospital", "network"] {
+        if repo == "network" {
+            ui.click("新增項目");
+        }
+        ui.input("倉庫識別碼", repo);
+        ui.input("議題識別碼", "saturday");
+        let field = ui.field("議題編號");
+        ui.frame(vec![Event::AccessKitActionRequest(ActionRequest {
+            target: field,
+            action: Action::SetValue,
+            data: Some(egui::accesskit::ActionData::NumericValue(12.0)),
+        })]);
+        ui.frame(vec![]);
+        let spinner = ui.nodes().iter().find(|(id, _)| *id == field).unwrap();
+        assert_eq!(spinner.1.numeric_value(), Some(12.0));
+        ui.input("議題標題", "假日輪班");
+        ui.input("來源版本", "v1");
+        if repo == "network" {
+            ui.button("關閉");
+        }
+        ui.click("與本次清單同時觀察");
+    }
+    ui.click("核對清單");
+    ui.sees("hospital / saturday #12 · 假日輪班 · v1 · open");
+    ui.sees("network / saturday #12 · 假日輪班 · v1 · closed");
+    ui.click("確認替換清單");
+    ui.sees("部分 · 2 筆可見，總數未確認");
+    ui.click("建立工作流");
+    ui.input("工作名稱", "核對假日輪班");
+    ui.input("目的", "比對兩份公告");
+    ui.search("搜尋來源與標題", "#12");
+    for label in [
+        "觀察 · hospital / saturday #12",
+        "觀察 · network / saturday #12",
+    ] {
+        let option = ui.locate(label, |n| n.role() == Role::CheckBox);
+        ui.act(option, Action::Click);
+    }
+    ui.sees("已選 2 / 30");
+    ui.click("核對所選版本");
+    ui.sees("核對選取的 2 項");
+    ui.click("確認建立工作流");
+    ui.sees("已固定 2 項");
+    for (message, visible) in [
+        ("部分 · 1 項 · 取代修訂 1", "部分 · 1 筆可見，總數未確認"),
+        ("部分 · 0 項 · 取代修訂 2", "部分 · 0 筆可見，總數未確認"),
+    ] {
+        ui.click("更新外部觀察");
+        ui.click("從本次清單移除");
+        ui.click("核對清單");
+        ui.sees(message);
+        ui.click("確認替換清單");
+        ui.sees(visible);
+        ui.sees("已固定 2 項");
+        ui.sees("觀察 · hospital / saturday #12");
+        ui.sees("觀察 · network / saturday #12");
+    }
+}
+
 pub fn sources(ui: &mut impl Controls) {
     let input = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
@@ -405,6 +467,31 @@ pub fn sources(ui: &mut impl Controls) {
 pub fn check_sources(path: &Path, id: Uuid) {
     let work = Workspace::open(path).unwrap();
     assert_eq!(work.versions(id).unwrap().len(), 2);
+    assert!(work.intents(id).unwrap().is_empty());
+}
+
+pub fn check_observations(path: &Path, id: Uuid) {
+    let work = Workspace::open(path).unwrap();
+    let snapshot = work.snapshot(id).unwrap();
+    assert_eq!(snapshot.catalog.revision, 3);
+    assert_eq!(snapshot.catalog.observation.coverage, "partial");
+    assert!(snapshot.catalog.observation.pbis.is_empty());
+    assert_eq!(snapshot.plan.backlog.revision, 1);
+    assert_eq!(snapshot.plan.backlog.items[0].status, "open");
+    assert_eq!(snapshot.workflows.len(), 1);
+    let flow = &snapshot.workflows[0];
+    assert_eq!(flow["revision"], 1);
+    assert_eq!(flow["pbis"], flow["history"][0]["pbis"]);
+    let pinned = flow["pbis"].as_array().unwrap();
+    assert_eq!(pinned.len(), 2);
+    for (repo, state) in [("hospital", "open"), ("network", "closed")] {
+        let p = pinned.iter().find(|p| p["repository_id"] == repo).unwrap();
+        assert_eq!(p["issue_id"], "saturday");
+        assert_eq!(p["number"], 12);
+        assert_eq!(p["source_version"], "v1");
+        assert_eq!(p["issue_state"], state);
+        assert_eq!(p["title"], "假日輪班");
+    }
     assert!(work.intents(id).unwrap().is_empty());
 }
 

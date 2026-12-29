@@ -1005,6 +1005,17 @@ fn a_verified_export_can_be_previewed_cancelled_then_restored_before_saving_the_
 }
 
 #[test]
+fn partial_observations_keep_both_pinned_issues_and_the_open_local_card() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    usage::same_number_in_two_repositories(&mut ui);
+    drop(ui);
+    drop(worker);
+    usage::check_observations(dir.path(), id);
+}
+
+#[test]
 fn local_versions_pin_projected_tasks_and_keep_the_original_even_if_another_version_exists() {
     let (dir, work, id) = fixture();
     let worker = Worker::start(work);

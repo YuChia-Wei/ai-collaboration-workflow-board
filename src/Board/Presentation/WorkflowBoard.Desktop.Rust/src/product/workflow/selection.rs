@@ -15,11 +15,15 @@ impl Pinned {
             origin: format!("本機 · {}", id.chars().take(8).collect::<String>()),
         }
     }
-    fn external(repo: &str, id: &str, title: &str, version: &str) -> Self {
+    fn external(repo: &str, id: &str, number: Option<i64>, title: &str, version: &str) -> Self {
+        let mut origin = format!("觀察 · {repo} / {id}");
+        if let Some(n) = number {
+            origin.push_str(&format!(" #{n}"));
+        }
         Self {
             key: json!({"repository_id":repo,"issue_id":id,"source_version":version}),
             title: title.into(),
-            origin: format!("觀察 · {repo} / {id}"),
+            origin,
         }
     }
     pub(super) fn saved(item: &Value) -> Self {
@@ -31,6 +35,7 @@ impl Pinned {
             Self::external(
                 text(&item["repository_id"]),
                 text(&item["issue_id"]),
+                item["number"].as_i64(),
                 title,
                 version,
             )
@@ -221,6 +226,7 @@ impl Links {
                             Pinned::external(
                                 &p.repository_id,
                                 &p.issue_id,
+                                Some(p.number),
                                 &p.title,
                                 &p.source_version,
                             ),

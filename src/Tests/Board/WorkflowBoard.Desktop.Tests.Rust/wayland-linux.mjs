@@ -95,7 +95,7 @@ try {
   exercise(test, "window_check", 2);
   exercise(test, "registry_check", 2);
   exercise(test, "selection_window", 2);
-  exercise(test, "usage_check", 4);
+  exercise(test, "usage_check", 5);
   exercise(test, "viewport_lifetime", 33, "--workspace", "32");
   assert.equal(compositor.exitCode, null);
 } finally {
