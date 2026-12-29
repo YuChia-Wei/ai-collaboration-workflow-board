@@ -14,7 +14,6 @@ pub(super) fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 
 pub struct Session {
     board: Board,
-    _lock: File,
 }
 
 impl Session {
@@ -26,8 +25,38 @@ impl Session {
             builder.mode(0o700);
         }
         builder.recursive(true).create(dir)?;
+        let dir_info = fs::symlink_metadata(dir)?;
+        if !dir_info.is_dir() {
+            return Err(OpenError::Unsupported);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if dir_info.uid() != rustix::process::geteuid().as_raw() || dir_info.mode() & 0o022 != 0
+            {
+                return Err(OpenError::Unsupported);
+            }
+        }
         let lock_path = dir.join("workflow-rust.lock");
         let db_path = dir.join("desktop-rust.sqlite");
+        for path in [&lock_path, &db_path] {
+            match fs::symlink_metadata(path) {
+                Ok(info) if !info.is_file() => return Err(OpenError::Unsupported),
+                Ok(info) => {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::MetadataExt;
+                        if info.uid() != rustix::process::geteuid().as_raw() || info.nlink() != 1 {
+                            return Err(OpenError::Unsupported);
+                        }
+                    }
+                    #[cfg(not(unix))]
+                    let _ = info;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.into()),
+            }
+        }
         if !lock_path.try_exists()? && fs::read_dir(dir)?.next().is_some() {
             return Err(OpenError::Unsupported);
         }
@@ -41,15 +70,34 @@ impl Session {
             fs::TryLockError::WouldBlock => OpenError::Busy,
             fs::TryLockError::Error(e) => OpenError::File(e),
         })?;
-        if lock.metadata()?.len() != 0 && !db_path.is_file() {
-            return Err(OpenError::Unsupported);
+        let first = lock.metadata()?.len() == 0;
+        if !first {
+            use std::io::Read;
+            let mut marker = [0u8];
+            if lock.metadata()?.len() != 1
+                || (&lock).read_exact(&mut marker).is_err()
+                || marker != [0]
+                || !db_path.is_file()
+                || db_path.metadata()?.len() < 100
+            {
+                return Err(OpenError::Unsupported);
+            }
         }
-        let board = Board::open(&db_path, Space::Desktop)?;
-        if lock.metadata()?.len() == 0 {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if dir_info.permissions().mode() & 0o077 != 0 {
+                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+            }
+        }
+        let mut board = Board::open(&db_path, Space::Desktop)?;
+        if first {
             lock.set_len(1)?;
             lock.sync_all()?
         }
-        Ok(Self { board, _lock: lock })
+        // Clones retained by background jobs must not outlive the exclusive lease.
+        board.desktop_lock = Some(std::sync::Arc::new(lock));
+        Ok(Self { board })
     }
 
     pub fn board(&self) -> &Board {

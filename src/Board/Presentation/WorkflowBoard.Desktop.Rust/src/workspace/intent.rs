@@ -1,0 +1,333 @@
+use super::{Error, OpenError, Result, Workspace};
+use board_composition::{
+    Operation, PlanningSnapshot,
+    collaboration::{self, Access},
+    delivery::{self, ItemDelivery},
+    source_archive,
+    source_observation::Observation,
+    work_records,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+/// Only the operating system account owning this workspace can act as its local owner.
+/// A namespace selects data. It never grants a second identity or an approval role.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum RecordSet {
+    #[default]
+    Human,
+    Portable(String),
+}
+
+impl RecordSet {
+    pub(super) fn access(&self, id: Uuid) -> Result<work_records::Access> {
+        match self {
+            Self::Human => Ok(work_records::Access::personal(id)),
+            Self::Portable(ns) if board_wire::identifier(ns) => Ok(work_records::Access {
+                product: id,
+                human: false,
+                namespace: ns.clone(),
+                principal: "desktop-owner".into(),
+                roles: vec!["read".into(), "write".into(), "export".into()],
+            }),
+            _ => Err(board_wire::Fault::invalid("invalid_namespace").into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum Intent {
+    Observe(Operation<Observation>),
+    Deliver(Operation<delivery::Change>),
+    Link {
+        product: Uuid,
+        workflow: String,
+        operation: String,
+        payload: Value,
+    },
+    Collaborate(Value),
+    Record {
+        product: Uuid,
+        set: RecordSet,
+        body: Value,
+    },
+    Replica(Value),
+}
+
+struct Key {
+    product: Uuid,
+    group: String,
+    operation: String,
+}
+
+impl Key {
+    fn scope(&self) -> String {
+        format!("local-owner/work/v1/{}/{}", self.product, self.group)
+    }
+    fn owned<C>(op: &Operation<C>, group: &str) -> Result<Self> {
+        if op.actor != "local-owner" || op.operation_id.is_nil() || op.expected_revision < 0 {
+            return Err(Error::Mismatch);
+        }
+        Ok(Self {
+            product: op.product_id,
+            group: group.into(),
+            operation: op.operation_id.to_string(),
+        })
+    }
+}
+
+impl Intent {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Observe(_) => "外部觀察",
+            Self::Deliver(_) => "交付追蹤",
+            Self::Link { .. } => "需求關聯",
+            Self::Collaborate(_) => "工作流",
+            Self::Record {
+                set: RecordSet::Human,
+                ..
+            } => "人工紀錄",
+            Self::Record { .. } => "可攜紀錄",
+            Self::Replica(_) => "來源副本",
+        }
+    }
+    fn command<'a>(&self, access: &'a Access) -> Result<collaboration::Command<'a>> {
+        let cmd = match self {
+            Self::Link {
+                product,
+                workflow,
+                operation,
+                payload,
+            } => collaboration::Command::plan(
+                *product,
+                workflow,
+                operation,
+                payload.clone(),
+                access,
+            )?,
+            Self::Collaborate(body) => collaboration::Command::parse(body.clone(), access)?,
+            _ => return Err(Error::Mismatch),
+        };
+        if cmd.project {
+            return Err(Error::Mismatch);
+        }
+        Ok(cmd)
+    }
+    fn key(&self) -> Result<Key> {
+        let key = match self {
+            Self::Observe(op) => Key::owned(op, "catalog")?,
+            Self::Deliver(op) => Key::owned(op, "delivery")?,
+            Self::Link { .. } | Self::Collaborate(_) => {
+                let authority = Access::local(true);
+                let cmd = self.command(&authority)?;
+                Key {
+                    product: cmd.id,
+                    group: "workflow".into(),
+                    operation: cmd.operation().into(),
+                }
+            }
+            Self::Record { product, set, body } => {
+                let a = set.access(*product)?;
+                let cmd = work_records::Command::prepare(&a, body)?;
+                Key {
+                    product: *product,
+                    group: format!("records/{}", a.scope()),
+                    operation: cmd.operation.into(),
+                }
+            }
+            Self::Replica(req) => {
+                let parsed = source_archive::Request::parse(req, false)?;
+                let source_archive::Operation::Command(cmd) = parsed.operation else {
+                    return Err(Error::Mismatch);
+                };
+                Key {
+                    product: parsed.project,
+                    group: "replica".into(),
+                    operation: cmd.id.into(),
+                }
+            }
+        };
+        if key.product.is_nil() {
+            return Err(Error::Mismatch);
+        }
+        Ok(key)
+    }
+    pub fn target(&self) -> Result<(Uuid, String)> {
+        let key = self.key()?;
+        Ok((key.product, key.operation))
+    }
+    fn serialize(&self) -> Result<String> {
+        serde_json::to_string(self).map_err(|_| Error::Mismatch)
+    }
+}
+
+impl Workspace {
+    pub fn snapshot(&self, id: Uuid) -> Result<PlanningSnapshot> {
+        Ok(self.session.board().snapshot(id, &Access::local(true))?)
+    }
+    pub fn item_delivery(
+        &self,
+        id: Uuid,
+        item: Uuid,
+        recipient: Option<&str>,
+        env: Option<&str>,
+    ) -> Result<ItemDelivery> {
+        Ok(self
+            .session
+            .board()
+            .item_delivery(id, item, recipient, env)?)
+    }
+    pub fn query(&self, request: &Value) -> Result<Value> {
+        Ok(self.session.board().query(request, &Access::local(true))?)
+    }
+    pub fn replica(&self, request: &Value) -> Result<Value> {
+        Ok(self
+            .session
+            .board()
+            .replica(request, true, &Access::local(true))?)
+    }
+    pub fn records(&self, id: Uuid, set: &RecordSet) -> Result<Vec<Value>> {
+        Ok(self.session.board().records(&set.access(id)?).list()?)
+    }
+    pub fn record_context(&self, id: Uuid, set: &RecordSet, workflow: &str) -> Result<Value> {
+        Ok(self
+            .session
+            .board()
+            .records(&set.access(id)?)
+            .context(workflow)?)
+    }
+    pub fn record_document(
+        &self,
+        id: Uuid,
+        set: &RecordSet,
+        workflow: &str,
+        document: &str,
+        revision: i32,
+    ) -> Result<Value> {
+        Ok(self
+            .session
+            .board()
+            .records(&set.access(id)?)
+            .document(workflow, document, revision)?)
+    }
+
+    pub fn intents(&self, id: Uuid) -> Result<Vec<Intent>> {
+        let prefix = format!("local-owner/work/v1/{id}/");
+        self.session
+            .pending()?
+            .into_iter()
+            .filter(|(s, _, _)| s.starts_with(&prefix))
+            .map(|(scope, operation, body)| {
+                let intent: Intent = serde_json::from_str(&body).map_err(|_| Error::Mismatch)?;
+                let key = intent.key()?;
+                if key.scope() != scope || key.operation != operation || intent.serialize()? != body
+                {
+                    return Err(Error::Mismatch);
+                }
+                Ok(intent)
+            })
+            .collect()
+    }
+
+    /// Persist separately so a crash before the business transaction can be distinguished
+    /// from a committed change with a lost notification.
+    pub fn stage(&self, intent: &Intent) -> Result<()> {
+        let key = intent.key()?;
+        if !self
+            .session
+            .remember(&key.scope(), &key.operation, &intent.serialize()?)?
+        {
+            return Err(OpenError::Conflict("operation_payload_conflict").into());
+        }
+        Ok(())
+    }
+    pub fn submit(&self, intent: &Intent) -> Result<Value> {
+        self.stage(intent)?;
+        let access = Access::local(true);
+        let board = self.session.board();
+        let result = match intent {
+            Intent::Observe(op) => board.replace_catalog(op).map(|r| json!(r)),
+            Intent::Deliver(op) => board.deliver(op).map(|r| json!(r)),
+            Intent::Link {
+                product,
+                workflow,
+                operation,
+                payload,
+            } => board.link(*product, workflow, operation, payload.clone(), &access),
+            Intent::Collaborate(body) => board.collaborate(body.clone(), &access),
+            Intent::Replica(body) => board.replica(body, false, &access),
+            Intent::Record { product, set, body } => board.record(&set.access(*product)?, body),
+        };
+        // Some protocols reject before creating any receipt. A storage fault or an
+        // authorization change is never proof of rejection.
+        match &result {
+            Err(OpenError::Invalid(_) | OpenError::Missing(_) | OpenError::Conflict(_)) => {
+                self.forget_intent(intent)?
+            }
+            Err(OpenError::Refused(f))
+                if matches!(
+                    f.category,
+                    "invalid" | "not_found" | "conflict" | "limit_exceeded" | "unsupported"
+                ) =>
+            {
+                self.forget_intent(intent)?
+            }
+            _ => (),
+        }
+        Ok(result?)
+    }
+    fn forget_intent(&self, intent: &Intent) -> Result<()> {
+        let key = intent.key()?;
+        Ok(self
+            .session
+            .forget(&key.scope(), &key.operation, &intent.serialize()?)?)
+    }
+    pub fn lookup(&self, intent: &Intent) -> Result<Option<Value>> {
+        let key = intent.key()?;
+        let board = self.session.board();
+        let access = Access::local(true);
+        let found = match intent {
+            Intent::Observe(op) => board.matching_observation(op)?.map(|r| json!(r)),
+            Intent::Deliver(op) => board.matching_delivery(op)?.map(|r| json!(r)),
+            Intent::Link { .. } | Intent::Collaborate(_) => {
+                board.command_receipt(&intent.command(&access)?)?
+            }
+            Intent::Record { product, set, body } => {
+                let a = set.access(*product)?;
+                let cmd = work_records::Command::prepare(&a, body)?;
+                board
+                    .records(&a)
+                    .receipt(cmd.operation)?
+                    .map(|r| cmd.replay(r))
+                    .transpose()?
+            }
+            Intent::Replica(body) => {
+                let response=self.replica(&json!({"service_contract_version":source_archive::PROFILE,"schema_version":"1.0",
+                    "project_ref":body["project_ref"],"query":"replica.operation.get","payload":{"operation_id":key.operation}}))?;
+                let r = response.get("receipt").cloned();
+                if let Some(ref saved) = r
+                    && (saved["project_ref"] != body["project_ref"]
+                        || saved["request_digest"]
+                            != source_archive::request_digest(body, &access.owner, &access.actor))
+                {
+                    return Err(Error::Mismatch);
+                }
+                r
+            }
+        };
+        if found
+            .as_ref()
+            .is_some_and(|r| r["operation_id"] != key.operation || !r["accepted"].is_boolean())
+        {
+            return Err(Error::Mismatch);
+        }
+        Ok(found)
+    }
+    pub fn acknowledge(&self, intent: &Intent, received: &Value) -> Result<()> {
+        if self.lookup(intent)?.as_ref() != Some(received) {
+            return Err(Error::Mismatch);
+        }
+        self.forget_intent(intent)
+    }
+}

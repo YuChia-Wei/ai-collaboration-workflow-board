@@ -85,19 +85,48 @@ fn project_row(product: Product) -> Value {
         "name":product.name,"revision":product.revision,"workflow_contract":PROFILE})
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanningSnapshot {
+    pub product: Product,
+    pub plan: crate::product_backlog::Plan,
+    pub catalog: Catalog,
+    pub delivery: delivery::Delivery,
+    pub workflows: Vec<Value>,
+}
+
 impl Board {
     pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
         self.database.read(|tx| overview(tx, id))
     }
     pub fn planning(&self, id: Uuid, access: &Access) -> Result<Value> {
+        let PlanningSnapshot {
+            product,
+            plan,
+            catalog,
+            delivery,
+            workflows,
+        } = self.snapshot(id, access)?;
+        Ok(
+            json!({"product":product,"catalog":catalog,"backlog":plan,"delivery":delivery,"workflows":workflows,"can_plan":access.can("plan")}),
+        )
+    }
+    pub fn snapshot(&self, id: Uuid, access: &Access) -> Result<PlanningSnapshot> {
         access.require("read")?;
-        self.database.read(|tx|{
-            let product=registry::find(tx,id).map_err(planning_error)?.ok_or(OpenError::Missing("找不到產品。"))?;
-            let catalog:Catalog=CATALOG.load(tx,id)?;
-            let plan=backlog::read(tx,id).map_err(planning_error)?;
-            let delivery:delivery::Delivery=DELIVERIES.load(tx,id)?;
-            let workflows=overview(tx,id)?;
-            Ok(json!({"product":product,"catalog":catalog,"backlog":plan,"delivery":delivery,"workflows":workflows,"can_plan":access.can("plan")}))
+        self.database.read(|tx| {
+            let product = registry::find(tx, id)
+                .map_err(planning_error)?
+                .ok_or(OpenError::Missing("找不到產品。"))?;
+            let catalog: Catalog = CATALOG.load(tx, id)?;
+            let plan = backlog::read(tx, id).map_err(planning_error)?;
+            let delivery: delivery::Delivery = DELIVERIES.load(tx, id)?;
+            let workflows = overview(tx, id)?;
+            Ok(PlanningSnapshot {
+                product,
+                plan,
+                catalog,
+                delivery,
+                workflows,
+            })
         })
     }
     pub fn overview(&self, id: Uuid, access: &Access) -> Result<Value> {
@@ -111,6 +140,25 @@ impl Board {
             })).collect();
             Ok(json!({"product_id":id,"workflow_count":workflows.len(),"active_workflows":active,
                 "catalog":{"revision":catalog.revision,"coverage":catalog.observation.coverage,"observed_at":catalog.observation.observed_at},"can_plan":access.can("plan")}))
+        })
+    }
+    pub fn command_receipt(&self, cmd: &Command<'_>) -> Result<Option<Value>> {
+        cmd.access.require("read")?;
+        self.database.read(|tx| {
+            let Some(saved) = collaboration_sqlite::receipt(tx, cmd.id, cmd.operation())? else {
+                return Ok(None);
+            };
+            if saved["request_digest"] != cmd.digest {
+                return Err(Fault::conflict("operation_payload_conflict").into());
+            }
+            if saved["operation_id"] != cmd.operation()
+                || !cmd.project
+                    && (saved["workflow_ref"] != cmd.request["workflow_ref"]
+                        || saved["actor"] != cmd.access.actor)
+            {
+                return Err(OpenError::Incomplete);
+            }
+            Ok(Some(saved))
         })
     }
     pub fn link(

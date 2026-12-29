@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+board-wire.workspace = true
 board-composition.workspace = true
 eframe = { workspace = true, optional = true }
 serde.workspace = true

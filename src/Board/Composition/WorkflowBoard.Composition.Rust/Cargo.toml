@@ -23,3 +23,6 @@ planning-sqlite.workspace = true
 sqlite-support.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

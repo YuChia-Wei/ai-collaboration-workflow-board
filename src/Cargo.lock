@@ -567,6 +567,7 @@ dependencies = [
  "product-planning",
  "records-sqlite",
  "rusqlite",
+ "rustix 1.1.7",
  "serde_json",
  "sources-sqlite",
  "sqlite-support",
@@ -579,6 +580,7 @@ name = "board-desktop"
 version = "0.1.0"
 dependencies = [
  "board-composition",
+ "board-wire",
  "chrono",
  "directories",
  "eframe",
@@ -935,6 +937,18 @@ name = "delivery-tests"
 version = "0.1.0"
 dependencies = [
  "board-composition",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
+name = "desktop-tests"
+version = "0.1.0"
+dependencies = [
+ "board-composition",
+ "board-desktop",
  "rusqlite",
  "serde_json",
  "tempfile",

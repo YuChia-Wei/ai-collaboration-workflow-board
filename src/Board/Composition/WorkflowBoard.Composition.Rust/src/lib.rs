@@ -7,6 +7,7 @@ pub fn fixed_catalog(path: Option<std::path::PathBuf>) -> FixedCatalog {
 }
 mod workflows;
 pub use collaboration;
+pub use workflows::PlanningSnapshot;
 pub mod desktop;
 pub use delivery;
 pub use work_records;
@@ -34,7 +35,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub struct Board {
     database: Database,
-    desktop: bool,
+    desktop_lock: Option<std::sync::Arc<std::fs::File>>,
 }
 impl Board {
     pub fn web(path: &Path) -> Result<Self, OpenError> {
@@ -53,14 +54,14 @@ impl Board {
         steps.push(sources_sqlite::source_archive::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
-            desktop: matches!(space, Space::Desktop),
+            desktop_lock: None,
         })
     }
     pub fn records<'a>(&'a self, access: &'a work_records::Access) -> records_sqlite::Records<'a> {
         records_sqlite::Records {
             database: &self.database,
             access,
-            desktop: self.desktop,
+            desktop: self.desktop_lock.is_some(),
         }
     }
     pub fn export_records(
@@ -95,6 +96,32 @@ impl Board {
     pub fn catalog_receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>, OpenError> {
         self.database
             .read(|tx| catalog::CATALOG.lookup(tx, id, op, None))
+    }
+    pub fn matching_observation(
+        &self,
+        op: &Operation<source_observation::Observation>,
+    ) -> Result<Option<Receipt>, OpenError> {
+        self.database.read(|tx| {
+            catalog::CATALOG.lookup(
+                tx,
+                op.product_id,
+                op.operation_id,
+                Some(&sqlite_support::snapshots::encode(op)?),
+            )
+        })
+    }
+    pub fn matching_delivery(
+        &self,
+        op: &Operation<delivery::Change>,
+    ) -> Result<Option<Receipt>, OpenError> {
+        self.database.read(|tx| {
+            delivery_sqlite::DELIVERIES.lookup(
+                tx,
+                op.product_id,
+                op.operation_id,
+                Some(&sqlite_support::snapshots::encode(op)?),
+            )
+        })
     }
     pub fn planning_receipt(
         &self,
