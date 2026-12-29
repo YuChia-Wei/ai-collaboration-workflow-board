@@ -1,4 +1,4 @@
-use crate::binding::Path;
+use crate::binding::{Guid, Path};
 use crate::{ApiResult, App, blocking, category_status};
 use axum::{
     Extension, Json, Router,
@@ -10,7 +10,6 @@ use axum::{
 use board_composition::collaboration::Access;
 use board_wire::{Fault, parse};
 use serde_json::{Value, json};
-use uuid::Uuid;
 
 pub(super) fn workflows() -> Router<App> {
     Router::new()
@@ -27,18 +26,18 @@ pub(super) fn routes() -> Router<App> {
 async fn planning(
     State(app): State<App>,
     Extension(access): Extension<Access>,
-    Path(id): Path<Uuid>,
+    Path(Guid(id)): Path<Guid>,
 ) -> ApiResult<Json<Value>> {
     blocking(move || Ok(Json(app.board.planning(id, &access)?))).await
 }
 async fn overview(
     State(app): State<App>,
     Extension(access): Extension<Access>,
-    Path(id): Path<Uuid>,
+    Path(Guid(id)): Path<Guid>,
 ) -> ApiResult<Json<Value>> {
     blocking(move || Ok(Json(app.board.overview(id, &access)?))).await
 }
-async fn list(State(app): State<App>, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+async fn list(State(app): State<App>, Path(Guid(id)): Path<Guid>) -> ApiResult<Json<Value>> {
     blocking(move || Ok(Json(json!({"items":app.board.workflows(id)?})))).await
 }
 pub(super) fn body(headers: &HeaderMap, bytes: Bytes) -> ApiResult<Value> {
@@ -72,7 +71,7 @@ type Reply = ApiResult<(StatusCode, Json<Value>)>;
 async fn plan(
     State(app): State<App>,
     Extension(access): Extension<Access>,
-    Path((id, workflow, op)): Path<(Uuid, String, String)>,
+    Path((Guid(id), workflow, op)): Path<(Guid, String, String)>,
     headers: HeaderMap,
     bytes: Bytes,
 ) -> Reply {

@@ -1,7 +1,7 @@
 use crate::{ApiResult, App, Failure};
 use axum::{
     Extension, Json,
-    extract::{MatchedPath, Request, State},
+    extract::{MatchedPath, OriginalUri, Request, State},
     http::{HeaderMap, Method, StatusCode},
     middleware::Next,
     response::Response,
@@ -142,8 +142,15 @@ pub(super) async fn authorize(
     } else {
         app.bindings.resolve(request.headers(), app.planner)?
     };
+    // Endpoint routing ignores a final slash. The reference permission check
+    // compares the original path, including that slash, for POST exceptions.
+    let exact = !request
+        .extensions()
+        .get::<OriginalUri>()
+        .is_some_and(|uri| uri.path().ends_with('/'));
     let read = matches!(*request.method(), Method::GET | Method::HEAD)
         || *request.method() == Method::POST
+            && exact
             && (matches!(
                 path,
                 "/api/local/collaboration/queries" | "/api/local/source-replica/queries"
@@ -152,7 +159,8 @@ pub(super) async fn authorize(
         && (!access.can("read")
             || (!read
                 && (!app.planner
-                    || path != "/api/local/collaboration/commands" && !access.can("plan"))))
+                    || (!exact || path != "/api/local/collaboration/commands")
+                        && !access.can("plan"))))
     {
         return Err(Failure(
             StatusCode::FORBIDDEN,

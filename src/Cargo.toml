@@ -46,6 +46,7 @@ work-records = { path = "WorkRecords/DomainCore/WorkRecords.Rust" }
 records-sqlite = { path = "WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust" }
 base64 = "0.22"
 url = "2"
+percent-encoding = "2"
 collaboration = { path = "WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust" }
 collaboration-sqlite = { path = "WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust" }
 board-wire = { path = "BuildingBlocks/BoardWire.Rust" }

@@ -1,5 +1,6 @@
 //! Transport rules for the typed local routes. The versioned command and MCP
 //! protocols keep their own bounded, canonical parsers and error envelopes.
+mod route;
 use crate::{App, Failure};
 use axum::{
     Json,
@@ -9,6 +10,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
+pub(super) use route::Guid;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 use std::borrow::Cow;
@@ -16,9 +18,8 @@ use std::borrow::Cow;
 pub(super) async fn normalize(mut request: Request, next: Next) -> Response {
     // Normalize before routing so writes never require a redirect or another body.
     let uri = request.uri();
-    if let Some(path) = uri.path().strip_suffix('/').filter(|path| !path.is_empty()) {
+    if let Some(mut target) = route::canonical_path(uri.path()) {
         let mut parts = uri.clone().into_parts();
-        let mut target = path.to_owned();
         if let Some(query) = uri.query() {
             target.push('?');
             target.push_str(query);

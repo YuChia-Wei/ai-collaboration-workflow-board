@@ -1,4 +1,4 @@
-use crate::binding::{Parameters, Path};
+use crate::binding::{Guid, Parameters, Path};
 use crate::{ApiResult, App, Failure, blocking, category_status};
 use axum::{
     Json, Router,
@@ -182,7 +182,7 @@ fn body(raw: &[u8], max: usize) -> ApiResult<Value> {
 
 async fn command(
     State(app): State<App>,
-    Path((id, profile)): Path<(Uuid, String)>,
+    Path((Guid(id), profile)): Path<(Guid, String)>,
     q: Parameters,
     headers: HeaderMap,
     raw: Bytes,
@@ -194,7 +194,7 @@ async fn command(
 }
 async fn lookup(
     State(app): State<App>,
-    Path((id, profile, op)): Path<(Uuid, String, String)>,
+    Path((Guid(id), profile, op)): Path<(Guid, String, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -212,7 +212,7 @@ async fn lookup(
 }
 async fn context(
     State(app): State<App>,
-    Path((id, profile, w)): Path<(Uuid, String, String)>,
+    Path((Guid(id), profile, w)): Path<(Guid, String, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -221,10 +221,14 @@ async fn context(
 }
 async fn document(
     State(app): State<App>,
-    Path((id, profile, doc, rev)): Path<(Uuid, String, String, i32)>,
+    Path((Guid(id), profile, doc, rev)): Path<(Guid, String, String, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
+    let rev = rev
+        .trim()
+        .parse()
+        .map_err(|_| Failure::empty(StatusCode::NOT_FOUND))?;
     let w = q.required("workflow_id")?;
     let a = access(&app, id, &profile, &q, &headers, "read")?;
     blocking(move || {
@@ -239,7 +243,7 @@ async fn document(
 }
 async fn events(
     State(app): State<App>,
-    Path((id, profile)): Path<(Uuid, String)>,
+    Path((Guid(id), profile)): Path<(Guid, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -254,7 +258,7 @@ async fn events(
 }
 async fn blob(
     State(app): State<App>,
-    Path((id, profile, hash)): Path<(Uuid, String, String)>,
+    Path((Guid(id), profile, hash)): Path<(Guid, String, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -274,7 +278,7 @@ async fn blob(
 }
 async fn list(
     State(app): State<App>,
-    Path((id, profile)): Path<(Uuid, String)>,
+    Path((Guid(id), profile)): Path<(Guid, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -297,7 +301,7 @@ async fn list(
 
 async fn export(
     State(app): State<App>,
-    Path((id, profile)): Path<(Uuid, String)>,
+    Path((Guid(id), profile)): Path<(Guid, String)>,
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
@@ -309,7 +313,7 @@ async fn export(
 }
 async fn transfer<const RESTORE: bool>(
     State(app): State<App>,
-    Path((id, profile)): Path<(Uuid, String)>,
+    Path((Guid(id), profile)): Path<(Guid, String)>,
     q: Parameters,
     headers: HeaderMap,
     raw: Bytes,

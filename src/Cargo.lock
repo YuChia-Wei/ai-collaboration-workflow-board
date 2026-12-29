@@ -594,6 +594,7 @@ dependencies = [
  "board-composition",
  "board-wire",
  "chrono",
+ "percent-encoding",
  "serde",
  "serde_json",
  "subtle",

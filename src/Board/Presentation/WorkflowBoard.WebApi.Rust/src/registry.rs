@@ -1,6 +1,6 @@
 use crate::{
     ApiResult, App, Failure,
-    binding::{Parameters, Path, Payload},
+    binding::{Guid, Parameters, Path, Payload},
     blocking,
 };
 use axum::{
@@ -27,7 +27,7 @@ pub(super) async fn list(State(app): State<App>, query: Parameters) -> ApiResult
     let limit = query
         .scalar::<i32>("limit")?
         .map(|value| u32::try_from(value).unwrap_or(0));
-    let cursor = query.scalar::<Uuid>("cursor")?;
+    let cursor = query.scalar::<Guid>("cursor")?.map(|v| v.0);
     blocking(move || {
         Ok(Json(
             app.board.registry().list(limit.unwrap_or(50), cursor)?,
@@ -66,13 +66,13 @@ fn registration(body: &Payload) -> Option<Request> {
     })
 }
 
-async fn product(State(app): State<App>, Path(id): Path<Uuid>) -> ApiResult<Json<Product>> {
+async fn product(State(app): State<App>, Path(Guid(id)): Path<Guid>) -> ApiResult<Json<Product>> {
     blocking(move || Ok(Json(app.board.registry().get(id)?))).await
 }
 
 async fn receipt(
     State(app): State<App>,
-    Path((id, op)): Path<(Uuid, Uuid)>,
+    Path((Guid(id), Guid(op))): Path<(Guid, Guid)>,
 ) -> ApiResult<Json<Receipt>> {
     blocking(move || {
         app.board
@@ -86,10 +86,10 @@ async fn receipt(
 
 type Output = ApiResult<(StatusCode, Json<Receipt>)>;
 
-async fn create(State(app): State<App>, Path(id): Path<Uuid>, body: Payload) -> Output {
+async fn create(State(app): State<App>, Path(Guid(id)): Path<Guid>, body: Payload) -> Output {
     change(app, id, Action::Create, body).await
 }
-async fn rename(State(app): State<App>, Path(id): Path<Uuid>, body: Payload) -> Output {
+async fn rename(State(app): State<App>, Path(Guid(id)): Path<Guid>, body: Payload) -> Output {
     change(app, id, Action::Rename, body).await
 }
 

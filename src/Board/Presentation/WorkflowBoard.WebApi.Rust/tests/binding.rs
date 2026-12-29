@@ -9,11 +9,15 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 fn given_api(dir: &tempfile::TempDir) -> Router {
+    given_access(dir, true)
+}
+
+fn given_access(dir: &tempfile::TempDir, planner: bool) -> Router {
     router(Config {
         address: "127.0.0.1:0".parse().unwrap(),
         database: dir.path().join("board.sqlite"),
         gateway_key: "a".repeat(64),
-        planner: true,
+        planner,
     })
     .unwrap()
 }
@@ -100,4 +104,41 @@ async fn registry_web_binding_does_not_relax_strict_backlog_input() {
         when_requesting(&app, Request::get(&issue), "", 404).await,
         Some(json!({"error":"operation_unknown"}))
     );
+}
+
+#[tokio::test]
+async fn readonly_post_exceptions_follow_the_original_path_including_its_final_slash() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = given_access(&temp, false);
+    let post = |url: &str| Request::post(url).header(header::CONTENT_TYPE, "application/json");
+    let preflight = format!(
+        "/api/LOCAL/products/{}/records/local/PreFlight",
+        Uuid::new_v4()
+    );
+
+    for (path, status, error) in [
+        (
+            "/API/LOCAL/Collaboration/queries",
+            501,
+            "unsupported_profile",
+        ),
+        ("/api/local/%73ource-replica/QUERIES", 400, "invalid_schema"),
+        (preflight.as_str(), 401, "unauthenticated"),
+    ] {
+        let reply = when_requesting(&app, post(path), "{}", status)
+            .await
+            .unwrap();
+        assert_eq!(reply["error"], error);
+        let denied = when_requesting(&app, post(&format!("{path}/")), "{}", 403)
+            .await
+            .unwrap();
+        assert_eq!(
+            denied,
+            json!({"error":"plan_required","category":"forbidden","details":{}})
+        );
+    }
+    let denied = when_requesting(&app, post("/api/local/COLLABORATION/commands"), "{}", 403)
+        .await
+        .unwrap();
+    assert_eq!(denied["error"], "plan_required");
 }

@@ -1,4 +1,4 @@
-use crate::binding::{Parameters, Path, Payload, typed_command};
+use crate::binding::{Guid, Parameters, Path, Payload, typed_command};
 use crate::{ApiResult, App, Failure, blocking};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use board_composition::{
@@ -7,7 +7,6 @@ use board_composition::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use uuid::Uuid;
 
 pub(super) fn routes() -> Router<App> {
     Router::new()
@@ -17,12 +16,12 @@ pub(super) fn routes() -> Router<App> {
         .route("/{id}/delivery/operations/{op}", get(receipt).put(execute))
 }
 
-async fn read(State(app): State<App>, Path(id): Path<Uuid>) -> ApiResult<Json<Delivery>> {
+async fn read(State(app): State<App>, Path(Guid(id)): Path<Guid>) -> ApiResult<Json<Delivery>> {
     blocking(move || Ok(Json(app.board.delivery(id)?))).await
 }
 async fn milestones(
     State(app): State<App>,
-    Path(id): Path<Uuid>,
+    Path(Guid(id)): Path<Guid>,
     q: Parameters,
 ) -> ApiResult<Json<Milestones>> {
     blocking(move || {
@@ -35,7 +34,7 @@ async fn milestones(
 }
 async fn item(
     State(app): State<App>,
-    Path((id, item)): Path<(Uuid, Uuid)>,
+    Path((Guid(id), Guid(item))): Path<(Guid, Guid)>,
     q: Parameters,
 ) -> ApiResult<Json<ItemDelivery>> {
     blocking(move || {
@@ -50,7 +49,7 @@ async fn item(
 }
 async fn receipt(
     State(app): State<App>,
-    Path((id, op)): Path<(Uuid, Uuid)>,
+    Path((Guid(id), Guid(op))): Path<(Guid, Guid)>,
 ) -> ApiResult<Json<Receipt>> {
     blocking(move || {
         app.board
@@ -72,7 +71,7 @@ struct Request {
 async fn execute(
     axum::Extension(access): axum::Extension<board_composition::collaboration::Access>,
     State(app): State<App>,
-    Path((product_id, operation_id)): Path<(Uuid, Uuid)>,
+    Path((Guid(product_id), Guid(operation_id))): Path<(Guid, Guid)>,
     body: Payload,
 ) -> ApiResult<(StatusCode, Json<Receipt>)> {
     let invalid = || Failure::message(StatusCode::BAD_REQUEST, "invalid_delivery_command");

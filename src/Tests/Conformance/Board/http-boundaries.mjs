@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ordinalSearch, personalCommands, recordPages } from "../LocalRecords/commands.mjs";
+import { directoryPages, routeValues } from "./route-values.mjs";
 import { queryParameters } from "./query-parameters.mjs";
 import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
@@ -135,9 +136,13 @@ async function boundaries(send) {
 
 try {
   const pair = [await start(reference, "reference.sqlite"), await start(target, "api.sqlite")];
+  const registered = new Map();
   async function send(path, method = "GET", value, { headers, label } = {}) {
     const [expected, actual] = await Promise.all(pair.map(request => request(path, method, value, headers)));
     requests++;
+    if (method === "PUT" && expected.body?.accepted && expected.body.product?.id) {
+      registered.set(expected.body.product.id, expected.body.product);
+    }
     try {
       assert.equal(actual.status, expected.status);
       compare(expected.body, actual.body);
@@ -151,9 +156,13 @@ try {
   assert.equal(requests, 243);
   await boundaries(send);
   assert.equal(requests, 346);
+  const beforeRoutes = requests;
+  await routeValues(send);
+  assert.equal(requests - beforeRoutes, 1 + 15 * 3 + 8 * 3 + 12 * 2 + 13);
+  const beforeShapes = requests;
   const cases = await operationShapes(send);
   assert.equal(cases, 279 + 17 * 5 + 1 + 11 + 8 + 6);
-  assert.equal(requests, 346 + cases * 5);
+  assert.equal(requests - beforeShapes, cases * 5);
   for (const token of ["-0", "-0.0", "0e-0", '"-0"', '"00"', '" 0"']) {
     const path = products + "/" + randomUUID();
     const operationId = randomUUID();
@@ -163,7 +172,7 @@ try {
     await send(path + "/operations/" + operationId);
     await send(path);
   }
-  assert.equal(requests, 346 + cases * 5 + 18);
+  assert.equal(requests - beforeShapes, cases * 5 + 18);
   const beforeQueries = requests;
   await queryParameters(send, product);
   assert.equal(requests - beforeQueries, 4 + 29 * 2 + 2 * 3 * (26 + 4) + 9 + 8 * 2);
@@ -176,6 +185,9 @@ try {
   const beforePages = requests;
   await recordPages(send, product);
   assert.equal(requests - beforePages, 6 + 4);
+  const pages = await Promise.all(pair.map(request => directoryPages(request, registered)));
+  assert.deepEqual(pages[0], pages[1]);
+  requests += pages[0];
   assert.equal(failures.length, 0, failures.length + " divergent responses\n" + failures.slice(0, 15).join("\n"));
   console.log("PASS", requests, "paired HTTP responses, including invalid inputs and full planning projections");
 } finally {
