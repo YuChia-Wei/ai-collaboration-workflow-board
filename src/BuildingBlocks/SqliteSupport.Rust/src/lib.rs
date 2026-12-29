@@ -71,6 +71,12 @@ impl Database {
             return Err(Error::Unsupported);
         }
         let path = std::path::absolute(path)?;
+        let new_file = match std::fs::symlink_metadata(&path) {
+            Ok(info) if info.is_file() => info.len() == 0,
+            Ok(_) => return Err(Error::Unsupported),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+            Err(e) => return Err(e.into()),
+        };
         let db = Self {
             path,
             space,
@@ -80,7 +86,11 @@ impl Database {
         // Check ownership before executing any DDL. Serialize concurrent first opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (owner, version) = metadata(&tx)?;
-        if owner == 0 && version == 0 && !tx.prepare("SELECT 1 FROM sqlite_schema")?.exists([])? {
+        if new_file
+            && owner == 0
+            && version == 0
+            && !tx.prepare("SELECT 1 FROM sqlite_schema")?.exists([])?
+        {
             tx.pragma_update(None, "application_id", space as i32)?;
         } else if owner != space as i32 || version == 0 || version > db.version {
             return Err(Error::Unsupported);
@@ -109,30 +119,33 @@ impl Database {
         &self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut db = self.connection()?;
-        let tx = db.transaction()?;
-        let result = f(&tx)?;
-        tx.commit()?;
-        Ok(result)
+        self.transact(TransactionBehavior::Deferred, std::convert::identity, f)
     }
 
     pub fn write<T>(
         &self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut db = self.connection()?;
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let result = f(&tx)?;
-        tx.commit()?;
-        Ok(result)
+        self.transact(TransactionBehavior::Immediate, std::convert::identity, f)
     }
 
-    pub fn connection(&self) -> Result<Connection, Error> {
-        let conn = self.connect(false)?;
-        if metadata(&conn)? != (self.space as i32, self.version) {
-            return Err(Error::Unsupported);
+    /// Check the schema inside the same snapshot as the operation. A competing
+    /// migrator can change it while a connection waits to acquire its write lock.
+    pub fn transact<T, E>(
+        &self,
+        mode: TransactionBehavior,
+        adapt: fn(Error) -> E,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut db = self.connect(false).map_err(adapt)?;
+        let sql = |e| adapt(Error::from(e));
+        let tx = db.transaction_with_behavior(mode).map_err(sql)?;
+        if metadata(&tx).map_err(sql)? != (self.space as i32, self.version) {
+            return Err(adapt(Error::Unsupported));
         }
-        Ok(conn)
+        let result = f(&tx)?;
+        tx.commit().map_err(sql)?;
+        Ok(result)
     }
 }
 
@@ -165,24 +178,78 @@ mod tests {
         let db = open(&[first]).unwrap();
         assert!(open(&[first, broken]).is_err());
         assert!(
-            db.connection()
+            db.read(|tx| Ok(tx.prepare("SELECT revision FROM entries").is_err()))
                 .unwrap()
-                .prepare("SELECT revision FROM entries")
-                .is_err()
         );
         let db2 = open(&[first, upgrade]).unwrap();
         assert!(matches!(open(&[first]), Err(Error::Unsupported)));
-        assert!(matches!(db.connection(), Err(Error::Unsupported)));
+        assert!(matches!(db.read(|_| Ok(())), Err(Error::Unsupported)));
         assert!(matches!(
             Database::open(&file, Space::Desktop, &[first, upgrade]),
             Err(Error::Unsupported)
         ));
         let row: (String, i32) = db2
-            .connection()
-            .unwrap()
-            .query_row("SELECT * FROM entries", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .read(|tx| {
+                Ok(tx.query_row("SELECT * FROM entries", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+            })
             .unwrap();
         assert_eq!(row, ("舊資料".into(), 1));
+    }
+
+    #[test]
+    fn a_writer_already_waiting_on_an_upgrade_must_not_enter_the_new_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("migrating");
+        let old = Database::open(&file, Space::Web, &[first]).unwrap();
+        let mut updating = Connection::open(&file).unwrap();
+        let migration = updating
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        upgrade(&migration).unwrap();
+        migration.pragma_update(None, "user_version", 2).unwrap();
+
+        // A RESERVED lock permits other connections to see the previous version.
+        let (started, ready) = std::sync::mpsc::sync_channel(0);
+        let (completed, result) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            started.send(()).unwrap();
+            completed
+                .send(old.write(|tx| {
+                    tx.execute("INSERT INTO entries(name) VALUES ('過期寫入')", [])?;
+                    Ok(())
+                }))
+                .unwrap();
+        });
+        ready.recv().unwrap();
+        assert!(matches!(
+            result.recv_timeout(Duration::from_millis(250)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ));
+        migration.commit().unwrap();
+        worker.join().unwrap();
+        let outcome = result.recv().unwrap();
+        assert!(matches!(outcome, Err(Error::Unsupported)), "{outcome:?}");
+        let count: u32 = updating
+            .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn initialized_but_empty_foreign_files_are_not_adopted() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("other.sqlite");
+        Connection::open(&file)
+            .unwrap()
+            .execute_batch("CREATE TABLE scratch(id); DROP TABLE scratch;")
+            .unwrap();
+        let original = std::fs::read(&file).unwrap();
+        assert!(original.len() >= 100);
+        assert!(matches!(
+            Database::open(&file, Space::Web, &[first]),
+            Err(Error::Unsupported)
+        ));
+        assert_eq!(std::fs::read(file).unwrap(), original);
     }
 
     #[test]

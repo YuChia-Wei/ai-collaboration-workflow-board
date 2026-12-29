@@ -130,34 +130,45 @@ impl Session {
     }
 
     pub fn remember(&self, scope: &str, operation: &str, payload: &str) -> Result<bool, OpenError> {
-        let n = self.board.database.connection()?.execute(
-            "INSERT INTO desktop_intents VALUES(?,?,?) ON CONFLICT(scope,operation)
-             DO UPDATE SET payload=excluded.payload WHERE desktop_intents.payload=excluded.payload",
-            params![scope, operation, payload],
-        )?;
-        Ok(n == 1)
+        self.board.database.write(|tx| {
+            let n = tx.execute(
+                "INSERT INTO desktop_intents VALUES(?,?,?) ON CONFLICT(scope,operation)
+                 DO UPDATE SET payload=excluded.payload WHERE desktop_intents.payload=excluded.payload",
+                params![scope, operation, payload],
+            )?;
+            Ok(n == 1)
+        })
     }
 
     pub fn pending_in(&self, prefix: &str) -> Result<Vec<(String, String, String)>, OpenError> {
-        let conn = self.board.database.connection()?;
-        Ok(conn.prepare("SELECT scope,operation,payload FROM desktop_intents WHERE substr(scope,1,length(?1))=?1 ORDER BY rowid")?
-            .query_map([prefix], |row|Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+        self.board.database.read(|tx| {
+            let mut query = tx.prepare(
+                "SELECT scope,operation,payload FROM desktop_intents
+                 WHERE substr(scope,1,length(?1))=?1 ORDER BY rowid",
+            )?;
+            Ok(query
+                .query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     /// Counts must not deserialize every pending file or transfer just to display a badge.
     pub fn pending_counts(&self) -> Result<Vec<(String, usize)>, OpenError> {
-        let conn = self.board.database.connection()?;
-        Ok(conn
-            .prepare("SELECT scope,count(*) FROM desktop_intents GROUP BY scope")?
-            .query_map([], |row| Ok((row.get(0)?, row.get::<_, u32>(1)? as usize)))?
-            .collect::<rusqlite::Result<_>>()?)
+        self.board.database.read(|tx| {
+            Ok(tx
+                .prepare("SELECT scope,count(*) FROM desktop_intents GROUP BY scope")?
+                .query_map([], |row| Ok((row.get(0)?, row.get::<_, u32>(1)? as usize)))?
+                .collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     pub fn forget(&self, scope: &str, operation: &str, payload: &str) -> Result<(), OpenError> {
-        self.board.database.connection()?.execute(
-            "DELETE FROM desktop_intents WHERE scope=? AND operation=? AND payload=?",
-            params![scope, operation, payload],
-        )?;
-        Ok(())
+        self.board.database.write(|tx| {
+            tx.execute(
+                "DELETE FROM desktop_intents WHERE scope=? AND operation=? AND payload=?",
+                params![scope, operation, payload],
+            )?;
+            Ok(())
+        })
     }
 }

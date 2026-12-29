@@ -209,13 +209,15 @@ impl Board {
                 .as_str()
                 .map(|s| s.parse().map_err(|_| invalid()))
                 .transpose()?;
-            return self.database.write(|tx|{
-                let page=registry::page(tx,limit,cursor).map_err(|e|match e{
-                    product_planning::Error::Invalid(_)=>OpenError::Refused(invalid()),
-                    e=>planning_error(e)
-                })?;
-                Ok(json!({"items":page.items.into_iter().map(project_row).collect::<Vec<_>>(),"has_more":page.next_cursor.is_some(),"cursor":page.next_cursor}))
-            });
+            let page = self.registry().list(limit, cursor).map_err(|e| match e {
+                product_planning::Error::Invalid(_) => OpenError::Refused(invalid()),
+                e => planning_error(e),
+            })?;
+            return Ok(json!({
+                "items":page.items.into_iter().map(project_row).collect::<Vec<_>>(),
+                "has_more":page.next_cursor.is_some(),
+                "cursor":page.next_cursor
+            }));
         }
         let id = project_id(reference)?;
         if matches!(name, "workflow.find" | "workflow.context" | "context.page") {

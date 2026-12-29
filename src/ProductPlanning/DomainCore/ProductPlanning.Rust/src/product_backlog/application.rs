@@ -33,6 +33,7 @@ pub struct Receipt {
 pub trait Store {
     fn get(&self, product: Uuid) -> Result<Plan>;
     fn receipt(&self, product: Uuid, operation: Uuid) -> Result<Option<Receipt>>;
+    fn matching_receipt(&self, op: &Operation) -> Result<Option<Receipt>>;
     fn execute(
         &self,
         op: &Operation,
@@ -89,6 +90,9 @@ impl<S: Store> Planning<S> {
     }
     pub fn receipt(&self, product: Uuid, operation: Uuid) -> Result<Option<Receipt>> {
         self.0.receipt(product, operation)
+    }
+    pub fn matching_receipt(&self, op: &Operation) -> Result<Option<Receipt>> {
+        self.0.matching_receipt(op)
     }
     pub fn execute(&self, op: &Operation, at: &str) -> Result<Receipt> {
         op.validate()?;

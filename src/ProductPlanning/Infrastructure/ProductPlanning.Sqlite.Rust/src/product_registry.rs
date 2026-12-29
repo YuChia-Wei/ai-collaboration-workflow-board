@@ -74,53 +74,89 @@ fn previous(
 
 impl Store for SqliteRegistry<'_> {
     fn get(&self, id: Uuid) -> Result<Option<Product>> {
-        find(&self.0.connection().map_err(storage)?, id)
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| find(tx, id))
     }
     fn receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>> {
-        previous(&self.0.connection().map_err(storage)?, id, op, None)
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                previous(tx, id, op, None)
+            })
     }
     fn matching_receipt(&self, change: &Change) -> Result<Option<Receipt>> {
-        previous(
-            &self.0.connection().map_err(storage)?,
-            change.product_id,
-            change.request.operation_id,
-            Some(change),
-        )
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                previous(
+                    tx,
+                    change.product_id,
+                    change.request.operation_id,
+                    Some(change),
+                )
+            })
     }
     fn transact(
         &self,
         change: &Change,
         decide: impl FnOnce(Option<&Product>) -> Receipt,
     ) -> Result<Receipt> {
-        let mut db = self.0.connection().map_err(storage)?;
-        let tx = db
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(storage)?;
-        let id = change.product_id;
-        let op = change.request.operation_id;
-        if let Some(prior) = previous(&tx, id, op, Some(change))? {
-            return Ok(prior);
-        }
-        let current = find(&tx, id)?;
-        let receipt = decide(current.as_ref());
-        if let Some(product) = &receipt.product {
-            save(&tx, product)?;
-        }
-        let count=tx.execute("INSERT INTO registry_operations(product_id,operation_id,request,receipt) VALUES(?,?,?,?)",
-            [id.to_string(),op.to_string(),serde_json::to_string(change).map_err(|_|Error::Storage)?,
-             serde_json::to_string(&receipt).map_err(|_|Error::Storage)?]).map_err(storage)?;
-        if count != 1 {
-            return Err(Error::Storage);
-        }
-        tx.commit().map_err(storage)?;
-        Ok(receipt)
+        self.0
+            .transact(TransactionBehavior::Immediate, storage, |tx| {
+                let id = change.product_id;
+                let op = change.request.operation_id;
+                if let Some(prior) = previous(tx, id, op, Some(change))? {
+                    return Ok(prior);
+                }
+                let current = find(tx, id)?;
+                let receipt = decide(current.as_ref());
+                if let Some(product) = &receipt.product {
+                    save(tx, product)?;
+                }
+                let request = serde_json::to_string(change).map_err(|_| Error::Storage)?;
+                let answer = serde_json::to_string(&receipt).map_err(|_| Error::Storage)?;
+                let count = tx
+                    .execute(
+                        "INSERT INTO registry_operations(product_id,operation_id,request,receipt)
+                     VALUES(?,?,?,?)",
+                        [id.to_string(), op.to_string(), request, answer],
+                    )
+                    .map_err(storage)?;
+                if count != 1 {
+                    return Err(Error::Storage);
+                }
+                Ok(receipt)
+            })
     }
+
     fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
-        let db = self.0.connection().map_err(storage)?;
-        page(&db, limit, cursor)
+        // Only persist an opaque cursor when another page exists. Never upgrade
+        // a concurrent reader to a writer; the last ID of the page is immutable.
+        let mut items = self
+            .0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                read_page(tx, limit, cursor)
+            })?;
+        let next_cursor = if items.len() > limit as usize {
+            items.pop();
+            let last = items.last().ok_or(Error::Storage)?.id.to_string();
+            Some(
+                self.0
+                    .transact(TransactionBehavior::Immediate, storage, |tx| {
+                        let token: String = tx.query_row(
+                    "INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
+                     ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id
+                     RETURNING cursor",
+                     params![Uuid::new_v4().to_string(), limit, last], |r| r.get(0)
+                ).map_err(storage)?;
+                        token.parse().map_err(|_| Error::Storage)
+                    })?,
+            )
+        } else {
+            None
+        };
+        Ok(Page { items, next_cursor })
     }
 }
-pub fn page(db: &Connection, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
+fn read_page(db: &Connection, limit: u32, cursor: Option<Uuid>) -> Result<Vec<Product>> {
     let after: String = match cursor {
         None => String::new(),
         Some(token) => db
@@ -133,24 +169,12 @@ pub fn page(db: &Connection, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
             .map_err(storage)?
             .ok_or(Error::Invalid("分頁位置無效，請重新開啟產品目錄。"))?,
     };
-    let mut items = db
-        .prepare("SELECT id,name,revision FROM products WHERE id>? ORDER BY id LIMIT ?+1")
+    db.prepare("SELECT id,name,revision FROM products WHERE id>? ORDER BY id LIMIT ?+1")
         .map_err(storage)?
         .query_map(params![after, limit], read_product)
         .map_err(storage)?
         .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(storage)?;
-    let next_cursor = if items.len() > limit as usize {
-        items.pop();
-        let last = items.last().ok_or(Error::Storage)?.id.to_string();
-        let token:String=db.query_row("INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
-                ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id RETURNING cursor",
-                params![Uuid::new_v4().to_string(),limit,last],|r|r.get(0)).map_err(storage)?;
-        Some(token.parse().map_err(|_| Error::Storage)?)
-    } else {
-        None
-    };
-    Ok(Page { items, next_cursor })
+        .map_err(storage)
 }
 
 pub fn save(tx: &Transaction<'_>, product: &Product) -> Result<()> {

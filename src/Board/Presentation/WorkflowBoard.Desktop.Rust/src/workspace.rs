@@ -103,7 +103,7 @@ impl Workspace {
         Ok(result?)
     }
     pub fn check_plan(&self, op: &Operation) -> Result<Option<PlanReceipt>> {
-        Ok(self.session.board().planning_receipt(op)?)
+        Ok(self.session.board().backlog().matching_receipt(op)?)
     }
     pub fn confirm_plan(&self, op: &Operation) -> Result<()> {
         if self.check_plan(op)?.is_none() {

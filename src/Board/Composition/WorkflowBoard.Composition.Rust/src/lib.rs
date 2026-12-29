@@ -127,16 +127,6 @@ impl Board {
             )
         })
     }
-    pub fn planning_receipt(
-        &self,
-        op: &product_backlog::Operation,
-    ) -> product_planning::Result<Option<product_backlog::Receipt>> {
-        let db = self
-            .database
-            .connection()
-            .map_err(|_| product_planning::Error::Storage)?;
-        planning_sqlite::product_backlog::previous(&db, op.product_id, op.operation_id, Some(op))
-    }
     pub fn backlog(&self) -> product_backlog::Planning<impl product_backlog::Store + '_> {
         product_backlog::Planning(planning_sqlite::product_backlog::SqlitePlanning(
             &self.database,

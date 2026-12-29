@@ -45,7 +45,7 @@ pub fn read(db: &Connection, id: Uuid) -> Result<Plan> {
     })
 }
 
-pub fn previous(
+fn previous(
     db: &Connection,
     id: Uuid,
     op: Uuid,
@@ -76,59 +76,67 @@ pub fn previous(
 
 impl Store for SqlitePlanning<'_> {
     fn get(&self, id: Uuid) -> Result<Plan> {
-        let mut db = self.0.connection().map_err(storage)?;
-        let tx = db.transaction().map_err(storage)?;
-        read(&tx, id)
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| read(tx, id))
     }
     fn receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>> {
-        previous(&self.0.connection().map_err(storage)?, id, op, None)
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                previous(tx, id, op, None)
+            })
+    }
+    fn matching_receipt(&self, op: &Operation) -> Result<Option<Receipt>> {
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                previous(tx, op.product_id, op.operation_id, Some(op))
+            })
     }
     fn execute(
         &self,
         op: &Operation,
         decide: impl FnOnce(Plan) -> (Receipt, Option<Plan>),
     ) -> Result<Receipt> {
-        let mut db = self.0.connection().map_err(storage)?;
-        let tx = db
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(storage)?;
-        let id = op.product_id;
-        if let Some(r) = previous(&tx, id, op.operation_id, Some(op))? {
-            return Ok(r);
-        }
-        let (receipt, result) = decide(read(&tx, id)?);
-        if let Some(result) = result {
-            let (query, body) = if op.request.change.is_calendar() {
-                (
-                    "INSERT INTO sprint_calendars VALUES (?,?) ON CONFLICT(product_id) DO UPDATE SET body=excluded.body",
-                    encode(&result.calendar)?,
-                )
-            } else {
-                (
-                    "INSERT INTO product_backlogs VALUES (?,?) ON CONFLICT(product_id) DO UPDATE SET body=excluded.body",
-                    encode(&result.backlog)?,
-                )
-            };
-            if tx.execute(query, [id.to_string(), body]).map_err(storage)? != 1 {
-                return Err(Error::Storage);
-            }
-        }
-        if tx
-            .execute(
-                "INSERT INTO planning_operations VALUES(?,?,?,?)",
-                [
-                    id.to_string(),
-                    op.operation_id.to_string(),
-                    encode(op)?,
-                    encode(&receipt)?,
-                ],
-            )
-            .map_err(storage)?
-            != 1
-        {
-            return Err(Error::Storage);
-        }
-        tx.commit().map_err(storage)?;
-        Ok(receipt)
+        self.0
+            .transact(TransactionBehavior::Immediate, storage, |tx| {
+                let id = op.product_id;
+                if let Some(r) = previous(tx, id, op.operation_id, Some(op))? {
+                    return Ok(r);
+                }
+                let (receipt, result) = decide(read(tx, id)?);
+                if let Some(result) = result {
+                    let (query, body) = if op.request.change.is_calendar() {
+                        (
+                            "INSERT INTO sprint_calendars VALUES (?,?)
+                     ON CONFLICT(product_id) DO UPDATE SET body=excluded.body",
+                            encode(&result.calendar)?,
+                        )
+                    } else {
+                        (
+                            "INSERT INTO product_backlogs VALUES (?,?)
+                     ON CONFLICT(product_id) DO UPDATE SET body=excluded.body",
+                            encode(&result.backlog)?,
+                        )
+                    };
+                    if tx.execute(query, [id.to_string(), body]).map_err(storage)? != 1 {
+                        return Err(Error::Storage);
+                    }
+                }
+                if tx
+                    .execute(
+                        "INSERT INTO planning_operations VALUES(?,?,?,?)",
+                        [
+                            id.to_string(),
+                            op.operation_id.to_string(),
+                            encode(op)?,
+                            encode(&receipt)?,
+                        ],
+                    )
+                    .map_err(storage)?
+                    != 1
+                {
+                    return Err(Error::Storage);
+                }
+                Ok(receipt)
+            })
     }
 }
