@@ -21,15 +21,29 @@ function read(program, ...args) {
   return execFileSync(program, args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-function compile(directory) {
-  const registry = join(process.env.CARGO_HOME ?? join(homedir(), ".cargo"), "registry");
-  const target = join(directory, "target");
-  mkdirSync(target);
-  const files = read("git", "ls-files", "-z", "--", ".").split("\0").filter(file =>
+// Bind one immutable source tree. A long clean build can otherwise combine a
+// compiled core with newly edited adapters or a different version of the tests.
+const scripts = ["Tooling/Local/run.mjs", "Tests/Conformance/api-target.mjs", "Tests/Conformance/ProductRegistry"];
+function snapshot(directory) {
+  const revision = read("git", "rev-parse", "--verify", "HEAD^{commit}");
+  const files = read("git", "ls-tree", "-rz", "--name-only", revision, "--", ".").split("\0").filter(file =>
     /^(Cargo\.(lock|toml)|rust-toolchain\.toml)$/.test(file) ||
     /\.Rust\/(Cargo\.toml|.*\.rs)$/.test(file) ||
     file === "Board/Presentation/WorkflowBoard.Desktop.Rust/assets/BoardTC-Regular.otf" ||
     /^(BC-Contracts|Tests\/Conformance)\/.*\.json$/.test(file));
+  const source = join(directory, "source");
+  mkdirSync(source);
+  const archive = join(directory, "source.tar");
+  execFileSync("git", ["archive", "--format=tar", "--output", archive, revision, "--", ...files, ...scripts], { cwd: root });
+  execFileSync("tar", ["-xf", archive, "-C", source, "--no-same-owner"]);
+  console.log("Building committed Board sources and fixtures at", revision);
+  return { source, files };
+}
+
+function compile(directory, { source, files }) {
+  const registry = join(process.env.CARGO_HOME ?? join(homedir(), ".cargo"), "registry");
+  const target = join(directory, "target");
+  mkdirSync(target);
   const tools = ["cc", "as", "ar", "ld", "pkg-config"].flatMap(tool => mount("/usr/bin/" + tool));
   const args = [...common, "--unshare-net", ...systemLibraries(), ...mount("/usr/include"),
     ...(existsSync("/usr/lib/linux/uapi") ? mount("/usr/lib/linux/uapi") : []),
@@ -39,7 +53,7 @@ function compile(directory) {
     ...mount(join(registry, "index"), "/cargo/registry/index"),
     "--setenv", "PATH", "/rust/bin:/usr/bin", "--setenv", "CARGO_HOME", "/cargo",
     "--setenv", "CARGO_BUILD_JOBS", process.env.CARGO_BUILD_JOBS || "4",
-    ...files.flatMap(file => mount(join(root, file), "/src/" + file)),
+    ...files.flatMap(file => mount(join(source, file), "/src/" + file)),
     "--bind", target, "/target", "--setenv", "CARGO_TARGET_DIR", "/target", "--chdir", "/src"];
   for (const packages of [["-p", "board-api", "-p", "board-desktop"], ["-p", "board-desktop", "--example", "registry_check"]]) {
     execFileSync("bwrap", [...args, "/rust/bin/cargo", "build", "--release", "--frozen", ...packages], { stdio: "inherit" });
@@ -47,7 +61,7 @@ function compile(directory) {
   return join(target, "release");
 }
 
-function conformance(executable) {
+function conformance(executable, source = root) {
   const libraries = new Set();
   for (const binary of [process.execPath, executable]) {
     const records = read("ldd", binary).split("\n");
@@ -60,10 +74,9 @@ function conformance(executable) {
       libraries.add(path);
     }
   }
-  const scripts = ["Tooling/Local/run.mjs", "Tests/Conformance/api-target.mjs", "Tests/Conformance/ProductRegistry"];
   execFileSync("bwrap", [...common, ...[...libraries].flatMap(path => mount(path)), "--setenv", "PATH", "/bin",
     ...mount(process.execPath, "/bin/node"), ...mount(executable, "/app/board-api"),
-    ...scripts.flatMap(file => mount(join(root, file), "/app/" + file)), "--chdir", "/app",
+    ...scripts.flatMap(file => mount(join(source, file), "/app/" + file)), "--chdir", "/app",
     "/bin/node", "Tests/Conformance/ProductRegistry/run.mjs", "--api", "/app/board-api"], { stdio: "inherit" });
 }
 
@@ -76,8 +89,9 @@ function nativeWindows(executable) {
 if (build) {
   const directory = mkdtempSync(join(tmpdir(), "board-standalone-"));
   try {
-    const release = compile(directory);
-    conformance(join(release, "board-api"));
+    const input = snapshot(directory);
+    const release = compile(directory, input);
+    conformance(join(release, "board-api"), input.source);
     nativeWindows(join(release, "examples/registry_check"));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 } else {

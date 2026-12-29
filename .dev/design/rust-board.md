@@ -80,6 +80,8 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 在 Debian 13 x64 用 [bubblewrap 驗收工具](../../src/Tooling/Architecture/standalone-linux.mjs)重新建置 `3d7ca35` 的兩個產品。第一次隔離環境漏掛 Debian 連結的 Linux UAPI 標頭，SQLite 在編譯時找不到 `asm/types.h`。補上唯讀標頭目錄後，從空白產物目錄以 `cargo build --release --frozen` 完成兩個產品和桌面測試程式。外層以 Node 列出輸入並執行工具。內層編譯環境斷網，只提供已下載的套件、Rust 和 C 建置依賴、受版控的 Rust 原始碼、清單及共用 JSON，不掛入 .NET、Node、資料庫或先前的產物。見[重跑方式](../../src/README.md#linux-獨立性驗收)。
 
+在工作樹繼續改程式時，原先逐檔掛入工作樹的建置曾將較早的紀錄核心和較新的 API 一同編譯，發生 E0599。現在先記錄啟動時的 HEAD，再用 Git 取出同一提交內的程式、字型和驗收檔。重新以 `31cb0b5` 從空目錄建置兩個產品及 `registry_check`，分別耗時 4 分 9 秒和 1 分 44 秒。以下直接 HTTP 與原生視窗測試都通過。這是隔離驗證時間，未用於比較一般建置時間。
+
 - 直接 HTTP 只提供指定 Rust API、Node、必要系統函式庫和原始 PR 執行器。PR-01～03、ReadOnly 通過，驗證多次啟動、雙窗競爭所需的寫入行為與回條。沒有 YARP、React、瀏覽器或 .NET。
 - `registry_check` 在獨立 Xvfb 開原生雙窗。僅掛入該執行檔和系統相依，無網路服務。通過同名切換、改名衝突和重開資料驗收。
 - 解壓測試採用另一批單獨封裝的 [Linux ZIP](rust-performance.md#後續桌面封裝驗證)。`package-linux.mjs` 一般及 `--offline` 兩種方式均通過。後者每次啟動都只將同一個暫存資料目錄交給桌面執行檔，在獨立程序及網路命名空間內只看到 loopback 介面。程序映射與開啟的 IP socket 由外層檢查。X11 鍵盤實際建立兩個同名產品，第二個程序拒絕開啟，關閉後重啟原工作區成功。

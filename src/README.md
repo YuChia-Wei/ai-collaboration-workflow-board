@@ -131,14 +131,14 @@ cargo test --locked -p desktop-tests --test interruption
 
 ### Linux 獨立性驗收
 
-選用的[隔離工具](Tooling/Architecture/standalone-linux.mjs)適用於具有一般 Debian 13 x64 目錄配置、允許使用者命名空間的主機。外層測試需要 Git、官方 Node.js 24、bubblewrap、Xvfb、xauth、xdotool、unzip。只測自己建置的執行檔。主機若禁止命名空間，請在支援的環境執行，保留原有系統安全設定。
+選用的[隔離工具](Tooling/Architecture/standalone-linux.mjs)適用於具有一般 Debian 13 x64 目錄配置、允許使用者命名空間的主機。外層測試需要 Git、tar、官方 Node.js 24、bubblewrap、Xvfb、xauth、xdotool、unzip。只測自己建置的執行檔。主機若禁止命名空間，請在支援的環境執行，保留原有系統安全設定。
 
 ```sh
 cargo fetch --locked
 node Tooling/Architecture/standalone-linux.mjs --build
 ```
 
-工具選取 Git 追蹤的 Rust 原始碼、Cargo 設定、鎖檔與共用 JSON，從本機 Cargo 快取斷網建置兩個 Release 產品及 `registry_check`。需先還原相依並加入版本控制。編譯時可用 Rust、C 工具及系統標頭，不掛入 .NET 或 Node。接著在另一個檔案系統環境執行 PR-01～03、ReadOnly 與獨立原生視窗測試，結束即清除本次產物。已有 Release 版本時也可單獨驗證。
+`--build` 會列出並固定啟動當時的 Git HEAD，取出該次提交的 Rust 原始碼、字型、Cargo 設定、鎖檔、共用 JSON 及對應的直接驗收。從本機 Cargo 快取斷網建置兩個 Release 產品及 `registry_check`。請先還原相依並提交要驗證的版本。未提交的修改不包含在此建置。編譯時可用 Rust、C 工具及系統標頭，不掛入 .NET 或 Node。接著在另一個檔案系統環境執行 PR-01～03、ReadOnly 與獨立原生視窗測試，結束即清除本次產物。已有 Release 版本時也可單獨驗證。
 
 ```sh
 cargo build --locked --release -p board-desktop --example registry_check
