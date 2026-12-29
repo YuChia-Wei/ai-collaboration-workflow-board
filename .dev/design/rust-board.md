@@ -1,6 +1,6 @@
 # Rust 版開發與驗收紀錄
 
-[開發交接](../guides/rust-development.md) · [共用案例](../specs/tests/product-registry-conformance.test-spec.md) · [資料歸屬](../specs/domain-map.md)
+[開發交接](../guides/rust-development.md) · [配對量測](rust-performance.md) · [共用案例](../specs/tests/product-registry-conformance.test-spec.md) · [資料歸屬](../specs/domain-map.md)
 
 ## 開發起點與責任
 

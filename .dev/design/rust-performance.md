@@ -1,0 +1,175 @@
+# .NET 與 Rust 的本機對照
+
+在相同的 Linux 主機上，兩個 Release 後端在四輪直接 HTTP 和四輪經 YARP 的 PF-01～07 皆符合[提案門檻](../specs/performance.spec.md)。**透過 YARP 時，.NET 的搜尋、交付、人工紀錄及重送 P95 較低，Rust 的首頁、建立雙來源工作及競爭改名 P95 較低。** 在同機的桌面工作區內，Rust 的第一次開啟較快，修改及重送較慢。實作與相依不同，數字僅適用於本組條件。
+
+## 樣本與判定
+
+- 2026-12-29，以 `4e4a0fb153dd1ae5af35ece4970e36dc2be0bd92` 的程式與比較器為準。該版 `src` 樹為 `29ddf5ed80ffb525a9dc46c394dd507d03c5e355`。應用端未改動既有 .NET 業務程式碼。下方重算工具後續加入。兩邊分別通過相同的 13 支可替換後端案例，完整 .NET 驗收另有兩支，[適用範圍](rust-board.md)分開看。
+- Debian 13 x86_64、Linux 6.18.64、AMD EPYC 7763，容器 CPU 配額 4 核心、記憶體 16 GiB。Rust 1.101.0、.NET SDK 10.0.405／Runtime 10.0.16、Node 24.22.3。兩版用同一 overlayfs 目錄內不同的全新 SQLite，未用 RAM disk。僅有作業系統和容器所見的媒體資料。量測各組循序執行，沒有並行建置或另一組負載。共享主機仍有排程和 I/O 變動。
+- 每輪各跑一次 .NET 和 Rust，順序為 AB、BA、AB、BA。每個情境暖身 5 次，記錄 50 次，失敗、逾時或結果錯誤會中止。每輪按最近秩取 P50、P95、P99，再取四輪統計量的中位數。50 筆下的 P99 就是該輪最大值，不足以估計極端尾端。各輪時間可由原始 JSON 核對。
+- 本表的「就緒」從父程序啟動到子程序輸出實際監聽位址。「首查」從同一起點到空產品清單已解碼。「重開」為結束程序後沿用原檔再起新程序。「復原」為重開到成功查回最後一筆雙來源工作回條，另確認產品修訂。都是程序啟動，未驅逐磁碟頁面或主機快取。暖身後的操作與啟動分列。
+- Linux 由 `/proc` 讀實際服務 PID 的 VmRSS、VmHWM 與 CPU ticks。閒置取就緒當刻。峰值涵蓋啟動、建檔與該輪 PF。CPU 時間為 PF 前後的程序差額，包含暖身、結果核對與間接請求。CPU ms 可以大於經過時間。未把 Node 客戶端或瀏覽器計入 API。Rust 沒有 CLR 的受控配置與 GC 計數器。
+
+## API 與閘道
+
+同一 [fixture](../../src/Tests/Performance/fixture.mjs) 建立 12 個產品，每個 8 張卡片、20 筆來源觀察。兩邊都用本機 Planner，直接 HTTP 附隨機服務間金鑰，經 YARP 由閘道代加。每輪每個後端 350 次計時操作、1,600 個計時請求。目錄依序取清單和每批 6 個的兩批明細。改名同時送兩個請求，核對一成一敗與兩份原回條。整理結果的三個讀取不計入該次延遲或吞吐量分子。吞吐量以該情境的計時請求數除以經過秒數，分母包含樣本間的核對成本，並非飽和 QPS。
+
+| 路徑 | 就緒 ms | 首查 ms | 重開 ms | 復原 ms | API 閒置／峰值 MiB | API CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 直接 .NET | 518.88 | 932.14 | 370.10 | 961.76 | 47.70 / 120.61 | 7230 |
+| 直接 Rust | 17.22 | 19.86 | 7.95 | 10.77 | 6.86 / 21.52 | 2395 |
+| YARP → .NET | 1028.26 | 1545.29 | 730.67 | 1453.60 | 48.27 / 123.39 | 7480 |
+| YARP → Rust | 448.23 | 671.71 | 423.53 | 578.05 | 7.01 / 20.65 | 2300 |
+
+### 直接 HTTP
+
+[直接樣本](rust-samples/direct-http.json)的每列依序列 P50 / P95 / P99。回覆量取四輪所有樣本中單次操作的最大合計 bytes。動態時間的精度與 JSON 編碼會影響位元組數。跨實作測試以解碼後的完整欄位核對，不要求屬性排序相同。
+
+| 操作 | .NET ms | Rust ms | 請求／秒 .NET / Rust | 最大 bytes .NET / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| PF-01 首頁 | 7.49 / 16.35 / 23.76 | 7.88 / 10.76 / 14.08 | 1463.51 / 1558.93 | 7,364 / 7,364 |
+| PF-02 搜尋 | 12.75 / 21.70 / 29.60 | 10.54 / 21.70 / 28.42 | 916.39 / 1080.39 | 162,644 / 160,823 |
+| PF-03 交付 | 1.06 / 1.57 / 2.05 | 0.88 / 1.22 / 3.58 | 890.44 / 1055.13 | 679 / 640 |
+| PF-04 人工紀錄 | 0.90 / 1.42 / 2.56 | 0.86 / 1.27 / 2.61 | 963.08 / 1077.83 | 1,579 / 1,567 |
+| PF-05 雙來源建立 | 7.85 / 13.34 / 15.73 | 4.29 / 6.49 / 9.78 | 111.83 / 218.62 | 604 / 604 |
+| PF-06 原樣重送 | 1.02 / 1.80 / 2.86 | 0.96 / 1.31 / 2.09 | 846.24 / 1004.25 | 604 / 604 |
+| PF-07 競爭改名 | 156.99 / 165.96 / 282.75 | 7.28 / 13.02 / 13.42 | 12.03 / 171.87 | 548 / 548 |
+
+### YARP HTTP
+
+[閘道樣本](rust-samples/gateway-http.json)的啟動還含原有前端靜態主機與閘道，請求不含 React 繪製。使用 .NET／Rust 後端時，閘道本身閒置 47.57 / 47.58 MiB、峰值 71.88 / 69.54 MiB、PF 使用 CPU 2,695 / 2,360 ms。峰值時刻可能不同，不把兩個程序峰值相加作為同一時間的用量。
+
+| 操作 | .NET ms | Rust ms | 請求／秒 .NET / Rust | 最大 bytes .NET / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| PF-01 首頁 | 11.33 / 20.07 / 29.97 | 10.66 / 16.61 / 21.78 | 1075.13 / 1141.66 | 7,364 / 7,364 |
+| PF-02 搜尋 | 16.67 / 27.26 / 39.69 | 14.61 / 28.94 / 33.24 | 722.44 / 783.80 | 162,643 / 160,823 |
+| PF-03 交付 | 1.53 / 2.23 / 4.26 | 1.42 / 3.41 / 4.47 | 622.84 / 619.87 | 679 / 640 |
+| PF-04 人工紀錄 | 1.25 / 1.63 / 3.85 | 1.40 / 2.60 / 4.06 | 759.53 / 655.83 | 1,579 / 1,567 |
+| PF-05 雙來源建立 | 8.26 / 11.69 / 13.93 | 4.77 / 7.40 / 8.70 | 117.39 / 185.18 | 604 / 604 |
+| PF-06 原樣重送 | 1.39 / 2.27 / 4.70 | 1.63 / 2.57 / 2.86 | 641.30 / 573.81 | 604 / 604 |
+| PF-07 競爭改名 | 157.39 / 199.76 / 240.61 | 8.41 / 15.53 / 24.57 | 11.90 / 136.51 | 548 / 548 |
+
+### 大量資料與重複查詢
+
+- 直接 HTTP 另起新程序與新庫，依序建立 1,000 張 Epic，每次都核對成功及修訂。單筆完整建立 P95 為 .NET 21.06 ms、Rust 11.26 ms。前 100 筆各為 11.38 / 5.10 ms，後 100 筆各為 22.86 / 14.83 ms。包含網路、業務、序列化、交易及持久化。內部使用快照的改寫成本隨卡片數增加。
+- 清單逐次核對 1,000 個 ID 與標題及修訂。查詢 P50 / P95 / P99 分別為 .NET 11.87 / 20.72 / 23.41 ms、Rust 8.28 / 20.76 / 24.92 ms。平均回覆 499,909 / 482,118 bytes。
+- 再以另一個固定資料庫做 2,000 次唯讀操作、14,000 個請求，保留十個檢查點。起訖 RSS 為 .NET 102.77 → 106.54 MiB，Rust 17.14 → 19.09 MiB。這些是程序工作集，不能判斷個別物件存活或推論洩漏。
+
+
+## 桌面
+
+[工作區樣本](rust-samples/workspace.json)與[視窗樣本](rust-samples/window.json)沿用 `board-desktop-v1`。每個工作區有 12 個產品、每產品 8 張卡。比較器逐一以唯讀連線檢查 32 份 SQLite。計時與第二輪寫入庫各有 151 筆待辦和 122 筆登錄回條，留存量與視窗庫各 96 和 12，全部零待確認且 `quick_check` 通過。
+
+| 測點 | .NET | Rust |
+| --- | ---: | ---: |
+| 空工作區開啟 ms | 210.02 | 9.41 |
+| 2,000 次固定讀取前後工作集 MiB | 67.77 → 68.30 | 8.52 → 8.53 |
+| 工作區程序峰值 MiB | 68.62 | 8.53 |
+| 計時後主資料檔 bytes | 475,136 | 552,960 |
+| 新視窗程序到可操作 ms | 2,108.08 | 210.80 |
+| 視窗初始／110 次操作後工作集 MiB | 158.96 / 175.73 | 121.54 / 121.83 |
+| 視窗程序峰值 MiB | 177.43 | 122.75 |
+
+| 操作 | .NET P50 / P95 / P99 ms | Rust P50 / P95 / P99 ms |
+| --- | ---: | ---: |
+| 工作區產品清單 | 0.12 / 0.20 / 0.34 | 0.34 / 0.57 / 0.78 |
+| 工作區單一產品 | 0.62 / 0.94 / 1.01 | 0.67 / 0.92 / 1.00 |
+| 修改待辦 | 4.37 / 6.32 / 7.82 | 7.98 / 12.31 / 21.59 |
+| 原樣重送 | 1.21 / 1.54 / 1.67 | 5.40 / 9.28 / 10.05 |
+| 兩窗改名請求 | 6.75 / 11.89 / 37.75 | 14.22 / 18.52 / 20.44 |
+| 視窗切換產品 | 41.26 / 65.12 / 99.81 | 9.59 / 11.98 / 19.99 |
+| 視窗篩選待辦 | 20.55 / 34.55 / 41.64 | 4.71 / 5.23 / 5.88 |
+
+- 工作區含排隊、實際 SQLite 與待確認處理。每輪有 55 次修改和 55 次重送。兩個視窗的改名請求先排入相同工作區，兩者持相同修訂。重開後核對全部 110 個原結果及待辦內容。Rust 四次重開到第一個讀取的中位數為 2.80 ms。.NET 在這個階段核對相同結果，未單列這段時間。
+- [.NET 待確認紀錄](../../src/Board/Presentation/WorkflowBoard.Desktop/Workspace/PendingJournal.cs)以暫存檔、落盤、改名及刪除處理。[Rust 工作區](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/workspace.rs)分別提交意圖、業務結果、確認清理。應以相同恢復條件對照。不能把時間差全歸因於語言或單一 SQL 語句。主資料檔大小不含檔案系統目錄及鎖。
+- 桌面在 Linux Xvfb 1440×960、24 位元、軟體 OpenGL 下開原生視窗。父程序量新程序到首個產品可互動的通知。兩版都確認產品、卡片、可操作控制項。[Avalonia](../../src/Tests/Performance/Board.Desktop.Performance/WindowSample.cs)觀察視窗和動畫影格，[egui](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window.rs)由量測驅動程式要求重繪，檢查 AccessKit 輸出並提供下次事件。這段不保證實體螢幕已完成掃描。兩者介面密度、重繪節奏、測試驅動方式不同，仍需實機走查。
+- 後續將大量卡片載入、跨欄拖曳、從點選到輸入法可以打字的時間分開記。使用同樣的 1,000 張卡及流程，紀錄拖曳開始、放開、確認送出、顯示新狀態及重開後的修訂。若一方只有選單命令，僅比較命令後半段。另在相同的 Chromium、YARP 及 React 下以頁面可操作狀態量整條 Web 路徑，保持首訪與暖快取獨立。此次未用瀏覽器驗收總耗時代替這些指標。
+
+## 直接重跑
+
+先在 `src` 依[建置與驗收說明](../../src/README.md)備好客戶端、前端與 .NET。以下為 Linux Bash，使用同一個可寫目錄。在一般桌面可省略 `xvfb-run`。若只測 Rust 直接 HTTP，僅需 Node 與 API 執行檔，去掉 `--reference`。單邊原始報告不可交給成對統計程式。
+
+```bash
+set -euo pipefail
+dotnet build Board.slnx -c Release
+cargo build --release --locked --workspace --features desktop-performance/window
+api="$PWD/target/release/board-api"
+reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi"
+desktop="$PWD/target/release/desktop-performance"
+avalonia="$PWD/Tests/Performance/Board.Desktop.Performance/bin/Release/net10.0/Board.Desktop.Performance"
+dir="$(mktemp -d "$PWD/target/compare.XXXXXXXX")"
+options=(--scratch "$dir" --rounds 4)
+node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --large --retention > "$dir/direct-http.json"
+node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
+export LIBGL_ALWAYS_SOFTWARE=1
+xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" > "$dir/workspace.json"
+xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" --window > "$dir/window.json"
+for file in "$dir"/*.json; do node Tests/Performance/pairs.mjs "$file"; done
+```
+
+以 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-http.json` 可重算已保存的一組。指令依序執行。每輪用新目錄，關閉程序後移除自建資料庫。建置、重跑、收集與摘要都需要檢查退出狀態。既有 `npm run test:performance` 保留為含受控探針的 .NET 測試。
+
+## 建置與封裝
+
+在另一個乾淨的 Git 原始碼快照，先還原 .NET，Cargo 使用已下載的鎖定套件。設定 `DOTNET_PROCESSOR_COUNT=4`、`CARGO_BUILD_JOBS=4`，循序各量一次 Bash `time` 的 real 秒。全新輸出資料夾不代表機器冷快取。僅改單一入口檔案的註解以觸發重建，不等於修改核心公開型別或大量相依。
+
+| Release 動作 | .NET 秒 | Rust 秒 |
+| --- | ---: | ---: |
+| 無先前產物 | 33.471 | 254.099 |
+| 不變重跑 | 4.009 | 0.332 |
+| 僅改 Web API 入口註解後重跑 | 5.997 | 2.503 |
+
+```bash
+# 自 repository 根目錄執行。只在剛建立的副本改註解。
+set -euo pipefail
+bench="$(mktemp -d)"
+git archive 4e4a0fb src | tar -x -C "$bench"
+cd "$bench/src"
+export DOTNET_PROCESSOR_COUNT=4 CARGO_BUILD_JOBS=4
+dotnet restore Board.slnx --configfile NuGet.Config
+time dotnet build Board.slnx -c Release --no-restore --nologo
+time dotnet build Board.slnx -c Release --no-restore --nologo
+printf '\n// Rebuild the HTTP entry point.\n' >> Board/Presentation/WorkflowBoard.WebApi/Program.cs
+time dotnet build Board.slnx -c Release --no-restore --nologo
+time cargo build --workspace --release --locked --offline
+time cargo build --workspace --release --locked --offline
+printf '\n// Rebuild the HTTP entry point.\n' >> Board/Presentation/WorkflowBoard.WebApi.Rust/src/main.rs
+time cargo build --workspace --release --locked --offline
+```
+
+.NET 方案編譯了測試、工具與閘道。Cargo 的 `build` 不會編譯僅有整合測試的目標，測試須另跑。Rust 建置時另從 PATH 移除 .NET 與 Node。以上是各自常用的建置範圍，無法直接換算編譯器效率。
+
+Linux x64 實測檔案大小如下。以相同 `src` 版本的 .NET 自含式目錄和 Rust 可執行檔核對，API 另保留上面僅註解的改動。目錄只加總一般檔案。桌面以單獨的封裝命令建置，和全 Workspace 編譯時的 feature 組合不同。兩個 ZIP 都以 `unzip -t` 核對。沒有簽署或對外發佈。
+
+| 入口 | .NET | Rust |
+| --- | ---: | ---: |
+| API | 自含式 367 檔，115,770,919 bytes | 單一執行檔 15,769,816 bytes |
+| 桌面目錄 | 自含式 247 檔，110,247,534 bytes | 執行檔、授權及清單 3 檔，31,330,442 bytes |
+| 桌面 ZIP | 48,086,139 bytes | 10,647,465 bytes |
+
+.NET 使用 `node Tooling/Desktop/publish.mjs --rid linux-x64 --output target/dotnet-zip`，API 用 `dotnet publish Board/Presentation/WorkflowBoard.WebApi -c Release -r linux-x64 --self-contained true -o target/dotnet-api -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false`。自含式 API 通過 PR 及 ReadOnly。Rust 使用 `node Tooling/Desktop/rust-package.mjs --output target/rust-zip`，保留程式及第三方授權資料。當時 Linux 清單有 20 個套件須再審核授權檔，不可當正式散布包。兩邊仍依賴平台視窗、字型、圖形及系統函式庫。API 執行檔未計入散布用的法律文件。
+
+此處是第一次完整配對的歷史結果，保留在原提交的條件下解讀。`624bb69` 另在既有檔案開啟時檢查主檔，防止誤選其他資料庫導致日誌復原。若要評估後續變更，應重跑相同命令，避免把舊樣本套用到新版本。
+
+## 開發規模與維護取捨
+
+在 `src` 執行 `node Tooling/Architecture/footprint.mjs`。須先 `dotnet restore Board.slnx` 並備好鎖定的 Cargo 套件。只統計 Git 追蹤的 `.cs`、`.axaml`、`.rs` 非空白實體行，含註解。Rust 行內測試模組、範例與視窗驅動程式計入測試。語言共用的 Node、React、契約、資料、組態及產生檔不計。以下為量測點，後續改動請分開重算。
+
+| 範圍 | .NET 專案／行 | Rust crate／行 |
+| --- | ---: | ---: |
+| 業務核心、支援、基礎設施及組裝 | 19 / 12,154 | 15 / 9,985 |
+| Web API | 1 / 1,094 | 1 / 2,169 |
+| 桌面 | 1 / 3,164 | 1 / 8,330 |
+| 上述產品合計 | 21 / 16,412 | 17 / 20,484 |
+| 領域與程式測試 | 7 / 9,240 | 6 / 5,688 |
+| 量測 | 2 / 626 | 1 / 627 |
+| 既有 YARP 與工作紀錄用戶端 | 2 / 1,835 | 沿用既有實作 |
+
+NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，均以不同套件名加版本去重。API 為 28 / 153，桌面為 39 / 288。包含分析器、程序巨集等建置成本，未把 .NET 共用框架算成 NuGet 套件。兩生態的拆包粒度和標準庫不同，這個數字不能用來推算安全性或交付體積。
+
+| 維護面向 | 觀察與回歸風險 |
+| --- | --- |
+| 規則和交易 | 兩版都須保留七個擁有者、獨立修訂和同交易回條。Rust 以模組、型別及 port 限縮責任，跨域操作借用同一交易。反序列化歷史快照要另外驗證舊格式和操作範圍。 |
+| HTTP 和錯誤 | ASP.NET Core 的路由繫結及 MCP 套件提供很多預設。Rust 額外處理錯誤狀態、JSON、工具描述、授權篩選與兼容行為。每次擴增需兩邊跑相同命令與邊界資料。 |
+| UI 和自動化 | 自繪 egui 的選取、樹狀清單、輸入法、多窗與回覆生命週期佔相當篇幅。共用業務驗收仍需搭配 Avalonia、egui、平台輸入三種層級的測試。功能覆蓋與畫面密度有差異，不能用行數估人工時。 |
+| 建置及散布 | Rust 桌面需 C 編譯與平台圖形相依，API 可排除 GUI。自含式 .NET 帶執行階段。兩邊都需維護作業系統矩陣、授權、簽章、更新、備份與使用者資料隔離。 |
