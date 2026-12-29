@@ -1,3 +1,4 @@
+mod portable;
 use rusqlite::Transaction;
 pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE record_stores(scope TEXT PRIMARY KEY,product_id TEXT NOT NULL REFERENCES products(id),human INTEGER NOT NULL);
@@ -169,7 +170,10 @@ impl Records<'_> {
             }
             let prior=workflow(tx,&scope,c.workflow)?;
             let seq=tx.query_row("SELECT COALESCE(MAX(seq),0)+1 FROM record_events WHERE scope=?",[&scope],|r|r.get::<_,i64>(0))?;
-            let mut change=c.apply(prior,at,seq,self.desktop)?;
+            let authored=c.kind=="approve" && tx.prepare("SELECT 1 FROM record_events WHERE scope=? AND workflow=?
+            AND json_extract(body,'$.principal')=? AND json_extract(body,'$.command.type')='document'")?
+                .exists(params![scope,c.workflow,access.principal])?;
+            let mut change=c.apply(prior,at,seq,self.desktop,authored)?;
             tx.execute("INSERT OR IGNORE INTO record_stores VALUES(?,?,?)",params![scope,access.product.to_string(),access.human])?;
             if access.human{persist_documents(tx,&scope,c.workflow,&mut change.snapshot)?}
             single(tx.execute("INSERT INTO record_workflows VALUES(?,?,?) ON CONFLICT(scope,id) DO UPDATE SET body=excluded.body

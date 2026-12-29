@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+base64.workspace = true
 work-records.workspace = true
 board-wire.workspace = true
 sqlite-support.workspace = true

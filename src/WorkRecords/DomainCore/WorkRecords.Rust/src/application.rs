@@ -102,7 +102,14 @@ impl<'a> Command<'a> {
         }
         Ok(receipt)
     }
-    pub fn apply(&self, old: Option<Value>, at: &str, seq: i64, desktop: bool) -> Result<Change> {
+    pub fn apply(
+        &self,
+        old: Option<Value>,
+        at: &str,
+        seq: i64,
+        desktop: bool,
+        authored: bool,
+    ) -> Result<Change> {
         let human = self.access.human;
         let cmd = self.input;
         let expected = cmd["expected_revision"]
@@ -111,6 +118,22 @@ impl<'a> Command<'a> {
             .ok_or(Fault::invalid("invalid_expected_revision"))?;
         if !cmd["payload"].is_object() {
             return Err(Fault::invalid("invalid_payload"));
+        }
+        if !human
+            && !matches!(
+                self.kind,
+                "create_workflow"
+                    | "update_workflow"
+                    | "add_step"
+                    | "update_step"
+                    | "document"
+                    | "log"
+                    | "handoff"
+                    | "evidence"
+                    | "approve"
+            )
+        {
+            return Err(Fault::forbidden("unsupported_command"));
         }
         if self.kind == "create_workflow" {
             if old.is_some() {
@@ -148,6 +171,7 @@ impl<'a> Command<'a> {
             seq,
             revision + 1,
         );
+        let mut blobs = Default::default();
         let snapshot = if human {
             if require(&cmd["service_contract_version"])? != HUMAN {
                 return Err(Fault::invalid("invalid_profile"));
@@ -162,7 +186,13 @@ impl<'a> Command<'a> {
             r["service_contract_version"] = HUMAN.into();
             crate::human::apply(self, old, at, revision + 1)?
         } else {
-            return Err(Fault::forbidden("unsupported_command"));
+            if ["client", "session"]
+                .into_iter()
+                .any(|k| cmd.get(k).is_some_and(|v| !present(v)))
+            {
+                return Err(Fault::invalid("invalid_fields"));
+            }
+            crate::local::apply(self, old, at, revision + 1, authored, &mut blobs)?
         };
         let optional = |key: &str| {
             if cmd[key].is_null() {
@@ -178,7 +208,7 @@ impl<'a> Command<'a> {
             snapshot,
             event,
             receipt: r,
-            blobs: Default::default(),
+            blobs,
         })
     }
 }

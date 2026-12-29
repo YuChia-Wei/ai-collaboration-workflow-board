@@ -3,7 +3,7 @@ mod strict;
 pub use board_operations::Fault;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-pub use strict::{Strict, parse};
+pub use strict::{Strict, parse, parse_record};
 
 pub const MAX_INTEGER: u64 = 9_007_199_254_740_991;
 pub type Result<T> = std::result::Result<T, Fault>;

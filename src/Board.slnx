@@ -75,6 +75,9 @@
     <File Path="Tests/Conformance/api-target.mjs" />
     <File Path="Tests/Conformance/api-target.test.mjs" />
   </Folder>
+  <Folder Name="/Tests/Conformance/LocalRecords/">
+    <File Path="Tests/Conformance/LocalRecords/run.mjs" />
+  </Folder>
   <Folder Name="/Tests/Conformance/ProductRegistry/">
     <File Path="Tests/Conformance/ProductRegistry/http.mjs" />
     <File Path="Tests/Conformance/ProductRegistry/rename-recovery.json" />

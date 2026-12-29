@@ -47,6 +47,18 @@ pub(super) fn routes() -> Router<App> {
             "/api/local/products/{id}/records/{profile}/commands",
             post(command),
         )
+        .route(
+            "/api/local/products/{id}/records/{profile}/export",
+            get(export),
+        )
+        .route(
+            "/api/local/products/{id}/records/{profile}/preflight",
+            post(transfer::<false>),
+        )
+        .route(
+            "/api/local/products/{id}/records/{profile}/restore",
+            post(transfer::<true>),
+        )
         .layer(DefaultBodyLimit::max(30_000_000))
         .layer(axum::middleware::map_response(
             |mut response: axum::response::Response| async move {
@@ -173,7 +185,7 @@ fn body(raw: &[u8], max: usize) -> ApiResult<Value> {
             "request_too_large",
         ));
     }
-    board_wire::parse(raw, max)
+    board_wire::parse_record(raw)
         .ok()
         .filter(Value::is_object)
         .ok_or_else(invalid)
@@ -331,6 +343,53 @@ async fn list(
         Ok(Json(
             json!({"workflows":page,"total":total,"offset":offset}),
         ))
+    })
+    .await
+}
+
+async fn export(
+    State(app): State<App>,
+    Path((id, profile)): Path<(Uuid, String)>,
+    Query(q): Query<Options>,
+    headers: HeaderMap,
+) -> Reply {
+    if profile != "local" {
+        return Err(missing());
+    }
+    let a = access(&app, id, &profile, &q, &headers, "export")?;
+    blocking(move || Ok(Json(app.board.export_records(&a).map_err(fault)?))).await
+}
+async fn transfer<const RESTORE: bool>(
+    State(app): State<App>,
+    Path((id, profile)): Path<(Uuid, String)>,
+    Query(q): Query<Options>,
+    headers: HeaderMap,
+    raw: Bytes,
+) -> Reply {
+    if profile != "local" {
+        return Err(missing());
+    }
+    let a = access(
+        &app,
+        id,
+        &profile,
+        &q,
+        &headers,
+        if RESTORE { "write" } else { "read" },
+    )?;
+    blocking(move || {
+        let data = body(&raw, 30_000_000)?;
+        let manifest = if RESTORE { &data } else { &data["manifest"] };
+        if manifest["namespace"] != a.namespace {
+            return Err(fail(Fault::invalid("namespace_mismatch")));
+        }
+        Ok(Json(if RESTORE {
+            app.board
+                .restore_records(&a, &data["package"])
+                .map_err(fault)?
+        } else {
+            work_records::portable::preflight(&data).map_err(fail)?
+        }))
     })
     .await
 }

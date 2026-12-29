@@ -1,6 +1,8 @@
 //! Independent personal and portable workflow records.
 mod application;
 mod human;
+mod local;
+pub mod portable;
 pub use application::{Change, Command, context, summary};
 use board_wire::{Fault, Result, digest};
 use serde_json::{Value, json};

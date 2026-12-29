@@ -63,6 +63,19 @@ impl Board {
             desktop: self.desktop,
         }
     }
+    pub fn export_records(
+        &self,
+        access: &work_records::Access,
+    ) -> Result<serde_json::Value, OpenError> {
+        self.records(access).export(&now())
+    }
+    pub fn restore_records(
+        &self,
+        access: &work_records::Access,
+        package: &serde_json::Value,
+    ) -> Result<serde_json::Value, OpenError> {
+        self.records(access).restore(package, &now())
+    }
     pub fn record(
         &self,
         access: &work_records::Access,
