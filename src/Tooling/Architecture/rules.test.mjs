@@ -37,6 +37,19 @@ test("The desktop uses composed services without loading the HTTP host or a SQLi
   }
 });
 
+test("Sprint clients share a transport without access to the desktop database or web host", () => {
+  const client = givenProject("WorkflowBoard.SprintCli", "SprintSources.Http");
+  const adapter = givenProject("SprintSources.Http", "ExternalSources.Applications");
+  const desktop = givenProject("WorkflowBoard.Desktop", "SprintSources.Http");
+  for (const project of [client, adapter, desktop]) thenAllowed(whenCheckingDependencies(project));
+  for (const project of [client, adapter]) {
+    for (const ref of ["WorkflowBoard.Composition", "ExternalSources.Sqlite", "WorkflowBoard.WebApi", "WorkflowBoard.Desktop"]) {
+      thenRejected(whenCheckingDependencies(givenProject(project.name, ref)), /must not reference/);
+    }
+  }
+  thenRejected(whenCheckingDependencies(givenProject("WorkflowBoard.WebApi", "SprintSources.Http")), /must not reference/);
+});
+
 test("Performance tests use composed applications and stay out of the service dependency graph", () => {
   const probe = givenProject("Board.Performance", "WorkflowBoard.Composition", "ProductPlanning.Applications");
   const shortcut = givenProject("Board.Performance", "ProductPlanning.Sqlite");

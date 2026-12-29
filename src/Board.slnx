@@ -10,6 +10,9 @@
     <Project Path="BuildingBlocks/SqliteSupport/SqliteSupport.csproj" />
     <Project Path="BuildingBlocks/WorkflowBoard.GatewayAccess/WorkflowBoard.GatewayAccess.csproj" />
   </Folder>
+  <Folder Name="/Clients/">
+    <Project Path="Clients/WorkflowBoard.SprintCli/WorkflowBoard.SprintCli.csproj" />
+  </Folder>
   <Folder Name="/Delivery/DomainCore/">
     <Project Path="Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <Project Path="Delivery/DomainCore/Delivery.Domains/Delivery.Domains.csproj" />
@@ -88,6 +91,7 @@
     <File Path="Tests/Delivery/Web/closure-reminders.test.mjs" />
   </Folder>
   <Folder Name="/Tests/ExternalSources/">
+    <File Path="Tests/ExternalSources/sprint-cli.test.mjs" />
     <Project Path="Tests/ExternalSources/SourceArchive.Tests/SourceArchive.Tests.csproj" />
     <Project Path="Tests/ExternalSources/SourceObservation.Tests/SourceObservation.Tests.csproj" />
   </Folder>
