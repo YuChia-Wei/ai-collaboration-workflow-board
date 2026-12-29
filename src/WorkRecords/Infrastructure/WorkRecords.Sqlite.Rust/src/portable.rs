@@ -40,11 +40,24 @@ fn payload(tx: &Transaction<'_>, access: &Access) -> Result<Value> {
         record!({"workflows":list(tx,&key)?,"events":events(tx,&key,0,None)?,"operations":operations,"blobs":blobs,"role_mapping":roles}),
     )
 }
+fn restore_decision(access: &Access, operation: &str, hash: &str, cutoff: &Value) -> Value {
+    record!({
+        "operation_id": operation,
+        "principal": &access.principal,
+        "accepted": true,
+        "payload_hash": hash,
+        "namespace": &access.namespace,
+        "product_id": access.product.to_string(),
+        "cutoff_seq": cutoff
+    })
+}
+
 fn restored(
     tx: &Transaction<'_>,
     access: &Access,
     operation: &str,
     hash: &str,
+    cutoff: &Value,
 ) -> Result<Option<Value>> {
     let raw: Option<String> = tx
         .query_row(
@@ -61,6 +74,9 @@ fn restored(
     {
         return Err(Fault::conflict("idempotency_payload_mismatch").into());
     }
+    if saved != restore_decision(access, operation, hash, cutoff) {
+        return Err(Error::Incomplete);
+    }
     Ok(Some(saved))
 }
 
@@ -71,7 +87,8 @@ impl Records<'_> {
             return Err(Fault::forbidden("forbidden").into());
         }
         let hash = work_records::hash(archive);
-        self.read(|tx, _| restored(tx, self.access, operation, &hash))
+        let cutoff = &archive["manifest"]["cutoff_seq"];
+        self.read(|tx, _| restored(tx, self.access, operation, &hash, cutoff))
     }
     pub fn empty(&self) -> Result<bool> {
         self.read(|tx, s| {
@@ -123,9 +140,14 @@ impl Records<'_> {
         let scope = access.scope();
         let product = access.product.to_string();
         let journal = operation.map(|id| (id, work_records::hash(archive)));
+        let cutoff = &archive["manifest"]["cutoff_seq"];
         self.database.write(|tx| {
             check(tx, access)?;
-            if let Some((id,hash))=&journal && let Some(saved)=restored(tx,access,id,hash)? {return Ok(saved)}
+            if let Some((id, hash)) = &journal
+                && let Some(saved) = restored(tx, access, id, hash, cutoff)?
+            {
+                return Ok(saved);
+            }
             if tx
                 .prepare("SELECT 1 FROM record_stores WHERE scope=?")?
                 .exists([&scope])?
@@ -192,11 +214,13 @@ impl Records<'_> {
             if !equivalent(copy["payload"].take(), p.clone()) {
                 return Err(Fault::invalid("restore_verification_failed").into());
             }
-            if let Some((id,hash))=journal{
-                let r=record!({"operation_id":id,"principal":&access.principal,"accepted":true,"payload_hash":hash,
-                    "namespace":&access.namespace,"product_id":access.product.to_string(),"cutoff_seq":&archive["manifest"]["cutoff_seq"]});
-                single(tx.execute("INSERT INTO desktop_restores VALUES(?,?,?)",params![scope,id,encode(&r)?])?)?;
-                return Ok(r)
+            if let Some((id, hash)) = journal {
+                let decision = restore_decision(access, id, &hash, cutoff);
+                single(tx.execute(
+                    "INSERT INTO desktop_restores VALUES(?,?,?)",
+                    params![scope, id, encode(&decision)?],
+                )?)?;
+                return Ok(decision);
             }
             Ok(verified)
         })

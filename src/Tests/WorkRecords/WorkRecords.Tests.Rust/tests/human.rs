@@ -249,3 +249,116 @@ fn directory_search_pages_after_filtering_without_disclosing_documents_or_other_
         );
     }
 }
+
+#[test]
+fn a_receipt_and_its_recorded_command_are_an_indivisible_decision() {
+    use rusqlite::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("records.sqlite");
+    let board = Board::web(&db).unwrap();
+    let owner = Access::personal(product(&board));
+    let command = create();
+    let op = command["operation_id"].as_str().unwrap();
+    let saved = board.record(&owner, &command).unwrap();
+    let sql = Connection::open(&db).unwrap();
+    let original: String = sql
+        .query_row("SELECT body FROM record_events", [], |row| row.get(0))
+        .unwrap();
+    let refuse = || {
+        assert!(matches!(
+            board.records(&owner).receipt(op),
+            Err(OpenError::Incomplete)
+        ));
+        assert!(matches!(
+            board.record(&owner, &command),
+            Err(OpenError::Incomplete)
+        ));
+        assert_eq!(
+            board.records(&owner).get("audit").unwrap().unwrap()["revision"],
+            1
+        );
+    };
+    for damaged in [
+        "UPDATE record_events SET body=json_set(body,'$.command.payload.title','另筆')",
+        "UPDATE record_events SET body=json_set(body,'$.principal','other')",
+        "UPDATE record_events SET body=json_set(body,'$.after_revision',7)",
+        "UPDATE record_events SET body=json_set(body,'$.command.expected_revision',true)",
+        "UPDATE record_events SET body=json_set(body,'$.operation_id','other')",
+    ] {
+        sql.execute(damaged, []).unwrap();
+        refuse();
+        sql.execute("UPDATE record_events SET body=?", [&original])
+            .unwrap();
+    }
+    sql.execute("DELETE FROM record_operations", []).unwrap();
+    refuse();
+    sql.execute(
+        "INSERT INTO record_operations VALUES (?,?,?)",
+        rusqlite::params![owner.scope(), op, saved.to_string()],
+    )
+    .unwrap();
+    assert_eq!(board.record(&owner, &command).unwrap(), saved);
+    sql.execute("DELETE FROM record_events", []).unwrap();
+    refuse();
+}
+
+#[test]
+fn event_operation_index_upgrades_in_place_and_aborts_on_ambiguous_history() {
+    use rusqlite::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("records.sqlite");
+    let board = Board::web(&db).unwrap();
+    let owner = Access::personal(product(&board));
+    let mut first = create();
+    first["operation_id"] = "開始\0甲".into();
+    let first_receipt = board.record(&owner, &first).unwrap();
+    let mut second = create();
+    second["operation_id"] = "開始\0乙".into();
+    second["workflow_id"] = "review".into();
+    let second_receipt = board.record(&owner, &second).unwrap();
+    drop(board);
+    // Model Web schema 8, which could not enforce event uniqueness at the SQL layer.
+    let sql = Connection::open(&db).unwrap();
+    sql.execute_batch(
+        "DROP INDEX record_event_by_operation; PRAGMA user_version=8;
+        INSERT INTO record_events SELECT scope,3,workflow,body FROM record_events WHERE seq=1;",
+    )
+    .unwrap();
+    drop(sql);
+    let damaged = std::fs::read(&db).unwrap();
+    assert!(matches!(Board::web(&db), Err(OpenError::Database(_))));
+    assert_eq!(damaged, std::fs::read(&db).unwrap());
+
+    let sql = Connection::open(&db).unwrap();
+    assert_eq!(
+        sql.execute("DELETE FROM record_events WHERE seq=3", [])
+            .unwrap(),
+        1
+    );
+    drop(sql);
+    let board = Board::web(&db).unwrap();
+    for (cmd, saved) in [(&first, &first_receipt), (&second, &second_receipt)] {
+        let op = cmd["operation_id"].as_str().unwrap();
+        assert_eq!(
+            board.records(&owner).receipt(op).unwrap().as_ref(),
+            Some(saved)
+        );
+        assert_eq!(&board.record(&owner, cmd).unwrap(), saved);
+    }
+    let sql = Connection::open(&db).unwrap();
+    let index: String = sql
+        .query_row(
+            "EXPLAIN QUERY PLAN SELECT seq FROM record_events
+        WHERE scope='s' AND json_extract(body,'$.operation_id')='op'",
+            [],
+            |row| row.get(3),
+        )
+        .unwrap();
+    assert!(index.contains("record_event_by_operation"), "{index}");
+    assert_eq!(
+        sql.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
+            .unwrap(),
+        9
+    );
+    assert_eq!(board.records(&owner).events(0).unwrap().len(), 2);
+}

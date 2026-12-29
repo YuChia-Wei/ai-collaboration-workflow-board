@@ -470,3 +470,83 @@ fn ft_x07_desktop_cut_before_restore_receipt_keeps_only_the_original_intent() {
         4
     );
 }
+
+#[test]
+fn mismatched_decisions_must_not_clear_a_pending_record_or_restore() {
+    let raw = source();
+    let (dir, work, id) = create();
+    let restore = work
+        .preflight(id, "clinic", &raw)
+        .unwrap()
+        .confirm()
+        .unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    let cases = [
+        (
+            restore,
+            "desktop_restores",
+            "operation",
+            vec![
+                ("product_id", json!(Uuid::new_v4())),
+                ("namespace", json!("other")),
+                ("cutoff_seq", json!(2)),
+            ],
+        ),
+        (
+            given_personal_record(id, "https://example.org/clinic"),
+            "record_operations",
+            "id",
+            vec![
+                ("workflow_id", json!("unrelated")),
+                ("service_contract_version", json!("wrong")),
+                ("revision", json!(2)),
+            ],
+        ),
+        (
+            command(id, "log", 3, json!({"text":"交接"})),
+            "record_operations",
+            "id",
+            vec![
+                ("workflow_id", json!("unrelated")),
+                ("event_seq", json!(3)),
+                ("revision", json!(1)),
+            ],
+        ),
+    ];
+    for (request, table, key, changes) in cases {
+        let original = work.submit(&request).unwrap();
+        let replace = |row: &Value| {
+            let sql = format!("UPDATE {table} SET receipt=? WHERE {key}=?");
+            assert_eq!(
+                db.execute(
+                    &sql,
+                    rusqlite::params![row.to_string(), original["operation_id"].as_str()]
+                )
+                .unwrap(),
+                1
+            );
+        };
+        for (field, value) in changes
+            .into_iter()
+            .chain([("accepted", json!(false)), ("extra_field", json!("added"))])
+        {
+            let mut damaged = original.clone();
+            damaged[field] = value;
+            replace(&damaged);
+            assert!(
+                work.lookup(&request).is_err(),
+                "exposed damaged {table}.{field}"
+            );
+            assert!(work.acknowledge(&request, &damaged).is_err());
+            assert!(
+                work.submit(&request).is_err(),
+                "replayed damaged {table}.{field}"
+            );
+            assert_eq!(work.intents(id).unwrap(), std::slice::from_ref(&request));
+        }
+        replace(&original);
+        assert_eq!(work.lookup(&request).unwrap().unwrap(), original);
+        work.acknowledge(&request, &original).unwrap();
+    }
+    assert!(work.unfinished().unwrap().is_empty());
+}

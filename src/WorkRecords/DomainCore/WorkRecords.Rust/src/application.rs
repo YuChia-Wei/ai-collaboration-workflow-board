@@ -67,15 +67,74 @@ pub struct Change {
     pub receipt: Value,
     pub blobs: std::collections::BTreeMap<String, Vec<u8>>,
 }
-pub fn receipt(
+fn receipt(
     op: &str,
     workflow: &str,
     principal: &str,
     digest: &str,
-    seq: i64,
+    local_sequence: Option<i64>,
     revision: u64,
 ) -> Value {
-    record!({"accepted":true,"operation_id":op,"workflow_id":workflow,"revision":revision,"event_seq":seq,"payload_hash":digest,"principal":principal})
+    let mut result = record!({
+        "accepted": true,
+        "operation_id": op,
+        "workflow_id": workflow,
+        "revision": revision
+    });
+    if let Some(seq) = local_sequence {
+        result["event_seq"] = seq.into();
+    }
+    result["payload_hash"] = digest.into();
+    result["principal"] = principal.into();
+    if local_sequence.is_none() {
+        result["service_contract_version"] = HUMAN.into();
+    }
+    result
+}
+
+impl Access {
+    /// Check the original decision without applying the command to today's
+    /// workflow. Portable readers can inspect decisions by earlier principals.
+    pub fn matches_recorded(&self, operation: &str, event: &Value, saved: &Value) -> bool {
+        let command = &event["command"];
+        let (Some(seq), Some(before), Some(workflow), Some(author)) = (
+            event["seq"].as_i64(),
+            event["before_revision"].as_u64(),
+            event["workflow_id"].as_str(),
+            event["principal"].as_str(),
+        ) else {
+            return false;
+        };
+        if seq <= 0
+            || before > i32::MAX as u64
+            || author.trim().is_empty()
+            || workflow.trim().is_empty()
+            || event["namespace"] != self.namespace
+            || event["operation_id"] != operation
+            || event["after_revision"] != before + 1
+            || command["expected_revision"] != before
+            || command["operation_id"] != operation
+            || command["workflow_id"] != workflow
+        {
+            return false;
+        }
+        if self.human {
+            if author != self.principal || command["service_contract_version"] != HUMAN {
+                return false;
+            }
+        } else if command["namespace"] != self.namespace {
+            return false;
+        }
+        *saved
+            == receipt(
+                operation,
+                workflow,
+                author,
+                &hash(command),
+                (!self.human).then_some(seq),
+                before + 1,
+            )
+    }
 }
 
 impl<'a> Command<'a> {
@@ -174,12 +233,12 @@ impl<'a> Command<'a> {
             "local synthetic bearer binding; client/session self-declared"
         };
         let principal = &self.access.principal;
-        let mut r = receipt(
+        let r = receipt(
             self.operation,
             self.workflow,
             principal,
             &self.digest,
-            seq,
+            (!human).then_some(seq),
             revision + 1,
         );
         let mut blobs = Default::default();
@@ -193,10 +252,6 @@ impl<'a> Command<'a> {
             if self.operation.encode_utf16().count() > 160 {
                 return Err(Fault::invalid("invalid_operation_id"));
             }
-            r.as_object_mut()
-                .expect("receipt")
-                .shift_remove("event_seq");
-            r["service_contract_version"] = HUMAN.into();
             crate::human::apply(self, old, at, revision + 1)?
         } else {
             if ["client", "session"]

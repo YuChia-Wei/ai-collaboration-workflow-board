@@ -1,5 +1,13 @@
 mod directory;
 mod portable;
+/// Readers must distinguish a new request from a saved event whose receipt
+/// was lost. Keep this lookup bounded even when commands contain attachments.
+pub fn index_event_operations(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX record_event_by_operation
+         ON record_events(scope, json_extract(body, '$.operation_id'));",
+    )
+}
 pub fn migrate_restores(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE desktop_restores(scope TEXT NOT NULL REFERENCES record_stores(scope),operation TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(scope,operation));")
 }
@@ -55,16 +63,43 @@ fn workflow(tx: &Connection, scope: &str, workflow: &str) -> Result<Option<Value
     .map(decode)
     .transpose()
 }
-fn receipt(tx: &Connection, scope: &str, op: &str) -> Result<Option<Value>> {
-    tx.query_row(
-        "SELECT receipt FROM record_operations WHERE scope=? AND id=?",
-        [scope, op],
-        |r| r.get::<_, String>(0),
-    )
-    .optional()?
-    .as_deref()
-    .map(decode)
-    .transpose()
+fn receipt(tx: &Connection, access: &Access, scope: &str, op: &str) -> Result<Option<Value>> {
+    let raw: Option<String> = tx
+        .query_row(
+            "SELECT receipt FROM record_operations WHERE scope=? AND id=?",
+            [scope, op],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let row = tx
+        .query_row(
+            "SELECT seq, workflow, body FROM record_events
+         WHERE scope=? AND json_extract(body, '$.operation_id')=?",
+            [scope, op],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    match (raw, row) {
+        (None, None) => Ok(None),
+        (Some(stored), Some((seq, workflow, body))) => {
+            let event = decode(&body)?;
+            let result = decode(&stored)?;
+            if event["seq"] != seq
+                || event["workflow_id"] != workflow
+                || !access.matches_recorded(op, &event, &result)
+            {
+                return Err(Error::Incomplete);
+            }
+            Ok(Some(result))
+        }
+        _ => Err(Error::Incomplete),
+    }
 }
 fn events(tx: &Connection, scope: &str, after: i64, id: Option<&str>) -> Result<Vec<Value>> {
     let mut stmt=tx.prepare("SELECT body FROM record_events WHERE scope=?1 AND seq>?2 AND (?3 IS NULL OR workflow=?3) ORDER BY seq")?;
@@ -121,7 +156,7 @@ impl Records<'_> {
         self.read(|tx, scope| workflow(tx, scope, id))
     }
     pub fn receipt(&self, op: &str) -> Result<Option<Value>> {
-        self.read(|tx, scope| receipt(tx, scope, op))
+        self.read(|tx, scope| receipt(tx, self.access, scope, op))
     }
     pub fn desktop_namespaces(&self) -> Result<Vec<String>> {
         if !self.desktop || !self.access.human {
@@ -193,7 +228,7 @@ impl Records<'_> {
         let scope = access.scope();
         self.database.write(|tx|{
             check(tx,access)?;
-            if let Some(saved)=receipt(tx,&scope,c.operation)?{return Ok(c.replay(saved)?)}
+            if let Some(saved)=receipt(tx,access,&scope,c.operation)?{return Ok(c.replay(saved)?)}
             if !access.human&&c.kind=="create_workflow"&&tx.prepare("SELECT 1 FROM record_workflows w JOIN record_stores s ON s.scope=w.scope
                 WHERE s.product_id=? AND s.human=0 AND w.id=?")?.exists(params![access.product.to_string(),c.workflow])?{
                 return Err(Fault::conflict("already_exists").into())

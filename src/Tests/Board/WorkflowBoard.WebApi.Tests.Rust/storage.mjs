@@ -116,14 +116,16 @@ async function replaceWhileRunning(rust, managed) {
 async function upgradeInstance(file) {
   const legacy = join(folder, "version-seven.sqlite");
   await copyFile(file, legacy);
-  // Web schema 7 has all domain tables but no persistent database identity.
+  // Web schema 7 predates both the persistent database identity and the event index.
   const old = new DatabaseSync(legacy);
-  try { old.exec("DROP TABLE board_instance; PRAGMA user_version=7"); } finally { old.close(); }
+  try { old.exec("DROP INDEX record_event_by_operation; DROP TABLE board_instance; PRAGMA user_version=7"); } finally { old.close(); }
   await fixture(target, legacy);
   function readMarker() {
     const db = new DatabaseSync(legacy, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 8);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 9);
+      assert.equal(db.prepare("SELECT [unique] AS flag FROM pragma_index_list('record_events') " +
+        "WHERE name='record_event_by_operation'").get().flag, 1);
       const row = db.prepare("SELECT hex(identifier) AS id FROM board_instance").get();
       assert.match(row.id, /^[0-9A-F]{32}$/);
       return row.id;

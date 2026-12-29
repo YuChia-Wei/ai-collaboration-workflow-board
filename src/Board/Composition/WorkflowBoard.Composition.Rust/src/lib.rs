@@ -56,6 +56,7 @@ impl Board {
             steps.push(desktop::migrate_binding);
         }
         steps.push(sqlite_support::migrate_instance);
+        steps.push(records_sqlite::index_event_operations);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })
