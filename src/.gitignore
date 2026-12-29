@@ -1,5 +1,6 @@
 bin/
 obj/
+target/
 App_Data/
 .idea/
 !*/Infrastructure/*.Sqlite/

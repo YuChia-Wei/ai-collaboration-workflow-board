@@ -46,7 +46,7 @@ npm start
 | 操作產品看板 | [操作導覽](Docs/board.md) · [Board HTTP 契約](src/BC-Contracts/Board/README.md) |
 | 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) · [本機效能量測](src/README.md#本機效能量測) |
 | 開發與設定 | [前後端、資料與客戶端](src/README.md) · [Framework 選配](FRAMEWORK-INSTALLATION.md) |
-| 評估未來的原生桌面版 | [Windows 與 macOS 可行性](.dev/design/decisions/rust-desktop.md) · [Rust 開發規格](.dev/specs/desktop/rust.spec.md)，尚未實作 |
+| 比較 .NET 與 Rust | [共同驗收](src/README.md#跨實作驗收) · [Web API 與原生桌面開發交接](.dev/guides/rust-development.md) · [桌面規格](.dev/specs/desktop/rust.spec.md)。兩個 Rust 入口仍待實作。 |
 
 ## 授權
 

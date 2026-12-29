@@ -18,6 +18,8 @@
 
 腳本使用本機 Planner，在獨立目錄建立全新 SQLite。依序選用 `BOARD_TEST_SCRATCH`、`BOARD_BROWSER_SCRATCH` 或系統暫存目錄。它啟動真實的 YARP、Web API 和前端，採動態連接埠，經 Gateway 送 HTTP，另以 CLI 子程序呼叫產品群組的 Streamable HTTP MCP。重啟前等待子程序退出，沿用同一個資料檔。結束時關閉服務並移除該次目錄。全程無須既有產品、真實 GitHub 帳號或部署環境。
 
+依[跨實作驗收](../../../src/README.md#跨實作驗收)指定 `--api` 時，第一次啟動與重啟皆使用該後端。保留 YARP、前端、CLI 與 MCP 的相同邊界。桌面只重現共同業務結果的範圍見 [DT-07](desktop.test-spec.md#第二階段與完整產品)。
+
 本例中公告來自固定輸入。預期值由下列業務事實決定，測試不查內部資料表，也不以服務輸出的最新版覆寫預期。兩次讀回完整回條必須一致，包括服務產生的時間和操作目標。
 
 ## SI-01
