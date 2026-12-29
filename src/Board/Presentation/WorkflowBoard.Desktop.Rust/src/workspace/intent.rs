@@ -4,7 +4,7 @@ use board_composition::{
     collaboration::{self, Access},
     delivery::{self, ItemDelivery},
     source_archive,
-    source_observation::Observation,
+    source_observation::ObservationInput,
     work_records,
 };
 use serde::{Deserialize, Serialize};
@@ -44,7 +44,7 @@ impl RecordSet {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub enum Intent {
-    Observe(Operation<Observation>),
+    Observe(Operation<ObservationInput>),
     Deliver(Operation<delivery::Change>),
     Link {
         product: Uuid,

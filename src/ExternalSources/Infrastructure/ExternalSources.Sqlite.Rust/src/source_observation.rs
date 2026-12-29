@@ -1,5 +1,5 @@
 use board_operations::{Operation, Receipt};
-use external_sources::source_observation::{Catalog, Observation};
+use external_sources::source_observation::{Catalog, ObservationInput};
 use rusqlite::Transaction;
 use sqlite_support::{
     Error,
@@ -16,7 +16,7 @@ pub const CATALOG: Statements = Statements {
     lookup: "SELECT payload,receipt FROM observation_operations WHERE product_id=? AND operation_id=?",
     record: "INSERT INTO observation_operations VALUES (?,?,?,?)",
 };
-pub fn replace(tx: &Transaction<'_>, op: &Operation<Observation>) -> Result<Receipt> {
+pub fn replace(tx: &Transaction<'_>, op: &Operation<ObservationInput>) -> Result<Receipt> {
     if op.operation_id.is_nil() || op.expected_revision < 0 {
         return Err(Error::Invalid("invalid_operation"));
     }

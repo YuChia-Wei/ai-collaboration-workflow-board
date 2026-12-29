@@ -180,7 +180,8 @@ fn publish(work: &Workspace, id: Uuid, rev: i32, version: &str) {
                 observed_at: now(),
                 project_status: None,
             }],
-        },
+        }
+        .into(),
     });
     let r = work.submit(&cmd).unwrap();
     assert_eq!(r["accepted"], true);

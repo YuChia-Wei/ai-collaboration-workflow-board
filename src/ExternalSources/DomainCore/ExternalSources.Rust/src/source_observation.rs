@@ -18,11 +18,11 @@ pub struct ObservedPbi {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct Observation {
+pub struct Observation<Row = ObservedPbi> {
     pub coverage: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub observed_at: Option<String>,
-    pub pbis: Vec<ObservedPbi>,
+    pub pbis: Vec<Row>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -76,13 +76,37 @@ impl Observation {
     }
 }
 
+/// Preserve absent rows for receipt matching, but never publish them.
+pub type ObservationInput = Observation<Option<ObservedPbi>>;
+
+impl From<Observation> for ObservationInput {
+    fn from(observation: Observation) -> Self {
+        Self {
+            coverage: observation.coverage,
+            observed_at: observation.observed_at,
+            pbis: observation.pbis.into_iter().map(Some).collect(),
+        }
+    }
+}
+
 impl Catalog {
-    pub fn replace(self, op: &Operation<Observation>) -> (Receipt, Option<Self>) {
+    pub fn replace(self, op: &Operation<ObservationInput>) -> (Receipt, Option<Self>) {
         op.decide(self.revision, || {
-            op.change.validate()?;
+            let observation = Observation {
+                coverage: op.change.coverage.clone(),
+                observed_at: op.change.observed_at.clone(),
+                pbis: op
+                    .change
+                    .pbis
+                    .iter()
+                    .cloned()
+                    .collect::<Option<_>>()
+                    .ok_or(Invalid("invalid_catalog"))?,
+            };
+            observation.validate()?;
             Ok(Self {
                 revision: self.revision + 1,
-                observation: op.change.clone(),
+                observation,
             })
         })
     }

@@ -1,4 +1,7 @@
-use board_composition::{Board, OpenError, Operation, source_observation::Observation};
+use board_composition::{
+    Board, OpenError, Operation,
+    source_observation::{Observation, ObservationInput},
+};
 use serde_json::json;
 use uuid::Uuid;
 fn product(board: &Board) -> Uuid {
@@ -32,7 +35,7 @@ fn replay_binds_actor_and_product_and_keeps_rejected_observations() {
     let now = "2026-12-02T00:00:00.000Z";
     let sample = json!({"repository_id":"repo","issue_id":"one","number":3,"title":"排程","source_version":"v1","observed_at":now,"issue_state":"open","project_status":null});
     let observation = |pbis| {
-        serde_json::from_value::<Observation>(
+        serde_json::from_value::<ObservationInput>(
             json!({"coverage":"partial","observed_at":now,"pbis":pbis}),
         )
         .unwrap()
@@ -67,7 +70,10 @@ fn replay_binds_actor_and_product_and_keeps_rejected_observations() {
     assert_eq!(board.replace_catalog(&race).unwrap().status, 409);
     drop(board);
     let reopened = Board::web(&path).unwrap();
-    assert_eq!(reopened.catalog(id).unwrap().observation, good.change);
+    assert_eq!(
+        ObservationInput::from(reopened.catalog(id).unwrap().observation),
+        good.change
+    );
     assert_eq!(reopened.catalog(peer).unwrap().revision, 0);
     for (op, receipt) in [(&good, &accepted), (&bad, &rejected)] {
         assert_eq!(&reopened.replace_catalog(op).unwrap(), receipt);
@@ -111,4 +117,58 @@ fn nullable_observation_fields_must_be_present() {
         )
         .is_ok()
     );
+}
+
+#[test]
+fn an_absent_row_cannot_clear_or_replace_an_existing_observation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let board = Board::web(&path).unwrap();
+    let id = product(&board);
+    let observation = |rows| {
+        serde_json::from_value::<ObservationInput>(
+            json!({"coverage":"complete","observed_at":"2026-12-01T10:00:00.000Z","pbis":rows}),
+        )
+        .unwrap()
+    };
+    let op = Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        expected_revision: 0,
+        actor: "owner".into(),
+        change: observation(json!([])),
+    };
+    assert!(board.replace_catalog(&op).unwrap().accepted);
+    let original = board.catalog(id).unwrap();
+    let broken = Operation {
+        operation_id: Uuid::new_v4(),
+        expected_revision: 1,
+        change: observation(json!([null])),
+        ..op.clone()
+    };
+    let receipt = board.replace_catalog(&broken).unwrap();
+    assert_eq!(receipt.error.as_deref(), Some("invalid_catalog"));
+    assert_eq!(receipt.revision, 1);
+    let stale = Operation {
+        operation_id: Uuid::new_v4(),
+        expected_revision: 0,
+        ..broken.clone()
+    };
+    assert_eq!(
+        board.replace_catalog(&stale).unwrap().error.as_deref(),
+        Some("revision_conflict")
+    );
+    drop(board);
+
+    let board = Board::web(&path).unwrap();
+    let changed = Operation {
+        change: op.change,
+        ..broken.clone()
+    };
+    assert!(matches!(
+        board.replace_catalog(&changed),
+        Err(OpenError::Conflict("operation_payload_conflict"))
+    ));
+    assert_eq!(board.replace_catalog(&broken).unwrap(), receipt);
+    assert_eq!(board.catalog(id).unwrap(), original);
 }

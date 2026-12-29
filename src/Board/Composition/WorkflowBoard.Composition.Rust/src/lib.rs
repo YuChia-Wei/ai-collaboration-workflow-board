@@ -93,7 +93,7 @@ impl Board {
     }
     pub fn replace_catalog(
         &self,
-        op: &Operation<source_observation::Observation>,
+        op: &Operation<source_observation::ObservationInput>,
     ) -> Result<Receipt, OpenError> {
         self.database.write(|tx| catalog::replace(tx, op))
     }
@@ -103,7 +103,7 @@ impl Board {
     }
     pub fn matching_observation(
         &self,
-        op: &Operation<source_observation::Observation>,
+        op: &Operation<source_observation::ObservationInput>,
     ) -> Result<Option<Receipt>, OpenError> {
         self.database.read(|tx| {
             catalog::CATALOG.lookup(

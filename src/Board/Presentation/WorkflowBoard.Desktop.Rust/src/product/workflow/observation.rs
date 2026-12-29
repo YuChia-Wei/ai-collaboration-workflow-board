@@ -215,7 +215,7 @@ impl ObservationForm {
                     operation_id: Uuid::new_v4(),
                     actor: "local-owner".into(),
                     expected_revision: self.revision,
-                    change: self.data.clone(),
+                    change: self.data.clone().into(),
                 }));
             }
             if ui.button("返回修改").clicked() {

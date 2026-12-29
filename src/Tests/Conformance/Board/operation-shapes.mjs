@@ -145,5 +145,8 @@ export async function operationShapes(send) {
       await exercise(endpoint, body, body.command + " scope " + cases);
     }
   }
+  for (const pbis of [[null], [pbi, null], [null, pbi], [{ title: "缺少欄位" }], [false], [pbi, pbi]]) {
+    await exercise(route, { ...observation, catalog: { ...observation.catalog, pbis } }, "catalog row " + cases);
+  }
   return cases;
 }

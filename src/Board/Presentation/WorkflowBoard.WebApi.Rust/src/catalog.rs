@@ -3,7 +3,7 @@ use crate::{ApiResult, App, Failure, blocking};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use board_composition::{
     Operation, Receipt,
-    source_observation::{Catalog, Observation},
+    source_observation::{Catalog, ObservationInput},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -57,11 +57,11 @@ async fn replace(
     let board_wire::Strict(value) = input.catalog;
     if !value["pbis"]
         .as_array()
-        .is_some_and(|list| list.iter().all(Value::is_object))
+        .is_some_and(|list| list.iter().all(|pbi| pbi.is_object() || pbi.is_null()))
     {
         return Err(invalid());
     }
-    let catalog: Observation = serde_json::from_value(value).map_err(|_| invalid())?;
+    let catalog: ObservationInput = serde_json::from_value(value).map_err(|_| invalid())?;
     blocking(move || {
         let receipt = app.board.replace_catalog(&Operation {
             product_id,
