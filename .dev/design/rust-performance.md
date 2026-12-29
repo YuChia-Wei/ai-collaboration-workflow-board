@@ -325,3 +325,11 @@ NuGet 的 `net10.0` 還原圖與 Cargo 當前主機的正常及建置相依，�
 | HTTP 和錯誤 | ASP.NET Core 的路由繫結及 MCP 套件提供很多預設。Rust 額外處理錯誤狀態、JSON、工具描述、授權篩選與兼容行為。每次擴增需兩邊跑相同命令與邊界資料。 |
 | UI 和自動化 | 自繪 egui 的選取、樹狀清單、輸入法、多窗與回覆生命週期佔相當篇幅。共用業務驗收仍需搭配 Avalonia、egui、平台輸入三種層級的測試。功能覆蓋與畫面密度有差異，不能用行數估人工時。 |
 | 建置及散布 | Rust 桌面需 C 編譯與平台圖形相依，API 可排除 GUI。自含式 .NET 帶執行階段。兩邊都需維護作業系統矩陣、授權、簽章、更新、備份與使用者資料隔離。 |
+
+## 大量產品與表單的排版診斷
+
+在 `src/` 執行 `cargo run --locked --release -p desktop-performance --features window --example desktop-layout`。這個 [Rust 專用診斷](../../src/Tests/Performance/Board.Desktop.Performance.Rust/examples/desktop-layout.rs)可在沒有顯示器的主機執行，使用系統暫存區內自建的 SQLite。存入 1,000 個產品，其中第一個有 1,000 張未排期的 Epic。每個項目暖身五次，再保留五十次，結束前重讀全部產品、待辦版本與未決操作。不要與建置或其他量測並行。
+
+- `directory` 直接量 Workspace 目錄查詢，不含結果驗證。
+- `backlog`、`calendar` 和 `selection` 分別量 1,280 × 800 點下的待辦清單、排程及新增工作流的來源選擇。待 SQLite 回應後再開始。每次由相同的 egui 入口建立一幀，開啟 AccessKit 並計入曲面細分。計時不含資料建立、繪圖驅動、OS 視窗、驗證或使用者輸入。
+- `maxAccessibleNodes` 是單次回覆中節點數的最大值，僅用來確認畫面是否仍在產生視窗以外的控制項。此項未量讀屏品質、操作延遲或 .NET 相對成本。

@@ -15,3 +15,10 @@ eframe = { workspace = true, optional = true }
 
 [features]
 window = ["board-desktop/gui", "dep:eframe"]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[example]]
+name = "desktop-layout"
+required-features = ["window"]
