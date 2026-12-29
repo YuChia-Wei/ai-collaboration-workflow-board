@@ -275,6 +275,7 @@ fn project_groups_keep_the_historical_version_after_replacement_and_unlink() {
     ui.click("外部觀察 · 完整 · 2 筆");
     ui.sees("Project · 準備中");
     ui.sees("Issue · closed");
+    ui.sees("門診輪班 · v1");
     ui.button("查看外部需求 · site #7 · 門診輪班");
     ui.sees("site / sun #7");
     ui.sees("支援這個議題的工作流 0 筆");
@@ -331,6 +332,7 @@ fn project_groups_keep_the_historical_version_after_replacement_and_unlink() {
     ui.button("返回工作流");
     ui.sees("完整 · 0 筆");
     ui.sees("僅在歷史出現");
+    ui.sees("工作流保存 · 門診輪班 · v1");
     ui.button("查看外部需求 · site #7 · 門診輪班");
     ui.sees("目前觀察沒有此議題");
     drop(ui);

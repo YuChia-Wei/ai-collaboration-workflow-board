@@ -428,6 +428,10 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 
 跨產品統計之前，另將一筆工作流的內嵌產品識別換為另一產品。原本只有卡片反查回報儲存矛盾。現於[完整工作讀取](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/lib.rs)、[搜尋](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/query.rs)與輕量活動摘要，同步核對 store、namespace、產品、種類及工作識別。上述五個欄位各自矛盾時，總覽、規劃、指定工作、搜尋與再提交都拒絕，沒有產生另一張回條。另一產品讀取正常。這項檢查只比對已知識別欄位，無法偵測整份庫被一致改寫。
 
+[雙來源原生驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/examples/selection_window.rs)在加入分組後曾退回只能看到「最新公告」。X11 與 Wayland 都在 `Compare` 階段停止。雖然打開詳情仍有 v3，使用者無法在已固定 v2 的同一頁核對。同一問題也會讓[無視窗導覽測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)找不到「門診輪班 · v1」。
+
+清單現直接列出標題及來源版本，沒有目前觀察時註明「工作流保存」，也可搜尋版本。按鈕保留儲存庫、議題編號和標題的可及名稱。以未修改的 SI 原始資料及 `selection_window` 在 Linux Release 重跑，X11 六次通過，Weston 14 的五項程式共 47 扇視窗通過，含 DT-07 的兩個先後程序。
+
 ### 跨產品工作總覽
 
 [桌面總覽](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/views/overview.rs)由產品清單開啟，和 HTTP 首頁查詢共用 ProductOverview。先取得目前目錄，每批委派背景工作讀取至多 12 個產品。每個產品各有獨立的 SQLite 讀取交易，整頁的時間點可能不同，可按 F5 更新。切換產品、刷新或關窗後就不再排下一批，原通道的晚到結果也不會套到新畫面。這段查詢不會拖慢開啟單一產品的路徑。

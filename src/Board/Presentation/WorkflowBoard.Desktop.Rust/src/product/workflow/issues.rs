@@ -46,6 +46,7 @@ struct Entry {
     links: Vec<support::Row>,
     reference: String,
     label: String,
+    versioned_title: String,
 }
 
 #[derive(Default)]
@@ -94,7 +95,7 @@ impl Index {
             entry
                 .history
                 .sort_by(|a, b| text(&b.values(data).1["at"]).cmp(text(&a.values(data).1["at"])));
-            let (group, number, title) = if let Some(i) = entry.current {
+            let (group, number, title, version) = if let Some(i) = entry.current {
                 let item = &data.catalog.observation.pbis[i];
                 let group = item
                     .project_status
@@ -104,19 +105,25 @@ impl Index {
                         || format!("Issue · {}", item.issue_state),
                         |s| format!("Project · {s}"),
                     );
-                (group, item.number, &*item.title)
+                (group, item.number, &*item.title, &*item.source_version)
             } else if let Some(latest) = entry.history.first() {
                 let (_, _, item) = latest.values(data);
                 (
                     "僅在歷史出現".to_owned(),
                     item["number"].as_i64().unwrap_or_default(),
                     text(&item["title"]),
+                    text(&item["source_version"]),
                 )
             } else {
                 continue;
             };
             entry.reference = format!("{} #{number}", id.repository);
             entry.label = format!("查看外部需求 · {} · {title}", entry.reference);
+            entry.versioned_title = if entry.current.is_some() {
+                format!("{title} · {version}")
+            } else {
+                format!("工作流保存 · {title} · {version}")
+            };
             index.groups.entry(group).or_default().push(id.clone());
         }
         index
@@ -158,7 +165,10 @@ impl Browser {
                     let mut header = false;
                     for id in ids {
                         let entry = &issues.entries[id];
-                        if !query.matches(&entry.label) && !query.matches(&id.issue) {
+                        if !query.matches(&entry.label)
+                            && !query.matches(&entry.versioned_title)
+                            && !query.matches(&id.issue)
+                        {
                             continue;
                         }
                         if !header {
@@ -166,10 +176,16 @@ impl Browser {
                             header = true;
                         }
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button(&entry.label).clicked() {
+                            let view = ui.button(format!("查看外部需求 · {}", entry.reference));
+                            ui.ctx().accesskit_node_builder(view.id, |node| {
+                                node.set_label(entry.label.as_str());
+                                node.set_description(entry.versioned_title.as_str());
+                            });
+                            if view.clicked() {
                                 self.current = Some(id.clone());
                                 ui.ctx().request_repaint();
                             }
+                            ui.strong(&entry.versioned_title);
                             tag(
                                 ui,
                                 &format!("{} · 工作流 {} 筆", id.issue, entry.links.len()),
