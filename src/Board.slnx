@@ -123,6 +123,7 @@
   <Folder Name="/Tests/Performance/">
     <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
     <Project Path="Tests/Performance/Board.Performance/Board.Performance.csproj" />
+    <File Path="Tests/Performance/browser.mjs" />
     <File Path="Tests/Performance/compare-desktop.mjs" />
     <File Path="Tests/Performance/compare.mjs" />
     <File Path="Tests/Performance/fixture.mjs" />

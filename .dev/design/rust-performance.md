@@ -97,6 +97,27 @@
 
 重開後核對待辦修訂 1,055、行事曆 0，第一張依序在 Active、Done 之間轉換，結束於 Active。其餘 999 張、第二個產品、待確認清單均未異動。這是注入 egui 事件到觀察 AccessKit 輸出的時間，不包含裝置、人工反應或螢幕掃描。[Avalonia 狀態看板](../../src/Board/Presentation/WorkflowBoard.Desktop/Planning.cs)由按鈕開啟待辦，無同樣的跨欄拖曳，不能作為語言比較。完成下節建置後，在同一個 `dir` 下另跑 `xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' "$desktop" --data-root "$dir" --board`。這項保留新建的資料目錄以便複核，單方結果不用成對統計工具。
 
+## React 與 Chromium 整合量測
+
+後加的 [board-browser-v1](../../src/Tests/Performance/browser.mjs) 在服務啟動後先透過 YARP 建立相同規模的 12 個產品。每個後端每輪使用全新 Chromium 程序及設定檔，1440 × 960、zh-TW。以頁內單調時鐘計時，程式碼只安裝測試觀察器，使用正式 React 資源和真實按鍵及按鈕。畫面有完整結果後再經兩次 `requestAnimationFrame`，給瀏覽器一次繪製機會，未量到顯示器或使用者反應。每項另暖身 5 次再取樣 50 次，每次都驗證結果與實際請求。測試選擇器、啟動瀏覽器、建立資料及事後核對不計入單次延遲。
+
+| 項目 | 起點與畫面終點 | 各次經 YARP 的 API 請求 |
+| --- | --- | --- |
+| 首次首頁及重新載入 | 從導覽起點到工作首頁有 12 個產品、12 份執行中工作和完整目錄。首次進站另列。 | 存取權、目錄、12 次總覽，共 14 筆 |
+| 跨產品搜尋 | 從 Ctrl + K 鍵盤事件到顯示找到 360 筆。另輸入「時段 8」核對 12 筆結果後關閉。 | 目錄、12 次規劃，共 13 筆 |
+| 改名 | 從提交事件到對話框關閉且標頭已顯示新名稱。 | 一次寫入及一次自動重讀。後者可晚於畫面更新，兩者都必須在下一次操作前核對完成。 |
+
+每次改名從真實請求核對原操作、前一修訂、成功新修訂及名稱，再透過獨立請求查回相同回條，最後讀到修訂 56。正式樣本各 700、650、100 筆前端 API 請求，不含額外核對。摘要拒絕不完整配對、不同瀏覽器版本、樣本不足、請求數或修訂不符的資料。這三項包含瀏覽器渲染、閘道及網路排程，另列於直接 HTTP 和僅經 YARP 的 PF 測量之外。後端與閘道的程序用量未包含 Chromium 子程序或靜態伺服器。
+
+2026-12-29，`ea942e1` 的兩版產品，使用 Chromium 156.0.8078.79 和本節比較器。[四輪原始觀測](rust-samples/browser.json)依 AB、BA、AB、BA 排列。首次首頁列四輪的中位數，其餘為每輪 P50 / P95 / P99 的中位數，單位皆為 ms。
+
+| 後端 | 首次進站 | 重新載入首頁 | 搜尋 | 改名 |
+| --- | ---: | ---: | ---: | ---: |
+| .NET | 619.90 | 124.85 / 182.70 / 253.35 | 71.30 / 91.90 / 142.35 | 43.55 / 45.30 / 62.85 |
+| Rust | 395.90 | 128.25 / 167.25 / 329.60 | 73.60 / 90.40 / 167.40 | 43.30 / 46.45 / 65.90 |
+
+合計 1,200 份正式互動樣本。首次進站前服務已啟動、已寫入準備資料，並未測量冷開機。Rust 首次首頁中位數較低，重新載入首頁的 P99 則較高。搜尋與改名 P95 差距都在 2 ms 內，小於一次典型 60 Hz 影格間隔。本機四輪資料不足以判斷人能否感受到差別。另一次與 Memcheck 同時進行的單邊試跑僅用於校驗工具，未列入表格。
+
 ## 直接重跑
 
 先在 `src` 依[建置與驗收說明](../../src/README.md)備好客戶端、前端與 .NET。以下為 Linux Bash，使用同一個可寫目錄。在一般桌面可省略 `xvfb-run`。若只測 Rust 直接 HTTP，僅需 Node 與 API 執行檔，去掉 `--reference`。單邊原始報告不可交給成對統計程式。
@@ -113,6 +134,8 @@ dir="$(mktemp -d "$PWD/target/compare.XXXXXXXX")"
 options=(--scratch "$dir" --rounds 4)
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --large --retention > "$dir/direct-http.json"
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
+# 與 Web 驗收使用同一個 BOARD_BROWSER_PATH 或預設 Chromium 通道
+node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --browser > "$dir/browser.json"
 export LIBGL_ALWAYS_SOFTWARE=1
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" > "$dir/workspace.json"
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" --window > "$dir/window.json"

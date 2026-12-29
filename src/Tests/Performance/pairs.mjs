@@ -92,11 +92,21 @@ function desktop(runs, mode) {
   };
 }
 
+function browser(runs) {
+  return {
+    version: runs[0].browser.version,
+    firstHomeMs: summarize(runs, r => r.browser.firstHomeMs),
+    home: times(runs, r => r.browser.home),
+    search: times(runs, r => r.browser.search),
+    rename: times(runs, r => r.browser.rename),
+  };
+}
+
 export function summarizePairs({ mode, runs }) {
-  assert.ok(["direct-http", "gateway-http", "workspace", "window", "large-window"].includes(mode));
+  assert.ok(["direct-http", "gateway-http", "browser", "workspace", "window", "large-window"].includes(mode));
   assert.ok(runs.length && runs.length % 2 === 0, "Require complete paired rounds");
   const api = mode.endsWith("-http");
-  const keys = ["reference", api ? "api" : "desktop"];
+  const keys = ["reference", api || mode === "browser" ? "api" : "desktop"];
   for (const [i, run] of runs.entries()) {
     const round = Math.floor(i / 2) + 1;
     assert.equal(run.round, round, "Missing round");
@@ -105,6 +115,15 @@ export function summarizePairs({ mode, runs }) {
       assert.equal(!!run.large, !!runs[0].large);
       assert.equal(!!run.retention, !!runs[0].retention);
     } else {
+      if (mode === "browser") {
+        assert.ok(run.browser.version && run.browser.firstHomeMs > 0);
+        assert.equal(run.browser.version, runs[0].browser.version);
+        assert.equal(run.browser.finalRevision, 56);
+        assert.equal(run.browser.home.apiRequests, 700);
+        assert.equal(run.browser.search.apiRequests, 650);
+        assert.equal(run.browser.rename.apiRequests, 100);
+        continue;
+      }
       assert.equal(run.report.mode, mode);
       assert.equal(run.report.configuration, "Release");
       assert.deepEqual(run.report.dataset, mode === "large-window"
@@ -114,7 +133,7 @@ export function summarizePairs({ mode, runs }) {
   const report = { mode, rounds: runs.length / 2 };
   for (const key of keys) {
     const group = runs.filter(r => r.key === key);
-    report[key] = api ? http(group) : desktop(group, mode);
+    report[key] = api ? http(group) : mode === "browser" ? browser(group) : desktop(group, mode);
   }
   return report;
 }

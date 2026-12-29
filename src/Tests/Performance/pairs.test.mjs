@@ -70,3 +70,27 @@ test("keeps the large virtual list and the small complete list in separate pairs
   runs[0].report.mode = "window";
   assert.throws(summarize);
 });
+
+test("browser timing requires matching Chromium, complete interactions and checked request counts", () => {
+  const result = (time, apiRequests) => {
+    const samplesMs = Array(50).fill(time);
+    return { ...latency(samplesMs), samplesMs, apiRequests };
+  };
+  const browser = { version: "Chromium/1", firstHomeMs: 100, home: result(10, 700),
+    search: result(30, 650), rename: result(20, 100), finalRevision: 56 };
+  const runs = ["reference", "api"].map(key => ({ key, round: 1, browser: structuredClone(browser) }));
+  const summarize = () => summarizePairs({ mode: "browser", runs });
+  assert.equal(summarize().api.search.p95Ms, 30);
+  assert.equal(summarize().reference.firstHomeMs, 100);
+  runs[0].browser.version = "Chromium/2";
+  assert.throws(summarize);
+  runs[0].browser.version = browser.version;
+  runs[0].browser.home.apiRequests--;
+  assert.throws(summarize);
+  runs[0].browser.home.apiRequests++;
+  runs[1].browser.finalRevision = 55;
+  assert.throws(summarize);
+  runs[1].browser.finalRevision = 56;
+  runs[1].browser.rename.samplesMs.splice(2, 1);
+  assert.throws(summarize);
+});

@@ -16,8 +16,9 @@ import { workloads } from "./workloads.mjs";
 const { values } = parseArgs({ options: {
   api: { type: "string", multiple: true }, reference: { type: "string", multiple: true },
   rounds: { type: "string", default: "1" }, scratch: { type: "string", default: tmpdir() },
-  gateway: { type: "boolean" }, retention: { type: "boolean" }, large: { type: "boolean" },
+  browser: { type: "boolean" }, gateway: { type: "boolean" }, retention: { type: "boolean" }, large: { type: "boolean" },
 } });
+assert.ok(!(values.browser && (values.large || values.retention)), "Browser interactions use a separate workload");
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0, "Supply a positive number of rounds");
 assert.equal(process.env.npm_config_api, undefined, "Run the Node entry point directly");
@@ -48,7 +49,7 @@ async function usingServer(apiExecutable, database, action) {
     const key = randomBytes(32).toString("hex");
     let url, pids, headers;
     const start = performance.now();
-    if (values.gateway) {
+    if (values.gateway || values.browser) {
       const board = await startBoard({ port: 0, apiExecutable, database, shutdown, configuration: "Release" });
       ({ url, pids, stop } = board);
     } else {
@@ -163,6 +164,11 @@ async function largeBacklog({ url, headers, send, sample }) {
 async function run(folder, { key, executable }, round) {
   const base = join(folder, round + "-" + key);
   const database = base + ".sqlite";
+  if (values.browser) {
+    const { measureBrowser } = await import("./browser.mjs");
+    const browser = await usingServer(executable, database, measureBrowser);
+    return { round, key, executable: basename(executable), browser };
+  }
   const { reopen, ...timed } = await usingServer(executable, database, timing);
   const recovered = await usingServer(executable, database, reopen);
   const report = { round, key, executable: basename(executable), timed, recovered };
@@ -174,7 +180,8 @@ async function run(folder, { key, executable }, round) {
 const scratch = resolve(values.scratch);
 await mkdir(scratch, { recursive: true });
 const folder = await mkdtemp(join(scratch, "board-compare-"));
-const report = { mode: values.gateway ? "gateway-http" : "direct-http", profile,
+const report = { mode: values.browser ? "browser" : values.gateway ? "gateway-http" : "direct-http",
+  profile: values.browser ? { ...profile, id: "board-browser-v1" } : profile,
   series: "board-paired-v1",
   runtime: { node: process.version, platform: process.platform, os: release(), arch: process.arch,
     cpu: cpus()[0]?.model, parallelism: availableParallelism() }, runs: [] };
