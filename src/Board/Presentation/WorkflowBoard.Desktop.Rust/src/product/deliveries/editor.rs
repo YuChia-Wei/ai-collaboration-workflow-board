@@ -18,7 +18,7 @@ fn proof(ui: &mut Ui, evidence: &mut String, at: &mut String) -> bool {
 fn outline(
     ui: &mut Ui,
     snapshot: &PlanningSnapshot,
-    scope: &mut Vec<Selection>,
+    scope: &mut Vec<Option<Selection>>,
     filter: &mut String,
 ) -> bool {
     ui.label("選取要記錄的成果（含明確排除，最多 30 項）");
@@ -37,24 +37,24 @@ fn outline(
                     continue;
                 }
                 ui.push_id(item.id, |ui| {
-                    let mut active = scope.iter().any(|s| s.item_id == item.id);
+                    let mut active = scope.iter().flatten().any(|s| s.item_id == item.id);
                     let label = format!(
                         "{} · {} · 版本 {}",
                         item.kind, item.title, item.source_version
                     );
                     if ui.checkbox(&mut active, label).changed() {
                         if active {
-                            scope.push(Selection {
+                            scope.push(Some(Selection {
                                 item_id: item.id,
                                 outcome: String::new(),
                                 coverage: "partial".into(),
                                 included: true,
-                            });
+                            }));
                         } else {
-                            scope.retain(|s| s.item_id != item.id)
+                            scope.retain(|row| row.as_ref().is_some_and(|s| s.item_id != item.id))
                         }
                     }
-                    if let Some(row) = scope.iter_mut().find(|s| s.item_id == item.id) {
+                    if let Some(row) = scope.iter_mut().flatten().find(|s| s.item_id == item.id) {
                         field(ui, &format!("成果說明 · {}", item.title), &mut row.outcome);
                         ui.horizontal_wrapped(|ui| {
                             ui.selectable_value(&mut row.included, true, "納入");
@@ -69,9 +69,7 @@ fn outline(
                 });
             }
         });
-    scope.len() <= 30
-        && scope.iter().any(|s| s.included)
-        && scope.iter().all(|s| !s.outcome.trim().is_empty())
+    validate_scope(scope).is_ok()
 }
 impl Editor {
     pub fn new(revision: i32, change: Change) -> Self {
@@ -112,7 +110,7 @@ impl Editor {
             }
             _ => return,
         };
-        for line in scope {
+        for line in scope.iter().flatten() {
             if let Some(card) = data
                 .plan
                 .backlog

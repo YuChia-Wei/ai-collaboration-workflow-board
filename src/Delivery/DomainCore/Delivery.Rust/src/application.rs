@@ -17,7 +17,7 @@ pub enum Change {
         handoff_id: String,
         artifact: String,
         recipient: String,
-        scope: Vec<Selection>,
+        scope: Vec<Option<Selection>>,
     },
     #[serde(rename = "delivery.record")]
     Record {
@@ -57,7 +57,7 @@ pub struct Attempt {
     pub result: String,
     pub evidence: String,
     pub occurred_at: String,
-    pub scope: Vec<Selection>,
+    pub scope: Vec<Option<Selection>>,
     pub handoff_id: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

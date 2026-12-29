@@ -155,3 +155,39 @@ fn receipt_failure_cannot_commit_a_delivery() {
     db.execute_batch("DROP TRIGGER reject").unwrap();
     assert_eq!(accepted(board.deliver(&op).unwrap()), 1);
 }
+
+#[test]
+fn a_missing_outcome_is_never_dropped_from_the_receipt_payload() {
+    use board_composition::OpenError;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board");
+    let board = Board::web(&path).unwrap();
+    let id = product(&board);
+    let item = Uuid::new_v4();
+    create(&board, id, item);
+    let outcome = json!({"item_id":item,"outcome":"完成","included":true});
+    let draft = |scope| {
+        operation(
+            id,
+            0,
+            "draft",
+            json!({"handoff_id":"handoff","artifact":"app:1","recipient":"醫院","scope":scope}),
+        )
+    };
+    let original = draft(json!([outcome, null]));
+    let rejected = board.deliver(&original).unwrap();
+    assert_eq!(rejected.error.as_deref(), Some("invalid_delivery_scope"));
+    assert!(board.delivery(id).unwrap().handoffs.is_empty());
+    let mut valid = draft(json!([outcome]));
+    assert_eq!(accepted(board.deliver(&valid).unwrap()), 1);
+    drop(board);
+
+    let reopened = Board::web(&path).unwrap();
+    valid.operation_id = original.operation_id;
+    assert!(matches!(
+        reopened.deliver(&valid),
+        Err(OpenError::Conflict("operation_payload_conflict"))
+    ));
+    assert_eq!(reopened.deliver(&original).unwrap(), rejected);
+    assert_eq!(reopened.delivery(id).unwrap().revision, 1);
+}

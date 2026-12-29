@@ -140,30 +140,50 @@ fn proof(evidence: &str, at: &str) -> Decision<()> {
     }
     Ok(())
 }
-fn snapshot(rows: &[Selection], items: &Items) -> Decision<Vec<Outcome>> {
-    if rows.len() > 30 || !rows.iter().any(|r| r.included) {
+/// Preview the same scope rules as submission, without resolving mutable items.
+pub fn validate_scope(rows: &[Option<Selection>]) -> Decision<()> {
+    check_scope(rows, |_| Ok(()))
+}
+
+fn check_scope(
+    rows: &[Option<Selection>],
+    mut visit: impl FnMut(&Selection) -> Decision<()>,
+) -> Decision<()> {
+    if rows.len() > 30
+        || rows.iter().any(Option::is_none)
+        || !rows.iter().flatten().any(|r| r.included)
+    {
         return Err(Invalid("invalid_delivery_scope"));
     }
     let mut ids = HashSet::new();
-    rows.iter()
-        .map(|row| {
-            if !ids.insert(row.item_id) || !matches!(row.coverage.as_str(), "partial" | "full") {
-                return Err(Invalid("invalid_delivery_scope"));
-            }
-            text(&row.outcome, 1000, false)?;
-            let item = items
-                .get(&row.item_id)
-                .ok_or(Missing("delivery_item_not_found"))?;
-            Ok(Outcome {
-                item_id: row.item_id,
-                title: item.title.clone(),
-                source_version: item.source_version.clone(),
-                outcome: row.outcome.clone(),
-                included: row.included,
-                coverage: row.coverage.clone(),
-            })
-        })
-        .collect()
+    for row in rows.iter().flatten() {
+        if !ids.insert(row.item_id) || !matches!(row.coverage.as_str(), "partial" | "full") {
+            return Err(Invalid("invalid_delivery_scope"));
+        }
+        text(&row.outcome, 1000, false)?;
+        // Resolve each row before inspecting the next one to keep rejection order stable.
+        visit(row)?;
+    }
+    Ok(())
+}
+
+fn snapshot(rows: &[Option<Selection>], items: &Items) -> Decision<Vec<Outcome>> {
+    let mut result = Vec::new();
+    check_scope(rows, |row| {
+        let item = items
+            .get(&row.item_id)
+            .ok_or(Missing("delivery_item_not_found"))?;
+        result.push(Outcome {
+            item_id: row.item_id,
+            title: item.title.clone(),
+            source_version: item.source_version.clone(),
+            outcome: row.outcome.clone(),
+            included: row.included,
+            coverage: row.coverage.clone(),
+        });
+        Ok(())
+    })?;
+    Ok(result)
 }
 
 impl Delivery {

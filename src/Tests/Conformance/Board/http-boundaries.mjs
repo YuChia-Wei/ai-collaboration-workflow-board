@@ -149,7 +149,7 @@ try {
   await boundaries(send);
   assert.equal(requests, 346);
   const cases = await operationShapes(send);
-  assert.equal(cases, 279 + 17 * 5 + 1 + 11);
+  assert.equal(cases, 279 + 17 * 5 + 1 + 11 + 8);
   assert.equal(requests, 346 + cases * 5);
   for (const token of ["-0", "-0.0", "0e-0", '"-0"', '"00"', '" 0"']) {
     const path = products + "/" + randomUUID();

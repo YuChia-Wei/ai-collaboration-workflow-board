@@ -24,14 +24,16 @@ pub(super) struct Tracker {
     detail: Read<Filter, ItemDelivery>,
 }
 
-fn selection(scope: &[Outcome]) -> Vec<Selection> {
+fn selection(scope: &[Outcome]) -> Vec<Option<Selection>> {
     scope
         .iter()
-        .map(|s| Selection {
-            item_id: s.item_id,
-            included: s.included,
-            outcome: s.outcome.clone(),
-            coverage: s.coverage.clone(),
+        .map(|s| {
+            Some(Selection {
+                item_id: s.item_id,
+                included: s.included,
+                outcome: s.outcome.clone(),
+                coverage: s.coverage.clone(),
+            })
         })
         .collect()
 }

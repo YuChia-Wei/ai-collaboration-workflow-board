@@ -137,5 +137,13 @@ export async function operationShapes(send) {
     configure({ transitions: [{ ...transitions[0], mode: "wrong" }, null] }),
     configure({ initial: "done", transitions: [null] }),
   ]) await exercise(endpoint, body, body.type + " null row " + cases);
+  for (const [endpoint, shape] of shapes.filter(([, s]) =>
+    ["delivery.draft", "delivery.attempt"].includes(s.command))) {
+    for (const scope of [[null], [{ item_id: id, outcome: "說明", included: true }, null],
+      [{ item_id: id, outcome: "說明", included: true }], [{ item_id: id }]]) {
+      const body = { ...shape, payload: { ...shape.payload, scope } };
+      await exercise(endpoint, body, body.command + " scope " + cases);
+    }
+  }
   return cases;
 }
