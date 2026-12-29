@@ -44,15 +44,29 @@ pub fn viewport() -> ViewportBuilder {
         .with_min_inner_size([760., 510.])
 }
 
+// The application owns the theme and the root dialog parent. Widget
+// memory, including text undo, belongs to one window only.
+#[derive(Default)]
+struct SharedUi {
+    high_contrast: bool,
+    dialog: Option<rfd::FileDialog>,
+}
+
+impl egui::Plugin for SharedUi {
+    fn debug_name(&self) -> &'static str {
+        "Workflow Board platform"
+    }
+}
+
 // Contrast is shared by all native viewports of this running application.
 // Changing it never reloads the fonts or resets text input and zoom.
 pub(crate) fn high_contrast(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp(egui::Id::new("high-contrast")))
+    ctx.with_plugin::<SharedUi, _>(|shared| shared.high_contrast)
         .unwrap_or(false)
 }
 
 pub(crate) fn set_contrast(ctx: &egui::Context, high: bool) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("high-contrast"), high));
+    ctx.plugin_or_default::<SharedUi>().lock().high_contrast = high;
     let mut v = egui::Visuals::light();
     v.window_fill = Color32::WHITE;
     if high {
@@ -198,10 +212,6 @@ impl Desktop {
     }
 }
 
-fn chooser_key() -> egui::Id {
-    egui::Id::new("native-file-chooser")
-}
-
 // eframe exposes the main native window only while rendering its frame.
 // Keep the parent within that call. An immediate secondary viewport must
 // not borrow the root handle as if it were the user's active window.
@@ -210,15 +220,17 @@ pub(crate) fn render_root<T>(
     frame: &eframe::Frame,
     render: impl FnOnce() -> T,
 ) -> T {
-    let key = chooser_key();
-    ctx.data_mut(|d| d.insert_temp(key, rfd::FileDialog::new().set_parent(frame)));
+    let shared = ctx.plugin_or_default::<SharedUi>();
+    shared.lock().dialog = Some(rfd::FileDialog::new().set_parent(frame));
     let result = render();
-    ctx.data_mut(|d| d.remove::<rfd::FileDialog>(key));
+    shared.lock().dialog = None;
     result
 }
 
 pub(crate) fn file_dialog(ctx: &egui::Context) -> rfd::FileDialog {
-    ctx.data(|d| d.get_temp(chooser_key())).unwrap_or_default()
+    ctx.with_plugin::<SharedUi, _>(|shared| shared.dialog.clone())
+        .flatten()
+        .unwrap_or_default()
 }
 
 impl eframe::App for Desktop {

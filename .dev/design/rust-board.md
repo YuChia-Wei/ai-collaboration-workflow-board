@@ -124,6 +124,12 @@ Debian 13 x86_64、獨立 Xvfb、私有 D-Bus 和無網路的程序空間。使�
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
 
+### DT-02 編輯紀錄隔離
+
+`cargo test --release --locked -p board-desktop --test interaction undo` 的兩個案例在修正前，取消「來源甲」並開啟另一個產品，Ctrl + Z 把「目標乙」改成「來源甲」。同時開啟兩個視窗時，副窗也會復原為主窗的名稱。編輯內容尚未寫入資料庫，問題出在共用的 egui 暫存資料。現由每個視窗保存元件狀態，結束編輯或切換產品時清除文字的復原紀錄，關閉視窗就釋放。全域對比和主視窗的選檔對話框獨立處理。
+
+[兩個回歸案例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs)核對各窗仍可復原自己的變更。另從修改 Epic 返回、新增 Feature 並復原，重開資料庫仍只有原來的 Epic。受託者取消進度後曾留下兩份文字編輯紀錄，現核對取消或撤權後為零，原工作修訂仍為 4。這是應用程式狀態管理，無法保證作業系統或配置器內的舊位元組已清零。
+
 ## DT-01 隔離建置與執行
 
 在 Debian 13 x64 用 [bubblewrap 驗收工具](../../src/Tooling/Architecture/standalone-linux.mjs)重新建置 `3d7ca35` 的兩個產品。第一次隔離環境漏掛 Debian 連結的 Linux UAPI 標頭，SQLite 在編譯時找不到 `asm/types.h`。補上唯讀標頭目錄後，從空白產物目錄以 `cargo build --release --frozen` 完成兩個產品和桌面測試程式。外層以 Node 列出輸入並執行工具。內層編譯環境斷網，只提供已下載的套件、Rust 和 C 建置依賴、受版控的 Rust 原始碼、清單及共用 JSON，不掛入 .NET、Node、資料庫或先前的產物。見[重跑方式](../../src/README.md#linux-獨立性驗收)。
@@ -216,6 +222,44 @@ for mode in control workspace early-worker; do
   echo "$mode status=$?"
 done
 ```
+
+### Wayland 與視窗存活量
+
+相同 Memcheck 與 softpipe，換成 Weston 14.0.2 無頭 pixman 合成器，以 `7fb9aaf` 的視窗測試各開關 2 次。正常工作區、空白對照、提早啟動三組都完成操作，但皆為退出碼 31。三組確定和間接遺失均為零，可能遺失依序為 637,505、637,505、3,999,353 bytes。後續用 `--show-leak-kinds=definite,possible` 重測提早啟動，為 637,505 bytes，沒有穩定重現差額。每組均有一個未關閉的描述符，堆疊從 eframe 的共用事件迴圈經過 winit 到 calloop 的 `make_ping`。沒有發現越界讀寫。沒有新增抑制規則，仍保留失敗結果。
+
+在只供測試的 Linux 帳號使用上段 `opts` 及軟體繪圖設定，可分別重跑。等 Weston 建好通訊端後，在同一份環境執行第二段命令。
+
+```bash
+unset DISPLAY
+export XDG_RUNTIME_DIR="$(mktemp -d)" WAYLAND_DISPLAY=board-test
+weston --no-config --backend=headless --renderer=pixman --width=1440 --height=960 --idle-time=0 --socket="$WAYLAND_DISPLAY" &
+compositor=$!
+```
+
+```bash
+for mode in workspace control early-worker; do
+  valgrind $opts target/release/examples/viewport_lifetime "--$mode" 2
+  echo "$mode status=$?"
+done
+kill "$compositor"
+wait "$compositor"
+```
+
+[視窗測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/lifetime.rs)的 `--sessions` 在單一程序反覆啟動並關閉整個主窗。每輪重開同一個工作區，確認沒有新增產品及待確認操作。對照組不得產生任何存檔。用弱參照檢查 egui 外掛和 glow 的 OpenGL 介面是否仍有持有者，另驗 App 實例已釋放。這只驗 Rust 端的物件生命週期，無法涵蓋原生驅動的內部物件。Linux 在 Xvfb 與 Weston，各三種啟動順序執行 `2 --sessions 96`，每次回到主程式兩個計數都為零。含讀目錄的描述符在各輪結束時分別是 10 和 12。
+
+另以[獨立量測版](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/viewport_allocations.rs)取樣，啟用與工作區量測相同的配置計數器。每個 `allocation` 行包含關窗次數、Rust 存活配置、SQLite、工作集與平台可取得的控制代碼。此處 `fileDescriptors` 扣掉列舉目錄本身。只量生命週期，與前節 Memcheck 和使用者延遲分開。以下在 X11，Wayland 請在上述 Weston 環境移除 xvfb-run 部分，兩組都使用 Mesa 預設軟體繪圖，不設 `GALLIUM_DRIVER`。
+
+```bash
+unset GALLIUM_DRIVER
+export LIBGL_ALWAYS_SOFTWARE=1
+cargo build --release --locked -p board-desktop --example viewport_lifetime --example viewport_allocations
+for mode in control workspace; do
+  xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_allocations "--$mode" 1000
+  xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_allocations "--$mode" 2 --sessions 96
+done
+```
+
+以 `ee1196c` 的桌面程式、上述配置計數器量測。第 200 → 1,000 次關閉副窗，X11 工作區從 42,650,493 bytes、1,679 筆增至 43,616,893 bytes、5,679 筆。Wayland 工作區從 42,649,346 bytes、1,911 筆增至 43,609,602 bytes、5,911 筆。兩組空白視窗也增加約 250 KiB，筆數分別維持 512、723。SQLite 在每次取樣皆為零。整個主窗退出事件迴圈後，X11 工作區第一輪 103,164 bytes，第 96 輪 109,212 bytes，均 84 筆。即使重開後工作區能重新取得鎖，長時間保留主窗的情形仍要查明。
 
 ## DT-10 資料空間與升級
 

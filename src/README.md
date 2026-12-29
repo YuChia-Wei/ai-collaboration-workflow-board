@@ -206,7 +206,7 @@ cargo run --locked --release -p desktop-tests --features native --example select
 cargo run --locked --release -p board-desktop --example usage_check
 ```
 
-另以 `cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32` 連續開關副視窗，退出事件迴圈後測試重開工作區。改用 `--control 32` 只開相同圖形環境的空白視窗。`--early-worker 32` 保留早期測試在視窗初始化前啟動工作執行緒的順序。參閱[原生資源檢查與非零結果](../.dev/design/rust-board.md#dt-06-資源診斷)。
+另以 `cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32` 連續開關副視窗，退出事件迴圈後測試重開工作區。改用 `--control 32` 只開相同圖形環境的空白視窗。`--early-worker 32` 保留早期測試在視窗初始化前啟動工作執行緒的順序。另可用 `--workspace 2 --sessions 96` 在同一程序內重開主窗，或用 `viewport_allocations` 量測配置。參閱[原生資源檢查與非零結果](../.dev/design/rust-board.md#dt-06-資源診斷)。
 
 Linux 的 Wayland 測試需要 Node 24、Weston、libwayland-client、Mesa 及對應字型。以下命令在私有目錄建立無頭合成器，不連接使用者的 X11 或 Wayland 工作階段。它會另外查核每扇原生視窗的繪製與關閉，並執行 32 次開關次窗。這項[檢驗](../.dev/design/rust-board.md#wayland-視窗驗證)使用程式內事件驅動，滑鼠、輸入法與讀屏另行測試。
 

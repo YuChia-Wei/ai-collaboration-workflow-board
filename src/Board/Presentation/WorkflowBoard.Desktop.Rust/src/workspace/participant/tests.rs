@@ -493,6 +493,63 @@ mod ui {
     }
 
     #[test]
+    fn cancelled_progress_and_revoked_drafts_release_their_text_history() {
+        let (f, w) = Fixture::new();
+        f.seed(&w);
+        f.install(&[f.binding("A", "execute")]);
+        let mut desk = Screen::open(&f, w, "A");
+        desk.click("認領任務");
+        desk.click("確認認領任務");
+        desk.click("確認回條並繼續");
+        for revoke in [false, true] {
+            desk.click("回報進度");
+            desk.wait("最新進度");
+            let caption = desk
+                .nodes
+                .iter()
+                .find(|(_, n)| {
+                    n.role() == egui::accesskit::Role::Label
+                        && n.label().or(n.value()) == Some("最新進度")
+                })
+                .expect("summary label")
+                .0;
+            let field = desk
+                .nodes
+                .iter()
+                .find(|(_, n)| n.labelled_by().contains(&caption))
+                .unwrap()
+                .0;
+            desk.step(vec![Event::AccessKitActionRequest(ActionRequest {
+                action: UiAction::Focus,
+                target: field,
+                data: None,
+            })]);
+            desk.step(vec![Event::Text("尚未提交".into())]);
+            desk.wait("尚未提交");
+            let histories =
+                |s: &Screen| s.ctx.data(|d| d.count::<egui::text_edit::TextEditState>());
+            assert!(histories(&desk) > 0);
+            if revoke {
+                f.install(&[]);
+                desk.offset = 4;
+                desk.wait("本次授權已結束");
+            } else {
+                desk.click("取消編輯");
+                desk.wait("回報進度");
+            }
+            desk.absent("尚未提交");
+            assert_eq!(histories(&desk), 0);
+        }
+        drop(desk);
+        let reopened = f.reopen();
+        assert!(reopened.unfinished().unwrap().is_empty());
+        assert_eq!(
+            reopened.review(f.product, "notice", 4).unwrap()["revision"],
+            4
+        );
+    }
+
+    #[test]
     fn waking_up_requires_revalidation_before_display_and_expired_input_cannot_submit() {
         let (f, w) = Fixture::new();
         f.seed(&w);

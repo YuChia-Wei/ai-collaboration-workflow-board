@@ -2316,3 +2316,35 @@ fn name_hint_stays_stable_and_the_invalid_field_references_one_live_alert() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_cancelled_epic_edit_cannot_be_undone_into_a_new_feature() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut screen = Screen::new(&worker);
+    screen.button("排班");
+    screen.button("編輯");
+    screen.replace("標題", "尚未送出的標題");
+    screen.button("取消");
+    screen.button("排班");
+    screen.click("新增 Feature");
+    let field = screen.field("標題");
+    screen.act(field, Action::Focus);
+    screen.keypress(egui::Key::Z, egui::Modifiers::COMMAND);
+    assert_eq!(screen.focus, Some(field));
+    let text = screen.nodes.iter().find(|(id, _)| *id == field).unwrap();
+    assert_eq!(text.1.value().unwrap_or_default(), "");
+    screen.replace("標題", "本次內容");
+    screen.keypress(egui::Key::Z, egui::Modifiers::COMMAND);
+    let text = screen.nodes.iter().find(|(id, _)| *id == field).unwrap();
+    assert_eq!(text.1.value().unwrap_or_default(), "");
+    screen.button("取消");
+    drop(screen);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let backlog = work.plan(id).unwrap().backlog;
+    assert_eq!(backlog.revision, 1);
+    assert_eq!(backlog.items.len(), 1);
+    assert_eq!(backlog.items[0].title, "排班");
+    assert!(work.unfinished().unwrap().is_empty());
+}

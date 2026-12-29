@@ -637,6 +637,7 @@ dependencies = [
  "ab_glyph",
  "base64",
  "board-composition",
+ "board-performance",
  "board-wire",
  "chrono",
  "directories",

@@ -59,6 +59,10 @@ enum Step {
     Ready,
     Edit,
     Rename,
+    OpenBlank,
+    UndoBlank,
+    CheckBlank,
+    CloseBlank,
     Submit,
     Confirm,
     OtherEdit,
@@ -74,6 +78,10 @@ impl Step {
             self,
             Self::Select
                 | Self::Ready
+                | Self::OpenBlank
+                | Self::UndoBlank
+                | Self::CheckBlank
+                | Self::CloseBlank
                 | Self::OtherEdit
                 | Self::OtherRename
                 | Self::OtherSubmit
@@ -169,8 +177,17 @@ impl Driver {
             Ready if sees(&self.target?.to_string()) && sees(created) => self.advance(Edit, vec![]),
             Edit => self.advance(Rename, vec![button("變更產品名稱")?]),
             Rename if field()? == created => {
-                self.advance(Submit, vec![key(Key::A), Event::Text(early.into())])
+                self.advance(OpenBlank, vec![key(Key::A), Event::Text(early.into())])
             }
+            OpenBlank if sees(created) => self.advance(UndoBlank, vec![key(Key::N)]),
+            UndoBlank if field()?.is_empty() => self.advance(CheckBlank, vec![key(Key::Z)]),
+            CheckBlank => {
+                // The other window's rename and the previous creation are
+                // both unrelated to this draft. Undo must start empty.
+                assert_eq!(field()?, "");
+                self.advance(CloseBlank, vec![button("取消")?])
+            }
+            CloseBlank if field().is_none() && sees(created) => self.advance(Submit, vec![]),
             Submit if field()? == early => self.advance(Confirm, vec![button("儲存")?]),
             Confirm
                 if sees(early)

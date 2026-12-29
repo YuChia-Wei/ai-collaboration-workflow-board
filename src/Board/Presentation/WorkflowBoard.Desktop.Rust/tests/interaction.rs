@@ -183,3 +183,88 @@ fn committed_composition_and_idle_input_context_use_different_enter_keys() {
     );
     assert_eq!(window.current().unwrap().name, "門診");
 }
+
+#[test]
+fn cancelling_a_rename_never_pastes_its_undo_history_into_another_product() {
+    use board_composition::product_registry::Product;
+    use uuid::Uuid;
+
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let mut window = Window::default();
+    window.send(&worker, Task::Refresh);
+    wait_for_reply(&ctx, &mut window, &worker);
+    let target = |name: &str| Product {
+        id: Uuid::new_v4(),
+        name: name.into(),
+        revision: 1,
+    };
+    let mut escape = key(Key::Escape);
+    if let Event::Key { modifiers, .. } = &mut escape {
+        *modifiers = Modifiers::NONE;
+    }
+    window.edit(Some(target("來源甲")));
+    render(&ctx, &mut window, &worker, vec![]);
+    render(&ctx, &mut window, &worker, vec![Event::Text("草稿".into())]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "來源甲草稿");
+    render(&ctx, &mut window, &worker, vec![escape]);
+    assert!(window.editor.is_none());
+    render(&ctx, &mut window, &worker, vec![]);
+    window.edit(Some(target("目標乙")));
+    render(&ctx, &mut window, &worker, vec![]);
+    render(&ctx, &mut window, &worker, vec![key(Key::Z)]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "目標乙");
+    render(&ctx, &mut window, &worker, vec![Event::Text("新".into())]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "目標乙新");
+    render(&ctx, &mut window, &worker, vec![key(Key::Z)]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "目標乙");
+}
+
+#[test]
+fn two_open_rename_forms_keep_independent_undo_stacks() {
+    use board_composition::product_registry::Product;
+    use eframe::egui::ViewportId;
+    use uuid::Uuid;
+
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let peer = ViewportId::from_hash_of("second");
+    let frame = |viewport_id, window: &mut Window, events| {
+        let mut raw = RawInput {
+            viewport_id,
+            events,
+            ..Default::default()
+        };
+        raw.viewports.insert(peer, Default::default());
+        let _ = ctx.run(raw, |ctx| {
+            views::show(ctx, window, &worker);
+        });
+    };
+    let edit = |name: &str| {
+        let mut state = Window::default();
+        state.edit(Some(Product {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            revision: 1,
+        }));
+        state
+    };
+    let mut left = edit("主窗");
+    let mut right = edit("副窗");
+    frame(ViewportId::ROOT, &mut left, vec![]);
+    frame(
+        ViewportId::ROOT,
+        &mut left,
+        vec![Event::Text("未提交".into())],
+    );
+    frame(peer, &mut right, vec![]);
+    frame(peer, &mut right, vec![key(Key::Z)]);
+    assert_eq!(right.editor.as_ref().unwrap().name, "副窗");
+    assert_eq!(left.editor.as_ref().unwrap().name, "主窗未提交");
+    frame(ViewportId::ROOT, &mut left, vec![key(Key::Z)]);
+    assert_eq!(left.editor.as_ref().unwrap().name, "主窗");
+    frame(peer, &mut right, vec![key(Key::Y)]);
+    assert_eq!(right.editor.as_ref().unwrap().name, "副窗");
+}

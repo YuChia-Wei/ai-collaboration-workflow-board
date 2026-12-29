@@ -111,6 +111,9 @@ impl ParticipantDesktop {
         self.frame(ctx, Moment::now());
     }
     pub(crate) fn frame(&mut self, ctx: &egui::Context, now: Moment) {
+        let editing = self.session.as_deref().is_some_and(Session::editing);
+        let entering = self.login.is_none() && self.session.is_none() && !self.ended;
+        let active = self.session.is_some();
         crate::views::handle_ime(ctx, &mut self.composing);
         crate::views::contrast_shortcut(ctx, self.composing);
         if self.session.is_none()
@@ -180,6 +183,14 @@ impl ParticipantDesktop {
                 });
             }
         });
+        if (entering && self.login.is_some())
+            || (active && self.ended)
+            || (editing && !self.session.as_deref().is_some_and(Session::editing))
+        {
+            // This single-window session never needs the credential path or
+            // the previous task draft in a newly opened editor.
+            ctx.data_mut(|d| d.remove_by_type::<egui::text_edit::TextEditState>());
+        }
     }
 }
 impl eframe::App for ParticipantDesktop {
@@ -403,12 +414,16 @@ impl Session {
         ctx.request_repaint();
         true
     }
+    fn editing(&self) -> bool {
+        self.execution.editing() || self.approval.editing()
+    }
+
     fn show(&mut self, ui: &mut Ui, worker: &Worker) {
         if self.close_approved {
             return;
         }
         let ctx = ui.ctx().clone();
-        let editing = self.execution.editing() || self.approval.editing();
+        let editing = self.editing();
         let waiting = self.call.as_ref().is_some_and(InFlight::blocks_switch);
         let attention = editing || waiting || self.receipt.is_some() || !self.pending.is_empty();
         let shortcut = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W));

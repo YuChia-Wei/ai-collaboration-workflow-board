@@ -110,6 +110,32 @@ pub(crate) fn show_window(
     worker: &Worker,
     peers: usize,
 ) -> bool {
+    // egui's IdTypeMap is shared across viewports. Modal controls can have
+    // identical IDs in two windows. Give each window its own widget storage,
+    // releasing the whole map when the window closes.
+    if state.widgets.is_none() {
+        ctx.memory_mut(|m| m.stop_text_input());
+    }
+    let mut widgets = state.widgets.take().unwrap_or_default();
+    let selected = state.selected;
+    let editing = is_editing(state);
+    ctx.data_mut(|d| std::mem::swap(d, &mut widgets));
+    let open = render(ctx, state, worker, peers);
+    ctx.data_mut(|d| std::mem::swap(d, &mut widgets));
+    if selected != state.selected || (editing && !is_editing(state)) {
+        // Undo history may contain the entire previous draft. It must not
+        // carry over into an unrelated form reusing the same field ID.
+        widgets.remove_by_type::<egui::text_edit::TextEditState>();
+    }
+    state.widgets = Some(widgets);
+    open
+}
+
+fn is_editing(state: &Window) -> bool {
+    state.editor.is_some() || state.planning.editing() || state.product.editing()
+}
+
+fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> bool {
     handle_ime(ctx, &mut state.composing);
     if state.close_approved {
         return false;
@@ -120,9 +146,7 @@ pub(crate) fn show_window(
     if close || shortcut {
         if peers > 0
             || state.busy()
-            || state.editor.is_some()
-            || state.product.editing()
-            || state.planning.editing()
+            || is_editing(state)
             || !state.data.pending.is_empty()
             || !state.data.unfinished.is_empty()
             || state.confirming_close
@@ -179,10 +203,7 @@ pub(crate) fn show_window(
     }
     let mut new_window =
         ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::N));
-    let modal = state.editor.is_some()
-        || state.recovery
-        || state.planning.editing()
-        || state.product.editing();
+    let modal = state.recovery || is_editing(state);
     let enabled = !state.busy() && !modal;
     let writable = enabled && state.loaded && state.data.pending.is_empty();
     if enabled {
