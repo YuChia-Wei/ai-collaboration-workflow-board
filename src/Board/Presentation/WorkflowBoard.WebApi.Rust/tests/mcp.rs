@@ -22,11 +22,26 @@ async fn post(router: &Router, path: &str, data: String, status: u16) -> Value {
     let request = Request::post(path)
         .header("x-board-gateway-key", "a".repeat(64))
         .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
         .body(Body::from(data))
         .unwrap();
     let response = router.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), status);
+    let stream = path.starts_with("/mcp") && status == 200;
+    if stream {
+        assert_eq!(response.headers()["content-type"], "text/event-stream");
+        assert_eq!(response.headers()["cache-control"], "no-cache,no-store");
+    }
     let bytes = to_bytes(response.into_body(), 4_000_000).await.unwrap();
+    if stream {
+        let json = std::str::from_utf8(&bytes)
+            .unwrap()
+            .strip_prefix("event: message\ndata: ")
+            .unwrap()
+            .strip_suffix("\n\n")
+            .unwrap();
+        return serde_json::from_str(json).unwrap();
+    }
     if bytes.is_empty() {
         Value::Null
     } else {
@@ -56,10 +71,15 @@ async fn discovery_is_scoped_and_rechecks_grants_per_call() {
             &app,
             "",
             "initialize",
-            json!({"protocolVersion":"2025-11-25"})
+            json!({"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"board-tests","version":"1"}})
         )
         .await["protocolVersion"],
         "2025-11-25"
+    );
+    let malformed = json!({"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":"2025-11-25"}});
+    assert_eq!(
+        post(&app, "/mcp", malformed.to_string(), 500).await,
+        Value::Null
     );
     post(
         &app,
@@ -161,4 +181,100 @@ async fn same_product_command_yields_one_receipt_across_mcp_and_http() {
     );
     let lookup=call(&application(&dir,false),"backlog","tools/call",json!({"name":"board_backlog_operation_get","arguments":{"project_id":product,"operation_id":op}})).await;
     assert_eq!(lookup, r);
+}
+
+#[tokio::test]
+async fn argument_limits_use_wire_bytes_while_rpc_ids_accept_signed_integers() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = application(&dir, true);
+    let ping = |input: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"ping","id":9223372036854775807,"params":{{"argum\u0065nts":{input}}}}}"#
+        )
+    };
+    let max = format!("{{{}}}", " ".repeat(299_998));
+    let oversized = format!("{{{}}}", " ".repeat(299_999));
+    assert_eq!(post(&app, "/mcp", ping(&max), 200).await["id"], i64::MAX);
+    assert_eq!(
+        post(&app, "/mcp", ping(&oversized), 413).await["error"]["code"],
+        -32700
+    );
+    for invalid in [
+        r#"{"a":1,"\u0061":2}"#,
+        r#"{"a":1.0}"#,
+        r#"{"a":1e2}"#,
+        r#"{"a":-0}"#,
+        r#"{"a":9007199254740992}"#,
+    ] {
+        assert_eq!(
+            post(&app, "/mcp", ping(invalid), 400).await["error"]["code"],
+            -32700
+        );
+    }
+    let depth = |n| ping(&format!("{}0{}", "[".repeat(n), "]".repeat(n)));
+    assert_eq!(post(&app, "/mcp", depth(62), 200).await["id"], i64::MAX);
+    assert_eq!(
+        post(&app, "/mcp", depth(63), 400).await["error"]["code"],
+        -32700
+    );
+}
+
+#[tokio::test]
+async fn wrong_media_and_conflicting_origins_are_rejected_before_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = application(&dir, true);
+    let request = || {
+        Request::post("/mcp")
+            .header("host", "127.0.0.1:32000")
+            .header("content-type", "application/json")
+            .header("x-board-gateway-key", "a".repeat(64))
+    };
+    let proxied = || {
+        request()
+            .header("accept", "*/*")
+            .header("x-forwarded-proto", "http")
+            .header("x-forwarded-host", "localhost:5180")
+    };
+    for (req, status) in [
+        (request(), 406),
+        (request().header("accept", "application/json"), 406),
+        (
+            request()
+                .header("accept", "*/*")
+                .header("origin", "http://127.0.0.1:32000"),
+            200,
+        ),
+        (
+            request()
+                .header("accept", "*/*")
+                .header("origin", "http://localhost:5180"),
+            403,
+        ),
+        (proxied().header("origin", "http://localhost:5180"), 200),
+        (
+            proxied()
+                .header("origin", "http://localhost:5180")
+                .header("origin", "https://other.invalid"),
+            403,
+        ),
+        (
+            proxied()
+                .header("origin", "http://localhost:5180")
+                .header("x-forwarded-host", "localhost:15180"),
+            403,
+        ),
+        (proxied().header("origin", "http://127.0.0.1:32000"), 403),
+        (
+            request()
+                .header("accept", "*/*")
+                .header("origin", "http://example.invalid")
+                .header("x-forwarded-proto", "http")
+                .header("x-forwarded-host", "example.invalid"),
+            403,
+        ),
+    ] {
+        let msg = Body::from(r#"{"jsonrpc":"2.0","id":"transport","method":"ping"}"#);
+        let response = app.clone().oneshot(req.body(msg).unwrap()).await.unwrap();
+        assert_eq!(response.status(), status);
+    }
 }

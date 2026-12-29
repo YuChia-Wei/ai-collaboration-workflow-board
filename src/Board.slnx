@@ -77,7 +77,9 @@
   </Folder>
   <Folder Name="/Tests/Conformance/Board/">
     <File Path="Tests/Conformance/Board/http-boundaries.mjs" />
+    <File Path="Tests/Conformance/Board/mcp-contract.mjs" />
     <File Path="Tests/Conformance/Board/mcp-http.mjs" />
+    <File Path="Tests/Conformance/Board/mcp-transport.mjs" />
     <File Path="Tests/Conformance/Board/operation-shapes.mjs" />
     <File Path="Tests/Conformance/Board/query-parameters.mjs" />
     <File Path="Tests/Conformance/Board/route-values.mjs" />

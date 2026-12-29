@@ -8,6 +8,8 @@ import { parseArgs } from "node:util";
 import { ordinalSearch, personalCommands, recordPages } from "../LocalRecords/commands.mjs";
 import { directoryPages, routeValues } from "./route-values.mjs";
 import { queryParameters } from "./query-parameters.mjs";
+import { mcpTransport } from "./mcp-transport.mjs";
+import { mcpDiscovery } from "./mcp-contract.mjs";
 import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
 import { commands, products, seed } from "../../Performance/fixture.mjs";
@@ -41,7 +43,7 @@ async function start(apiExecutable, file) {
   } });
   hosts.push({ ctrl, api });
   const url = await api.address;
-  return async (path, method, value, headers) => {
+  async function request(path, method, value, headers) {
     const response = await fetch(url + path, {
       method, redirect: "error", signal: AbortSignal.timeout(10000),
       headers: { "X-Board-Gateway-Key": key, ...value !== undefined && { "Content-Type": "application/json" }, ...headers },
@@ -51,7 +53,8 @@ async function start(apiExecutable, file) {
     const type = response.headers.get("Content-Type");
     const body = type?.startsWith("application/json") && text ? JSON.parse(text) : text;
     return { status: response.status, type, body };
-  };
+  }
+  return { url, key, request };
 }
 
 // Only server-generated timestamps may differ. A supplied observation is part of the payload.
@@ -135,7 +138,8 @@ async function boundaries(send) {
 }
 
 try {
-  const pair = [await start(reference, "reference.sqlite"), await start(target, "api.sqlite")];
+  const services = [await start(reference, "reference.sqlite"), await start(target, "api.sqlite")];
+  const pair = services.map(service => service.request);
   const registered = new Map();
   async function send(path, method = "GET", value, { headers, label } = {}) {
     const [expected, actual] = await Promise.all(pair.map(request => request(path, method, value, headers)));
@@ -188,6 +192,8 @@ try {
   const pages = await Promise.all(pair.map(request => directoryPages(request, registered)));
   assert.deepEqual(pages[0], pages[1]);
   requests += pages[0];
+  requests += await mcpDiscovery(pair);
+  requests += await mcpTransport(services, product, compare);
   assert.equal(failures.length, 0, failures.length + " divergent responses\n" + failures.slice(0, 15).join("\n"));
   console.log("PASS", requests, "paired HTTP responses, including invalid inputs and full planning projections");
 } finally {

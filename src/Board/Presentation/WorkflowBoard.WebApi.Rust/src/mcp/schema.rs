@@ -14,84 +14,59 @@ fn strings(keys: &[&str]) -> Value {
     }
     object(props, keys)
 }
+
 pub(super) fn products(tools: &mut Vec<Tool>) {
-    let id = json!({"type":"string","format":"uuid"});
-    let option_id = json!({"type":["string","null"],"format":"uuid"});
-    let text = json!({"type":"string"});
-    let opt = json!({"type":["string","null"]});
-    let integer = json!({"type":"integer"});
-    let flag = json!({"type":"boolean"});
-    let product = object(json!({"project_id":id}), &["project_id"]);
-    let lookup = object(
-        json!({"project_id":id,"operation_id":id}),
+    backlog(tools);
+    planning(tools);
+    delivery(tools);
+}
+
+fn read(area: &'static str, op: &str, description: &str, schema: Value) -> Tool {
+    Tool::new(
+        format!("board_{area}_{op}"),
+        area,
+        true,
+        op,
+        description,
+        schema,
+    )
+}
+
+fn id_field() -> Value {
+    json!({"type":"string","format":"uuid"})
+}
+fn product() -> Value {
+    object(json!({"project_id":id_field()}), &["project_id"])
+}
+fn lookup() -> Value {
+    object(
+        json!({"project_id":id_field(),"operation_id":id_field()}),
         &["project_id", "operation_id"],
-    );
-    for (area, name, op, description, schema) in [
-        (
-            "backlog",
-            "backlog_read",
-            "read",
-            "Read items, flows, revision and calendarRevision.",
-            product.clone(),
-        ),
-        (
-            "backlog",
-            "backlog_operation_get",
-            "operation_get",
-            "Find an original backlog or sprint decision.",
-            lookup.clone(),
-        ),
-        (
-            "planning",
-            "planning_read",
-            "read",
-            "Read the observed catalog and pinned workflows.",
-            product.clone(),
-        ),
-        (
-            "delivery",
-            "delivery_read",
-            "read",
-            "Read delivery policy and history.",
-            product,
-        ),
-        (
-            "delivery",
-            "delivery_operation_get",
-            "operation_get",
-            "Find an original delivery decision.",
-            lookup,
-        ),
-        (
-            "delivery",
-            "delivery_milestones",
-            "milestones",
-            "Compare recorded handoffs and observed deployments.",
-            object(
-                json!({"project_id":id,"recipient":opt,"environment":opt}),
-                &["project_id"],
-            ),
-        ),
-        (
-            "delivery",
-            "delivery_item",
-            "item",
-            "Trace delivery evidence for a backlog item.",
-            object(
-                json!({"project_id":id,"item_id":id,"recipient":opt,"environment":opt}),
-                &["project_id", "item_id"],
-            ),
-        ),
-    ] {
-        tools.push(Tool::new(
-            format!("board_{name}"),
-            area,
-            true,
-            op,
-            description,
-            schema,
-        ))
-    }
+    )
+}
+
+fn backlog(tools: &mut Vec<Tool>) {
+    tools.push(read(
+        "backlog",
+        "read",
+        "Read Scrum items, flows, revision, sprints and calendarRevision.",
+        product(),
+    ));
+    tools.push(read(
+        "backlog",
+        "operation_get",
+        "Look up a backlog or sprint receipt by operation_id.",
+        lookup(),
+    ));
+    let id = id_field();
+    let option_id = json!({"type":["string","null"],"format":"uuid"});
+    let default_id = json!({"type":["string","null"],"format":"uuid","default":null});
+    let text = json!({"type":"string"});
+    let empty = json!({"type":"string","default":""});
+    let opt = json!({"type":["string","null"],"default":null});
+    let integer = json!({"type":"integer"});
+    let opt_int = json!({"type":["integer","null"],"default":null});
+    let flag = json!({"type":"boolean"});
     let flow = object(
         json!({"initial":text,"states":array(strings(&["id","label","category"])),
         "transitions":array(strings(&["from","to","mode"]))}),
@@ -102,31 +77,31 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         (
             "backlog_create",
             "create",
-            "Create a backlog item.",
+            "Create an Epic, Feature, User Story, Task or Bug.",
             object(
                 json!({"itemId":id,"kind":text,"title":text,
-            "description":text,"parentId":option_id,"relatedStoryId":option_id,"expectedBehavior":text,"actualBehavior":text,
-            "sprintId":option_id}),
+            "description":empty,"parentId":default_id,"relatedStoryId":default_id,"expectedBehavior":empty,"actualBehavior":empty,
+            "sprintId":default_id}),
                 &["itemId", "kind", "title"],
             ),
         ),
         (
             "backlog_create_story_with_parents",
             "createStoryWithParents",
-            "Create a story and its parents atomically.",
+            "Create a story with its parents atomically.",
             object(
                 json!({"itemId":id,"title":text,"featureId":id,"featureTitle":text,"epicId":id,"epicTitle":opt,
-                "description":text,"sprintId":option_id}),
+                "description":empty,"sprintId":default_id}),
                 &["itemId", "title", "featureId", "featureTitle", "epicId"],
             ),
         ),
         (
             "backlog_edit",
             "edit",
-            "Edit an item. Omit sprintId to keep it or use null to unassign.",
+            "Edit an item. Omit sprintId to keep the assignment or send null to clear it.",
             object(
                 json!({"itemId":id,"title":text,"description":text,"relatedStoryId":option_id,"expectedBehavior":text,
-                "actualBehavior":text,"sprintId":option_id,"status":opt}),
+                "actualBehavior":text,"sprintId":default_id,"status":opt}),
                 &[
                     "itemId",
                     "title",
@@ -149,22 +124,22 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         (
             "backlog_configure_flow",
             "configureFlow",
-            "Set the allowed states and transitions for an item kind.",
+            "Set states and allowed transitions for an item kind.",
             object(json!({"kind":text,"flow":flow}), &["kind", "flow"]),
         ),
         (
             "backlog_transition",
             "transition",
-            "Move an item through its configured flow.",
+            "Change state using the current flow and record the reason.",
             object(
-                json!({"itemId":id,"toState":text,"reason":text,"resolution":opt,"originalId":option_id}),
+                json!({"itemId":id,"toState":text,"reason":empty,"resolution":opt,"originalId":default_id}),
                 &["itemId", "toState"],
             ),
         ),
         (
             "sprint_configure",
             "configureSprints",
-            "Set duration in weeks and start weekday. Monday is 1.",
+            "Set default duration (1-4 weeks) and start weekday (Monday=1).",
             object(
                 json!({"durationWeeks":integer,"startWeekday":integer}),
                 &["durationWeeks", "startWeekday"],
@@ -173,17 +148,19 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         (
             "sprint_create",
             "createSprint",
-            "Create one or more consecutive sprint periods.",
+            "Create a named sprint and optional following periods.",
             object(
-                json!({"sprintId":id,"name":text,"startDate":date,"durationWeeks":{"type":["integer","null"]},
-                "startWeekday":{"type":["integer","null"]},"saveAsDefault":flag,"following":array(object(json!({"sprintId":id,"name":text}),&["sprintId","name"]))}),
+                json!({"sprintId":id,"name":text,"startDate":date,"durationWeeks":opt_int,
+                    "startWeekday":opt_int,"saveAsDefault":{"type":"boolean","default":false},
+                    "following":{"type":["array","null"],"default":null,
+                        "items":object(json!({"sprintId":id,"name":text}),&["sprintId","name"])}}),
                 &["sprintId", "name", "startDate"],
             ),
         ),
         (
             "sprint_reschedule",
             "rescheduleSprint",
-            "Move a sprint and optionally later periods.",
+            "Move a sprint and optionally its following periods.",
             object(
                 json!({"sprintId":id,"startDate":date,"durationWeeks":integer,"startWeekday":integer,"includeFollowing":flag}),
                 &[
@@ -210,10 +187,17 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
             "backlog",
             false,
             op,
-            &format!("{description} Use {source} from board_backlog_read."),
+            &format!("{description} Use {source} from board_backlog_read as expected_revision."),
             schema,
         ))
     }
+}
+
+fn planning(tools: &mut Vec<Tool>) {
+    tools.push(read("planning","read","Read workflow revisions, linked snapshots and observed PBIs. Read native versions with board_backlog_read.",product()));
+    let id = id_field();
+    let text = json!({"type":"string"});
+    let integer = json!({"type":"integer"});
     let mut native = object(
         json!({"source":text,"item_id":id,"source_version":text}),
         &["source", "item_id", "source_version"],
@@ -224,17 +208,17 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         (
             "create_with_pbis",
             "workflow.create",
-            "Create a workflow with exact PBI versions.",
+            "Create a workflow with PBI snapshots at revision zero.",
         ),
         (
             "link",
             "workflow.link",
-            "Link exact native or observed PBI versions.",
+            "Link exact native or observed PBI versions to a workflow.",
         ),
         (
             "unlink",
             "workflow.unlink",
-            "Unlink the saved PBI versions.",
+            "Remove linked PBI snapshots using their saved versions.",
         ),
     ] {
         let create = op == "workflow.create";
@@ -258,18 +242,57 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
             "planning",
             false,
             op,
-            description,
+            &format!("{description} Use the workflow revision and a stable operation_id."),
             object(properties, &required),
         ))
     }
+}
+
+fn delivery(tools: &mut Vec<Tool>) {
+    let id = id_field();
+    let text = json!({"type":"string"});
+    let integer = json!({"type":"integer"});
+    let flag = json!({"type":"boolean"});
+    let opt = json!({"type":["string","null"]});
+    let filter = json!({"type":["string","null"],"default":null});
+    tools.push(read(
+        "delivery",
+        "read",
+        "Read delivery revision, environments, policy, handoffs, attempts and observations.",
+        product(),
+    ));
+    tools.push(read(
+        "delivery",
+        "milestones",
+        "Compare delivered and deployed items for a recipient and environment.",
+        object(
+            json!({"project_id":id,"recipient":filter,"environment":filter}),
+            &["project_id"],
+        ),
+    ));
+    tools.push(read(
+        "delivery",
+        "item",
+        "Trace handoffs, attempts and observed versions for one item.",
+        object(
+            json!({"project_id":id,"item_id":id,"recipient":filter,"environment":filter}),
+            &["project_id", "item_id"],
+        ),
+    ));
+    tools.push(read(
+        "delivery",
+        "operation_get",
+        "Look up a delivery receipt before retrying an uncertain write.",
+        lookup(),
+    ));
     let scope = array(object(
-        json!({"item_id":id,"outcome":text,"included":flag,"coverage":text}),
+        json!({"item_id":id,"outcome":text,"included":flag,"coverage":{"type":"string","default":"partial"}}),
         &["item_id", "outcome", "included"],
     ));
-    for (op, description, payload) in [
+    for (op, description, mut payload) in [
         (
             "environment",
-            "Register or retire an environment.",
+            "Register, update or retire an environment.",
             object(
                 json!({"environment_id":text,"name":text,"purpose":text,"retired":flag}),
                 &["environment_id", "name", "purpose", "retired"],
@@ -277,7 +300,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "policy",
-            "Set primary environment, recipient and evidence.",
+            "Select the primary environment and expected recipient and evidence.",
             object(
                 json!({"primary_environment_id":opt,"recipient":text,"evidence_kind":text}),
                 &["primary_environment_id", "recipient", "evidence_kind"],
@@ -285,7 +308,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "applicability",
-            "Record deployment applicability.",
+            "Declare whether an item is deployable.",
             object(
                 json!({"item_id":id,"deployable":flag}),
                 &["item_id", "deployable"],
@@ -293,7 +316,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "draft",
-            "Draft an item-scoped handoff.",
+            "Draft a handoff with item scope, recipient and artifact.",
             object(
                 json!({"handoff_id":text,"artifact":text,"recipient":text,"scope":scope}),
                 &["handoff_id", "artifact", "recipient", "scope"],
@@ -301,7 +324,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "record",
-            "Record handoff evidence.",
+            "Confirm a drafted handoff with evidence and UTC time.",
             strings(&[
                 "handoff_id",
                 "artifact",
@@ -313,10 +336,10 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "attempt",
-            "Record a deployment attempt without running it.",
+            "Record evidence of a deployment attempt. Never runs a deployment.",
             object(
                 json!({"attempt_id":text,"environment_id":text,
-            "artifact":text,"mode":text,"previous_id":opt,"result":text,"evidence":text,"occurred_at":text,"scope":scope,"handoff_id":opt}),
+            "artifact":text,"mode":text,"previous_id":opt,"result":text,"evidence":text,"occurred_at":text,"scope":scope,"handoff_id":filter}),
                 &[
                     "attempt_id",
                     "environment_id",
@@ -332,7 +355,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
         ),
         (
             "observe",
-            "Record an environment observation.",
+            "Record an independently observed environment version with evidence.",
             strings(&[
                 "observation_id",
                 "environment_id",
@@ -342,6 +365,9 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
             ]),
         ),
     ] {
+        // The published generic envelope allows null, while each concrete
+        // delivery operation rejects a missing payload before execution.
+        payload["type"] = json!(["object", "null"]);
         let schema = object(
             json!({"project_id":id,"operation_id":id,"expected_revision":integer,"payload":payload}),
             &["project_id", "operation_id", "expected_revision", "payload"],
@@ -351,7 +377,7 @@ pub(super) fn products(tools: &mut Vec<Tool>) {
             "delivery",
             false,
             op,
-            description,
+            &format!("{description} Use the revision from board_delivery_read."),
             schema,
         ))
     }

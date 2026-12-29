@@ -272,7 +272,9 @@ node Tests/Conformance/Board/http-boundaries.mjs --api ./target/release/board-ap
 node Tests/Conformance/LocalRecords/run.mjs --api ./target/release/board-api --reference "$ref" --desktop ./target/release/examples/desktop-transfer
 ```
 
-兩個主機使用獨立的暫存資料檔。隔離測試會在子程序的合成資料庫製造寫入中斷，逐檔比對拒絕前後的主檔和回滾日誌，再交由原應用程式復原。[DT-09](../.dev/design/rust-board.md#dt-09-單一-namespace-交換) 的範例工具只在驗收中操作本機 Workspace。正式桌面程式沒有搬移整庫的命令。
+兩個主機使用獨立的暫存資料檔。`http-boundaries.mjs` 需要在 `src/` 執行過 `npm ci`。它會逐頁查完整產品目錄、核對 HTTP 欄位與錯誤、比對 69 個工具定義，並以專案的 MCP SDK 固定 `2026-07-28` 測試探索和讀取。請參照[路徑與 MCP 驗收範圍](../.dev/design/rust-board.md#http-路徑與-mcp)。
+
+隔離測試會在子程序的合成資料庫製造寫入中斷，逐檔比對拒絕前後的主檔和回滾日誌，再交由原應用程式復原。[DT-09](../.dev/design/rust-board.md#dt-09-單一-namespace-交換) 的範例工具只在驗收中操作本機 Workspace。正式桌面程式沒有搬移整庫的命令。
 
 ## 本機效能量測
 

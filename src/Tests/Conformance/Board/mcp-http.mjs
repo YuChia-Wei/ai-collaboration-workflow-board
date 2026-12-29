@@ -71,6 +71,8 @@ export async function verifyMcp(startBoard, { blockReceiptWrites }) {
     }
     assert.equal((await read(response,1)).protocolVersion,version);
     assert.equal((await send(board.url,{jsonrpc:"2.0",method:"notifications/initialized"})).status,202);
+    assert.equal((await read(await send(board.url,initialize,{Origin:board.url}),1)).protocolVersion,version);
+    assert.equal((await send(board.url,initialize,{Origin:board.backend})).status,403);
     assert.equal((await send(board.url,initialize,{Origin:"https://wrong.invalid"})).status,403);
     assert.equal((await send(board.url,initialize,{Authorization:"Bearer unknown"})).status,401);
     let id=1;

@@ -24,6 +24,14 @@ Cargo 將同一組 Domain、Application 分成模組，兩者都不參考 SQLite
 
 從 src 跑 `cargo test --workspace`，七項通過。planning-tests 的 pr_01_02_03 由空庫建立歷史，兩個執行緒競爭，重開時先查原操作，再逐一重送。隔離副本只將 recovered.revision 改成 4，查回時得到 3 而失敗，原檔重跑通過。鎖定、回條寫入錯誤、升級中斷、錯誤資料庫、Unicode 邊界各有額外檢查。這些結果不涵蓋磁碟斷電或作業系統安裝。
 
+## HTTP 路徑與 MCP
+
+[HTTP 邊界比對](../../src/Tests/Conformance/Board/http-boundaries.mjs) 直接啟動兩個主機，見[重跑命令](../../src/README.md#兩個資料庫各自驗證)。路徑固定文字依大小寫不敏感的規則比對。輸入 GUID 的網址可用 D、N、B、P、X 格式，JSON 仍有原契約的型別限制。識別碼不做大小寫轉換。原文字串 `a/b`、`a%2Fb`、`a%2fb` 可以同時存在，取回時編碼斜線保留百分號及大小寫。[路徑測試](../../src/Tests/Conformance/Board/route-values.mjs)逐筆查工作識別碼及摘要，亦對每個資料空間用各自產生的游標驗完整分頁。先前逐字比對兩個隨機游標時會誤報兩筆差異。
+
+本次 Linux Release 的 2,945 筆成對請求都符合預期，包括[工具探索](../../src/Tests/Conformance/Board/mcp-contract.mjs)與[傳輸](../../src/Tests/Conformance/Board/mcp-transport.mjs)。MCP 的舊版用 `initialize`，新版用 `server/discover`。專案 Node SDK 預設使用 `2025-11-25`。固定 `2026-07-28` 並禁止回退時，Rust 修正前回傳 `-32601`，現在完成探索、列出待辦群組及讀回 8 張卡。測試各自核對主機名稱與版本格式，核對伺服器時間戳落在執行區間內。每一個 POST 只回一個事件或確認通知，沒有持久工作階段。工具名稱與標頭不符、通知或回應訊息都不能執行寫入。工具參數按原始 JSON 計 300,000 位元組，完整請求上限 1,048,576 位元組。
+
+另以 222 筆探索性請求核對錯誤邊界，214 筆相符，8 筆有意保留差異。不把這批算進上述驗收。7 筆具不合法欄位型別的訊息（數字型 `method` 或 `jsonrpc`、小數、指數或超過有號 64 位元的請求識別碼、缺欄位的 `error`）皆為 HTTP 400、`-32600`，Rust 沒有回傳 .NET 內部型別與解析位置。其餘 1 筆直接附正確 Gateway Key 和外部 `Origin` 送 `ping`，參考主機回 200，Rust 回 403。正式 YARP 入口兩邊都拒絕跨源請求，沒有 Origin 或為相同來源時回 200。Rust 檢查已驗證的 YARP 所帶本機主機名、協定及連接埠。另保留參考主機對無法繫結的 `initialize` 參數物件所回的空白 500。成功案例包含 `protocolVersion`、`capabilities`、`clientInfo`。
+
 ## 桌面選型與實測
 
 選擇 eframe 0.33／egui（MIT 或 Apache-2.0），winit 建立平台視窗，glow 繪製文字、清單、按鈕與對話框。這些是自繪元件。Win32 和 AppKit 的原生控制項會直接沿用較多系統鍵盤、讀屏及文字服務，但要維護兩份表格、階層、拖曳及自動化。iced 也可共享 Rust 自繪 UI，這次選 egui 是因為能以同一表單函式同時測試 RawInput、原生多視窗和獨立狀態，且具備捲動、拖曳、AccessKit 及鍵盤焦點介面。啟動與記憶體需實測。若輸入法組字或可及性無法達標，重評平台繫結。Windows 使用微軟正黑體，macOS 嘗試 PingFang，Linux 使用 Noto CJK。無可用字型時由 [Board TC](#繁體中文備援字型)提供常用字形。發佈前分別查核 MSVC runtime、簽章安裝包與 macOS .app 公證。
