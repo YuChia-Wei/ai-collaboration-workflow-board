@@ -124,6 +124,20 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 [獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、32 輪關閉次窗分別觀察到 2、2、33 扇視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
 
+### Linux 上的 Apple Silicon 交叉檢查
+
+2026-12-29，產品樹 `f73c544`，Rust 1.101.0，目標 `aarch64-apple-darwin`。沒有 Xcode、Apple SDK 或授權簽章憑證。使用 Zig 0.15.2 的 Darwin 系統標頭和編譯工具。先用臨時 shell 包裝把 cc-rs 傳給 Clang 的 `--target=arm64-apple-macosx` 移除，其餘參數原樣傳給 `zig cc -target aarch64-macos.12.0`，封存工具用 `zig ar`。第一次不轉換引數時，Zig 對 SQLite 回報 `unknown architecture: 'arm64'`。建置環境為 `MACOSX_DEPLOYMENT_TARGET=12.0`，設定 `CC_aarch64_apple_darwin`、`CXX_aarch64_apple_darwin`、`AR_aarch64_apple_darwin` 和 `CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER` 指向對應的臨時工具。這些設定不進入正常產品建置。
+
+| 操作 | 實際結果 |
+| --- | --- |
+| `cargo check --workspace --all-targets --all-features --locked --target aarch64-apple-darwin` | 通過，包括 eframe、AccessKit、SQLite 與桌面測試。SQLite 物件確認為 arm64。 |
+| 同樣參數的 `cargo clippy` 加 `-- -D warnings` | 通過。 |
+| `cargo build --locked --release -p board-desktop --lib --target aarch64-apple-darwin` | 產生 13,142,376 bytes 的 Rust 函式庫。封存中有 16 份物件，抽查為 64 位元 Mach-O arm64。 |
+| `cargo build --locked --release -p board-desktop --bin board-desktop --target aarch64-apple-darwin` | **連結失敗**。Linux 查無 `xcrun`。連結器找不到 objc、iconv，另需要 AppKit、ApplicationServices、Carbon、CoreFoundation、CoreGraphics、CoreVideo、Foundation、OpenGL。未產出可執行的桌面應用程式或安裝包。 |
+| `cargo build --locked --release -p board-api --target aarch64-apple-darwin` | 初次缺 iconv。僅為此 API 的交叉連結試驗，從臨時包裝移除未用的 `-liconv` 和 `-framework CoreFoundation`，沒有允許未解決符號。保留缺 `xcrun` 的警告，產出 13,963,488 bytes、arm64、`MH_EXECUTE`、`NOUNDEFS`，動態相依只有 `/usr/lib/libSystem.B.dylib`。未執行。 |
+
+連結器記錄的最低版本或 SDK 標記無法證明平台可用。這些步驟僅用於 Linux 交叉檢查。在 Apple Silicon 實機應用 Xcode 的原生工具，依[一般平台命令](../../src/README.md#rust-對照版)與 [macOS CI](../../.github/workflows/rust.yml)重建及驗證，不使用上述臨時包裝、移除旗標或把交叉建置輸出當作散布檔。
+
 ## DT-05 桌面輸入及無障礙介面
 
 [Linux 測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs)從獨立 D-Bus 工作階段透過 AT-SPI 找到工作區、建立產品，直接呼叫按鈕動作。原先視窗缺少可用名稱，欄位驗證有重複的錯誤標籤。修正後視窗以動作或已儲存名稱及短識別碼標記，草稿不進入標題。空名稱只產生一個錯誤通知，焦點停在有標籤和長度說明的欄位，成功後另有登錄修訂狀態。測試對照 X11 視窗名稱和無障礙名稱，關窗後以 SQLite 核對一筆回條及零筆未確認意圖。
