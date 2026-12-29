@@ -1,6 +1,7 @@
 mod deliveries;
 mod replicas;
 pub use external_sources::source_archive;
+pub use replicas::prepare_publication;
 pub type FixedCatalog = source_archive::fixed::Catalog<archive_files::Directory>;
 pub fn fixed_catalog(path: Option<std::path::PathBuf>) -> FixedCatalog {
     source_archive::fixed::Catalog(archive_files::Directory(path))

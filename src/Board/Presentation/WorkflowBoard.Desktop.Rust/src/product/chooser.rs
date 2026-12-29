@@ -8,6 +8,7 @@ pub(super) struct Chooser {
 
 pub enum Mode<'a> {
     Open,
+    Folder,
     Save(&'a str),
 }
 impl Chooser {
@@ -24,6 +25,7 @@ impl Chooser {
                 let dialog = rfd::FileDialog::new().set_title(label);
                 let selection = match mode {
                     Mode::Open => dialog.pick_file(),
+                    Mode::Folder => dialog.pick_folder(),
                     Mode::Save(name) => dialog.set_file_name(name).save_file(),
                 };
                 if let Some(path) = selection {

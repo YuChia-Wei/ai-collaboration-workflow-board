@@ -4,10 +4,12 @@ mod domain;
 pub mod fixed;
 mod projection;
 mod protocol;
+mod publication;
 pub use application::*;
 pub use domain::*;
 pub use projection::project;
 pub use protocol::*;
+pub use publication::*;
 
 pub const SCHEMA: &str = include_str!("../../../../../BC-Contracts/SourceReplica/schema.json");
 pub const PROFILE: &str = "workflow-board/source-replica/1";

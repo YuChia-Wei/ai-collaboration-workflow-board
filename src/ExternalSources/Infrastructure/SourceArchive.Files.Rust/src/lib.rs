@@ -1,7 +1,9 @@
 //! Read exactly one local active.json, its pinned catalog, or a content-addressed blob.
 //! Never interpret repository locators, user-supplied paths, or external URLs as file paths.
+mod snapshot;
 use board_wire::{Fault, Result};
 use external_sources::source_archive::fixed::{Entry, Files, hex};
+pub use snapshot::snapshot_folder;
 use std::{
     fs,
     io::ErrorKind,

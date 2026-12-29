@@ -678,3 +678,104 @@ fn a_verified_export_can_be_previewed_cancelled_then_restored_before_saving_the_
         std::fs::read(saved).unwrap()
     );
 }
+
+#[test]
+fn local_versions_pin_projected_tasks_and_keep_the_original_even_if_another_version_exists() {
+    let (dir, work, id) = fixture();
+    let input = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let folder = input.path().join("tasks");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("bad.yaml"), "x: [").unwrap();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("來源檔案");
+    for (version, card) in [("v1", "本週班表"), ("v2", "下週班表")] {
+        std::fs::write(
+            folder.join("rota.yaml"),
+            format!("id: r\r\ntitle: {card}\r\n"),
+        )
+        .unwrap();
+        ui.click("建立本機副本");
+        ui.input("來源資料夾", input.path().to_str().unwrap());
+        ui.input("來源識別", "clinic");
+        ui.input("工作識別", "rota");
+        ui.input("版本識別", version);
+        ui.input("來源工作名稱", "核對班表");
+        ui.click("預檢資料夾");
+        ui.sees("2 個檔案");
+        ui.click("確認保存副本");
+        ui.sees("已確認來源副本");
+        ui.sees("部分解讀");
+        ui.sees(card);
+    }
+    drop(input);
+    ui.click("rota · v1");
+    ui.sees("本週班表");
+    ui.click("檔案清單");
+    ui.click("tasks/rota.yaml");
+    ui.sees("已驗證原檔");
+    let path = output.path().join("original");
+    ui.input("原檔另存位置", path.to_str().unwrap());
+    ui.click("核對並另存");
+    ui.sees("已另存原檔");
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        "id: r\r\ntitle: 本週班表\r\n".as_bytes()
+    );
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.versions(id).unwrap().len(), 2);
+    assert!(work.intents(id).unwrap().is_empty());
+}
+
+#[test]
+fn fixed_documents_are_read_only_and_reverified_before_saving() {
+    use std::fs;
+    let (_tmp, work, id) = fixture();
+    let files = tempfile::tempdir().unwrap();
+    let dataset = "a".repeat(40);
+    let dir = files.path().join("datasets").join(&dataset);
+    fs::create_dir_all(dir.join("blobs")).unwrap();
+    let raw = "原文\r\n";
+    let hash = board_wire::digest(raw);
+    let blob = dir.join("blobs").join(&hash[7..]);
+    fs::write(&blob, raw).unwrap();
+    let body = serde_json::json!({"source_commit":dataset,"workflows":{
+        "w":{"title":"固定版班表","source":{"repo":"s","commit":dataset},
+        "documents":{"p":{"name":"原計畫","revisions":[{"revision":1,"hash":hash}]}}}
+    }})
+    .to_string();
+    fs::write(dir.join("catalog.json"), &body).unwrap();
+    fs::write(
+        files.path().join("active.json"),
+        serde_json::json!({
+            "dataset":dataset,"manifest_hash":board_wire::digest(&body)
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("來源檔案");
+    ui.click("固定目錄");
+    ui.input("目錄路徑", files.path().to_str().unwrap());
+    ui.click("開啟唯讀目錄");
+    ui.click("固定版班表");
+    ui.click("原計畫 · 修訂 1");
+    ui.sees("原文");
+    fs::write(blob, "modified").unwrap();
+    let path = files.path().join("ignored");
+    ui.input("原檔另存位置", path.to_str().unwrap());
+    ui.click("核對並另存");
+    ui.sees("摘要不符");
+    assert!(!path.exists());
+    assert!(
+        worker
+            .schedule(move |w| w.versions(id).unwrap())
+            .recv()
+            .unwrap()
+            .is_empty()
+    );
+}

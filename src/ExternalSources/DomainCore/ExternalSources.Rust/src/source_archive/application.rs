@@ -42,59 +42,7 @@ pub fn execute<S: Archive>(
     let mut revision = store.head(key)?;
     let accepted = revision == cmd.expected;
     if accepted {
-        let existing = store.version(key)?;
-        match cmd.change {
-            Change::Begin(manifest) => {
-                if let Some(found) = existing {
-                    if found.hash != manifest.hash || found.manifest != *manifest.original {
-                        return Err(Fault::conflict("immutable_conflict").into());
-                    }
-                } else {
-                    store.stage(key, &manifest)?
-                }
-            }
-            Change::Put(chunks) => {
-                let v = existing.ok_or(Fault::missing("version_not_found"))?;
-                let manifest = stored(&v, key)?;
-                for (path, chunk) in chunks {
-                    let file = manifest
-                        .file(path)
-                        .ok_or(Fault::invalid("unknown_file_path"))?;
-                    let size = file
-                        .chunk_size(chunk.index)
-                        .ok_or(Fault::invalid("invalid_chunk_index"))?;
-                    if chunk.content.len() != size {
-                        return Err(Fault::invalid("invalid_chunk_size").into());
-                    }
-                    if let Some(old) = store.chunk(key, path, chunk.index)? {
-                        if old != chunk {
-                            return Err(Fault::conflict("chunk_conflict").into());
-                        }
-                    } else if v.revision.is_some() {
-                        return Err(Fault::conflict("immutable_conflict").into());
-                    } else {
-                        store.put(key, path, &chunk)?;
-                    }
-                }
-            }
-            Change::Activate(hash) => {
-                let v = existing.ok_or(Fault::missing("version_not_found"))?;
-                if v.hash != hash {
-                    return Err(Fault::conflict("manifest_hash_mismatch").into());
-                }
-                if v.revision.is_some() {
-                    return Err(Fault::conflict("immutable_version").into());
-                }
-                for file in stored(&v, key)?.files {
-                    file.verify(store.chunks(key, file.path)?)?;
-                }
-                if revision >= MAX_INTEGER as i64 {
-                    return Err(Fault::conflict("revision_overflow").into());
-                }
-                revision += 1;
-                store.publish(key, revision)?;
-            }
-        }
+        revision = apply_change(store, key, cmd.change, revision)?;
     }
     let receipt = json!({"project_ref":reference,"command":cmd.name,"operation_id":cmd.id,
         "source_id":key.source,"workflow_id":key.workflow,"source_revision":key.version,
@@ -103,7 +51,69 @@ pub fn execute<S: Archive>(
     store.record(cmd.id, &receipt)?;
     Ok(receipt)
 }
-fn stored<'a>(v: &'a Version, key: Key<'_>) -> board_wire::Result<Manifest<'a>> {
+
+pub(super) fn apply_change<S: Archive>(
+    store: &S,
+    key: Key<'_>,
+    change: Change<'_>,
+    mut revision: i64,
+) -> ResultOf<S, i64> {
+    let existing = store.version(key)?;
+    match change {
+        Change::Begin(manifest) => {
+            if let Some(found) = existing {
+                if found.hash != manifest.hash || found.manifest != *manifest.original {
+                    return Err(Fault::conflict("immutable_conflict").into());
+                }
+            } else {
+                store.stage(key, &manifest)?
+            }
+        }
+        Change::Put(chunks) => {
+            let v = existing.ok_or(Fault::missing("version_not_found"))?;
+            let manifest = stored(&v, key)?;
+            for (path, chunk) in chunks {
+                let file = manifest
+                    .file(path)
+                    .ok_or(Fault::invalid("unknown_file_path"))?;
+                let size = file
+                    .chunk_size(chunk.index)
+                    .ok_or(Fault::invalid("invalid_chunk_index"))?;
+                if chunk.content.len() != size {
+                    return Err(Fault::invalid("invalid_chunk_size").into());
+                }
+                if let Some(old) = store.chunk(key, path, chunk.index)? {
+                    if old != chunk {
+                        return Err(Fault::conflict("chunk_conflict").into());
+                    }
+                } else if v.revision.is_some() {
+                    return Err(Fault::conflict("immutable_conflict").into());
+                } else {
+                    store.put(key, path, &chunk)?;
+                }
+            }
+        }
+        Change::Activate(hash) => {
+            let v = existing.ok_or(Fault::missing("version_not_found"))?;
+            if v.hash != hash {
+                return Err(Fault::conflict("manifest_hash_mismatch").into());
+            }
+            if v.revision.is_some() {
+                return Err(Fault::conflict("immutable_version").into());
+            }
+            for file in stored(&v, key)?.files {
+                file.verify(store.chunks(key, file.path)?)?;
+            }
+            if revision >= MAX_INTEGER as i64 {
+                return Err(Fault::conflict("revision_overflow").into());
+            }
+            revision += 1;
+            store.publish(key, revision)?;
+        }
+    }
+    Ok(revision)
+}
+pub(super) fn stored<'a>(v: &'a Version, key: Key<'_>) -> board_wire::Result<Manifest<'a>> {
     Manifest::verify(&v.manifest, &v.hash, key.workflow)
         .map_err(|_| Fault::conflict("corrupt_content"))
 }

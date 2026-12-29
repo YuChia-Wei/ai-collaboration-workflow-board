@@ -59,6 +59,7 @@ pub enum Intent {
         body: Value,
     },
     Replica(Value),
+    Publish(Box<source_archive::Bundle>),
     Restore {
         product: Uuid,
         operation: Uuid,
@@ -101,7 +102,7 @@ impl Intent {
                 ..
             } => "人工紀錄",
             Self::Record { .. } => "可攜紀錄",
-            Self::Replica(_) => "來源副本",
+            Self::Replica(_) | Self::Publish(_) => "來源副本",
             Self::Restore { .. } => "可攜套件還原",
         }
     }
@@ -126,6 +127,13 @@ impl Intent {
             return Err(Error::Mismatch);
         }
         Ok(cmd)
+    }
+    fn activation(&self) -> Result<&Value> {
+        match self {
+            Self::Replica(req) => Ok(req),
+            Self::Publish(bundle) => Ok(bundle.activation()),
+            _ => Err(Error::Mismatch),
+        }
     }
     fn key(&self, principal: &str) -> Result<Key> {
         let key = match self {
@@ -167,7 +175,8 @@ impl Intent {
                     operation: operation.to_string(),
                 }
             }
-            Self::Replica(req) => {
+            Self::Replica(_) | Self::Publish(_) => {
+                let req = self.activation()?;
                 let parsed = source_archive::Request::parse(req, false)?;
                 let source_archive::Operation::Command(cmd) = parsed.operation else {
                     return Err(Error::Mismatch);
@@ -205,7 +214,10 @@ impl Intent {
             } => (*product, operation.clone()),
             Self::Collaborate(r) => (parsed(&r["workflow_ref"]["project_id"])?, op(r)?),
             Self::Record { product, body, .. } => (*product, op(body)?),
-            Self::Replica(r) => (parsed(&r["project_ref"]["project_id"])?, op(r)?),
+            Self::Replica(_) | Self::Publish(_) => {
+                let r = self.activation()?;
+                (parsed(&r["project_ref"]["project_id"])?, op(r)?)
+            }
             Self::Restore {
                 product, operation, ..
             } => (*product, operation.to_string()),
@@ -243,6 +255,20 @@ impl Workspace {
     }
     pub fn replica(&self, request: &Value) -> Result<Value> {
         Ok(self.session.board().replica(request, true, &authority())?)
+    }
+    pub fn versions(&self, id: Uuid) -> Result<Vec<source_archive::VersionInfo>> {
+        Ok(self.session.board().versions(id, &authority())?)
+    }
+    pub fn version_file(
+        &self,
+        id: Uuid,
+        identity: &source_archive::Identity,
+        path: &str,
+    ) -> Result<Vec<u8>> {
+        Ok(self
+            .session
+            .board()
+            .version_file(id, identity, path, &authority())?)
     }
     pub fn namespaces(&self, id: Uuid) -> Result<Vec<String>> {
         Ok(self
@@ -336,6 +362,7 @@ impl Workspace {
                 payload,
             } => board.link(*product, workflow, operation, payload.clone(), &access),
             Intent::Collaborate(body) => board.collaborate(body.clone(), &access),
+            Intent::Publish(bundle) => board.publish(bundle, &access),
             Intent::Replica(body) => board.replica(body, false, &access),
             Intent::Restore {
                 product,
@@ -410,7 +437,11 @@ impl Workspace {
                     .records(&a)
                     .restore_receipt(archive, &operation.to_string())?
             }
-            Intent::Replica(body) => {
+            Intent::Replica(_) | Intent::Publish(_) => {
+                if let Intent::Publish(bundle) = intent {
+                    bundle.validate()?;
+                }
+                let body = intent.activation()?;
                 let response=self.replica(&json!({"service_contract_version":source_archive::PROFILE,"schema_version":"1.0",
                     "project_ref":body["project_ref"],"query":"replica.operation.get","payload":{"operation_id":key.operation}}))?;
                 let r = response.get("receipt").cloned();

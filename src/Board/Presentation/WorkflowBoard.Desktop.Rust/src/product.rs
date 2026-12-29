@@ -1,3 +1,4 @@
+mod archive;
 mod chooser;
 mod deliveries;
 mod read;
@@ -26,6 +27,7 @@ enum Page {
     Workflow,
     Delivery,
     Records,
+    Archive,
 }
 
 struct Data {
@@ -45,6 +47,7 @@ pub struct Pane {
     workflow: workflow::Flow,
     delivery: deliveries::Tracker,
     records: records::Journal,
+    archive: archive::Sources,
     reply: Option<Receiver<Result<Answer>>>,
     data: Option<Box<Data>>,
     retry: Option<Intent>,
@@ -83,6 +86,24 @@ fn detail(code: &str) -> String {
         "pbi_not_found" => "所選項目已不存在，請重新選取。".into(),
         "workflow_exists" => "此識別碼已用於另一工作流，請更換。".into(),
         "invalid_command" => "請核對識別碼、必填欄位與選取的數量。".into(),
+        "unsafe_source_path" => "資料夾包含連結或特殊檔案，請選擇只有一般檔案的目錄。".into(),
+        "invalid_identifier" => "請核對識別碼格式。".into(),
+        "too_many_files" | "manifest_too_large" | "source_tree_too_large" => {
+            "資料夾超過檔案或清單上限，請縮小範圍。".into()
+        }
+        "file_too_large" | "version_too_large" => "單檔上限 16 MiB，整個版本上限 32 MiB。".into(),
+        "invalid_source_directory" | "source_unavailable" => {
+            "無法讀取來源，請核對資料夾和存取權限。".into()
+        }
+        "immutable_conflict" | "immutable_version" => "版本已保存，請指定另一個版本識別。".into(),
+        "digest_mismatch" | "corrupt_content" | "file_hash_mismatch" => {
+            "原檔或目錄摘要不符，請核對來源。".into()
+        }
+        "raw_content_missing" | "missing_chunks" => "缺少原始內容，請檢查來源。".into(),
+        "dataset_not_found" | "commit_mismatch" => "目錄目前指向不同版本，請重新開啟。".into(),
+        "catalog_unavailable" | "catalog_corrupt" => {
+            "目錄無法使用，請核對 active.json 和資料集。".into()
+        }
         "invalid_catalog" => "請檢查欄位、時間與重複的來源。".into(),
         "operation_payload_conflict" => "此操作已使用不同內容，請核對原操作。".into(),
         _ => format!("無法完成 · {code}"),
@@ -148,6 +169,7 @@ impl Pane {
         self.workflow.editing()
             || self.delivery.editing()
             || self.records.editing()
+            || self.archive.editing()
             || self.reply.is_some()
             || self.data.as_ref().is_some_and(|d| !d.pending.is_empty())
     }
@@ -199,6 +221,7 @@ impl Pane {
             }
             Ok(Answer::Read(data)) if data.board.product.id == id => {
                 self.records.refresh();
+                self.archive.refresh();
                 self.data = Some(data)
             }
             Ok(Answer::Read(_)) => self.message = Some((false, "產品已切換，請重新整理。".into())),
@@ -227,6 +250,7 @@ impl Pane {
                 ));
                 if !recovery {
                     match &*intent {
+                        Intent::Publish(_) => self.archive.decision(accepted),
                         Intent::Deliver(_) => self.delivery.decision(accepted, code),
                         Intent::Record { .. } | Intent::Restore { .. } => {
                             self.records.decision(&intent, accepted)
@@ -266,6 +290,7 @@ impl Pane {
                 ui.selectable_value(&mut self.page, Page::Workflow, "工作流與觀察");
                 ui.selectable_value(&mut self.page, Page::Delivery, "交付追蹤");
                 ui.selectable_value(&mut self.page, Page::Records, "工作紀錄");
+                ui.selectable_value(&mut self.page, Page::Archive, "來源檔案");
             });
         });
         if self.page != prev {
@@ -324,6 +349,7 @@ impl Pane {
                     Page::Workflow => self.workflow.show(ui, &data.board, &self.message, worker),
                     Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
                     Page::Records => self.records.show(ui, &data.board, &self.message, worker),
+                    Page::Archive => self.archive.show(ui, &data.board, &self.message, worker),
                     Page::Planning => None,
                 })
                 .inner;

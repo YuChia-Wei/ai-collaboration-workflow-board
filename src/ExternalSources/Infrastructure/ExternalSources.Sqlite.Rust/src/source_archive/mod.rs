@@ -131,3 +131,31 @@ impl Archive for Store<'_, '_> {
         self.heads(reference, limit, cursor)
     }
 }
+
+impl Store<'_, '_> {
+    pub fn published(&self) -> Result<Vec<external_sources::source_archive::VersionInfo>> {
+        use external_sources::source_archive::{Identity, VersionInfo};
+        let mut stmt = self.tx.prepare(
+            "SELECT source,workflow,version,current,revision,hash,
+             json_extract(manifest,'$.workflow.title'), json_extract(manifest,'$.workflow.status')
+            FROM replica_versions WHERE owner=? AND project=? AND revision IS NOT NULL
+            ORDER BY source,workflow,revision DESC",
+        )?;
+        Ok(stmt
+            .query_map([self.owner, self.project], |r| {
+                Ok(VersionInfo {
+                    identity: Identity {
+                        source: r.get(0)?,
+                        workflow: r.get(1)?,
+                        version: r.get(2)?,
+                    },
+                    current: r.get(3)?,
+                    revision: r.get(4)?,
+                    hash: r.get(5)?,
+                    title: r.get(6)?,
+                    status: r.get(7)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+}
