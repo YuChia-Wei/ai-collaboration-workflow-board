@@ -142,7 +142,7 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
     }
     for task in rows(&view["tasks"]) {
         ui.push_id(text(&task["id"]), |ui| {
-            panel().inner_margin(15).show(ui, |ui| {
+            panel(ui).inner_margin(15).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(format!("{} · {}", text(&task["id"]), text(&task["title"])));

@@ -22,6 +22,7 @@ struct Screen<'w> {
     window: Window,
     ctx: Context,
     nodes: Vec<(NodeId, Node)>,
+    size: egui::Vec2,
 }
 impl<'w> Screen<'w> {
     fn new(worker: &'w Worker) -> Self {
@@ -34,15 +35,13 @@ impl<'w> Screen<'w> {
             ctx,
             window,
             nodes: vec![],
+            size: egui::vec2(1300., 1240.),
         }
     }
     fn frame(&mut self, events: Vec<Event>) {
         let out = self.ctx.run(
             RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1300., 1240.),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
                 events,
                 ..Default::default()
             },
@@ -95,8 +94,10 @@ impl<'w> Screen<'w> {
     }
     fn click(&mut self, label: &str) {
         let target = self.locate(label, |n| {
-            matches!(n.role(), Role::Button | Role::CheckBox | Role::RadioButton)
-                && !n.is_disabled()
+            matches!(
+                n.role(),
+                Role::Button | Role::CheckBox | Role::RadioButton | Role::ComboBox
+            ) && !n.is_disabled()
         });
         self.act(target, Action::Click)
     }
@@ -1359,4 +1360,196 @@ fn a_tall_board_keeps_other_lanes_and_the_selected_card_reachable() {
     assert_eq!(item.state_id, "done");
     assert_eq!(item.history.len(), 3);
     assert!(plan.backlog.items[1..].iter().all(|i| i.history.len() == 1));
+}
+
+#[test]
+fn combine_completion_and_sprint_filters_without_hiding_parentage_or_changing_assignments() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.sees("清單 7 / 7 張");
+    let product = ui.window.selected.unwrap();
+    let before = worker
+        .schedule(move |work| work.plan(product).unwrap())
+        .recv()
+        .unwrap();
+    ui.click("已完成");
+    ui.sees("符合 1 張");
+    ui.sees("整理門診時段與剩餘名額");
+    ui.sees("門診預約");
+    ui.sees("清單 4 / 7 張");
+    ui.click("所有 Sprint");
+    ui.click("尚未排期");
+    ui.sees("找不到符合的卡片");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| n.role() == Role::Button && Screen::name(n) == "Sprint 01"),
+        "sprint menu stayed open"
+    );
+    ui.click("尚未排期");
+    ui.click("Sprint 01");
+    ui.sees("整理門診時段與剩餘名額");
+    ui.click("未完成");
+    ui.sees("符合 2 張");
+    ui.input("篩選待辦", "提示");
+    ui.sees("符合 1 張");
+    ui.sees("設計無空位的提示");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n) == "整理門診時段與剩餘名額")
+    );
+    ui.click("清除");
+    ui.sees("清單 7 / 7 張");
+    ui.sees("跨月時顯示前一日");
+    drop(ui);
+    drop(worker);
+    let after = Workspace::open(dir.path()).unwrap().plan(product).unwrap();
+    assert_eq!(before, after);
+}
+
+impl Screen<'_> {
+    fn keypress(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            }]);
+        }
+        self.frame(vec![]);
+    }
+}
+
+#[test]
+fn keyboard_can_switch_same_name_products_and_dismiss_a_rename_at_compact_width() {
+    let (dir, work, id) = fixture();
+    let other = Uuid::new_v4();
+    assert!(
+        work.change(&Change {
+            product_id: other,
+            action: ProductAction::Create,
+            request: Request {
+                operation_id: Uuid::new_v4(),
+                expected_revision: 0,
+                name: "門診".into()
+            },
+        })
+        .unwrap()
+        .accepted
+    );
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.size = egui::vec2(633., 425.);
+    ui.window.selected = Some(id);
+    ui.sees("排班");
+    assert!(ui.point("排班").y < ui.size.y);
+    ui.sees("產品清單");
+    ui.keypress(egui::Key::F, egui::Modifiers::COMMAND);
+    ui.sees("搜尋產品名稱或識別碼");
+    ui.frame(vec![Event::Text(other.to_string())]);
+    assert_eq!(ui.window.search, other.to_string());
+    ui.keypress(egui::Key::ArrowDown, egui::Modifiers::NONE);
+    ui.keypress(egui::Key::Enter, egui::Modifiers::NONE);
+    ui.sees("新增 Epic 開始分解需求");
+    assert_eq!(ui.window.selected, Some(other));
+    ui.keypress(egui::Key::F2, egui::Modifiers::NONE);
+    ui.frame(vec![Event::Text("草稿".into())]);
+    assert!(ui.window.editor.as_ref().unwrap().name.contains("草稿"));
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(ui.window.editor.is_none());
+    assert_eq!(ui.window.selected, Some(other));
+    ui.click("產品清單");
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    ui.sees("新增 Epic 開始分解需求");
+    ui.size = egui::vec2(1120., 750.);
+    ui.sees("搜尋產品名稱或識別碼");
+    ui.sees(&other.to_string());
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.product(other).unwrap().name, "門診");
+    assert_eq!(work.product(other).unwrap().revision, 1);
+    assert!(work.pending().unwrap().is_empty());
+}
+
+#[test]
+fn switching_contrast_preserves_the_focused_draft_and_does_not_issue_a_change() {
+    use egui::{Color32, Key, Modifiers};
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.size = egui::vec2(633., 425.);
+    ui.window.selected = Some(id);
+    ui.sees("排班");
+    ui.click("高對比");
+    ui.sees("標準對比");
+    let high = ui.ctx.style().visuals.clone();
+    assert_eq!(high.override_text_color, Some(Color32::BLACK));
+    assert_eq!(high.panel_fill, Color32::WHITE);
+    assert_eq!(high.widgets.inactive.bg_stroke.color, Color32::BLACK);
+    assert!(high.widgets.active.bg_stroke.width >= 3.);
+    assert_ne!(
+        high.widgets.active.bg_stroke.color,
+        high.widgets.inactive.bg_stroke.color
+    );
+    assert_ne!(high.selection.bg_fill, high.widgets.inactive.weak_bg_fill);
+    ui.keypress(Key::F2, Modifiers::NONE);
+    ui.sees("產品名稱");
+    ui.frame(vec![Event::Text("草稿".into())]);
+    let focus = ui.ctx.memory(|m| m.focused()).unwrap();
+    ui.keypress(Key::H, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert_eq!(ui.ctx.memory(|m| m.focused()), Some(focus));
+    assert_ne!(
+        ui.ctx.style().visuals.override_text_color,
+        high.override_text_color
+    );
+    assert_ne!(
+        ui.ctx.style().visuals.selection.bg_fill,
+        high.selection.bg_fill
+    );
+    ui.frame(vec![Event::Text("繼續".into())]);
+    assert!(ui.window.editor.as_ref().unwrap().name.contains("草稿繼續"));
+    ui.keypress(Key::Escape, Modifiers::NONE);
+    ui.sees("高對比");
+    assert_eq!(ui.window.selected, Some(id));
+    drop(ui);
+    drop(worker);
+    let saved = Workspace::open(dir.path()).unwrap().product(id).unwrap();
+    assert_eq!(saved.name, "門診");
+    assert_eq!(saved.revision, 1);
+}
+
+#[test]
+fn sprint_filter_wraps_instead_of_being_clipped_while_zooming() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    board_desktop::platform::style(&ui.ctx);
+    ui.click("建立範例產品");
+    ui.sees("清單 7 / 7 張");
+    ui.click("高對比");
+    for width in [506., 545., 580., 633., 760.] {
+        ui.size = egui::vec2(width, 440.);
+        let id = ui.locate("依 Sprint 篩選", |_| true);
+        let bounds = ui
+            .nodes
+            .iter()
+            .find(|n| n.0 == id)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        assert!(
+            bounds.x1 <= f64::from(width) && bounds.width() >= 120.,
+            "width {width}, filter {bounds:?}"
+        );
+    }
+    ui.click("所有 Sprint");
+    ui.click("Sprint 01");
+    ui.sees("符合 3 張");
 }

@@ -155,7 +155,7 @@ impl Reader {
                         if data.truncated {
                             tag(ui, "僅預覽開頭 8 KiB，另存會使用完整原始位元組。");
                         }
-                        panel().show(ui, |ui| {
+                        panel(ui).show(ui, |ui| {
                             ScrollArea::vertical()
                                 .id_salt("raw")
                                 .max_height(225.)

@@ -1,0 +1,197 @@
+use super::{INK, Window, primary, tag};
+use board_composition::product_registry::Product;
+use eframe::egui::{self, Button, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+
+fn short(id: &str) -> String {
+    format!("{}…{}", &id[..8], &id[32..])
+}
+
+pub(super) fn list(ui: &mut Ui, state: &mut Window) {
+    ui.horizontal(|ui| {
+        ui.heading("產品");
+        tag(ui, &format!("{} 個", state.data.products.len()));
+    });
+    let search_id = ui.make_persistent_id("product-search");
+    let first = ui.is_enabled()
+        && ui.memory(|m| m.has_focus(search_id))
+        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
+    let search = ui.add(
+        TextEdit::singleline(&mut state.search)
+            .id(search_id)
+            .hint_text("搜尋名稱或識別碼")
+            .desired_width(f32::INFINITY),
+    );
+    ui.ctx().accesskit_node_builder(search.id, |node| {
+        node.set_label("搜尋產品名稱或識別碼");
+        node.set_description("按向下鍵移至第一筆，再按 Enter 選取。");
+    });
+    if state.focus_search && ui.is_enabled() {
+        search.request_focus();
+        state.focus_search = false;
+    }
+    if ui
+        .add_sized([ui.available_width(), 36.], primary("＋  建立產品"))
+        .clicked()
+    {
+        state.picker = false;
+        state.edit(None)
+    }
+    ui.separator();
+    let filter = state.search.trim().to_lowercase();
+    ScrollArea::vertical().id_salt("directory").show(ui, |ui| {
+        let mut rows = Vec::new();
+        for p in &state.data.products {
+            let id = p.id.to_string();
+            if !p.name.to_lowercase().contains(&filter) && !id.contains(&filter) {
+                continue;
+            }
+            let badge = if state.data.unfinished.contains_key(&p.id) {
+                " · 待核對"
+            } else {
+                ""
+            };
+            let title = format!(
+                "{}\n{}{badge}",
+                p.name.chars().take(18).collect::<String>(),
+                short(&id)
+            );
+            let button = ui
+                .push_id(p.id, |ui| {
+                    ui.add_sized(
+                        [ui.available_width(), 52.],
+                        Button::selectable(state.selected == Some(p.id), title).wrap(),
+                    )
+                    .on_hover_text(format!("{}\n{id}", p.name))
+                })
+                .inner;
+            ui.ctx().accesskit_node_builder(button.id, |node| {
+                node.set_description(format!("{}　{id}　登錄修訂 {}{badge}", p.name, p.revision));
+                node.set_selected(state.selected == Some(p.id));
+            });
+            if button.clicked() {
+                state.selected = Some(p.id);
+                state.picker = false;
+                state.notice.clear();
+                state.error = None;
+            }
+            rows.push(button);
+        }
+        if rows.is_empty() && !filter.is_empty() {
+            tag(ui, "沒有相符的產品。");
+        }
+        if !ui.is_enabled() {
+            return;
+        }
+        let focused = rows.iter().position(egui::Response::has_focus);
+        let mut next = first.then_some(0);
+        if let Some(i) = focused {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    rows[i].id,
+                    egui::EventFilter {
+                        vertical_arrows: true,
+                        ..Default::default()
+                    },
+                )
+            });
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+                next = Some((i + 1).min(rows.len() - 1));
+            }
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+                if i == 0 {
+                    search.request_focus();
+                } else {
+                    next = Some(i - 1)
+                }
+            }
+        }
+        if let Some(button) = next.and_then(|i| rows.get(i)) {
+            button.request_focus();
+            button.scroll_to_me(None);
+        }
+    });
+}
+
+pub(super) fn summary(ui: &mut Ui, state: &mut Window, p: &Product, writable: bool, compact: bool) {
+    let id = p.id.to_string();
+    let frame = super::panel(ui).inner_margin(if compact { 6 } else { 14 });
+    frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let text =
+                RichText::new(&p.name)
+                    .color(INK)
+                    .strong()
+                    .size(if compact { 19. } else { 23. });
+            ui.add(egui::Label::new(text).truncate())
+                .on_hover_text(&p.name);
+            let rename = ui
+                .add_enabled(writable, Button::new("變更產品名稱"))
+                .on_hover_text("F2");
+            if rename.clicked() {
+                state.edit(Some(p.clone()));
+            }
+            tag(ui, &format!("登錄修訂  {}", p.revision));
+            if !compact {
+                ui.separator();
+            }
+            let shown = if compact { short(&id) } else { id.clone() };
+            let key = ui.monospace(shown).on_hover_text(&id);
+            ui.ctx().accesskit_node_builder(key.id, |node| {
+                node.set_description(format!("產品識別碼 {id}"))
+            });
+            if ui
+                .small_button("複製")
+                .on_hover_text("複製完整產品識別碼")
+                .clicked()
+            {
+                ui.ctx().copy_text(id);
+            }
+        });
+    });
+}
+
+// Native window switchers and assistive technology should describe the same
+// task. Only show the saved name. Never copy the draft into the OS title.
+pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
+    let title = if state.confirming_close {
+        "確認關閉 · Workflow Board".into()
+    } else if state.recovery {
+        "核對操作 · Workflow Board".into()
+    } else if let Some(editor) = &state.editor {
+        let action = if let Some(product) = &editor.target {
+            format!("變更產品名稱 · {}", short(&product.id.to_string()))
+        } else {
+            "建立產品".into()
+        };
+        let check = if state.error.is_some() {
+            "請核對 · "
+        } else {
+            ""
+        };
+        format!("{check}{action} · Workflow Board")
+    } else if state.picker {
+        "產品清單 · Workflow Board".into()
+    } else if let Some(product) = state.current() {
+        let name = product
+            .name
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(32)
+            .collect::<String>();
+        format!(
+            "{} · {} · Workflow Board",
+            name,
+            short(&product.id.to_string())
+        )
+    } else {
+        "Workflow Board · 本機工作區".into()
+    };
+    if state.caption != title {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+        state.caption = title;
+    }
+    ctx.accesskit_node_builder(egui::accesskit_root_id(), |node| {
+        node.set_label(state.caption.as_str())
+    });
+}

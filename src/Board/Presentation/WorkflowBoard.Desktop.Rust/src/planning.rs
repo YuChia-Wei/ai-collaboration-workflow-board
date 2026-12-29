@@ -15,6 +15,20 @@ use eframe::egui::{Color32, ScrollArea, Ui};
 use std::{sync::mpsc::TryRecvError, time::Duration};
 use uuid::Uuid;
 
+// An AccessKit or keyboard activation does not emit a pointer click to dismiss a popup.
+fn choice<T: PartialEq>(
+    ui: &mut Ui,
+    selected: &mut T,
+    value: T,
+    caption: &str,
+) -> eframe::egui::Response {
+    let response = ui.selectable_value(selected, value, caption);
+    if response.clicked() {
+        ui.close();
+    }
+    response
+}
+
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Tab {
     #[default]
@@ -74,7 +88,7 @@ pub struct Pane {
     pending: Vec<Operation>,
     retry: Option<Uuid>,
     conflict: bool,
-    search: String,
+    filters: tree::Filters,
     jump: bool,
     folded: std::collections::HashSet<Uuid>,
     agenda: agenda::Period,
@@ -236,7 +250,7 @@ impl Pane {
             if let Some(form) = &mut self.form {
                 let mut cancel = false;
                 eframe::egui::Modal::new("edit-planning".into()).show(ui.ctx(), |ui| {
-                    ui.set_width(450.);
+                    ui.set_width(450f32.min(ui.ctx().content_rect().width() - 40.));
                     ScrollArea::vertical()
                         .max_height(ui.ctx().content_rect().height() - 80.)
                         .show(ui, |ui| {
@@ -281,7 +295,7 @@ impl Pane {
     fn reveal(&mut self, card: Uuid) {
         self.tab = Tab::Backlog;
         self.selected = Some(card);
-        self.search.clear();
+        self.filters = tree::Filters::default();
         self.folded.clear();
         self.jump = true;
     }

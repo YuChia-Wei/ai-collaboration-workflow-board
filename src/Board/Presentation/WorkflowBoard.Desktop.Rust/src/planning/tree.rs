@@ -10,9 +10,99 @@ struct Row<'a> {
     item: &'a Item,
     depth: usize,
     branch: bool,
+    matched: bool,
 }
 
-fn visible<'a>(items: &'a [Item], folded: &HashSet<Uuid>, filter: &str) -> Vec<Row<'a>> {
+#[derive(Default, PartialEq, Clone, Copy)]
+enum Period {
+    #[default]
+    All,
+    Unscheduled,
+    Scheduled(Uuid),
+}
+
+#[derive(Default)]
+pub(super) struct Filters {
+    query: String,
+    closed: Option<bool>,
+    period: Period,
+}
+
+impl Filters {
+    fn active(&self) -> bool {
+        !self.query.trim().is_empty() || self.closed.is_some() || self.period != Period::All
+    }
+    fn matches(&self, item: &Item, term: &str) -> bool {
+        self.closed
+            .is_none_or(|closed| closed == (item.status == "closed"))
+            && match self.period {
+                Period::All => true,
+                Period::Unscheduled => item.sprint_id.is_none(),
+                Period::Scheduled(id) => item.sprint_id == Some(id),
+            }
+            && (term.is_empty()
+                || item.title.to_lowercase().contains(term)
+                || item.kind.to_lowercase().contains(term)
+                || item.description.to_lowercase().contains(term)
+                || item.id.to_string().contains(term))
+    }
+    fn show(&mut self, ui: &mut Ui, plan: &Plan) {
+        let label = ui.label("篩選待辦");
+        ui.add(
+            egui::TextEdit::singleline(&mut self.query)
+                .desired_width(145.)
+                .hint_text("標題、說明或類型"),
+        )
+        .labelled_by(label.id);
+        for (state, caption) in [
+            (None, "全部狀態"),
+            (Some(false), "未完成"),
+            (Some(true), "已完成"),
+        ] {
+            ui.selectable_value(&mut self.closed, state, caption);
+        }
+        let sprints = &plan.calendar.sprints;
+        if !sprints.is_empty() {
+            let label = match self.period {
+                Period::All => "所有 Sprint",
+                Period::Unscheduled => "尚未排期",
+                Period::Scheduled(id) => sprints
+                    .iter()
+                    .find(|s| s.id == id)
+                    .map_or("找不到 Sprint", |s| s.name.as_str()),
+            };
+            if ui.available_size_before_wrap().x < 134. {
+                ui.end_row();
+            }
+            let combo = egui::ComboBox::from_id_salt("filter-sprint")
+                .width(130.)
+                .selected_text(label)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    super::choice(ui, &mut self.period, Period::All, "所有 Sprint");
+                    super::choice(ui, &mut self.period, Period::Unscheduled, "尚未排期");
+                    for sprint in sprints {
+                        super::choice(
+                            ui,
+                            &mut self.period,
+                            Period::Scheduled(sprint.id),
+                            &sprint.name,
+                        )
+                        .on_hover_text(format!("{} – {}", sprint.start_date, sprint.end_date));
+                    }
+                });
+            ui.ctx().accesskit_node_builder(combo.response.id, |node| {
+                node.set_label(format!("依 Sprint 篩選　{label}"))
+            });
+        }
+        if (self.active() || !self.query.is_empty()) && ui.small_button("清除").clicked() {
+            *self = Self::default();
+        }
+    }
+}
+fn visible<'a>(items: &'a [Item], folded: &HashSet<Uuid>, filters: &Filters) -> Vec<Row<'a>> {
+    let filtered = filters.active();
+    let term = filters.query.trim().to_lowercase();
     let mut children = HashMap::<Option<Uuid>, Vec<&Item>>::new();
     for item in items {
         children.entry(item.parent_id).or_default().push(item);
@@ -31,24 +121,20 @@ fn visible<'a>(items: &'a [Item], folded: &HashSet<Uuid>, filter: &str) -> Vec<R
             item,
             depth,
             branch: nested.is_some(),
+            matched: !filtered || filters.matches(item, &term),
         });
-        if (!filter.is_empty() || !folded.contains(&item.id))
+        if (filtered || !folded.contains(&item.id))
             && let Some(nested) = nested
         {
             stack.extend(nested.into_iter().rev().map(|child| (child, depth + 1)));
         }
     }
-    if !filter.is_empty() {
+    if filtered {
         // A backwards pass includes the full parent path of every match.
         let mut keep = HashSet::new();
         for row in rows.iter().rev() {
             let item = row.item;
-            if keep.contains(&item.id)
-                || item.title.to_lowercase().contains(filter)
-                || item.kind.to_lowercase().contains(filter)
-                || item.description.to_lowercase().contains(filter)
-                || item.id.to_string().contains(filter)
-            {
+            if keep.contains(&item.id) || row.matched {
                 keep.insert(item.id);
                 if let Some(parent) = item.parent_id {
                     keep.insert(parent);
@@ -71,28 +157,28 @@ impl Pane {
     pub(super) fn tree(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
         let b = &plan.backlog;
         let mut command = None;
+        ui.horizontal_wrapped(|ui| {
+            kind_picker(ui, &mut self.kind);
+            if ui.add(primary("＋ 新增卡片")).clicked() {
+                self.form = Some(Form::create(&self.kind, None))
+            }
+            if ui.button("連同上層新增 Story").clicked() {
+                self.form = Some(Form::hierarchy());
+            }
+        });
         let rows = ui
             .horizontal_wrapped(|ui| {
-                kind_picker(ui, &mut self.kind);
-                if ui.add(primary("＋ 新增卡片")).clicked() {
-                    self.form = Some(Form::create(&self.kind, None))
+                self.filters.show(ui, plan);
+                let rows = visible(&b.items, &self.folded, &self.filters);
+                if self.filters.active() {
+                    let matches = rows.iter().filter(|row| row.matched).count();
+                    tag(ui, &format!("符合 {matches} 張"));
                 }
-                if ui.button("連同上層新增 Story").clicked() {
-                    self.form = Some(Form::hierarchy());
-                }
-                let label = ui.label("篩選待辦");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.search)
-                        .desired_width(145.)
-                        .hint_text("標題、說明或類型"),
-                )
-                .labelled_by(label.id);
-                if !self.search.is_empty() && ui.small_button("清除").clicked() {
-                    self.search.clear();
-                }
-                let filter = self.search.trim().to_lowercase();
-                let rows = visible(&b.items, &self.folded, &filter);
-                tag(ui, &format!("清單 {} / {} 張", rows.len(), b.items.len()));
+                let count =
+                    egui::RichText::new(format!("清單 {} / {} 張", rows.len(), b.items.len()))
+                        .color(crate::views::MUTED)
+                        .size(13.);
+                ui.add(egui::Label::new(count).extend());
                 rows
             })
             .inner;
@@ -133,7 +219,7 @@ impl Pane {
             rows,
             plan,
             sprints,
-            filtered: !self.search.trim().is_empty(),
+            filtered: self.filters.active(),
             height,
         };
         list.show_rows(ui, height, table.rows.len(), |ui, range| {
@@ -155,7 +241,7 @@ impl Pane {
             }
         });
         if let Some(row) = table.rows.iter().find(|r| Some(r.item.id) == self.selected) {
-            panel().show(ui, |ui| {
+            panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong(&row.item.title);
                 if let Some(c) = self.details(ui, plan, row.item) {
@@ -171,6 +257,7 @@ impl Pane {
             item,
             depth,
             branch,
+            matched,
         } = table.rows[i];
         let active = self.selected == Some(item.id);
         let collapsed = !table.filtered && self.folded.contains(&item.id);
@@ -227,6 +314,12 @@ impl Pane {
                     self.folded.insert(item.id);
                 }
             }
+        } else if !matched {
+            ui.add_sized(
+                [26., height],
+                egui::Label::new(egui::RichText::new("上層").small()).truncate(),
+            )
+            .on_hover_text("下層卡片符合篩選條件");
         } else {
             ui.add_space(31.);
         }
@@ -255,7 +348,13 @@ impl Pane {
         ui.ctx().accesskit_node_builder(btn.id, |node| {
             node.set_label(item.title.clone());
             node.set_selected(active);
-            node.set_description(format!("{} · {} · 第 {} 層", item.kind, stage, depth + 1));
+            let context = if matched { "" } else { " · 上層卡片" };
+            node.set_description(format!(
+                "{} · {} · 第 {} 層{context}",
+                item.kind,
+                stage,
+                depth + 1
+            ));
         });
         if btn.clicked() {
             self.selected = if active { None } else { Some(item.id) }

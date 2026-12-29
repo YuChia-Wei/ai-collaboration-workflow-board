@@ -10,7 +10,7 @@ pub(super) fn kind_picker(ui: &mut Ui, kind: &mut String) {
         .selected_text(&*kind)
         .show_ui(ui, |ui| {
             for name in ["Epic", "Feature", "User Story", "Task", "Bug"] {
-                ui.selectable_value(kind, name.into(), name);
+                super::choice(ui, kind, name.into(), name);
             }
         });
 }
@@ -126,7 +126,7 @@ impl Pane {
             return;
         }
         let row = ui.spacing().interact_size.y.max(32.);
-        let frame = panel().inner_margin(10);
+        let frame = panel(ui).inner_margin(10);
         let card_height = row * 2. + CARD_GAP + frame.total_margin().sum().y;
         ScrollArea::vertical()
             .id_salt(("board", &self.kind, stage))
@@ -178,13 +178,15 @@ impl Pane {
             .id_salt("board-lanes")
             .show(ui, |ui| {
                 ui.horizontal_top(|ui| {
-                    ui.visuals_mut().widgets.inactive.bg_fill =
-                        egui::Color32::from_rgb(228, 235, 241);
-                    ui.visuals_mut().widgets.active.bg_fill =
-                        egui::Color32::from_rgb(194, 231, 223);
+                    if !crate::platform::high_contrast(ui.ctx()) {
+                        ui.visuals_mut().widgets.inactive.bg_fill =
+                            egui::Color32::from_rgb(228, 235, 241);
+                        ui.visuals_mut().widgets.active.bg_fill =
+                            egui::Color32::from_rgb(194, 231, 223);
+                    }
                     for stage in &flow.states {
                         let response =
-                            ui.dnd_drop_zone::<Uuid, _>(panel().inner_margin(12), |ui| {
+                            ui.dnd_drop_zone::<Uuid, _>(panel(ui).inner_margin(12), |ui| {
                                 ui.vertical(|ui| {
                                     ui.set_width(width);
                                     ui.set_min_height(164.);

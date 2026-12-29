@@ -161,7 +161,7 @@ impl Copies {
                     .clicked()
                     .then_some(path)
             } else {
-                panel()
+                panel(ui)
                     .show(ui, |ui| {
                         ui.strong(format!(
                             "{} · {}",

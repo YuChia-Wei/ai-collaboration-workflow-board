@@ -66,7 +66,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-02 | [navigation.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs) 延遲甲的讀取，清單同名，切到乙後看不到甲的「排班」。修正前因讀取停用切換而失敗。關窗前未送出的草稿不寫入。 | 無圖形測試注入 egui 輸入，作業系統前景切換另驗。 |
 | DT-03 | [registry_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) 在真實雙窗連續跑六次。先建立第三個同名產品，兩窗以修訂 1 送出早診及晚診。晚診衝突時保有輸入並顯示早診。關窗重開維持修訂 2，待辦及行事曆均為 0。另驗第二程序退出碼 1。 | UI 先後送出，並行競爭見 PR-02。Xvfb 使用軟體繪圖。 |
 | DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
-| DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。 | AccessKit 樹和鍵盤事件不能證明讀屏軟體可操作。尚待繁中輸入法、高對比、縮放及焦點的完整平台走查。 |
+| DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。另驗 [Linux 桌面輸入及無障礙介面](#dt-05-桌面輸入及無障礙介面)。 | 尚待實際讀屏與各目標平台的繁中輸入法、對比、縮放及焦點走查。 |
 | DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。未跑平台記憶體診斷。 |
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面以測試用授權注入兩個執行者，再由本機擁有者讀取。產品只信任一個本機身分，不支援兩人獨立登入和互審。 |
@@ -75,6 +75,14 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check` 與 `registry_check` 建立，後者仍以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
+
+## DT-05 桌面輸入及無障礙介面
+
+[Linux 測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs)從獨立 D-Bus 工作階段透過 AT-SPI 找到工作區、建立產品，直接呼叫按鈕動作。原先視窗缺少可用名稱，欄位驗證有重複的錯誤標籤。修正後視窗以動作或已儲存名稱及短識別碼標記，草稿不進入標題。空名稱只產生一個錯誤通知，焦點停在有標籤和長度說明的欄位，成功後另有登錄修訂狀態。測試對照 X11 視窗名稱和無障礙名稱，關窗後以 SQLite 核對一筆回條及零筆未確認意圖。
+
+Debian 13、Xvfb、Fcitx 5.1.12、新酷音 5.1.7、libchewing 0.9.1。英文和注音各三輪通過。以 Ctrl + Space 切換，在 XIM 輸入「ㄋㄧˇ ㄏㄠˇ」後先 Esc 取消再重打，以 Enter 確定組字，兩步都沒有觸發表單儲存。Ctrl + Enter 後讀回「你好」。另試在無障礙按鈕觸發驗證後、第一個實體按鍵前，直接用 `fcitx5-remote` 切換，輸入法有時尚未取得 XIM 焦點，無法據此保證遠端切換。測試採用工作區內的使用者快捷鍵。沒有執行 Orca、Narrator、VoiceOver 或 Wayland 測試。
+
+可在應用程式內切換標準或高對比，所有視窗共用當次設定。高對比以黑框、黃底選取和藍色焦點框區別狀態，既有狀態文字和鍵盤操作保留。未自動套用作業系統高對比設定。於 760 × 510 視窗連續放大五次後，AT-SPI 量到改名按鈕寬高均超過原先的 1.2 倍，切換模式後仍可操作。150% 時原先 Sprint 篩選遭裁掉，測試量到可用寬 506 點、控制項右緣 581 點。改以目前列剩餘空間換行後，506、545、580、633、760 點都可看見完整控制項並選擇 Sprint。表單中以快捷鍵切換對比仍可在同一焦點繼續輸入，取消後沒有寫入。
 
 ## DT-10 資料空間與升級
 

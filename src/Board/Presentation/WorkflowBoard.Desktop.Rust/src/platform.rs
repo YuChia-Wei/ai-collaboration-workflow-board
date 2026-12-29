@@ -30,6 +30,52 @@ pub fn viewport() -> ViewportBuilder {
         .with_min_inner_size([760., 510.])
 }
 
+// Contrast is shared by all native viewports of this running application.
+// Changing it never reloads the fonts or resets text input and zoom.
+pub(crate) fn high_contrast(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(egui::Id::new("high-contrast")))
+        .unwrap_or(false)
+}
+
+pub(crate) fn set_contrast(ctx: &egui::Context, high: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("high-contrast"), high));
+    let mut v = egui::Visuals::light();
+    v.window_fill = Color32::WHITE;
+    if high {
+        let outline = egui::Stroke::new(1.5_f32, Color32::BLACK);
+        let focus = egui::Stroke::new(3_f32, Color32::from_rgb(0, 43, 160));
+        v.override_text_color = Some(Color32::BLACK);
+        v.weak_text_color = Some(Color32::from_gray(40));
+        v.panel_fill = Color32::WHITE;
+        v.window_stroke = outline;
+        v.selection.bg_fill = Color32::from_rgb(255, 222, 68);
+        v.selection.stroke = focus;
+        v.text_cursor.stroke = focus;
+        v.hyperlink_color = focus.color;
+        let w = &mut v.widgets;
+        w.noninteractive.fg_stroke.color = Color32::BLACK;
+        w.noninteractive.bg_stroke = outline;
+        for control in [&mut w.active, &mut w.hovered, &mut w.open, &mut w.inactive] {
+            control.fg_stroke = outline;
+            control.bg_stroke = focus;
+            control.bg_fill = Color32::WHITE;
+            control.weak_bg_fill = Color32::from_rgb(218, 236, 254);
+        }
+        w.inactive.bg_stroke = outline;
+        w.inactive.weak_bg_fill = Color32::WHITE;
+    } else {
+        v.panel_fill = Color32::from_rgb(244, 247, 249);
+        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(231, 237, 242);
+        v.selection.bg_fill = Color32::from_rgb(175, 226, 218);
+        v.selection.stroke.color = views::INK;
+        v.override_text_color = Some(views::INK);
+    }
+    ctx.set_visuals(v);
+    for id in ctx.input(|i| i.raw.viewports.keys().copied().collect::<Vec<_>>()) {
+        ctx.request_repaint_of(id);
+    }
+}
+
 pub fn style(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let windows =
@@ -60,14 +106,8 @@ pub fn style(ctx: &egui::Context) {
         }
     }
     ctx.set_fonts(fonts);
-    let mut visuals = egui::Visuals::light();
-    visuals.panel_fill = Color32::from_rgb(245, 247, 249);
-    visuals.window_fill = Color32::WHITE;
-    visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(231, 237, 242);
-    visuals.selection.bg_fill = Color32::from_rgb(175, 226, 218);
-    visuals.selection.stroke.color = views::INK;
-    visuals.override_text_color = Some(views::INK);
-    ctx.set_visuals(visuals);
+    ctx.set_theme(egui::Theme::Light);
+    set_contrast(ctx, false);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(10., 10.);
         s.spacing.button_padding = egui::vec2(12., 7.);

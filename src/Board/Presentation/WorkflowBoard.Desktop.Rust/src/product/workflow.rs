@@ -64,7 +64,7 @@ impl Flow {
         catalog(ui, &data.catalog);
         ui.separator();
         if data.workflows.is_empty() {
-            panel().show(ui, |ui| {
+            panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong("尚未建立工作流");
                 ui.label("從需求或外部觀察選擇要核對的工作。關聯後會保留當時的標題與版本。");
@@ -127,7 +127,7 @@ impl Flow {
     }
     fn summary(&mut self, ui: &mut Ui, row: &Value) {
         let pbis = rows(&row["pbis"]);
-        panel().show(ui, |ui| {
+        panel(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.heading(text(&row["title"]));

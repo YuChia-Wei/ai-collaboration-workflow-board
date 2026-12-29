@@ -286,7 +286,7 @@ fn details(
     let w = &data["workflow"];
     let mut edit = None;
     let active = w["status"] != "completed";
-    panel().inner_margin(15).show(ui, |ui| {
+    panel(ui).inner_margin(15).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.heading(text(&w["title"]));

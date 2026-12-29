@@ -200,7 +200,7 @@ impl Tracker {
                     }))
                 }
             });
-            panel().inner_margin(14).show(ui, |ui| {
+            panel(ui).inner_margin(14).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!(

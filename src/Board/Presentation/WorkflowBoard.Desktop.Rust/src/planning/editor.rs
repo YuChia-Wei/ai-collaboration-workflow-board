@@ -58,12 +58,13 @@ fn select(
     ComboBox::from_label(label)
         .selected_text(current)
         .show_ui(ui, |ui| {
-            ui.selectable_value(selection, None, "無");
+            super::choice(ui, selection, None, "無");
             for (id, title) in items {
-                ui.selectable_value(
+                super::choice(
+                    ui,
                     selection,
                     Some(id),
-                    format!("{} · {:.8}", title, id.to_string()),
+                    &format!("{} · {:.8}", title, id.to_string()),
                 );
             }
         });

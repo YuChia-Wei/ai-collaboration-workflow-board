@@ -159,6 +159,10 @@ pub struct Window {
     #[cfg(feature = "gui")]
     pub(crate) composing: bool,
     #[cfg(feature = "gui")]
+    pub(crate) picker: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) caption: String,
+    #[cfg(feature = "gui")]
     pub(crate) confirming_close: bool,
     #[cfg(feature = "gui")]
     pub(crate) close_approved: bool,
@@ -305,6 +309,9 @@ impl Window {
             Ok(None) if report.checking => self.notice = "查無回條，請確認是否重送原請求。".into(),
             Ok(None) => {}
             Err(message) => {
+                if let Some(editor) = &mut self.editor {
+                    editor.focus = true;
+                }
                 self.error = Some(message);
                 self.retry = None;
             }

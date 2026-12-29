@@ -1,3 +1,6 @@
+mod products;
+
+use crate::platform;
 use crate::windows::{Task, Window, Worker};
 use eframe::egui::{
     self, Align, Button, Color32, Context, Frame, Key, Layout, Modifiers, RichText, ScrollArea,
@@ -21,16 +24,39 @@ pub(crate) fn primary(text: &str) -> Button<'static> {
 pub(crate) fn tag(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(MUTED).size(13.));
 }
-pub(crate) fn panel() -> Frame {
+pub(crate) fn panel(ui: &Ui) -> Frame {
     Frame::new()
         .inner_margin(20)
         .fill(Color32::WHITE)
         .corner_radius(10)
-        .stroke(egui::Stroke::new(1_f32, Color32::from_rgb(224, 230, 236)))
+        .stroke(if platform::high_contrast(ui.ctx()) {
+            ui.visuals().window_stroke
+        } else {
+            egui::Stroke::new(1_f32, Color32::from_rgb(224, 230, 236))
+        })
 }
 
 pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
     show_window(ctx, state, worker, 0)
+}
+
+fn announce(ui: &mut Ui, message: &str, error: bool) {
+    use egui::accesskit::{Live, Role};
+    let response = ui.colored_label(if error { RED } else { TEAL }, message);
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_role(if error { Role::Alert } else { Role::Status });
+        node.set_label(message);
+        node.set_live(if error { Live::Assertive } else { Live::Polite });
+    });
+}
+
+fn feedback(ui: &mut Ui, state: &Window) {
+    if let Some(message) = &state.error {
+        announce(ui, message, true);
+    }
+    if !state.notice.is_empty() {
+        announce(ui, &state.notice, false);
+    }
 }
 
 fn handle_ime(ctx: &Context, state: &mut Window) {
@@ -78,6 +104,11 @@ pub(crate) fn show_window(
     if state.close_approved {
         return false;
     }
+    if !state.composing
+        && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::H))
+    {
+        platform::set_contrast(ctx, !platform::high_contrast(ctx));
+    }
     let close = ctx.input(|i| i.viewport().close_requested());
     let shortcut = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
     if close || shortcut {
@@ -103,6 +134,7 @@ pub(crate) fn show_window(
         }
     }
     if state.confirming_close {
+        products::caption(ctx, state);
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(72.);
@@ -134,6 +166,11 @@ pub(crate) fn show_window(
         return false;
     }
     state.poll(worker);
+    let rect = ctx.content_rect();
+    let compact = rect.width() < 900. || rect.height() < 600.;
+    if !compact || state.recovery {
+        state.picker = false;
+    }
     let mut new_window =
         ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::N));
     let modal = state.editor.is_some()
@@ -147,37 +184,81 @@ pub(crate) fn show_window(
             state.send(worker, Task::Refresh)
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+            state.picker = compact;
             state.focus_search = true
         }
         if writable && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N)) {
+            state.picker = false;
             state.edit(None)
+        }
+        if writable
+            && !state.picker
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+            && let Some(p) = state.current().cloned()
+        {
+            state.edit(Some(p));
+        }
+        if state.picker && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            state.picker = false;
         }
     }
     egui::TopBottomPanel::top(egui::Id::new((ctx.viewport_id(), "tools")))
-        .frame(Frame::new().inner_margin(14).fill(INK))
+        .frame(
+            Frame::new()
+                .inner_margin(if compact { 6 } else { 14 })
+                .fill(INK),
+        )
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.add_space(4.);
-                ui.label(
-                    RichText::new("▦")
-                        .size(23.)
-                        .color(Color32::from_rgb(106, 220, 196)),
-                );
-                ui.label(
-                    RichText::new("Workflow Board")
-                        .size(20.)
-                        .color(Color32::WHITE)
-                        .strong(),
-                );
-                ui.separator();
-                ui.label(RichText::new("本機工作區").color(Color32::LIGHT_GRAY));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if compact {
+                ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
+                ui.spacing_mut().button_padding = egui::vec2(8., 5.);
+            }
+            ui.horizontal_wrapped(|ui| {
+                if compact {
+                    let prompt = if state.picker {
+                        "返回工作區"
+                    } else {
+                        "產品清單"
+                    };
+                    if ui
+                        .add_enabled(writable, Button::new(prompt))
+                        .on_hover_text("Ctrl / ⌘ + F 搜尋產品")
+                        .clicked()
+                    {
+                        state.picker = !state.picker;
+                        state.focus_search = state.picker;
+                    }
+                } else {
+                    ui.add_space(4.);
+                    ui.label(
+                        RichText::new("▦")
+                            .size(23.)
+                            .color(Color32::from_rgb(106, 220, 196)),
+                    );
+                    ui.label(
+                        RichText::new("Workflow Board")
+                            .size(20.)
+                            .color(Color32::WHITE)
+                            .strong(),
+                    );
+                    ui.separator();
+                    ui.label(RichText::new("本機工作區").color(Color32::LIGHT_GRAY));
+                }
+                let actions = |ui: &mut Ui| {
                     new_window |= ui
                         .button("另開視窗")
                         .on_hover_text("Ctrl / ⌘ + Shift + N")
                         .clicked();
                     if ui
-                        .add_enabled(enabled, Button::new("重新整理  F5"))
+                        .add_enabled(
+                            enabled,
+                            Button::new(if compact {
+                                "重新整理"
+                            } else {
+                                "重新整理  F5"
+                            }),
+                        )
+                        .on_hover_text("F5 重新整理目前的資料")
                         .clicked()
                     {
                         state.send(worker, Task::Refresh)
@@ -194,164 +275,129 @@ pub(crate) fn show_window(
                         .clicked()
                     {
                         state.send(worker, Task::Refresh);
+                        state.picker = false;
                         state.recovery = true;
+                    }
+                    let high = platform::high_contrast(ctx);
+                    if ui
+                        .button(if high { "標準對比" } else { "高對比" })
+                        .on_hover_text("Ctrl / ⌘ + Shift + H 切換所有視窗的對比")
+                        .clicked()
+                    {
+                        platform::set_contrast(ctx, !high);
                     }
                     if state.busy() {
                         ui.add(egui::Spinner::new().color(Color32::WHITE));
                     }
-                });
+                };
+                if compact {
+                    ui.scope(actions);
+                } else {
+                    ui.with_layout(Layout::right_to_left(Align::Center), actions);
+                }
             });
         });
-    egui::SidePanel::left(egui::Id::new((ctx.viewport_id(), "products")))
-        .resizable(true)
-        .width_range(235.0..=390.)
-        .default_width(264.)
-        .frame(Frame::new().fill(Color32::WHITE).inner_margin(18))
-        .show(ctx, |ui| {
-            ui.add_enabled_ui(writable, |ui| {
-                ui.horizontal(|ui| {
-                    ui.heading("產品");
-                    tag(ui, &format!("{} 個", state.data.products.len()));
-                });
-                let search = ui.add(
-                    TextEdit::singleline(&mut state.search)
-                        .hint_text("搜尋名稱或識別碼")
-                        .desired_width(f32::INFINITY),
-                );
-                if state.focus_search {
-                    search.request_focus();
-                    state.focus_search = false
-                }
-                if ui
-                    .add_sized([ui.available_width(), 36.], primary("＋  建立產品"))
-                    .clicked()
-                {
-                    state.edit(None)
-                }
-                ui.separator();
-                let filter = state.search.trim().to_lowercase();
-                ScrollArea::vertical().show(ui, |ui| {
-                    for p in &state.data.products {
-                        let id = p.id.to_string();
-                        if !p.name.to_lowercase().contains(&filter) && !id.contains(&filter) {
-                            continue;
-                        }
-                        let badge = if state.data.unfinished.contains_key(&p.id) {
-                            " · 待核對"
-                        } else {
-                            ""
-                        };
-                        let short: String = p.name.chars().take(18).collect();
-                        let title = format!("{}\n{}…{}{}", short, &id[..8], &id[32..], badge);
-                        if ui
-                            .add_sized(
-                                [ui.available_width(), 52.],
-                                Button::selectable(state.selected == Some(p.id), title).wrap(),
-                            )
-                            .on_hover_text(format!("{}\n{id}", p.name))
-                            .clicked()
-                        {
-                            state.selected = Some(p.id);
-                            state.notice.clear();
-                            state.error = None;
-                        }
-                    }
-                });
+    if !compact {
+        egui::SidePanel::left(egui::Id::new((ctx.viewport_id(), "products")))
+            .resizable(true)
+            .width_range(235.0..=390.)
+            .default_width(264.)
+            .frame(Frame::new().fill(Color32::WHITE).inner_margin(18))
+            .show(ctx, |ui| {
+                ui.add_enabled_ui(writable, |ui| products::list(ui, state));
             });
-        });
+    }
     egui::CentralPanel::default()
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(244, 247, 249))
-                .inner_margin(20),
+                .fill(ctx.style().visuals.panel_fill)
+                .inner_margin(if compact { 10 } else { 20 }),
         )
         .show(ctx, |ui| {
-            if let Some(error) = &state.error {
-                ui.colored_label(RED, error);
+            if compact {
+                ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
+                ui.spacing_mut().button_padding = egui::vec2(8., 5.);
             }
-            if !state.notice.is_empty() {
-                ui.colored_label(TEAL, &state.notice);
-            }
-            if !state.loaded {
-                if state.busy() {
-                    ui.label("正在讀取工作區…");
-                }
+            if state.picker {
+                ui.add_enabled_ui(writable, |ui| products::list(ui, state));
                 return;
             }
-            if let Some(p) = state.current().cloned() {
-                panel().inner_margin(14).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(&p.name).strong().size(23.));
+            let main = |ui: &mut Ui| {
+                if !state.recovery && state.editor.is_none() {
+                    feedback(ui, state);
+                }
+                if !state.loaded {
+                    if state.busy() {
+                        ui.label("正在讀取工作區…");
+                    }
+                    return;
+                }
+                if let Some(p) = state.current().cloned() {
+                    products::summary(ui, state, &p, writable, compact);
+                    ui.add_enabled_ui(
+                        !state.busy() && !state.recovery && state.editor.is_none(),
+                        |ui| {
+                            if state.recovery {
+                                return;
+                            }
+                            let mut pending = state
+                                .data
+                                .unfinished
+                                .get(&p.id)
+                                .copied()
+                                .unwrap_or_default();
+                            state.product.show(
+                                ui,
+                                p.id,
+                                worker,
+                                &mut state.planning,
+                                pending.work > 0 && pending.planning == 0,
+                            );
+                            if let Some(n) = state.product.pending_count() {
+                                pending.work = n
+                            }
+                            if let Some(n) = state.planning.pending_count(p.id) {
+                                pending.planning = n
+                            }
+                            if pending.count() == 0 {
+                                state.data.unfinished.remove(&p.id);
+                            } else {
+                                state.data.unfinished.insert(p.id, pending);
+                            }
+                        },
+                    );
+                } else {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(88.);
+                        ui.label(RichText::new("建立第一個產品").size(27.).strong());
+                        ui.label("先取個名稱。即使同名，每個產品也有獨立的識別碼。");
+                        if ui.add_enabled(writable, primary("建立產品")).clicked() {
+                            state.edit(None)
+                        }
+                        ui.add_space(14.);
                         if ui
-                            .add_enabled(writable, Button::new("變更產品名稱"))
+                            .add_enabled(writable, Button::new("建立範例產品"))
                             .clicked()
                         {
-                            state.edit(Some(p.clone()));
+                            let example = crate::windows::Editor {
+                                name: "預約服務".into(),
+                                ..Default::default()
+                            }
+                            .command();
+                            state.send(worker, Task::Example(example))
                         }
-                        tag(ui, &format!("登錄修訂  {}", p.revision));
-                        ui.separator();
-                        ui.monospace(p.id.to_string());
-                        if ui.small_button("複製").clicked() {
-                            ctx.copy_text(p.id.to_string())
-                        }
+                        tag(ui, "「預約服務」含 7 張可編輯的卡片與 1 期 Sprint。");
+                        tag(ui, "資料只保存在這台電腦。");
                     });
-                });
-                ui.add_enabled_ui(
-                    !state.busy() && !state.recovery && state.editor.is_none(),
-                    |ui| {
-                        if state.recovery {
-                            return;
-                        }
-                        let mut pending = state
-                            .data
-                            .unfinished
-                            .get(&p.id)
-                            .copied()
-                            .unwrap_or_default();
-                        state.product.show(
-                            ui,
-                            p.id,
-                            worker,
-                            &mut state.planning,
-                            pending.work > 0 && pending.planning == 0,
-                        );
-                        if let Some(n) = state.product.pending_count() {
-                            pending.work = n
-                        }
-                        if let Some(n) = state.planning.pending_count(p.id) {
-                            pending.planning = n
-                        }
-                        if pending.count() == 0 {
-                            state.data.unfinished.remove(&p.id);
-                        } else {
-                            state.data.unfinished.insert(p.id, pending);
-                        }
-                    },
-                );
+                }
+            };
+            if compact {
+                ScrollArea::vertical()
+                    .id_salt("narrow-workspace")
+                    .auto_shrink([false, false])
+                    .show(ui, main);
             } else {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(88.);
-                    ui.label(RichText::new("建立第一個產品").size(27.).strong());
-                    ui.label("先取個名稱。即使同名，每個產品也有獨立的識別碼。");
-                    if ui.add_enabled(writable, primary("建立產品")).clicked() {
-                        state.edit(None)
-                    }
-                    ui.add_space(14.);
-                    if ui
-                        .add_enabled(writable, Button::new("建立範例產品"))
-                        .clicked()
-                    {
-                        let example = crate::windows::Editor {
-                            name: "預約服務".into(),
-                            ..Default::default()
-                        }
-                        .command();
-                        state.send(worker, Task::Example(example))
-                    }
-                    tag(ui, "「預約服務」含 7 張可編輯的卡片與 1 期 Sprint。");
-                    tag(ui, "資料只保存在這台電腦。");
-                });
+                ui.scope(main);
             }
         });
     if state.recovery {
@@ -362,6 +408,7 @@ pub(crate) fn show_window(
     if state.busy() {
         ctx.request_repaint_after(Duration::from_millis(16))
     }
+    products::caption(ctx, state);
     new_window
 }
 
@@ -373,39 +420,50 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
     let mut cancel = false;
     let mut reload = false;
     egui::Modal::new("edit-product".into()).show(ctx, |ui| {
-        ui.set_width(405.);
-        ui.add_enabled_ui(!busy, |ui| {
-            ui.heading(if editor.target.is_some() {
-                "變更產品名稱"
-            } else {
-                "建立產品"
+        ui.set_width(405f32.min(ctx.content_rect().width() - 40.));
+        // The editor may grow after validation. Keep the actions outside its scroll region.
+        ui.set_max_height(ctx.content_rect().height() - 48.);
+        ScrollArea::vertical()
+            .max_height((ctx.content_rect().height() - 100.).max(82.))
+            .show(ui, |ui| {
+                ui.add_enabled_ui(!busy, |ui| {
+                    ui.heading(if editor.target.is_some() {
+                        "變更產品名稱"
+                    } else {
+                        "建立產品"
+                    });
+                    if let Some(p) = &editor.target {
+                        tag(ui, &format!("{} · 修訂 {}", p.name, p.revision));
+                        ui.monospace(p.id.to_string());
+                    }
+                    let label = ui.label("產品名稱");
+                    let field = ui
+                        .add(TextEdit::singleline(&mut editor.name).desired_width(f32::INFINITY))
+                        .labelled_by(label.id);
+                    if editor.focus {
+                        field.request_focus();
+                        editor.focus = false
+                    }
+                    tag(ui, "最多 160 個字元。可用 Ctrl / ⌘ + Enter 儲存。");
+                    if let Some(error) = &state.error {
+                        announce(ui, error, true);
+                        ctx.accesskit_node_builder(field.id, |node| {
+                            node.set_description(error.as_str())
+                        });
+                    }
+                    if editor.conflict
+                        && let Some(p) = latest
+                    {
+                        ui.label(format!("最新名稱「{}」 · 修訂 {}", p.name, p.revision));
+                        reload = ui.button("採用此修訂，保留我的輸入").clicked();
+                    }
+                });
             });
-            if let Some(p) = &editor.target {
-                tag(ui, &format!("{} · 修訂 {}", p.name, p.revision));
-                ui.monospace(p.id.to_string());
-            }
-            let label = ui.label("產品名稱");
-            let field = ui
-                .add(TextEdit::singleline(&mut editor.name).desired_width(f32::INFINITY))
-                .labelled_by(label.id);
-            if editor.focus {
-                field.request_focus();
-                editor.focus = false
-            }
-            tag(ui, "最多 160 個字元。可用 Ctrl / ⌘ + Enter 儲存。");
-            if let Some(error) = &state.error {
-                ui.colored_label(RED, error);
-            }
-            if editor.conflict
-                && let Some(p) = latest
-            {
-                ui.label(format!("最新名稱「{}」 · 修訂 {}", p.name, p.revision));
-                reload = ui.button("採用此修訂，保留我的輸入").clicked();
-            }
-            ui.horizontal(|ui| {
-                submit = ui.add_enabled(!editor.conflict, primary("儲存")).clicked();
-                cancel = ui.button("取消").clicked();
-            });
+        ui.horizontal(|ui| {
+            submit = ui
+                .add_enabled(!busy && !editor.conflict, primary("儲存"))
+                .clicked();
+            cancel = ui.add_enabled(!busy, Button::new("取消")).clicked();
         });
     });
     if busy {
@@ -429,57 +487,57 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
 
 fn recovery(ctx: &Context, state: &mut Window, worker: &Worker) {
     egui::Modal::new("confirm".into()).show(ctx, |ui| {
-        ui.set_width(450.);
+        ui.set_width(450f32.min(ctx.content_rect().width() - 40.));
         ui.heading("核對操作");
-        if let Some(error) = &state.error {
-            ui.colored_label(RED, error);
-        }
-        ui.label(&state.notice);
+        feedback(ui, state);
         ui.add_enabled_ui(!state.busy(), |ui| {
             let mut task = None;
             let mut go_to = None;
             if state.data.pending_count() == 0 {
                 ui.label("目前沒有待確認的操作。");
             }
-            ScrollArea::vertical().max_height(320.).show(ui, |ui| {
-                for p in &state.data.products {
-                    let Some(bucket) = state.data.unfinished.get(&p.id) else {
-                        continue;
-                    };
-                    ui.separator();
-                    ui.strong(&p.name);
-                    ui.monospace(p.id.to_string());
-                    ui.add_enabled_ui(state.data.pending.is_empty(), |ui| {
-                        for (count, planning, label) in [
-                            (bucket.planning, true, "前往核對待辦"),
-                            (bucket.work, false, "前往核對工作"),
-                        ] {
-                            if count > 0 && ui.button(format!("{label} · {count} 筆")).clicked() {
-                                go_to = Some((p.id, planning))
+            ScrollArea::vertical()
+                .max_height((ctx.content_rect().height() - 170.).clamp(86., 320.))
+                .show(ui, |ui| {
+                    for p in &state.data.products {
+                        let Some(bucket) = state.data.unfinished.get(&p.id) else {
+                            continue;
+                        };
+                        ui.separator();
+                        ui.strong(&p.name);
+                        ui.monospace(p.id.to_string());
+                        ui.add_enabled_ui(state.data.pending.is_empty(), |ui| {
+                            for (count, planning, label) in [
+                                (bucket.planning, true, "前往核對待辦"),
+                                (bucket.work, false, "前往核對工作"),
+                            ] {
+                                if count > 0 && ui.button(format!("{label} · {count} 筆")).clicked()
+                                {
+                                    go_to = Some((p.id, planning))
+                                }
                             }
-                        }
-                    });
-                }
-                if !state.data.pending.is_empty() {
-                    tag(ui, "請先核對產品登錄，以確保後續操作的目標。");
-                }
-                for change in &state.data.pending {
-                    ui.separator();
-                    ui.label(format!(
-                        "{} · 預期修訂 {}",
-                        change.request.name, change.request.expected_revision
-                    ));
-                    ui.monospace(change.product_id.to_string());
-                    tag(ui, &format!("操作 {}", change.request.operation_id));
-                    if state.retry.as_ref() == Some(change) {
-                        if ui.add(primary("重送原請求")).clicked() {
-                            task = Some(Task::Retry(change.clone()))
-                        }
-                    } else if ui.add(primary("查詢原回條")).clicked() {
-                        task = Some(Task::Check(change.clone()))
+                        });
                     }
-                }
-            });
+                    if !state.data.pending.is_empty() {
+                        tag(ui, "請先核對產品登錄，以確保後續操作的目標。");
+                    }
+                    for change in &state.data.pending {
+                        ui.separator();
+                        ui.label(format!(
+                            "{} · 預期修訂 {}",
+                            change.request.name, change.request.expected_revision
+                        ));
+                        ui.monospace(change.product_id.to_string());
+                        tag(ui, &format!("操作 {}", change.request.operation_id));
+                        if state.retry.as_ref() == Some(change) {
+                            if ui.add(primary("重送原請求")).clicked() {
+                                task = Some(Task::Retry(change.clone()))
+                            }
+                        } else if ui.add(primary("查詢原回條")).clicked() {
+                            task = Some(Task::Check(change.clone()))
+                        }
+                    }
+                });
             if let Some((id, planning)) = go_to {
                 state.selected = Some(id);
                 state.product = crate::product::Pane::recover(id, planning);

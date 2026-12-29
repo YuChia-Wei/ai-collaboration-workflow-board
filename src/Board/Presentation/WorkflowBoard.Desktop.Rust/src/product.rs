@@ -361,7 +361,7 @@ impl Pane {
             return;
         };
         if let Some(intent) = data.pending.first() {
-            panel().show(ui, |ui| {
+            panel(ui).show(ui, |ui| {
                 ui.heading(format!(
                     "{} 筆待確認 · {}",
                     data.pending.len(),
