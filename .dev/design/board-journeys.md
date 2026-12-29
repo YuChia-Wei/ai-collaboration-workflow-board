@@ -8,7 +8,7 @@
 
 產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。
 
-1. [產品登錄](#registry)
+1. [產品登錄](#registry) · [Rust 雙視窗復原](#rust-recovery)
 2. [待辦與 Sprint](#backlog)
 3. [建立與關聯工作流](#links)
 4. [一致的審閱快照](#review)
@@ -335,10 +335,47 @@ flowchart TD
 
 **驗證**　[下一步優先序](../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs) · [瀏覽器讀回](../../src/Tests/Acceptance/SourceArchive/browser.mjs)
 
+<a id="rust-recovery"></a>
+
+## 同一桌面工作區，兩個視窗如何核對改名
+
+兩窗看到同一產品的登錄修訂 1。以產品 ID 區分同名產品。甲輸入早診，乙保留晚診草稿。Web 操作由服務間金鑰及伺服器權限保護。下圖的桌面程序持有工作區排他鎖，在本機核對操作，無 HTTP 跳轉。
+
+```mermaid
+sequenceDiagram
+  participant A as 甲窗
+  participant B as 乙窗
+  participant W as 桌面背景佇列
+  participant R as ProductRegistry
+  participant S as 桌面 SQLite
+  A->>W: 改名早診，操作甲，預期 1
+  W->>S: 先提交原意圖
+  W->>R: 依原範圍送出
+  R->>S: 同一交易保存早診、修訂 2 和成功回條
+  alt 甲窗收到結果
+    W-->>A: 顯示早診與修訂 2
+    A->>W: 核對後清除待確認標記
+    B->>W: 操作乙仍持修訂 1，改名晚診
+    W->>S: 提交乙的原意圖
+    W->>R: 依原範圍送出
+    R->>S: 保存拒絕，產品仍為早診修訂 2
+    W-->>B: 顯示最新值，保留晚診輸入
+    B->>W: 核對拒絕，清除待確認標記
+  else 甲窗未取得結果就關閉
+    A->>W: 重開後以原識別查回
+    W->>S: 比對範圍、請求及回條
+    S-->>W: 原成功回條
+    W-->>A: 確認原決定，不再推進修訂
+    A->>W: 核對後清除待確認標記
+  end
+```
+
+意圖若寫入失敗，業務操作不會開始。若提交業務前就中斷，重開查無回條時可選擇原樣重試。資料無法讀取時保留待確認狀態。已拒絕的原操作不能改內容重試，接受新修訂後再送是另一筆操作。切換產品時捨棄舊讀取，關窗不代表取消已排入的寫入。見 [DT 分項結果](rust-board.md#桌面分項證據)及[可執行視窗驗收](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs)。
+
 ## 如何重跑
 
 從 `src` 目錄依序執行 `npm run build` 與 `npm test`。前者建置前後端，後者包含 .NET、架構檢查與瀏覽器等驗收。每節連結指向規格或測試原始碼，輔助函式由對應的主腳本帶入。
 
 這些情境以本機服務為範圍，未驗證 GitHub 即時同步、OAuth2 登入、可信的人類簽核或實際外部部署。
 
-[本機指南](../../src/README.md) · [情境與個別執行方式](../specs/tests/internal-mvp.md)
+[Rust 兩個入口與驗收指令](../guides/rust-development.md) · [本機指南](../../src/README.md) · [情境與個別執行方式](../specs/tests/internal-mvp.md)

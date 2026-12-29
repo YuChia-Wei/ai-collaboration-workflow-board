@@ -44,7 +44,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <body>
 <header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>Web 使用者從 YARP 開啟 Board。單一 Web API 組裝五個業務範圍，每項事實由自己的擁有者管理，跨範圍操作透過共享交易維持一致。</p><p>桌面視窗直接在程序內執行應用服務。<a style="color:inherit" href="desktop-baseline.html#N01">.NET 桌面版的程序邊界與 SQLite</a></p></div></header>
 <main>
-<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
+<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#rust">Rust 兩個入口</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
 
 <section id="request"><h2>請求路徑</h2>
 <figure>
@@ -67,6 +67,25 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <figcaption class="note">YARP 轉送 /api/ 與 /mcp 時附上服務間憑證。前端主機只供應靜態檔。Board Web API 在探索與執行工具時都檢查能力。匿名 Planner 仍可操作，只適用可信任的本機環境。<br>Node stdio 與 CLI 透過 /mcp?group=product 使用原生工具，透過 /api/ 使用協作和來源契約。群組只縮小工具範圍。工作紀錄另有 .NET stdio client。<a href="../../src/BC-Contracts/Board/mcp.md">Agent 操作指南</a></figcaption>
 </figure></section>
 
+<section id="rust"><h2>兩個 Rust 入口共用哪一層</h2>
+<div class="counts"><span><strong>17</strong> 產品 crate</span><span><strong>6</strong> 測試 crate</span><span><strong>1</strong> 桌面量測</span></div>
+<figure aria-label="Rust 直接編譯參考">
+<div class="layers">
+<div><code>board-api · Axum</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>五個 DomainCore</code></div>
+<div><code>board-desktop · egui</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code></div>
+<div><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code><span aria-hidden="true">→</span><code>僅同組 DomainCore</code></div>
+<div><code>board-composition</code><span aria-hidden="true">→</span><code>archive-files</code><span aria-hidden="true">→</span><code>external-sources</code></div>
+</div>
+<figcaption class="note">箭頭表示編譯參考。兩個入口都指向同一個組裝層，組裝與五組 adapter 另參考 <code>sqlite-support</code>。各組 Application 和 Domain 不依賴彼此的專案。共用型別和契約編碼由 <code>board-operations</code>、<code>board-wire</code> 提供。</figcaption>
+</figure>
+<h3 style="margin:1rem 0 .5rem">執行期各自開啟資料空間</h3>
+<div class="split">
+<article class="read"><h3>Web API</h3><p>既有 YARP 或直接 HTTP 客戶端帶服務間金鑰。Rust API 處理授權，經組裝呼叫業務程式，只存取指定的 Rust Web 檔。</p></article>
+<article><h3>原生桌面</h3><p>平台視窗送出事件，背景工作佇列在程序內呼叫相同核心。桌面檔另含待確認操作。一般使用不需要 HTTP 或 Gateway。</p></article>
+<article class="files"><h3>固定資料與交換</h3><p>固定目錄只讀。兩個 Rust 檔與兩個 .NET 檔都分開。單一 namespace 可攜紀錄經預檢後還原，整庫不可互換。</p></article>
+</div>
+<p class="note"><a href="rust-board.md">技術選型</a> · <a href="board-journeys.html#rust-recovery">桌面復原時序</a> · <a href="../../src/Tooling/Architecture/rust.mjs">Cargo 依賴檢查</a></p>
+</section>
 <section id="domains"><h2>五個業務範圍</h2>
 <div class="split">
 <article><h3>產品規劃</h3><code>ProductPlanning</code><p><strong>ProductRegistry</strong> 登錄產品及管理名稱。<strong>SprintCalendar</strong> 管理預設週期和具名期間。<strong>ProductBacklog</strong> 管理原生卡、排期指派、流程及轉換歷史。</p><p class="source">登錄、行事曆與待辦各自推進修訂</p></article>
@@ -77,7 +96,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
-<section id="projects"><h2>29 個 .NET 專案如何組成</h2>
+<section id="projects"><h2>32 個 .NET 專案如何組成</h2>
+<p>下列 29 個專案支援 Web 和工具。另有<a href="desktop-baseline.html#N01">桌面主機、桌面測試和桌面量測三個專案</a>。</p>
 <div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span><span><strong>1</strong> 效能量測工具</span></div>
 <figure>
 <div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
