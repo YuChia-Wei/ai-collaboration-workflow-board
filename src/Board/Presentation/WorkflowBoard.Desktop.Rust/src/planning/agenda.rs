@@ -62,7 +62,10 @@ impl Pane {
         let settings = plan.calendar.sprint_settings;
         ui.horizontal_wrapped(|ui| {
             if ui.add(primary("新增 Sprint")).clicked() {
-                self.form = Some(Form::schedule(settings, None));
+                self.form = Some(Form::Dates(Box::new(super::dates::Dates::new(
+                    &plan.calendar,
+                    None,
+                ))));
             }
             if ui.button("設定預設週期").clicked() {
                 self.form = Some(Form::Settings(settings));
@@ -91,8 +94,18 @@ impl Pane {
                 ui.selectable_value(&mut self.agenda, Period::Sprint(sprint.id), &sprint.name);
                 ui.monospace(format!("{} – {}", sprint.start_date, sprint.end_date));
                 tag(ui, &format!("{count} 張卡"));
-                if ui.button("調整日期").clicked() {
-                    self.form = Some(Form::schedule(settings, Some(sprint)))
+                let adjust = ui.button("調整日期");
+                ui.ctx().accesskit_node_builder(adjust.id, |node| {
+                    node.set_label(format!(
+                        "調整日期 · {} · {}",
+                        sprint.name, sprint.start_date
+                    ));
+                });
+                if adjust.clicked() {
+                    self.form = Some(Form::Dates(Box::new(super::dates::Dates::new(
+                        &plan.calendar,
+                        Some(sprint),
+                    ))))
                 }
             });
         }

@@ -1284,21 +1284,6 @@ fn combine_completion_and_sprint_filters_without_hiding_parentage_or_changing_as
     assert_eq!(before, after);
 }
 
-impl Screen<'_> {
-    fn keypress(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
-        for pressed in [true, false] {
-            self.frame(vec![Event::Key {
-                key,
-                physical_key: None,
-                pressed,
-                repeat: false,
-                modifiers,
-            }]);
-        }
-        self.frame(vec![]);
-    }
-}
-
 #[test]
 fn keyboard_can_switch_same_name_products_and_dismiss_a_rename_at_compact_width() {
     let (dir, work, id) = fixture();
@@ -1611,4 +1596,286 @@ fn a_concurrent_title_change_does_not_attach_the_draft_to_a_different_matching_r
         let record = work.record_context(id, &RecordSet::Human, key).unwrap();
         assert_eq!(record["workflow"]["steps"], serde_json::json!({}));
     }
+}
+
+#[test]
+fn calendar_previews_the_next_period_and_blocks_overlap_before_creating_a_receipt() {
+    let (dir, work, id) = usage::empty_product();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.sees("下方僅為建議名稱");
+    ui.locate("儲存排期", |node| {
+        node.role() == Role::Button && node.is_disabled()
+    });
+    ui.input("名稱", "年末整理");
+    ui.replace("開始日期", "2026-12-28");
+    ui.sees("年末整理 · 2026-12-28 – 2027-01-10");
+    ui.sees("建議開始日 2027-01-11");
+    let read = || {
+        worker
+            .schedule(move |work| work.plan(id).unwrap())
+            .recv()
+            .unwrap()
+    };
+    assert_eq!(read(), backlog::Plan::default());
+    ui.click("儲存排期");
+    ui.sees("行事曆 1");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "重疊排期");
+    ui.replace("開始日期", "2027-01-06");
+    ui.click("1 週");
+    ui.click("設為產品預設週期");
+    ui.sees("與「年末整理」重疊");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n) == "儲存排期" && !n.is_disabled())
+    );
+    ui.click("取消");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let plan = work.plan(id).unwrap();
+    assert_eq!(plan.calendar.calendar_revision, 1);
+    assert_eq!(plan.calendar.sprints.len(), 1);
+    assert_eq!(plan.calendar.sprint_settings, backlog::Settings::default());
+    assert_eq!(plan.backlog, backlog::Backlog::default());
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn create_a_related_bug_and_two_sprints_then_assign_only_the_bug_to_the_second() {
+    let (dir, work, id) = usage::empty_product();
+    let worker = Worker::start(work);
+    usage::linked_bug(&mut Screen::new(&worker));
+    drop(worker);
+    usage::check_bug(dir.path(), id);
+}
+
+#[test]
+fn a_new_calendar_requires_another_confirmation_before_moving_all_following_periods() {
+    let (dir, work, id) = usage::empty_product();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "年度 08");
+    ui.replace("建立期數", "3");
+    ui.replace("開始日期", "2027-01-04");
+    ui.sees("年度 10 · 2027-02-01 – 2027-02-14");
+    ui.click("儲存排期");
+    ui.sees("行事曆 1");
+    let earlier = worker
+        .schedule(move |w| w.plan(id).unwrap())
+        .recv()
+        .unwrap();
+    ui.click("調整日期 · 年度 08");
+    ui.replace("開始日期", "2027-01-06");
+    ui.sees("年度 09 · 結束日期必須早於下一期");
+    ui.click("一併調整後續各期並更新預設");
+    ui.sees("原排期 2027-02-01 – 2027-02-14");
+    ui.sees("年度 10 · 2027-02-03 – 2027-02-16");
+    ui.sees("產品預設由 2 週，週一開始改為 2 週，週三開始");
+    let peer = worker
+        .schedule(move |w| {
+            let op = backlog::Operation {
+                product_id: id,
+                operation_id: Uuid::new_v4(),
+                actor: "local-owner".into(),
+                request: backlog::Request {
+                    expected_revision: 1,
+                    change: backlog::Change::ConfigureSprints(backlog::Settings {
+                        duration_weeks: 1,
+                        start_weekday: 1,
+                    }),
+                },
+            };
+            let receipt = w.submit_plan(&op).unwrap();
+            assert!(receipt.accepted);
+            w.confirm_plan(&op, &receipt).unwrap();
+            w.plan(id).unwrap()
+        })
+        .recv()
+        .unwrap();
+    ui.click("儲存排期");
+    ui.sees("Sprint 行事曆已更新");
+    ui.click("已核對最新修訂，保留輸入");
+    ui.sees("年度 09 · 結束日期必須早於下一期");
+    assert_eq!(
+        worker
+            .schedule(move |w| w.plan(id).unwrap())
+            .recv()
+            .unwrap(),
+        peer
+    );
+    ui.click("一併調整後續各期並更新預設");
+    ui.sees("產品預設由 1 週，週一開始改為 2 週，週三開始");
+    ui.click("儲存排期");
+    ui.sees("行事曆 3");
+    ui.click("新增 Sprint");
+    ui.click("接續上一期");
+    ui.sees("年度 11 · 2027-02-17 – 2027-03-02");
+    ui.click("取消");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let plan = work.plan(id).unwrap();
+    assert_eq!(plan.backlog, earlier.backlog);
+    assert_eq!(plan.calendar.calendar_revision, 3);
+    assert_eq!(
+        plan.calendar.sprint_settings,
+        backlog::Settings {
+            duration_weeks: 2,
+            start_weekday: 3
+        }
+    );
+    assert_eq!(plan.calendar.sprints.len(), 3);
+    for (first, last) in earlier.calendar.sprints.iter().zip(&plan.calendar.sprints) {
+        assert_eq!(first.name, last.name);
+        assert_eq!(first.id, last.id);
+        assert_eq!((last.start_date - first.start_date).num_days(), 2);
+        assert_eq!((last.end_date - first.end_date).num_days(), 2);
+    }
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn date_preview_and_footer_fit_by_default_and_actions_remain_visible_after_zooming() {
+    let (_dir, work, _id) = usage::empty_product();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    board_desktop::platform::style(&ui.ctx);
+    ui.size = egui::vec2(1120., 750.);
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "年度 08");
+    ui.replace("建立期數", "3");
+    ui.replace("開始日期", "2027-01-13");
+    ui.click("1 週");
+    ui.click("設為產品預設週期");
+    ui.sees("年度 10 · 2027-01-27 – 2027-02-02");
+    for (width, height) in [(1120., 750.), (760., 510.), (506., 340.), (380., 255.)] {
+        ui.size = egui::vec2(width, height);
+        for _ in 0..4 {
+            ui.frame(vec![]);
+        }
+        let inside = |name: &str| {
+            let (id, control) = ui
+                .nodes
+                .iter()
+                .find(|(_, n)| Screen::name(n) == name && n.role() == Role::Button)
+                .unwrap();
+            let rect = control.bounds().unwrap();
+            assert!(
+                rect.x0 >= 0.
+                    && rect.y0 >= 0.
+                    && rect.x1 <= width as f64
+                    && rect.y1 <= height as f64,
+                "{name} beyond {width} x {height}: {rect:?}"
+            );
+            let mut current = id;
+            while let Some((parent, node)) = ui
+                .nodes
+                .iter()
+                .find(|(_, n)| n.children().contains(current))
+            {
+                if let Some(bounds) = node.bounds()
+                    && node.role() == Role::ScrollView
+                {
+                    assert!(
+                        rect.x0 >= bounds.x0
+                            && rect.y0 >= bounds.y0
+                            && rect.x1 <= bounds.x1
+                            && rect.y1 <= bounds.y1,
+                        "{name} clipped at {width} x {height}. {rect:?} outside {bounds:?}"
+                    );
+                }
+                current = parent;
+            }
+            rect
+        };
+        let save = inside("儲存排期");
+        let cancel = inside("取消");
+        assert!(save.x1 <= cancel.x0);
+        assert_eq!(save.y0, cancel.y0);
+    }
+    ui.click("取消");
+    ui.sees("行事曆 0");
+}
+
+#[test]
+fn an_accepted_sprint_survives_failed_or_older_readback_and_refresh_sends_no_new_command() {
+    use rusqlite::Connection;
+    let (dir, work, id) = usage::empty_product();
+    let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    // Simulate a failed reload independently of the saved decision, then
+    // a readable calendar still older than the accepted revision.
+    db.execute_batch(
+        "CREATE TABLE saved(body TEXT NOT NULL);
+        CREATE TRIGGER after_write AFTER INSERT ON planning_operations BEGIN
+            INSERT INTO saved SELECT body FROM sprint_calendars WHERE product_id=NEW.product_id;
+            UPDATE sprint_calendars SET body='{' WHERE product_id=NEW.product_id;
+        END;",
+    )
+    .unwrap();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "核對晚診");
+    ui.replace("開始日期", "2027-01-13");
+    ui.click("儲存排期");
+    let committed = || {
+        db.query_row(
+            "SELECT operation_id,receipt FROM planning_operations",
+            [],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .unwrap()
+    };
+    let pending = || {
+        worker
+            .schedule(move |work| work.planning_pending(id).unwrap())
+            .recv()
+            .unwrap()
+    };
+    ui.sees("排程已儲存 · 行事曆修訂 1");
+    ui.sees("尚未讀到這次更新");
+    let original = committed();
+    assert_eq!(pending().len(), 1);
+    assert_eq!(pending()[0].operation_id.to_string(), original.0);
+    db.execute_batch("DROP TRIGGER after_write;DELETE FROM sprint_calendars;")
+        .unwrap();
+    ui.click("重新讀取排程");
+    ui.sees("排程已儲存 · 行事曆修訂 1");
+    ui.sees("尚未讀到這次更新");
+    assert_eq!(pending().len(), 1);
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("重送") && n.role() == Role::Button)
+    );
+    db.execute(
+        "INSERT INTO sprint_calendars SELECT ?,body FROM saved",
+        [id.to_string()],
+    )
+    .unwrap();
+    ui.click("重新讀取排程");
+    ui.sees("行事曆 1");
+    ui.sees("核對晚診");
+    assert!(pending().is_empty());
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM planning_operations", [], |r| r
+            .get::<_, i32>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(committed(), original);
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.plan(id).unwrap().calendar.calendar_revision, 1);
+    assert!(work.unfinished().unwrap().is_empty());
 }

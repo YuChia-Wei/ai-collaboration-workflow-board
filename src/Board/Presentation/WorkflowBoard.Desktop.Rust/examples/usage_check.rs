@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         [] => {
             let executable = env::current_exe()?;
-            for scenario in ["sprint", "delivery", "sources"] {
+            for scenario in ["sprint", "calendar", "delivery", "sources"] {
                 let result = Command::new(&executable).arg(scenario).status()?;
                 assert!(result.success(), "{scenario} failed with {result}");
                 println!("PASS DT-11 native {scenario}");
@@ -43,6 +43,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
             usage::check_sprint(dir.path(), change.product_id, &before);
         }
+        [name] if name == "calendar" => {
+            let (dir, work, id) = usage::empty_product();
+            actions::run(work, usage::linked_bug)?;
+            usage::check_bug(dir.path(), id);
+        }
         [name] if name == "delivery" => {
             let (dir, work, id) = usage::fixture();
             actions::run(work, usage::delivery)?;
@@ -55,7 +60,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             return Err(
-                "Run usage_check without arguments, or with sprint, delivery or sources".into(),
+                "Run usage_check without arguments, or with sprint, calendar, delivery or sources"
+                    .into(),
             );
         }
     }

@@ -112,7 +112,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
-| DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開三次原生視窗。Bug 移入與移出後重開比對另六張卡和整份行事曆。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。移除來源目錄後取回 v1 的完整 CRLF 位元組。X11 四輪與 Wayland 一輪通過。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
+| DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開四次原生視窗。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。移除來源目錄後取回 v1 的完整 CRLF 位元組。前三項 X11 跑四輪，加入空產品排程後也驗證 X11 和 Wayland。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
 
@@ -132,7 +132,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 在 Debian 13、Weston 14.0.2 的 headless backend、Pixman 合成與 Mesa 軟體 OpenGL 上，以無 X11、無網路的隔離程序執行 Release 範例。舊版兩項檢查分別在 20 與 12 秒逾時。Wayland 訊息已建立兩個 `xdg_toplevel`，但 winit 無法取得全域位置，所以 egui 的 `inner_rect` 為空。現在從原生視窗控制代碼辨識 Wayland，並核對兩個視窗的不同識別碼、winit 焦點與縮放資訊及實際可用視圖尺寸。其他平台保留有位置的矩形檢查。[共用判定](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/support/mod.rs) 只在測試範例編譯。
 
-[獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、雙來源復原、三個使用情境、32 輪關閉次窗分別觀察到 2、2、2、3、33 扇視窗。雙來源復原和使用情境要求每個程序各開一窗，其餘三組均須有兩個同時存在的原生頂層視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
+[獨立的 Wayland 驗收](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 沿用正式入口的渲染及資料存取，從通訊紀錄關聯 `xdg_toplevel`、`xdg_surface` 與實際繪圖 surface。逐扇確認收到 configure、掛上影像緩衝區並提交後才銷毀。只看到裝飾或內嵌對話框不算成功。雙窗、同名競爭改名與重開、雙來源復原、四個使用情境、32 輪關閉次窗分別觀察到 2、2、2、4、33 扇視窗。雙來源復原和使用情境要求每個程序各開一窗，其餘三組均須有兩個同時存在的原生頂層視窗。重現指令見[執行手冊](../../src/README.md#rust-原生桌面)。此環境沒有實體輸入裝置，Weston 報告找不到三種拖曳游標，不能由此推論 Wayland 鍵盤、輸入法、拖曳、讀屏或顯示卡相容性。
 
 ### Linux 上的 Apple Silicon 交叉檢查
 
@@ -246,3 +246,15 @@ Web 第 10 版與桌面第 12 版對協作事件建立產品與操作識別的�
 [SQLite 驗證](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/tests/replicas.rs)用一次性資料庫分別忽略版本、分塊、回條的寫入，或在同一交易新增後立刻刪除回條。原先可能遺失發布的待確認內容，或讓已生效的版本缺少回條。現在[副本儲存](../../src/ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust/src/source_archive/mod.rs)核對影響列數與原始決定，在交易內讀回後提交。登錄與分塊不改修訂，啟用才加一。[歷史核對](../../src/ExternalSources/DomainCore/ExternalSources.Rust/src/source_archive/receipt.rs)依契約檢查產品、操作、接受或拒絕及修訂組合。已接受的版本必須存在，啟用修訂須與該版吻合。拒絕不要求已有版本。持有命令的重送及確認端另核對來源、工作流、指定版本與輸入摘要。
 
 [桌面測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/sources.rs)重現分塊被忽略，第一次未生效。移除原始測試目錄再重開，以保存的意圖取回相同位元組。替換已接受回條的版本及已拒絕回條的來源均無法確認，修復測試資料後以原決定完成。檢查範圍限於局部不一致及交易失敗，未針對外部整庫改寫提供驗真保證。檔案讀取仍另核對分塊及檔案摘要。
+
+## DT-11 排程預覽與改排
+
+原本「年末整理」輸入 2026-12-28，畫面找不到跨年度結束日。現在由[行事曆](../../src/ProductPlanning/DomainCore/ProductPlanning.Rust/src/product_backlog/calendar.rs)以候選副本執行正式排期規則，只帶入現有期間和預設週期。提交時依工作區的實際行事曆修訂重新判定。重疊衝突在桌面指出對方的名稱及期間，HTTP 仍是 409 和原始訊息。用 [SQLite 測試](../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/planning.rs)確認預覽不留回條，多期只增加一次行事曆修訂，預覽後遇到競爭會保存拒絕且重送維持同一份結果。
+
+[原生排期表單](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/planning/dates.rs)可接續上一期，選開始日會更新星期，改星期會對齊同日或之後第一個符合日。後續名稱可自動接號或個別輸入。調整既有期間時預設只改該期，勾選連動才顯示各期原日期、新日期與產品預設的變化。遇到另一視窗更新，需核對最新修訂並重新選擇連動。表單內可捲動，儲存與取消保留在捲動區外。另以正式字型和間距檢查 1120 × 750、760 × 510、506 × 340 與 380 × 255 四種邏輯尺寸的按鈕範圍。
+
+`usage_check calendar` 以空產品建立 Epic、Feature、Story 和根層 Bug。選 2027-01-10，改為週三和一週，再確認「年度 08」與「年度 09」兩期分別為 01-13 至 01-19、01-20 至 01-26。只把 Bug 加進第二期，另排重疊日期會看到「年度 09」且不能送出。關閉視窗再查得待辦修訂 3、行事曆修訂 1，預設仍是兩週與週一。驗收未變更 Web 或 .NET 預期。
+
+### 已取得回條但尚未讀回
+
+[導覽測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)以暫存庫的觸發器另外留存有效排程，讓成功回條後的第一次查詢無法解碼，再讓第二次查詢只讀到初始修訂。原先畫面僅能重讀待辦，遺失「排程已儲存」的狀態。現在視窗保留操作及回條，顯示已接受的行事曆修訂和重新讀取按鈕，兩次均不重送也不清除意圖。回復原排程後再讀取，確認只存在同一筆操作、同一份回條，重開維持修訂 1，已無待確認。該測試使用 `rusqlite` 開發相依，產品視窗仍只透過組裝與工作區讀寫資料。

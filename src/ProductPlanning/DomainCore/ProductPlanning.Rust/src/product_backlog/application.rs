@@ -71,13 +71,12 @@ impl Operation {
                 (receipt, Some(next))
             }
             Err(fault) => {
-                let (code, msg) = match fault {
-                    Fault::Invalid(e) => (400, e),
-                    Fault::Conflict(e) => (409, e),
-                    Fault::Missing(e) => (404, e),
+                receipt.status = match fault {
+                    Fault::Invalid(_) => 400,
+                    Fault::Conflict(_) | Fault::SprintConflict(..) => 409,
+                    Fault::Missing(_) => 404,
                 };
-                receipt.status = code;
-                receipt.error = Some(msg.into());
+                receipt.error = Some(fault.message().into());
                 (receipt, None)
             }
         }

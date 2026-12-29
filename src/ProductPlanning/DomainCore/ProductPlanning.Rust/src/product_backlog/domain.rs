@@ -7,7 +7,20 @@ use uuid::Uuid;
 pub enum Fault {
     Invalid(&'static str),
     Conflict(&'static str),
+    /// The conflicting period is useful for an interactive preview. Receipts
+    /// keep the standard conflict status and text.
+    SprintConflict(Uuid, &'static str),
     Missing(&'static str),
+}
+impl Fault {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Invalid(m)
+            | Self::Conflict(m)
+            | Self::Missing(m)
+            | Self::SprintConflict(_, m) => m,
+        }
+    }
 }
 pub type Decision<T> = Result<T, Fault>;
 use Fault::{Conflict, Invalid, Missing};
@@ -407,18 +420,15 @@ impl Plan {
                 "待辦已更新，請重新讀取。"
             }));
         }
-        let revision = expected.checked_add(1).ok_or(Invalid("無效修訂。"))?;
         let b = &mut self.backlog;
         let cal = &mut self.calendar;
-        if change.is_calendar() {
-            cal.calendar_revision = revision
-        } else {
-            b.revision = revision
+        if !change.is_calendar() {
+            b.revision = expected.checked_add(1).ok_or(Invalid("無效修訂。"))?;
         }
         match change {
-            Change::ConfigureSprints(settings) => cal.configure(*settings)?,
-            Change::CreateSprint(c) => cal.schedule(c)?,
-            Change::RescheduleSprint(c) => cal.reschedule(c)?,
+            Change::ConfigureSprints(_) | Change::CreateSprint(_) | Change::RescheduleSprint(_) => {
+                cal.update(change)?
+            }
             Change::Create(c) => b.create(c, cal, at, actor)?,
             Change::CreateStoryWithParents {
                 item_id,

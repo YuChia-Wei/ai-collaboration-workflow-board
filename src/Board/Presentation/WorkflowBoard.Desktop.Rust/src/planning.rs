@@ -1,5 +1,6 @@
 mod agenda;
 mod cards;
+mod dates;
 mod editor;
 mod flow;
 mod tree;
@@ -42,9 +43,15 @@ enum Job {
     Recover(Operation),
     Retry(Operation),
 }
-struct Loaded {
+struct Snapshot {
     plan: Plan,
     pending: Vec<Operation>,
+}
+
+struct Loaded {
+    // A write can commit even when a later SELECT fails. Preserve the decision
+    // until the independent readback catches up with that revision.
+    snapshot: Result<Snapshot>,
     answer: Option<(Operation, Option<Receipt>)>,
 }
 
@@ -67,11 +74,13 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
             Some((op, Some(receipt)))
         }
     };
-    Ok(Loaded {
-        plan: work.plan(id)?,
-        pending: work.planning_pending(id)?,
-        answer,
-    })
+    let snapshot = (|| {
+        Ok(Snapshot {
+            plan: work.plan(id)?,
+            pending: work.planning_pending(id)?,
+        })
+    })();
+    Ok(Loaded { snapshot, answer })
 }
 
 #[derive(Default)]
@@ -87,6 +96,7 @@ pub struct Pane {
     error: Option<String>,
     pending: Vec<Operation>,
     retry: Option<Uuid>,
+    awaiting: Option<Box<(Operation, Receipt)>>,
     conflict: bool,
     filters: tree::Filters,
     jump: bool,
@@ -114,6 +124,7 @@ impl Pane {
     }
     pub fn editing(&self) -> bool {
         self.form.is_some()
+            || self.awaiting.is_some()
             || !self.pending.is_empty()
             || self.queue.as_ref().is_some_and(InFlight::blocks_switch)
     }
@@ -134,55 +145,78 @@ impl Pane {
             Ok(r) => r.map_err(|e| e.to_string()),
         };
         self.queue = None;
-        match result {
-            Err(e) => {
-                self.error = Some(e);
-                self.loaded = None;
-                // Keep input while storage is unavailable. The next read checks
-                // the durable journal before allowing another submission.
+        let response = match result {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                self.unavailable(error);
+                return;
             }
-            Ok(mut loaded) => {
-                if let Some((op, answer)) = loaded.answer.take() {
-                    if let Some(receipt) = answer {
-                        self.retry = None;
-                        if receipt.product_id != op.product_id
-                            || receipt.operation_id != op.operation_id
-                        {
-                            self.error = Some("回條目標不符，請核對原操作。".into());
-                        } else {
-                            loaded.pending.retain(|p| *p != op);
-                            if receipt.accepted {
-                                self.form = None;
-                                match &op.request.change {
-                                    Change::Create(c) => self.reveal(c.item_id),
-                                    Change::CreateStoryWithParents { item_id, .. } => {
-                                        self.reveal(*item_id)
-                                    }
-                                    Change::CreateSprint(s) => {
-                                        self.agenda = agenda::Period::Sprint(s.sprint_id)
-                                    }
-                                    _ => (),
-                                }
-                            } else {
-                                self.error = receipt.error.clone();
-                                self.conflict = op.request.expected_revision
-                                    != loaded.plan.revision_for(&op.request.change);
-                            }
-                            self.queue = Some(InFlight::Settling(worker.schedule(move |work| {
-                                work.confirm_plan(&op, &receipt)?;
-                                Ok(loaded)
-                            })));
-                            return;
-                        }
-                    } else {
-                        self.retry = Some(op.operation_id);
-                    }
+        };
+        if let Some((op, answer)) = response.answer {
+            self.retry = None;
+            match answer {
+                Some(receipt)
+                    if receipt.product_id == op.product_id
+                        && receipt.operation_id == op.operation_id =>
+                {
+                    self.awaiting = Some(Box::new((op, receipt)));
                 }
-                self.pending = loaded.pending;
-                self.loaded = Some(loaded.plan);
+                Some(_) => {
+                    self.unavailable("回條目標不符，請核對原操作。".into());
+                    return;
+                }
+                None => self.retry = Some(op.operation_id),
             }
         }
+        let mut snapshot = match response.snapshot {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                self.unavailable(error.to_string());
+                return;
+            }
+        };
+        if let Some(saved) = self.awaiting.as_deref()
+            && snapshot.plan.revision_for(&saved.0.request.change) < saved.1.revision
+        {
+            self.unavailable("讀到的修訂早於回條，已保留待確認操作。".into());
+            return;
+        }
+        if let Some(saved) = self.awaiting.take() {
+            let (op, receipt) = *saved;
+            snapshot.pending.retain(|p| *p != op);
+            if receipt.accepted {
+                self.form = None;
+                match &op.request.change {
+                    Change::Create(c) => self.reveal(c.item_id),
+                    Change::CreateStoryWithParents { item_id, .. } => self.reveal(*item_id),
+                    Change::CreateSprint(s) => self.agenda = agenda::Period::Sprint(s.sprint_id),
+                    _ => (),
+                }
+            } else {
+                self.error = receipt.error.clone();
+                self.conflict =
+                    op.request.expected_revision != snapshot.plan.revision_for(&op.request.change);
+            }
+            self.queue = Some(InFlight::Settling(worker.schedule(move |work| {
+                work.confirm_plan(&op, &receipt)?;
+                Ok(Loaded {
+                    snapshot: Ok(snapshot),
+                    answer: None,
+                })
+            })));
+            return;
+        }
+        self.pending = snapshot.pending;
+        self.loaded = Some(snapshot.plan);
     }
+
+    fn unavailable(&mut self, message: String) {
+        // Keep the draft and the original decision. Only allow a read until
+        // both durable state and the operation journal can be inspected.
+        self.error = Some(message);
+        self.loaded = None;
+    }
+
     pub fn show(&mut self, ui: &mut Ui, id: Uuid, worker: &Worker) {
         if self.product != Some(id) {
             *self = Self {
@@ -206,7 +240,27 @@ impl Pane {
             ui.colored_label(Color32::DARK_RED, e);
         }
         let Some(plan) = self.loaded.take() else {
-            if ui.button("重讀待辦").clicked() {
+            let mut reload = "重讀待辦";
+            if let Some(saved) = self.awaiting.as_deref() {
+                let (op, receipt) = saved;
+                if receipt.accepted {
+                    let description = if op.request.change.is_calendar() {
+                        reload = "重新讀取排程";
+                        "排程已儲存 · 行事曆修訂"
+                    } else {
+                        "待辦已儲存 · 待辦修訂"
+                    };
+                    crate::views::announce(
+                        ui,
+                        &format!("{description} {}", receipt.revision),
+                        false,
+                    );
+                    ui.label("尚未讀到這次更新。重新讀取不會再次送出。");
+                } else if let Some(message) = &receipt.error {
+                    crate::views::announce(ui, message, true);
+                }
+            }
+            if ui.button(reload).clicked() {
                 self.start(worker, id, Job::Read)
             }
             return;
@@ -248,25 +302,9 @@ impl Pane {
                     };
                 });
             if let Some(form) = &mut self.form {
-                let mut cancel = false;
-                eframe::egui::Modal::new("edit-planning".into()).show(ui.ctx(), |ui| {
-                    ui.set_width(450f32.min(ui.ctx().content_rect().width() - 40.));
-                    ScrollArea::vertical()
-                        .max_height(ui.ctx().content_rect().height() - 80.)
-                        .show(ui, |ui| {
-                            if let Some(e) = &self.error {
-                                ui.colored_label(Color32::DARK_RED, e);
-                            }
-                            if self.conflict {
-                                if ui.button("已核對最新修訂，保留輸入").clicked() {
-                                    self.conflict = false;
-                                }
-                            } else if let Some(c) = form.show(ui, &plan) {
-                                command = Some(c)
-                            }
-                            cancel = ui.button("取消").clicked();
-                        });
-                });
+                let (submitted, cancel) =
+                    form.dialog(ui, &plan, self.error.as_deref(), &mut self.conflict);
+                command = submitted;
                 if cancel {
                     self.form = None;
                     self.error = None;

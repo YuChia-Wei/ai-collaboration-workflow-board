@@ -5,7 +5,7 @@ use board_composition::{
 };
 use board_desktop::workspace::Workspace;
 use eframe::egui::{
-    Event,
+    self, Event,
     accesskit::{Action, ActionRequest, Node, NodeId, Role},
 };
 use std::{
@@ -69,7 +69,7 @@ pub trait Controls {
         });
         self.act(target, Action::Click)
     }
-    fn input(&mut self, label: &str, content: &str) {
+    fn field(&mut self, label: &str) -> NodeId {
         self.locate(label, |n| {
             n.role() == Role::Label && Self::name(n).starts_with(label)
         });
@@ -86,9 +86,34 @@ pub trait Controls {
             .min_by_key(|(_, caption)| caption.len())
             .unwrap_or_else(|| panic!("unlabelled {label}"))
             .0;
-        self.act(*target, Action::Focus);
+        *target
+    }
+    fn input(&mut self, label: &str, content: &str) {
+        let target = self.field(label);
+        self.act(target, Action::Focus);
         self.frame(vec![Event::Text(content.into())]);
         self.frame(vec![]);
+    }
+    fn keypress(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            }]);
+        }
+        self.frame(vec![]);
+    }
+    fn replace(&mut self, label: &str, content: &str) {
+        let field = self.field(label);
+        self.act(field, Action::Focus);
+        self.keypress(egui::Key::A, egui::Modifiers::COMMAND);
+        self.frame(vec![Event::Text(content.into())]);
+        self.frame(vec![]);
+        let node = &self.nodes().iter().find(|(id, _)| *id == field).unwrap().1;
+        assert_eq!(node.value(), Some(content));
     }
     fn search(&mut self, label: &str, content: &str) {
         let input = self.locate(label, |n| n.role() == Role::SearchInput);
@@ -105,7 +130,7 @@ pub trait Controls {
     }
 }
 
-pub fn fixture() -> (tempfile::TempDir, Workspace, Uuid) {
+pub fn empty_product() -> (tempfile::TempDir, Workspace, Uuid) {
     let dir = tempfile::tempdir().unwrap();
     let work = Workspace::open(dir.path()).unwrap();
     let id = Uuid::new_v4();
@@ -122,6 +147,11 @@ pub fn fixture() -> (tempfile::TempDir, Workspace, Uuid) {
         .unwrap()
         .accepted
     );
+    (dir, work, id)
+}
+
+pub fn fixture() -> (tempfile::TempDir, Workspace, Uuid) {
+    let (dir, work, id) = empty_product();
     let card = backlog::Operation {
         product_id: id,
         operation_id: Uuid::new_v4(),
@@ -324,4 +354,93 @@ pub fn check_sources(path: &Path, id: Uuid) {
     let work = Workspace::open(path).unwrap();
     assert_eq!(work.versions(id).unwrap().len(), 2);
     assert!(work.intents(id).unwrap().is_empty());
+}
+
+pub fn linked_bug<C: Controls>(ui: &mut C) {
+    ui.click("連同上層新增 Story");
+    ui.input("新 Epic 名稱", "線上預約");
+    ui.input("新 Feature 名稱", "挑選時段");
+    ui.input("Story 標題", "看到可約時段");
+    ui.click("一次建立階層");
+    ui.sees("清單 3 / 3 張");
+    let kind = ui.locate("Epic", |n| n.role() == Role::ComboBox);
+    ui.act(kind, Action::Click);
+    ui.click("Bug");
+    ui.click("新增卡片");
+    ui.sees("新增 Bug");
+    ui.input("標題", "週日可預約");
+    ui.input("預期行為", "週日停診");
+    ui.input("實際行為", "可選取週日");
+    let link = ui.field("關聯 Story");
+    ui.act(link, Action::Click);
+    ui.click("看到可約時段 · ");
+    ui.click("儲存卡片");
+    ui.sees("關聯 Story　看到可約時段");
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "年度 08");
+    ui.replace("建立期數", "2");
+    ui.replace("開始日期", "2027-01-10");
+    ui.click("週三");
+    ui.click("1 週");
+    ui.sees("年度 08 · 2027-01-13 – 2027-01-19");
+    ui.sees("年度 09 · 2027-01-20 – 2027-01-26");
+    ui.sees("產品預設維持 2 週，週一開始");
+    ui.sees("建議開始日 2027-02-01");
+    ui.click("儲存排期");
+    ui.sees("行事曆 1");
+    ui.click("尚未排期 · 4 張卡");
+    ui.click("週日可預約");
+    ui.click("排入 年度 09");
+    ui.sees("待辦 3");
+    ui.sees("已排入 年度 09");
+    ui.click("Sprint 排程");
+    ui.click("新增 Sprint");
+    ui.input("名稱", "不應新增");
+    ui.replace("開始日期", "2027-01-20");
+    ui.sees("與「年度 09」重疊");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| C::name(n) == "儲存排期" && !n.is_disabled())
+    );
+    ui.click("取消");
+    ui.sees("尚未排期 · 3 張卡");
+    let period = ui.locate("年度 09", |n| {
+        n.role() == Role::Button && C::name(n) == "年度 09"
+    });
+    ui.act(period, Action::Click);
+    ui.sees("週日可預約");
+    ui.sees("1 張卡");
+}
+
+pub fn check_bug(path: &Path, id: Uuid) {
+    let work = Workspace::open(path).unwrap();
+    let plan = work.plan(id).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    assert_eq!(plan.calendar.calendar_revision, 1);
+    assert_eq!(plan.calendar.sprint_settings, backlog::Settings::default());
+    assert_eq!(plan.calendar.sprints.len(), 2);
+    assert_eq!(plan.calendar.sprints[1].name, "年度 09");
+    assert_eq!(
+        plan.calendar.sprints[1].start_date.to_string(),
+        "2027-01-20"
+    );
+    assert_eq!(plan.calendar.sprints[1].end_date.to_string(), "2027-01-26");
+    assert_eq!(plan.backlog.revision, 3);
+    let [epic, feature, story, bug] = plan.backlog.items.as_slice() else {
+        panic!("expected four cards")
+    };
+    assert_eq!(epic.title, "線上預約");
+    assert_eq!(feature.parent_id, Some(epic.id));
+    assert_eq!(story.parent_id, Some(feature.id));
+    assert_eq!(bug.related_story_id, Some(story.id));
+    assert_eq!(bug.expected_behavior, "週日停診");
+    assert_eq!(bug.actual_behavior, "可選取週日");
+    assert!(bug.parent_id.is_none());
+    assert_eq!(bug.sprint_id, Some(plan.calendar.sprints[1].id));
+    for item in [epic, feature, story] {
+        assert!(item.sprint_id.is_none());
+        assert_eq!(item.history.len(), 1);
+    }
 }

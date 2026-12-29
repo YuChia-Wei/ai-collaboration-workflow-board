@@ -241,3 +241,105 @@ fn planning_snapshot_keeps_absent_invalid_and_unrelated_rows_distinct() {
         }
     }
 }
+
+#[test]
+fn calendar_preview_matches_the_saved_periods_and_a_racing_writer_invalidates_the_draft() {
+    use board_composition::product_backlog::{Calendar, Fault, Settings};
+
+    let dir = tempfile::tempdir().unwrap();
+    let board = Board::web(&dir.path().join("db")).unwrap();
+    let product = given_product(&board);
+    let before = board.backlog().get(product).unwrap();
+    let first = Uuid::new_v4();
+    let second = Uuid::new_v4();
+    let proposed = operation(
+        product,
+        0,
+        "createSprint",
+        json!({
+            "sprintId":first, "name":"年末整理","startDate":"2026-12-28",
+            "following":[{"sprintId":second,"name":"新年驗收"}]
+        }),
+    );
+    let preview = before.calendar.preview(&proposed.request.change).unwrap();
+    assert_eq!(preview.calendar_revision, 1);
+    assert_eq!(preview.sprints[0].end_date.to_string(), "2027-01-10");
+    assert_eq!(preview.sprints[1].end_date.to_string(), "2027-01-24");
+    assert_eq!(
+        preview
+            .suggested_start(preview.sprints[0].end_date)
+            .unwrap()
+            .to_string(),
+        "2027-01-25"
+    );
+    assert_eq!(before.calendar, Calendar::default());
+    assert!(
+        board
+            .backlog()
+            .receipt(product, proposed.operation_id)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(board.backlog().get(product).unwrap(), before);
+    assert!(board.plan(&proposed).unwrap().accepted);
+    let stored = board.backlog().get(product).unwrap();
+    assert_eq!(preview, stored.calendar);
+    let weeks = Settings {
+        duration_weeks: 1,
+        start_weekday: 3,
+    };
+    let start = weeks.aligned_start(preview.sprints[0].end_date).unwrap();
+    assert_eq!(start.to_string(), "2027-01-13");
+    let moved = operation(
+        product,
+        1,
+        "rescheduleSprint",
+        json!({
+            "sprintId":first,"startDate":start,"startWeekday":3,"durationWeeks":1,"includeFollowing":true
+        }),
+    );
+    let changed = preview.preview(&moved.request.change).unwrap();
+    assert_eq!(changed.sprint_settings, weeks);
+    assert_eq!(changed.sprints[0].settings(), weeks);
+    assert_eq!(changed.sprints[0].end_date.to_string(), "2027-01-19");
+    assert_eq!(changed.sprints[1].id, second);
+    assert_eq!(changed.sprints[1].end_date.to_string(), "2027-01-26");
+
+    let overlap = operation(
+        product,
+        1,
+        "createSprint",
+        json!({
+            "sprintId":Uuid::new_v4(), "name":"衝突","startDate":"2027-01-06",
+            "startWeekday":3,"durationWeeks":1,"saveAsDefault":true
+        }),
+    );
+    assert_eq!(
+        preview.preview(&overlap.request.change),
+        Err(Fault::SprintConflict(first, "Sprint 日期重疊。"))
+    );
+    let refused = board.plan(&overlap).unwrap();
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.error.as_deref(), Some("Sprint 日期重疊。"));
+    then_replay(&board, &overlap, &refused, &stored);
+    let competing = operation(
+        product,
+        1,
+        "createSprint",
+        json!({
+            "sprintId":Uuid::new_v4(),"name":"追加","startDate":"2027-01-25"
+        }),
+    );
+    assert!(board.plan(&competing).unwrap().accepted);
+    let stale = board.plan(&moved).unwrap();
+    assert_eq!(stale.status, 409);
+    assert_eq!(
+        stale.error.as_deref(),
+        Some("Sprint 行事曆已更新，請重新讀取。")
+    );
+    let final_plan = board.backlog().get(product).unwrap();
+    assert_eq!(final_plan.calendar.sprint_settings, Settings::default());
+    assert_eq!(&final_plan.calendar.sprints[..2], &preview.sprints);
+    assert_eq!(final_plan.backlog, before.backlog);
+    then_replay(&board, &moved, &stale, &final_plan);
+}

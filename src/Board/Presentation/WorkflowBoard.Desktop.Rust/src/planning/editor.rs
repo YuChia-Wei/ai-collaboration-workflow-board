@@ -1,9 +1,6 @@
 use crate::views::{primary, tag};
-use board_composition::product_backlog::{
-    Change, Create, Edit, Following, Item, Plan, Reschedule, Schedule, Settings, Sprint,
-    parent_kind,
-};
-use eframe::egui::{ComboBox, Slider, TextEdit, Ui};
+use board_composition::product_backlog::{Change, Create, Edit, Item, Plan, Settings, parent_kind};
+use eframe::egui::{self, ComboBox, ScrollArea, TextEdit, Ui};
 use uuid::Uuid;
 
 pub(super) enum Form {
@@ -21,14 +18,7 @@ pub(super) enum Form {
         edit: bool,
     },
     Settings(Settings),
-    Dates {
-        settings: Settings,
-        id: Option<Uuid>,
-        name: String,
-        start: String,
-        apply: bool,
-        following: String,
-    },
+    Dates(Box<super::dates::Dates>),
     Step {
         item: Uuid,
         target: String,
@@ -69,11 +59,6 @@ fn select(
             }
         });
 }
-fn settings_form(ui: &mut Ui, settings: &mut Settings) {
-    ui.add(Slider::new(&mut settings.duration_weeks, 1..=4).text("週數"));
-    ui.add(Slider::new(&mut settings.start_weekday, 1..=7).text("起始星期（週一為 1）"));
-}
-
 impl Form {
     pub fn hierarchy() -> Self {
         Self::Hierarchy {
@@ -85,22 +70,6 @@ impl Form {
             sprint: None,
         }
     }
-    pub fn schedule(mut settings: Settings, s: Option<&Sprint>) -> Self {
-        if let Some(s) = s {
-            use chrono::Datelike;
-            settings.duration_weeks = ((s.end_date - s.start_date).num_days() + 1) as i32 / 7;
-            settings.start_weekday = s.start_date.weekday().number_from_monday() as i32;
-        }
-        Self::Dates {
-            settings,
-            id: s.map(|s| s.id),
-            start: s.map(|s| s.start_date.to_string()).unwrap_or_default(),
-            name: s.map(|s| s.name.clone()).unwrap_or_default(),
-            apply: false,
-            following: String::new(),
-        }
-    }
-
     pub fn create(kind: &str, parent_id: Option<Uuid>) -> Self {
         Self::Card {
             data: Create {
@@ -137,7 +106,58 @@ impl Form {
             original: None,
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
+    pub fn dialog(
+        &mut self,
+        ui: &Ui,
+        plan: &Plan,
+        error: Option<&str>,
+        conflict: &mut bool,
+    ) -> (Option<Change>, bool) {
+        let schedule = matches!(self, Self::Dates(_));
+        let mut submit = None;
+        let mut cancel = false;
+        egui::Modal::new("edit-planning".into())
+            .frame(egui::Frame::popup(ui.style()).inner_margin(16))
+            .show(ui.ctx(), |ui| {
+                let space = ui.ctx().content_rect().size();
+                let width = if schedule { 564f32 } else { 450f32 };
+                ui.set_width(width.min(space.x - 56.).max(120.));
+                ui.set_max_height(space.y - 52.);
+                // Keep both actions reachable when a preview gets taller, the
+                // keyboard focus scrolls a field, or the user zooms in.
+                let draft = ScrollArea::vertical()
+                    .max_height((space.y - 112.).clamp(78., 568.))
+                    .auto_shrink([true, !schedule])
+                    .show(ui, |ui| {
+                        if let Some(e) = error {
+                            crate::views::announce(ui, e, true);
+                        }
+                        if *conflict {
+                            if ui.button("已核對最新修訂，保留輸入").clicked() {
+                                *conflict = false;
+                            }
+                            None
+                        } else {
+                            self.contents(ui, plan)
+                        }
+                    })
+                    .inner;
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if !schedule
+                        || ui
+                            .add_enabled(draft.is_some(), primary("儲存排期"))
+                            .clicked()
+                    {
+                        submit = draft
+                    }
+                    cancel = ui.button("取消").clicked();
+                });
+            });
+        (submit, cancel)
+    }
+
+    fn contents(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
         let cards = |kind: &str| {
             plan.backlog
                 .items
@@ -244,70 +264,12 @@ impl Form {
             }
             Self::Settings(settings) => {
                 ui.heading("預設週期");
-                settings_form(ui, settings);
+                super::dates::settings_form(ui, settings);
                 ui.add(primary("更新週期"))
                     .clicked()
                     .then_some(Change::ConfigureSprints(*settings))
             }
-            Self::Dates {
-                settings,
-                id,
-                name,
-                start,
-                apply,
-                following,
-            } => {
-                ui.heading("Sprint 排期");
-                if id.is_none() {
-                    text(ui, "名稱", name)
-                } else {
-                    ui.label(name.as_str());
-                }
-                text(ui, "開始日期（YYYY-MM-DD）", start);
-                settings_form(ui, settings);
-                ui.checkbox(
-                    apply,
-                    if id.is_none() {
-                        "設為產品預設週期"
-                    } else {
-                        "一併調整後續各期並更新預設"
-                    },
-                );
-                if id.is_none() {
-                    text(ui, "後續各期名稱（逗號分隔，可留空）", following)
-                }
-                let Ok(start_date) = start.parse() else {
-                    tag(ui, "請輸入有效日期。");
-                    return None;
-                };
-                ui.add(primary("儲存排期")).clicked().then(|| match id {
-                    Some(id) => Change::RescheduleSprint(Reschedule {
-                        sprint_id: *id,
-                        start_date,
-                        duration_weeks: settings.duration_weeks,
-                        start_weekday: settings.start_weekday,
-                        include_following: *apply,
-                    }),
-                    None => Change::CreateSprint(Schedule {
-                        sprint_id: Uuid::new_v4(),
-                        name: name.clone(),
-                        start_date,
-                        duration_weeks: Some(settings.duration_weeks),
-                        start_weekday: Some(settings.start_weekday),
-                        save_as_default: *apply,
-                        following: following
-                            .split([',', '，'])
-                            .filter(|s| !s.trim().is_empty())
-                            .map(|name| {
-                                Some(Following {
-                                    sprint_id: Uuid::new_v4(),
-                                    name: name.trim().into(),
-                                })
-                            })
-                            .collect(),
-                    }),
-                })
-            }
+            Self::Dates(form) => form.proposal(ui, &plan.calendar),
             Self::Step {
                 item,
                 target,

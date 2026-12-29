@@ -1,10 +1,12 @@
 use super::{
-    Decision,
-    Fault::{Conflict, Invalid, Missing},
+    Change, Decision,
+    Fault::{Conflict, Invalid, Missing, SprintConflict},
 };
 use chrono::{Datelike, Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+pub const MAX_SPRINTS_PER_BATCH: usize = 52;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -27,6 +29,15 @@ impl Settings {
         }
         Ok(self)
     }
+    /// The chosen weekday on or after a local calendar date. Do not apply a
+    /// time zone offset or wrap into the next year after 9999.
+    pub fn aligned_start(self, from: NaiveDate) -> Option<NaiveDate> {
+        self.validate().ok()?;
+        let offset =
+            (self.start_weekday - from.weekday().number_from_monday() as i32).rem_euclid(7);
+        from.checked_add_days(Days::new(offset as u64))
+            .filter(|date| (1..=9999).contains(&date.year()))
+    }
     fn end(self, start: NaiveDate) -> Decision<NaiveDate> {
         self.validate()?;
         if start.weekday().number_from_monday() != self.start_weekday as u32 {
@@ -48,7 +59,14 @@ pub struct Sprint {
     pub end_date: NaiveDate,
 }
 impl Sprint {
-    fn next(&self) -> Decision<NaiveDate> {
+    pub fn settings(&self) -> Settings {
+        Settings {
+            duration_weeks: ((self.end_date - self.start_date).num_days() + 1) as i32 / 7,
+            start_weekday: self.start_date.weekday().number_from_monday() as i32,
+        }
+    }
+
+    pub fn next(&self) -> Decision<NaiveDate> {
         self.end_date
             .succ_opt()
             .filter(|d| d.year() <= 9999)
@@ -96,6 +114,36 @@ pub struct Reschedule {
 }
 
 impl Calendar {
+    /// Evaluate only the calendar. A preview cannot change a card, a revision
+    /// in storage or an operation receipt. Commit still checks its own snapshot.
+    pub fn preview(&self, change: &Change) -> Decision<Self> {
+        let mut candidate = self.clone();
+        candidate.update(change)?;
+        Ok(candidate)
+    }
+
+    pub fn suggested_start(&self, earliest: NaiveDate) -> Option<NaiveDate> {
+        let first = match self.sprints.last() {
+            Some(last) if last.end_date >= earliest => last.next().ok()?,
+            _ => earliest,
+        };
+        self.sprint_settings.aligned_start(first)
+    }
+
+    pub(super) fn update(&mut self, change: &Change) -> Decision<()> {
+        let revision = self
+            .calendar_revision
+            .checked_add(1)
+            .ok_or(Invalid("無效修訂。"))?;
+        match change {
+            Change::ConfigureSprints(settings) => self.sprint_settings = settings.validate()?,
+            Change::CreateSprint(c) => self.schedule(c)?,
+            Change::RescheduleSprint(c) => self.reschedule(c)?,
+            _ => return Err(Invalid("請提供 Sprint 排程操作。")),
+        }
+        self.calendar_revision = revision;
+        Ok(())
+    }
     pub(super) fn assign(&self, id: Option<Uuid>) -> Decision<Option<Uuid>> {
         match id {
             Some(id) if !self.sprints.iter().any(|s| s.id == id) => {
@@ -104,11 +152,7 @@ impl Calendar {
             _ => Ok(id),
         }
     }
-    pub(super) fn configure(&mut self, settings: Settings) -> Decision<()> {
-        self.sprint_settings = settings.validate()?;
-        Ok(())
-    }
-    pub(super) fn schedule(&mut self, c: &Schedule) -> Decision<()> {
+    fn schedule(&mut self, c: &Schedule) -> Decision<()> {
         let settings = match (c.duration_weeks, c.start_weekday) {
             (Some(duration_weeks), Some(start_weekday)) => Settings {
                 duration_weeks,
@@ -122,7 +166,7 @@ impl Calendar {
                 ));
             }
         };
-        if c.following.len() > 51 {
+        if c.following.len() >= MAX_SPRINTS_PER_BATCH {
             return Err(Invalid("一次最多建立 52 期 Sprint。"));
         }
         let entries = std::iter::once(Some((c.sprint_id, &c.name))).chain(
@@ -146,12 +190,12 @@ impl Calendar {
             if self.sprints.iter().any(|s| s.id == id) {
                 return Err(Conflict("Sprint 識別碼已使用。"));
             }
-            if self
+            if let Some(period) = self
                 .sprints
                 .iter()
-                .any(|s| s.start_date <= end_date && start_date <= s.end_date)
+                .find(|s| s.start_date <= end_date && start_date <= s.end_date)
             {
-                return Err(Conflict("Sprint 日期重疊。"));
+                return Err(SprintConflict(period.id, "Sprint 日期重疊。"));
             }
             self.sprints.push(Sprint {
                 id,
@@ -166,7 +210,7 @@ impl Calendar {
         }
         Ok(())
     }
-    pub(super) fn reschedule(&mut self, c: &Reschedule) -> Decision<()> {
+    fn reschedule(&mut self, c: &Reschedule) -> Decision<()> {
         if c.sprint_id.is_nil() {
             return Err(Invalid("Sprint 需要識別碼。"));
         }
@@ -181,7 +225,10 @@ impl Calendar {
         }
         .validate()?;
         if first > 0 && c.start_date <= self.sprints[first - 1].end_date {
-            return Err(Conflict("開始日期必須晚於前一期的結束日。"));
+            return Err(SprintConflict(
+                self.sprints[first - 1].id,
+                "開始日期必須晚於前一期的結束日。",
+            ));
         }
         let last = if c.include_following {
             self.sprints.len() - 1
@@ -197,12 +244,11 @@ impl Calendar {
             sprint.start_date = start;
             sprint.end_date = settings.end(start)?;
         }
-        if self
-            .sprints
-            .get(last + 1)
-            .is_some_and(|s| s.start_date <= self.sprints[last].end_date)
+        if let Some(next) = self.sprints.get(last + 1)
+            && next.start_date <= self.sprints[last].end_date
         {
-            return Err(Conflict(
+            return Err(SprintConflict(
+                next.id,
                 "結束日期必須早於下一期的開始日，或選擇一併調整後續各期。",
             ));
         }
@@ -210,5 +256,74 @@ impl Calendar {
             self.sprint_settings = settings
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn batch(start: &str, count: u128) -> Change {
+        let start_date: NaiveDate = start.parse().unwrap();
+        Change::CreateSprint(Schedule {
+            sprint_id: Uuid::from_u128(1),
+            name: "年度 08".into(),
+            start_date,
+            duration_weeks: Some(1),
+            start_weekday: Some(start_date.weekday().number_from_monday() as i32),
+            save_as_default: true,
+            following: (2..=count)
+                .map(|n| {
+                    Some(Following {
+                        sprint_id: Uuid::from_u128(n),
+                        name: format!("年度 {:02}", 7 + n),
+                    })
+                })
+                .collect(),
+        })
+    }
+
+    #[test]
+    fn the_entire_batch_fits_or_no_period_and_no_defaults_change() {
+        let original = Calendar::default();
+        let last = original.preview(&batch("2027-01-13", 52)).unwrap();
+        assert_eq!(last.calendar_revision, 1);
+        assert_eq!(last.sprints.len(), 52);
+        assert_eq!(last.sprints[51].end_date.to_string(), "2028-01-11");
+        assert_eq!(last.sprint_settings.start_weekday, 3);
+        assert!(original.preview(&batch("2027-01-13", 53)).is_err());
+        assert!(original.preview(&batch("9999-12-25", 2)).is_err());
+        let terminal = original.preview(&batch("9999-12-25", 1)).unwrap();
+        assert!(
+            terminal
+                .suggested_start("9999-12-30".parse().unwrap())
+                .is_none()
+        );
+        assert_eq!(original, Calendar::default());
+    }
+    #[test]
+    fn moving_one_period_identifies_the_blocking_neighbour_on_either_side() {
+        let before = Calendar::default()
+            .preview(&batch("2027-01-13", 3))
+            .unwrap();
+        let move_to = |start: &str| {
+            Change::RescheduleSprint(Reschedule {
+                sprint_id: Uuid::from_u128(2),
+                start_date: start.parse().unwrap(),
+                duration_weeks: 1,
+                start_weekday: 3,
+                include_following: false,
+            })
+        };
+        for (start, conflict) in [("2027-01-13", 1), ("2027-01-27", 3)] {
+            assert!(
+                matches!(before.preview(&move_to(start)),Err(SprintConflict(id,_)) if id==Uuid::from_u128(conflict))
+            );
+        }
+        let mut maxed = before;
+        maxed.calendar_revision = i32::MAX;
+        assert_eq!(
+            maxed.preview(&move_to("2027-01-20")),
+            Err(Invalid("無效修訂。"))
+        );
     }
 }

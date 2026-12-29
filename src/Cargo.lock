@@ -643,6 +643,7 @@ dependencies = [
  "eframe",
  "raw-window-handle",
  "rfd",
+ "rusqlite",
  "serde",
  "serde_json",
  "subtle",
