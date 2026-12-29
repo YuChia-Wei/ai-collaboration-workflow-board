@@ -7,19 +7,11 @@ publish = false
 [dependencies]
 board-composition.workspace = true
 board-desktop.workspace = true
+board-performance.workspace = true
 uuid.workspace = true
 serde_json.workspace = true
 
 eframe = { workspace = true, optional = true }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-libc.workspace = true
-
-[dev-dependencies]
-board-performance.workspace = true
 
 [features]
 window = ["board-desktop/gui", "dep:eframe"]

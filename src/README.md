@@ -294,7 +294,7 @@ cargo build --locked --release -p board-performance --example api-allocations
 node Tests/Performance/compare-memory.mjs --api ./target/release/examples/api-allocations
 ```
 
-已有 .NET Release 建置時加 `--dotnet --rounds 4` 交錯比較。另加 `--gateway` 使用已建置的 React 和 YARP，分程序保留計數。將配對輸出的 JSON 交給 `node Tests/Performance/pairs.mjs <file>`。這項觀測會改變執行成本，不取其延遲數字。
+加 `--retention` 會在每次配置測量結束後重新啟動程序，使用另一份空白資料庫建立相同資料，完成 2,000 次唯讀操作及 14,000 個 HTTP 回覆。檢查 `runs[].retention` 的基準與十個檢查點。已有 .NET Release 建置時加 `--dotnet --rounds 4` 交錯比較。另加 `--gateway` 使用已建置的 React 和 YARP，分程序保留計數。將配對輸出的 JSON 交給 `node Tests/Performance/pairs.mjs <file>`。這項觀測會改變執行成本，不取其延遲數字。
 
 下方為原有 .NET 探針量測。
 

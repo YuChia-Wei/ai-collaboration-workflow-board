@@ -52,7 +52,7 @@ jobs:
       - name: Verify HTTP allocation instrumentation with the same workloads
         run: |
           cargo build --release --locked -p board-performance --example api-allocations
-          node Tests/Performance/compare-memory.mjs --api "$PWD/target/release/examples/api-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-memory.json"
+          node Tests/Performance/compare-memory.mjs --retention --api "$PWD/target/release/examples/api-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-memory.json"
 
   desktop:
     name: Desktop on ${{ matrix.os }}

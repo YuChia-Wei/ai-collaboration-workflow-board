@@ -1,6 +1,8 @@
 //! Test-only system allocator and SQLite counters. The host executable
 //! opts in explicitly with `#[global_allocator]`. A window covers *all*
 //! threads, including the host and communication with the test client.
+mod process;
+pub use process::{descriptors, footprint};
 use rusqlite::ffi;
 use serde_json::{Value, json};
 pub use stats_alloc::Stats;

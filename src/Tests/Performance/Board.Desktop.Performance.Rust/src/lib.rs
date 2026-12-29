@@ -5,8 +5,7 @@ pub mod workspace;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-mod process;
-pub use process::footprint;
+pub use board_performance::footprint;
 
 pub const WARMUP: i32 = 5;
 pub const SAMPLES: i32 = 50;

@@ -2,6 +2,18 @@
 //! launcher's footprint or a guessed value for a missing platform counter.
 use serde_json::{Value, json};
 
+pub fn descriptors() -> Option<usize> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    // Exclude the directory descriptor opened for this enumeration.
+    let open = std::fs::read_dir("/proc/self/fd")
+        .expect("descriptor listing")
+        .try_fold(0, |n, entry| entry.map(|_| n + 1))
+        .expect("file descriptor");
+    Some(open - 1)
+}
+
 #[cfg(target_os = "linux")]
 pub fn footprint() -> Value {
     let status = std::fs::read_to_string("/proc/self/status").expect("Linux process status");

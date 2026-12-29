@@ -144,7 +144,7 @@ PF-02 直接 HTTP 的 Rust 版每次約有 30,308 份新配置和 1,027 次重�
 
 ### 平台程序讀值
 
-[桌面量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/process.rs)只讀自己的程序。Linux 讀 `VmRSS` 與 `VmHWM`，從 KiB 轉 bytes。Windows 用 `GetProcessMemoryInfo`、`GetProcessHandleCount`。macOS 用 `PROC_PIDTASKINFO` 和 `getrusage`，Darwin 的 `ru_maxrss` 單位是 bytes。無峰值或控制代碼計數時保留 `null`。每輪都必須有有效的目前用量。原摘要在 JavaScript 中把 `null` 除以 1,048,576 得到 0，已由反例捕捉並修正。舊版 Linux 樣本重算數字不變。
+[桌面與 API 共用的測試計數器](../../src/Tests/Performance/Board.Performance.Rust/src/process.rs)只讀自己的程序。Linux 讀 `VmRSS` 與 `VmHWM`，從 KiB 轉 bytes。Windows 用 `GetProcessMemoryInfo`、`GetProcessHandleCount`。macOS 用 `PROC_PIDTASKINFO` 和 `getrusage`，Darwin 的 `ru_maxrss` 單位是 bytes。無峰值或控制代碼計數時保留 `null`。每輪都必須有有效的目前用量。原摘要在 JavaScript 中把 `null` 除以 1,048,576 得到 0，已由反例捕捉並修正。舊版 Linux 樣本重算數字不變。
 
 Linux 原生通過。Windows GNU x64 在隔離的 Wine 10 中完成配置、2,000 次讀取與 110 次視窗互動。工作集及峰值有讀值，控制代碼數無有效讀值。該輪同時建置其他目標，僅驗證計數介面。macOS arm64 通過交叉檢查，未在該平台執行。各 OS 的記憶體統計與共享頁計價方式不同，應在同一實機、同一作業系統成對比較。
 
@@ -200,8 +200,8 @@ dir="$(mktemp -d "$PWD/target/compare.XXXXXXXX")"
 options=(--scratch "$dir" --rounds 4)
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --large --retention > "$dir/direct-http.json"
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
-node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" > "$dir/direct-allocations.json"
-node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --gateway > "$dir/gateway-allocations.json"
+node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --retention > "$dir/direct-allocations.json"
+node Tests/Performance/compare-memory.mjs --api "$instrumented" --dotnet "${options[@]}" --retention --gateway > "$dir/gateway-allocations.json"
 # 與 Web 驗收使用同一個 BOARD_BROWSER_PATH 或預設 Chromium 通道
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --browser > "$dir/browser.json"
 node Tests/Performance/compare-desktop.mjs --allocations --desktop "$PWD/target/release/examples/desktop-allocations" --reference "$avalonia" "${options[@]}" > "$dir/desktop-allocations.json"

@@ -60,6 +60,71 @@ export function columns({ before, samples, after }, services) {
   return result;
 }
 
+function sameMeter(point, initial, rust) {
+  heap(point, rust);
+  if (rust) assert.deepEqual(point.controls, initial.controls);
+  else {
+    assert.equal(point.runtime, initial.runtime);
+    assert.equal(point.serverGC, initial.serverGC);
+  }
+}
+
+export function verifyReadCounts({ checkpoints }) {
+  assert.equal(checkpoints.length, 10);
+  let bytes = 0;
+  for (const [i, point] of checkpoints.entries()) {
+    assert.equal(point.operations, 200 * (i + 1));
+    assert.equal(point.requests, 1400 * (i + 1));
+    assert.ok(positive(point.bytes) && point.bytes > bytes);
+    bytes = point.bytes;
+  }
+}
+
+function readPoints({ baseline, checkpoints }) {
+  return [baseline, ...checkpoints.map(c => c.services)];
+}
+
+function verifyRetention({ key, retention, services }, names) {
+  verifyReadCounts(retention);
+  assert.deepEqual(Object.keys(retention.services).sort(), names);
+  for (const point of readPoints(retention)) assert.deepEqual(Object.keys(point).sort(), names);
+  for (const name of names) {
+    const rust = isRust(key, name);
+    // This process calibrates itself. The elapsed control time can change
+    // between runs, but the calibration cannot change within one run.
+    const { initial, empty } = retention.services[name];
+    heap(initial, rust);
+    windowReading(empty, rust, true);
+    if (!rust) sameMeter(initial, services[name].initial, false);
+    const samples = readPoints(retention).map(point => point[name]);
+    for (const reading of [initial, ...samples]) {
+      sameMeter(reading, initial, rust);
+      if (!rust) continue;
+      const { platform, fileDescriptors, handles, processPeakBytes, workingSetBytes } = reading;
+      assert.equal(platform, initial.platform);
+      assert.ok(typeof platform === "string" && platform.length);
+      if (["linux", "macos", "windows"].includes(platform)) assert.ok(positive(workingSetBytes));
+      assert.ok(positive(processPeakBytes) || (platform !== "linux" && processPeakBytes === null));
+      assert.ok(platform === "linux" ? positive(fileDescriptors) : fileDescriptors === null);
+      assert.ok(handles === null || (platform === "windows" && positive(handles)));
+    }
+  }
+}
+
+function retainedMemory(runs, service, rust, summarize) {
+  const samples = runs.map(run => readPoints(run.retention).map(point => point[service]));
+  const fields = ["liveBytes", "workingSetBytes"];
+  if (rust) fields.push("sqliteBytes", "sqliteBlocks", "liveBlocks", "fileDescriptors", "processPeakBytes", "handles");
+  return samples[0].map((_, i) => {
+    const current = samples.map(steps => steps[i]);
+    const point = { operations: i * 200, requests: i * 1400 };
+    for (const name of fields) {
+      point[name] = current.every(row => natural(row[name])) ? summarize(current, row => row[name]) : null;
+    }
+    return point;
+  });
+}
+
 export function verifyHttpMemory(run, gateway) {
   const services = gateway ? ["api", "gateway"] : ["api"];
   assert.deepEqual(Object.keys(run.services).sort(), services);
@@ -78,12 +143,7 @@ export function verifyHttpMemory(run, gateway) {
       windowReading(empty, rust, true);
       const result = op[service];
       for (const point of [result.before, result.after]) {
-        heap(point, rust);
-        if (rust) assert.deepEqual(point.controls, initial.controls);
-        else {
-          assert.equal(point.runtime, initial.runtime);
-          assert.equal(point.serverGC, initial.serverGC);
-        }
+        sameMeter(point, initial, rust);
       }
       const fields = rust ? rustFields : managedFields;
       assert.deepEqual(Object.keys(result).sort(), ["before", "after", ...fields].sort());
@@ -96,6 +156,7 @@ export function verifyHttpMemory(run, gateway) {
     }
   }
   assert.equal(responses, 1600);
+  if (run.retention) verifyRetention(run, services);
 }
 
 export function httpMemory(runs, summarize) {
@@ -132,6 +193,7 @@ export function httpMemory(runs, summarize) {
       measurements[name] = op;
     }
     result[service] = { ...info, emptyBytes: summarize(runs, r => r.services[service].empty.allocatedBytes), measurements };
+    if (runs[0].retention) result[service].retention = retainedMemory(runs, service, rust, summarize);
   }
   return result;
 }

@@ -1,7 +1,7 @@
 //! Separate measurement host for the production router. No probe routes,
 //! flags, allocator or diagnostic dependencies are added to board-api.
 use board_api::{Config, router};
-use board_performance::{Counter, Observation, SYSTEM, controls, live};
+use board_performance::{Counter, Observation, SYSTEM, controls, descriptors, footprint, live};
 use serde_json::{Value, json};
 use std::io::{self, Write};
 
@@ -67,8 +67,12 @@ fn observe(control: &Value, input: impl io::BufRead, mut output: impl Write) -> 
             }
             (b'H', None) => {
                 let snapshot = live();
+                let memory = footprint();
                 let result = json!({
                     "liveBytes":snapshot.bytes,"liveBlocks":snapshot.blocks,
+                    "platform":std::env::consts::OS,
+                    "workingSetBytes":memory["workingSetBytes"],"processPeakBytes":memory["processPeakBytes"],
+                    "handles":memory["handles"],"fileDescriptors":descriptors(),
                     "sqliteBytes":snapshot.sqlite_bytes,"sqliteBlocks":snapshot.sqlite_blocks,
                     "configuration":if cfg!(debug_assertions) {"Debug"} else {"Release"},
                     "instrument":"stats_alloc::System","controls":control
@@ -115,6 +119,17 @@ mod tests {
             .collect();
         assert_eq!(rows.len(), 4);
         assert_eq!(rows[0]["instrument"], "stats_alloc::System");
+        assert_eq!(rows[0]["platform"], std::env::consts::OS);
+        if cfg!(any(
+            target_os = "linux",
+            target_os = "windows",
+            target_os = "macos"
+        )) {
+            assert!(rows[0]["workingSetBytes"].as_u64().is_some_and(|n| n > 0));
+        }
+        if cfg!(target_os = "linux") {
+            assert!(rows[0]["fileDescriptors"].as_u64().is_some_and(|n| n > 0));
+        }
         assert_eq!(rows[1], json!({"begun":true}));
         assert!(rows[2]["allocatedBytes"].is_u64());
         assert!(rows[2].get("gen0").is_none());

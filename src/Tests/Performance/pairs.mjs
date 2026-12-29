@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { latency } from "./measurements.mjs";
-import { httpMemory, verifyHttpMemory } from "./allocation-report.mjs";
+import { httpMemory, verifyHttpMemory, verifyReadCounts } from "./allocation-report.mjs";
 
 function median(values) {
   assert.ok(values.length && values.every(Number.isFinite), "Missing or non-numeric observation");
@@ -236,9 +236,15 @@ export function summarizePairs({ mode, runs, profile }) {
     assert.equal(run.round, round, "Missing round");
     assert.equal(run.key, (round % 2 ? keys : keys.toReversed())[i % 2], "Unexpected run order");
     if (httpCounters) {
+      assert.equal(!!run.retention, !!runs[0].retention);
+      if (run.retention && run.key === "api") {
+        const expected = runs.find(r => r.key === "api").retention.services.api.initial.platform;
+        assert.equal(run.retention.services.api.initial.platform, expected);
+      }
       verifyHttpMemory(run, mode === "gateway-allocations");
     } else if (api) {
       assert.equal(!!run.large, !!runs[0].large);
+      if (run.retention) verifyReadCounts(run.retention);
       assert.equal(!!run.retention, !!runs[0].retention);
     } else {
       if (mode === "browser") {

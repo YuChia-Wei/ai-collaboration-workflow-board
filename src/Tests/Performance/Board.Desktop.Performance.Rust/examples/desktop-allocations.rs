@@ -1,6 +1,6 @@
 //! Diagnostics only. This target neither replaces the production allocator
 //! nor supplies latencies to the comparison tool.
-use board_performance::{Counter, Observation, SYSTEM, Stats, controls, live};
+use board_performance::{Counter, Observation, SYSTEM, Stats, controls, descriptors, live};
 use desktop_performance::{
     Result, SAMPLES, TIMEOUT, WARMUP,
     fixture::STANDARD,
@@ -64,17 +64,6 @@ impl Checkpoint {
     fn take() -> Self {
         let stats = live();
         let process = footprint();
-        let descriptors = if cfg!(target_os = "linux") {
-            // Exclude the directory descriptor opened for this enumeration.
-            Some(
-                fs::read_dir("/proc/self/fd")
-                    .expect("descriptor listing")
-                    .count()
-                    - 1,
-            )
-        } else {
-            None
-        };
         Self {
             live_bytes: stats.bytes,
             live_blocks: stats.blocks,
@@ -82,7 +71,7 @@ impl Checkpoint {
             sqlite_blocks: stats.sqlite_blocks,
             working_set: process["workingSetBytes"].as_u64(),
             process_peak: process["processPeakBytes"].as_u64(),
-            descriptors,
+            descriptors: descriptors(),
             handles: process["handles"].as_u64(),
         }
     }

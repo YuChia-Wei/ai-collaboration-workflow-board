@@ -262,3 +262,75 @@ test("rejects missing services, invalid collection windows, changed heap sampler
     assert.throws(() => summarizePairs({ mode: "gateway-allocations", runs, profile }), String(mutate));
   }
 });
+
+function repeatedlyRead(key, round = 1, gateway = true, platform = "linux") {
+  const run = httpAllocationRun(round, key, gateway);
+  const services = structuredClone(run.services);
+  const rust = key === "api";
+  if (rust) {
+    services.api.initial.controls.emptyIntervalNs++;
+    Object.assign(services.api.initial, {
+      platform, fileDescriptors: platform === "linux" ? 14 : null,
+      processPeakBytes: platform === "linux" ? 15000 : null, handles: null,
+    });
+  }
+  const baseline = Object.fromEntries(Object.entries(services).map(([name, s]) => [name, structuredClone(s.initial)]));
+  const checkpoints = Array.from({ length: 10 }, (_, index) => {
+    const current = structuredClone(baseline);
+    const n = index + 1;
+    current.api.liveBytes += n * round;
+    return { operations: 200 * n, requests: 1400 * n, bytes: 10000 * n, services: current };
+  });
+  run.retention = { services, baseline, checkpoints };
+  return run;
+}
+
+test("keeps paired live heaps, SQLite, gateway and unavailable OS readings separate across 14,000 reads", () => {
+  for (const gateway of [false, true]) {
+    const mode = gateway ? "gateway-allocations" : "direct-allocations";
+    const runs = [repeatedlyRead("reference", 1, gateway), repeatedlyRead("api", 1, gateway),
+      repeatedlyRead("api", 2, gateway), repeatedlyRead("reference", 2, gateway)];
+    const result = summarizePairs({ mode, runs, profile });
+    const observations = result.api.api.retention;
+    assert.equal(observations.length, 11);
+    assert.deepEqual(observations[0], {
+      operations: 0, requests: 0, liveBytes: 4567, liveBlocks: 12, workingSetBytes: 10000,
+      processPeakBytes: 15000, fileDescriptors: 14, handles: null, sqliteBytes: 0, sqliteBlocks: 0,
+    });
+    assert.equal(observations[10].liveBytes, 4582);
+    assert.deepEqual(result.reference.api.retention.at(-1), {
+      operations: 2000, requests: 14000, liveBytes: 12360, workingSetBytes: 30000,
+    });
+    if (gateway) assert.equal(result.api.gateway.retention[7].liveBytes, 12345);
+    else assert.equal(result.api.gateway, undefined);
+    const windows = ["reference", "api"].map(key => repeatedlyRead(key, 1, gateway, "windows"));
+    const last = summarizePairs({ mode, runs: windows, profile }).api.api.retention.at(-1);
+    for (const name of ["handles", "fileDescriptors", "processPeakBytes"]) assert.equal(last[name], null);
+  }
+});
+
+test("rejects incomplete repeated reads, changing samplers, unmatched pairs and missing OS counters", () => {
+  for (const mutate of [
+    a => delete a.retention,
+    a => a.retention.checkpoints.pop(),
+    a => a.retention.checkpoints[8].operations--,
+    a => a.retention.checkpoints[1].requests++,
+    a => a.retention.checkpoints[2].bytes = 0,
+    a => delete a.retention.baseline.gateway,
+    a => a.retention.services.api.initial.runtime = "11",
+    a => a.retention.checkpoints[6].services.api.serverGC = false,
+    (a, b) => b.retention.services.api.empty.allocatedBytes = -1,
+    (a, b) => b.retention.checkpoints[4].services.api.controls.emptyIntervalNs++,
+    (a, b) => b.retention.baseline.api.fileDescriptors = null,
+    (a, b) => b.retention.checkpoints[0].services.api.workingSetBytes = null,
+    (a, b) => b.retention.checkpoints[0].services.api.processPeakBytes = 0,
+    (a, b) => b.retention.checkpoints[3].services.api.platform = "darwin",
+    (a, b) => b.retention.checkpoints[7].services.api.sqliteBlocks = null,
+    (a, b) => b.retention.checkpoints[7].services.api.instrument = "other",
+    (a, b) => b.retention.checkpoints[9].services.gateway.liveBytes = 0,
+  ]) {
+    const runs = ["reference", "api"].map(key => repeatedlyRead(key));
+    mutate(...runs);
+    assert.throws(() => summarizePairs({ mode: "gateway-allocations", runs, profile }), String(mutate));
+  }
+});

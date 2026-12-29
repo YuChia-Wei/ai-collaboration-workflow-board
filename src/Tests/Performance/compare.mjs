@@ -8,7 +8,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { launchApi, startBoard } from "../../Tooling/Local/run.mjs";
 import { products, seed } from "./fixture.mjs";
-import { client, measure, profile } from "./http.mjs";
+import { client, measure, profile, repeatReads } from "./http.mjs";
 import { latency, outcome } from "./measurements.mjs";
 import { snapshot } from "./process.mjs";
 import { workloads } from "./workloads.mjs";
@@ -102,31 +102,8 @@ async function timing({ url, headers, send, sample, start, readyMs }) {
   return { readyMs, firstListMs, idle, before, after, durationMs, results, exceeded, reopen };
 }
 
-// Fresh read-only population, with no growing workflow or receipt history between checkpoints.
 async function retention({ url, headers, send, sample }) {
-  const scenarios = workloads(await seed(send), send);
-  const reads = ["home", "search", "delivery", "record"];
-  const counters = { requests: 0, bytes: 0 };
-  const read = client(url, counters, headers);
-  async function visit() {
-    for (const name of reads) {
-      const { run, check, requests = 1 } = scenarios[name];
-      const before = counters.requests;
-      const result = await run(read);
-      assert.equal(counters.requests - before, requests);
-      await check(result);
-    }
-  }
-  for (let i = 0; i < profile.warmups; i++) await visit();
-  counters.requests = counters.bytes = 0;
-  const baseline = sample();
-  const checkpoints = [];
-  for (let batch = 1; batch <= 10; batch++) {
-    for (let i = 0; i < profile.samples; i++) await visit();
-    checkpoints.push({ operations: batch * profile.samples * reads.length, ...counters, services: sample() });
-  }
-  assert.equal(counters.requests, 14000);
-  return { baseline, checkpoints };
+  return repeatReads(url, workloads(await seed(send), send), sample, headers);
 }
 
 async function largeBacklog({ url, headers, send, sample }) {
