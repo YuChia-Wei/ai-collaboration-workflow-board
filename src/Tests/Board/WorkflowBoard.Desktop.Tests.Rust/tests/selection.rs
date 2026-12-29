@@ -100,7 +100,7 @@ fn dt_07_pinned_selection_after_lost_confirmation_and_later_observation() {
         "service_contract_version":"framework-board/1","workflow_id":workflow,"operation_id":operation,
         "type":"create_workflow","expected_revision":0,
         "payload":{"title":"人工盤點","goal":d["goal"],"authorized_scope":"院方","workflow_kind":"audit",
-            "owner_skill":"ops","next_step":"核對公告","next_owner":"ops"}}),
+            "owner_skill":"ops","next_step":"核對公告","next_owner":"ops"}}).into(),
     };
     let personal = apply(&work, &human);
     let original_record = work

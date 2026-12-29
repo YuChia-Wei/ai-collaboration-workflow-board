@@ -214,11 +214,11 @@ fn find(
     cursor: Option<&Value>,
     cursors: &impl Cursors,
 ) -> Result<Value> {
-    let text = string(&p["q"]).to_lowercase();
+    let text = board_wire::OrdinalQuery::new(string(&p["q"]));
     let limit = index(p, "limit")?;
     let filtered: Vec<_> = states
         .iter()
-        .filter(|w| string(&w["title"]).to_lowercase().contains(&text))
+        .filter(|w| text.matches(string(&w["title"])))
         .map(|w| fields(w, &["workflow_ref", "title", "status", "revision"]))
         .collect();
     let baseline = digest(

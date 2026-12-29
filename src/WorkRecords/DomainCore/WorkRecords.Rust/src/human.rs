@@ -1,7 +1,7 @@
+use super::Value;
 use super::{Command, HUMAN, hex};
 use crate::application::*;
 use board_wire::{Fault, Result, identifier};
-use serde_json::{Value, json};
 
 fn bad(code: &'static str) -> Fault {
     Fault::new(code, "bad_request")
@@ -48,7 +48,9 @@ fn write_metadata(w: &mut Value, p: &Value, create: bool) -> Result<()> {
         let repo = text(&source["repo"]);
         if !repo.is_empty() {
             expect(
-                url::Url::parse(repo).is_ok_and(|u| {
+                repo.trim().split_once("://").is_some_and(|(scheme, host)| {
+                    scheme.eq_ignore_ascii_case("https") && !host.starts_with(['/', '\\'])
+                }) && url::Url::parse(repo).is_ok_and(|u| {
                     u.scheme() == "https"
                         && u.has_host()
                         && u.username().is_empty()
@@ -75,9 +77,9 @@ fn write_metadata(w: &mut Value, p: &Value, create: bool) -> Result<()> {
     merge(w, p)?;
     if create {
         for (k, v) in [
-            ("source", json!({})),
-            ("work_items", json!([])),
-            ("extensions", json!({})),
+            ("source", record!({})),
+            ("work_items", record!([])),
+            ("extensions", record!({})),
         ] {
             if w[k].is_null() {
                 w[k] = v
@@ -112,13 +114,13 @@ fn add(w: &mut Value, p: &Value, at: &str) -> Result<()> {
     )?;
     expect(w["status"] != "completed", "terminal_workflow")?;
     let extensions = if p["extensions"].is_null() {
-        json!({})
+        record!({})
     } else {
         p["extensions"].clone()
     };
-    let task = json!({"id":id,"title":p["title"],"owner_skill":p["owner_skill"],"task_id":id,"workflow_id":w["id"],"schema_version":"1.0",
+    let task = record!({"id":id,"title":&p["title"],"owner_skill":&p["owner_skill"],"task_id":id,"workflow_id":&w["id"],"schema_version":"1.0",
         "status":"pending","order":values(tasks).count()+1,"created_at":at,"updated_at":at,"template_source":"workflow-board/manual-task",
-        "template_version":"1.0","execution_kind":"human","model":null,"reasoning_effort":null,"result_summary":null,"finding_status":"open",
+        "template_version":"1.0","execution_kind":"human","model":Value::Null,"reasoning_effort":Value::Null,"result_summary":Value::Null,"finding_status":"open",
         "evidence_ids":[],"dependencies":rows(&p["dependencies"]),"extensions":extensions});
     w["steps"][id] = task;
     Ok(())
@@ -243,7 +245,7 @@ fn document(w: &mut Value, p: &Value, at: &str) -> Result<()> {
         expect(p["name"].is_null() || p["name"].is_string(), "missing_name")?;
         let required = truthy(&p["required"]);
         let name = p["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(id);
-        w["documents"][id] = json!({"id":id,"name":name,"kind":"markdown","required":required,"deleted":false,"created_at":at,"revisions":[]});
+        w["documents"][id] = record!({"id":id,"name":name,"kind":"markdown","required":required,"deleted":false,"created_at":at,"revisions":[]});
         if required {
             push(&mut w["required_documents"], id.into())?
         }
@@ -277,7 +279,7 @@ fn document(w: &mut Value, p: &Value, at: &str) -> Result<()> {
                     "final_requires_successor",
                 )?;
             }
-            let revision = json!({"document_id":id,"revision":versions.len()+1,"hash":hex(body),"final":truthy(&p["final"]),
+            let revision = record!({"document_id":id,"revision":versions.len()+1,"hash":hex(body),"final":truthy(&p["final"]),
                 "relation":truthy(&p["relation"]).then_some(&p["relation"]),"created_at":at,"content":body});
             push(&mut doc["revisions"], revision)?;
         }
@@ -353,10 +355,10 @@ fn validate(w: &Value) -> Result<()> {
     }
     let mut meta = w.clone();
     for k in ["steps", "documents", "evidence"] {
-        meta[k] = json!({})
+        meta[k] = record!({})
     }
     for k in ["logs", "handoffs"] {
-        meta[k] = json!([])
+        meta[k] = record!([])
     }
     size(&meta, 64000, "metadata_too_large")?;
     for t in values(&w["steps"]) {
@@ -366,7 +368,7 @@ fn validate(w: &Value) -> Result<()> {
         let mut meta = doc.clone();
         for v in meta["revisions"].as_array_mut().into_iter().flatten() {
             if let Some(obj) = v.as_object_mut() {
-                obj.remove("content");
+                obj.shift_remove("content");
             }
         }
         size(&meta, 64000, "document_metadata_too_large")?;
@@ -383,10 +385,10 @@ fn validate(w: &Value) -> Result<()> {
 pub fn apply(c: &Command<'_>, old: Option<Value>, at: &str, revision: u64) -> Result<Value> {
     size(c.input, 300000, "command_too_large")?;
     let p = &c.input["payload"];
-    let mut w=old.unwrap_or_else(||json!({"id":c.workflow,"workflow_id":c.workflow,"schema_version":"1.0","service_contract_version":HUMAN,
+    let mut w=old.unwrap_or_else(||record!({"id":c.workflow,"workflow_id":c.workflow,"schema_version":"1.0","service_contract_version":HUMAN,
         "execution_kind":"human","lifecycle_contract":"1.0","record_mode":"board","namespace":"personal","status":"pending","current_phase":"planning",
-        "revision":0,"created_at":at,"updated_at":at,"template_source":"workflow-board/manual","template_version":"1.0","entrypoint":"overview","artifact_root":null,
-        "required_documents":[],"steps":{},"documents":{},"logs":[],"handoffs":[],"evidence":{}}));
+        "revision":0,"created_at":at,"updated_at":at,"template_source":"workflow-board/manual","template_version":"1.0","entrypoint":"overview","artifact_root":Value::Null,
+        "required_documents":[],"steps":record!({}),"documents":record!({}),"logs":[],"handoffs":[],"evidence":record!({})}));
     if w["record_mode"] == "source_snapshot" {
         return Err(Fault::forbidden("command_not_allowed"));
     }
@@ -411,7 +413,7 @@ pub fn apply(c: &Command<'_>, old: Option<Value>, at: &str, revision: u64) -> Re
             )?;
             push(
                 &mut w["logs"],
-                json!({"id":c.operation,"text":p["text"],"at":at}),
+                record!({"id":c.operation,"text":&p["text"],"at":at}),
             )?;
         }
         "handoff" => {

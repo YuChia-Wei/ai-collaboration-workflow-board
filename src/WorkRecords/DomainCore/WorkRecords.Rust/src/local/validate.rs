@@ -16,7 +16,8 @@ pub(super) fn evidence(v: &Value) -> Result<()> {
         v["environment"].as_object().is_some_and(|env| {
             !env.is_empty()
                 && env.iter().all(|(k, v)| {
-                    !k.trim().is_empty() && (present(v) || v.is_boolean() || v.is_number())
+                    !k.trim().is_empty()
+                        && (present(v) || v.is_boolean() || v.number().is_some_and(f64::is_finite))
                 })
         }),
         "invalid_evidence_environment",
@@ -51,7 +52,7 @@ fn document(w: &Value, id: &str, d: &Value) -> Result<()> {
     )?;
     for (i, r) in revs.iter().enumerate() {
         check(
-            r["revision"] == i + 1 && r["previous"] == json!((i > 0).then_some(i)),
+            r["revision"] == i + 1 && r["previous"] == record!((i > 0).then_some(i)),
             "invalid_revision_chain",
         )?;
         check(
@@ -97,7 +98,7 @@ pub(super) fn workflow(w: &Value) -> Result<()> {
         "invalid_source_provenance",
     )?;
     check(
-        valid_status(&w["status"]) && w["revision"].is_u64(),
+        valid_status(&w["status"]) && w["revision"].as_u64().is_some(),
         "invalid_workflow_lifecycle",
     )?;
     check(
@@ -192,7 +193,7 @@ pub(super) fn workflow(w: &Value) -> Result<()> {
             check(
                 non_empty(approval, &["principal", "at"])
                     && d.is_object()
-                    && approval["revision"].is_i64(),
+                    && approval["revision"].as_i64().is_some(),
                 "invalid_approval",
             )?;
             check(

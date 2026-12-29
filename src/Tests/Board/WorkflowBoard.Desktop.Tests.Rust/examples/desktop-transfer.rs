@@ -1,8 +1,9 @@
 //! Test-only DT-09 bridge. Each invocation opens a real, isolated desktop workspace.
 //! No HTTP, SQL or product-only bypass is exposed through this program.
 use board_composition::product_registry::{Action, Change, Request};
+use board_composition::work_records::{Record, record};
 use board_desktop::workspace::{Error, Intent, RecordSet, Result, Workspace};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     env,
     io::{self, Read},
@@ -10,7 +11,7 @@ use std::{
 };
 use uuid::Uuid;
 
-fn when(work: &Workspace, id: Uuid, ns: &str, action: &str, raw: &[u8]) -> Result<Value> {
+fn when(work: &Workspace, id: Uuid, ns: &str, action: &str, raw: &[u8]) -> Result<Record> {
     let set = RecordSet::Portable(ns.into());
     match action {
         "create" => Ok(json!(work.change(&Change {
@@ -21,15 +22,16 @@ fn when(work: &Workspace, id: Uuid, ns: &str, action: &str, raw: &[u8]) -> Resul
                 expected_revision: 0,
                 name: "交接".into()
             }
-        })?)),
+        })?)
+        .into()),
         "preflight" | "restore" => {
             let info = work.preflight(id, ns, raw)?;
             if action == "preflight" {
                 Ok(
                     json!({"manifest":info.manifest,"principal":info.principal,"empty":info.empty,"originals":info.source_principals}),
-                )
+                ).map(Record::from)
             } else {
-                work.submit(&info.confirm()?)
+                work.submit(&info.confirm()?).map(Record::from)
             }
         }
         "recover" => {
@@ -39,11 +41,11 @@ fn when(work: &Workspace, id: Uuid, ns: &str, action: &str, raw: &[u8]) -> Resul
                 work.acknowledge(&pending, &receipt)?;
                 saved.push(receipt);
             }
-            Ok(json!(saved))
+            Ok(json!(saved).into())
         }
         "export" => work.export(id, ns),
         "command" => {
-            let body = serde_json::from_slice(raw).map_err(|_| Error::Mismatch)?;
+            let body = Record::parse(raw)?;
             let entry = Intent::Record {
                 product: id,
                 set,
@@ -51,7 +53,7 @@ fn when(work: &Workspace, id: Uuid, ns: &str, action: &str, raw: &[u8]) -> Resul
             };
             let result = work.submit(&entry)?;
             work.acknowledge(&entry, &result)?;
-            Ok(result)
+            Ok(result.into())
         }
         _ => Err(Error::Mismatch),
     }
@@ -66,8 +68,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     io::stdin().read_to_end(&mut raw)?;
     let work = Workspace::open(Path::new(path))?;
     let report = match when(&work, product.parse()?, ns, action, &raw) {
-        Ok(result) => json!({"data":result}),
-        Err(e) => json!({"error":e.to_string()}),
+        Ok(result) => record!({"data":result}),
+        Err(e) => record!({"error":e.to_string()}),
     };
     println!("{report}");
     Ok(())

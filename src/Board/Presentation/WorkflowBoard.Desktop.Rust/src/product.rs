@@ -77,6 +77,21 @@ fn detail(code: &str) -> String {
         "exactly_one_active_task" | "inactive_workflow_has_active_task" => {
             "進行中的人工紀錄需有一項執行中任務。請指定接續任務，或同時修改整體狀態。".into()
         }
+        "invalid_task" => "請填寫任務標題與負責技能，並確認任務識別碼有效且尚未使用。".into(),
+        "invalid_source" => "請填寫不含帳號和密碼的 HTTPS 倉庫網址，或清空網址。".into(),
+        "missing_workflow_fields" => {
+            "請填妥標題、目標、類別、技能、授權範圍、下一步和接手人。".into()
+        }
+        "invalid_handoff" => "交接需要下一步及接手人。".into(),
+        "invalid_log" => "請填寫日誌內容。".into(),
+        "invalid_status" => "請選擇狀態。".into(),
+        "missing_deferred_context" => "請說明延後原因與恢復條件。".into(),
+        "missing_task_result" | "missing_workflow_result" => {
+            "請填寫完成摘要並選擇發現事項的處理結果。".into()
+        }
+        "terminal_task" | "terminal_workflow" => "已完成的紀錄不能再變更此狀態。".into(),
+        "document_exists" => "此文件識別碼已使用。請選取原文件修訂，或改用另一個識別碼。".into(),
+        "final_requires_successor" => "已定稿的文件請指定勘誤、補充或後續版本。".into(),
         "missing_required_documents" => "缺少要求的文件。".into(),
         "required_document_archive_forbidden" => "必要文件不能封存。".into(),
         "restore_requires_new_store" => "目的 namespace 已有資料，還原需要空白目的地。".into(),
@@ -243,6 +258,7 @@ impl Pane {
     }
     fn poll(&mut self, worker: &Worker, id: Uuid) {
         let Some(reply) = &self.reply else { return };
+        let settling = reply.blocks_switch();
         let result = match reply.try_recv() {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
@@ -255,6 +271,10 @@ impl Pane {
             Err(error) => {
                 self.message = Some((false, error));
                 self.data = None;
+                // Check the journal once after an interrupted submission. A
+                // definitive rejection reopens the draft. A storage error may
+                // leave a pending request, which must be reconciled first.
+                self.refresh |= settling;
             }
             Ok(Answer::Read(data)) if data.board.product.id == id => {
                 self.records.refresh();

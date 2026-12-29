@@ -1,4 +1,6 @@
 use super::*;
+mod directory;
+pub use directory::{Listing, Page, Search};
 
 pub fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
@@ -46,7 +48,7 @@ pub fn truthy(v: &Value) -> bool {
         Value::Null => false,
         Value::Bool(v) => *v,
         Value::String(s) => !s.is_empty(),
-        Value::Number(n) => n.as_f64() != Some(0.),
+        Value::Number(_) => v.number() != Some(0.),
         _ => true,
     }
 }
@@ -73,7 +75,7 @@ pub fn receipt(
     seq: i64,
     revision: u64,
 ) -> Value {
-    json!({"accepted":true,"operation_id":op,"workflow_id":workflow,"revision":revision,"event_seq":seq,"payload_hash":digest,"principal":principal})
+    record!({"accepted":true,"operation_id":op,"workflow_id":workflow,"revision":revision,"event_seq":seq,"payload_hash":digest,"principal":principal})
 }
 
 impl<'a> Command<'a> {
@@ -123,7 +125,7 @@ impl<'a> Command<'a> {
         let cmd = self.input;
         let expected = cmd["expected_revision"]
             .as_u64()
-            .filter(|r| *r < i32::MAX as u64)
+            .filter(|r| *r <= i32::MAX as u64)
             .ok_or(Fault::invalid("invalid_expected_revision"))?;
         if !cmd["payload"].is_object() {
             return Err(Fault::invalid("invalid_payload"));
@@ -189,7 +191,9 @@ impl<'a> Command<'a> {
             if self.operation.encode_utf16().count() > 160 {
                 return Err(Fault::invalid("invalid_operation_id"));
             }
-            r.as_object_mut().expect("receipt").remove("event_seq");
+            r.as_object_mut()
+                .expect("receipt")
+                .shift_remove("event_seq");
             r["service_contract_version"] = HUMAN.into();
             crate::human::apply(self, old, at, revision + 1)?
         } else {
@@ -208,7 +212,7 @@ impl<'a> Command<'a> {
                 require(&cmd[key])
             }
         };
-        let event = json!({"workflow_id":self.workflow,"namespace":self.access.namespace,"operation_id":self.operation,"principal":principal,
+        let event = record!({"workflow_id":self.workflow,"namespace":&self.access.namespace,"operation_id":self.operation,"principal":principal,
             "client":optional("client")?,"session":optional("session")?,"identity_source":identity,
             "before_revision":revision,"after_revision":revision+1,"at":at,"command":cmd,"seq":seq});
         Ok(Change {
@@ -221,7 +225,7 @@ impl<'a> Command<'a> {
 }
 
 pub fn summary(w: &Value) -> Value {
-    let mut meta = json!({});
+    let mut meta = record!({});
     for k in [
         "id",
         "workflow_id",
@@ -236,7 +240,7 @@ pub fn summary(w: &Value) -> Value {
     }
     meta["steps"] = Value::Array(
         values(&w["steps"])
-            .map(|t| json!({"id":t["id"],"status":t["status"]}))
+            .map(|t| record!({"id":&t["id"],"status":&t["status"]}))
             .collect(),
     );
     meta["document_count"] = values(&w["documents"]).count().into();
@@ -245,22 +249,23 @@ pub fn summary(w: &Value) -> Value {
 pub fn context(w: Value, mut events: Vec<Value>, human: bool) -> Value {
     let docs = &w["documents"];
     let index:Vec<_>=values(docs).map(|doc|{
-        let revs:Vec<_>=rows(&doc["revisions"]).iter().map(|r|json!({"revision":r["revision"],"hash":r["hash"]})).collect();
-        json!({"id":doc["id"],"name":doc["name"],"deleted":doc["deleted"],"required":doc["required"],"revisions":revs})
+        let revs:Vec<_>=rows(&doc["revisions"]).iter().map(|r|record!({"revision":&r["revision"],"hash":&r["hash"]})).collect();
+        record!({"id":&doc["id"],"name":&doc["name"],"deleted":&doc["deleted"],"required":&doc["required"],"revisions":revs})
     }).collect();
     let missing: Vec<_> = rows(&w["required_documents"])
         .iter()
         .filter(|id| docs[text(id)].is_null() || docs[text(id)]["deleted"] == true)
+        .cloned()
         .collect();
     if human {
         for e in &mut events {
             if e["command"]["type"] == "document"
                 && let Some(payload) = e["command"]["payload"].as_object_mut()
             {
-                payload.remove("content");
+                payload.shift_remove("content");
             }
         }
     }
-    json!({"workflow":w,"events":events,"document_index":index,"complete":true,"missing_required_documents":missing,
+    record!({"workflow":w,"events":events,"document_index":index,"complete":true,"missing_required_documents":missing,
         "pending_outbox":"client-local: inspect CLI outbox before handoff","source_check_required":true,"external_observations_are_current":false})
 }

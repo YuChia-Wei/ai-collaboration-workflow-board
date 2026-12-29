@@ -1,19 +1,19 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use serde_json::json;
 use std::collections::BTreeMap;
 use work_records::portable::{equivalent, package, preflight};
+use work_records::record;
 
 fn payload(tx: &Transaction<'_>, access: &Access) -> Result<Value> {
     let key = access.scope();
-    let mut blobs = json!({});
+    let mut blobs = record!({});
     let mut stmt =
         tx.prepare("SELECT hash,content FROM record_blobs WHERE scope=? ORDER BY hash")?;
     for row in stmt.query_map([&key], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
     })? {
         let (hash, content) = row?;
-        blobs[hash] = STANDARD.encode(content).into();
+        blobs[&hash] = STANDARD.encode(content).into();
     }
     let mut stmt = tx
         .prepare("SELECT principal,role FROM record_roles WHERE scope=? ORDER BY principal,role")?;
@@ -24,7 +24,7 @@ fn payload(tx: &Transaction<'_>, access: &Access) -> Result<Value> {
     }
     let roles: Vec<_> = grants
         .into_iter()
-        .map(|(principal, roles)| json!({"principal":principal,"roles":roles}))
+        .map(|(principal, roles)| record!({"principal":principal,"roles":roles}))
         .collect();
     let mut stmt =
         tx.prepare("SELECT id,receipt FROM record_operations WHERE scope=? ORDER BY id")?;
@@ -34,10 +34,10 @@ fn payload(tx: &Transaction<'_>, access: &Access) -> Result<Value> {
     })? {
         let (id, raw) = row?;
         let receipt: Value = decode(&raw)?;
-        operations.push(json!({"id":id,"namespace":access.namespace,"principal":receipt["principal"],"payload_hash":receipt["payload_hash"],"result":raw}));
+        operations.push(record!({"id":id,"namespace":&access.namespace,"principal":&receipt["principal"],"payload_hash":&receipt["payload_hash"],"result":raw}));
     }
     Ok(
-        json!({"workflows":list(tx,&key)?,"events":events(tx,&key,0,None)?,"operations":operations,"blobs":blobs,"role_mapping":roles}),
+        record!({"workflows":list(tx,&key)?,"events":events(tx,&key,0,None)?,"operations":operations,"blobs":blobs,"role_mapping":roles}),
     )
 }
 fn restored(
@@ -193,8 +193,8 @@ impl Records<'_> {
                 return Err(Fault::invalid("restore_verification_failed").into());
             }
             if let Some((id,hash))=journal{
-                let r=json!({"operation_id":id,"principal":access.principal,"accepted":true,"payload_hash":hash,
-                    "namespace":access.namespace,"product_id":access.product,"cutoff_seq":archive["manifest"]["cutoff_seq"]});
+                let r=record!({"operation_id":id,"principal":&access.principal,"accepted":true,"payload_hash":hash,
+                    "namespace":&access.namespace,"product_id":access.product.to_string(),"cutoff_seq":&archive["manifest"]["cutoff_seq"]});
                 single(tx.execute("INSERT INTO desktop_restores VALUES(?,?,?)",params![scope,id,encode(&r)?])?)?;
                 return Ok(r)
             }

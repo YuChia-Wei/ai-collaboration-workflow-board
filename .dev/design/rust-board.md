@@ -56,6 +56,18 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 共用序號 9007199254740993、混合換行、二進位附件、原始回條與七個重新計算摘要的篡改反例。來源停止並移開後，目的端能繼續寫入。桌面套件上限 30,000,000 位元組，另測還原回條寫入失敗全數回滾、二者競爭空庫及重開復原。這些測試未覆蓋 D1、跨系統安裝、獨立第二位本機審閱者或整庫轉移。
 
+在 [Linux Release 交換測試](../../src/Tests/Conformance/LocalRecords/run.mjs) 加入超過 64 位元的批號與小數後，.NET 匯出的包曾在 Rust 預檢得到 422 `package_hash_mismatch`。另一個可重現的問題是同一操作將 18446744073709551616 改為 18446744073709551617，兩個數字捨入後相同，導致錯誤重送成功。現在 [WorkRecords](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/data.rs) 按原始數字字串保存和計算摘要，保留 `-0`、`1.00`、`4.50E+02`。物件鍵依 Unicode 純量排序，重複鍵拒絕。修訂仍須符合整數及範圍限制，其他領域的安全整數規則不變。
+
+事件、回條、SQLite 快照、未確認操作與匯出資料共用此表示。桌面通用檢視在無法精確呈現時將數字顯示為原文。使用者欄位名與序列化器的內部名稱相同也能往返。上述四個交換方向加入這些輸入後全數通過。此變更不重寫舊事件，若原值在舊測試版寫入前已捨入，無法由現存資料還原遺失的位數。
+
+## 工作紀錄查詢與草稿
+
+[共用查詢](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/application/directory.rs)先依標題或工作識別碼、狀態及完整外部連結篩選，再計算總數及分頁。個人人工紀錄預設一頁 30 筆，回傳摘要。可攜介面未指定筆數時回傳所有符合的完整紀錄。明示筆數為 1 至 100。狀態和外部連結仍區分大小寫。文字搜尋使用 ICU4X 的單一字元大寫對應，避免多字元展開或依前後文改變希臘字尾，這也用在協作工作流及固定目錄搜尋。[配對查詢](../../src/Tests/Conformance/LocalRecords/commands.mjs)涵蓋 21 組字元，包含繁體中文、全形、重音及補充平面文字。
+
+[SQLite 查詢](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust/src/directory.rs)從相同讀取交易取得符合總數和該頁的工作，按識別碼排序。目錄只保留一頁的識別碼、標題、狀態及修訂。SQLite 仍需掃描範圍內的工作快照，不能把減少應用程式記憶體用量解讀成索引查找。桌面一次顯示 10 筆，確認新建後跳至它所在的頁面。從工作區選到一筆後才讀取詳細內容，若修訂已改變則要求核對。
+
+[表單測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)覆蓋第三頁選取、同名切換，以及他人更改標題導致原紀錄不再符合篩選。後者保留舊草稿，清除篩選並返回原識別碼，停止送出。開啟對話框時停用背景控制，避免輔助操作送到背景的同名篩選。個人紀錄明確拒絕且未產生回條時可直接改正輸入。若 SQLite 寫入中斷，[工作區測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/transfer.rs)核對重開後保留未確認的原始操作。
+
 ## 桌面分項證據
 
 以下是 Linux x86_64 的分項觀察，僅說明實際走過的入口。案例與驗收條件仍由 [DT-01～11](../specs/tests/desktop.test-spec.md) 管理。對照點 `cf6832f` 的 `cargo test -p board-desktop -p desktop-tests` 通過 44 項，`4e4a0fb` 的 Workspace 預設與無 GUI 各通過 91、67 項，兩組重疊。

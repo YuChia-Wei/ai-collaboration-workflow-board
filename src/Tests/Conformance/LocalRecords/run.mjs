@@ -17,18 +17,24 @@ await mkdir(scratch, { recursive:true });
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const token = () => randomBytes(32).toString("hex");
-// Do not pass a portable integer through a JavaScript double.
+// Preserve the token as well as its numeric value. The authenticated history
+// includes the original decimal spelling, exponent and negative zero.
 const stringify = value => JSON.stringify(value, (_, v) => typeof v === "bigint" ? JSON.rawJSON(v.toString()) : v);
-const parse = raw => JSON.parse(raw, (_, v, ctx) =>
-  typeof v === "number" && !Number.isSafeInteger(v) && /^-?\d+$/.test(ctx.source) ? BigInt(ctx.source) : v);
+const parse = raw => JSON.parse(raw, (_, v, ctx) => {
+  if (typeof v !== "number") return v;
+  if (/^-?\d+$/.test(ctx.source) && !Number.isSafeInteger(v)) return BigInt(ctx.source);
+  return ctx.source === JSON.stringify(v) ? v : JSON.rawJSON(ctx.source);
+});
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
-  if (!value || typeof value !== "object") return stringify(value);
+  if (!value || typeof value !== "object" || JSON.isRawJSON(value)) return stringify(value);
   const keys = Object.keys(value).sort((x,y) => Buffer.compare(Buffer.from(x),Buffer.from(y)));
   return "{" + keys.map(k => stringify(k) + ":" + canonical(value[k])).join(",") + "}";
 }
 const namespace = "demo", serial = 9007199254740993n, bytes = Buffer.from([0, 3, 255, 13, 10]);
 const workflow_id = "stock";
+const lot = 18446744073709551616n;
+const readings = ["1.00", "4.50E+02", "1e2", "-0", "1.234567890123456789", "1e-8"];
 function command(expected_revision, type, payload) {
   return {namespace,workflow_id,expected_revision,type,payload,operation_id:"o-" + expected_revision,client:"test",session:"switch"};
 }
@@ -73,7 +79,7 @@ function givenEntries() {
     command(1,"add_step",{id:"A",order:1,title:"核對原件",owner_skill:"ops"}),
     command(2,"document",{action:"create",id:"plan",content:"甲\r\n乙\n",final:true}),
     command(3,"evidence",{id:"test",command:"read",result:"ok",outcome:"passed",source_commit:"v1",
-      environment:{serial,"𐀀":"A","\ue000":"B"},blob_base64:bytes.toString("base64")}),
+      environment:{"$serde_json::private::RawValue":"10",serial,lot,...Object.fromEntries(readings.map((s,i) => ["value"+i,JSON.rawJSON(s)])),"𐀀":"A","\ue000":"B"},blob_base64:bytes.toString("base64")}),
     command(4,"handoff",{next_owner:"review",next_step:"驗收",blockers:[],failures:[],limitations:[]}),
   ];
 }
@@ -86,6 +92,14 @@ async function givenArchive(source) {
     assert.equal(data.revision,entry.expected_revision+1);
     assert.equal(data.payload_hash,sha(canonical(entry)));
   }
+  const original = entries[3];
+  assert.deepEqual((await source.call("commands",original)).data,(await source.call("operations/o-3")).data);
+  for (const changed of [{lot:lot + 1n}, {value0:1}]) {
+    const other = givenEntries()[3];
+    Object.assign(other.payload.environment,changed);
+    const rejected = await source.call("commands",other,409);
+    assert.equal(rejected.data.error,"idempotency_payload_mismatch");
+  }
   const {data:archive} = await source.call("export");
   assert.equal(archive.manifest.payload_sha256,sha(canonical(archive.payload)));
   assert.equal(archive.manifest.external_effects_enabled,false);
@@ -93,9 +107,20 @@ async function givenArchive(source) {
   assert.equal(archive.manifest.secrets_included,false);
   assert.deepEqual(archive.manifest.counts,{workflows:1,events:6,operations:6,blobs:1,role_mapping:2});
   assert.equal(archive.payload.workflows[0].evidence.test.environment.serial,serial);
+  thenNumbersAreExact(archive);
   assert.equal(archive.payload.blobs[sha(bytes)],bytes.toString("base64"));
   for (const credential of [source.writer,source.approver]) assert.ok(!stringify(archive).includes(credential));
   return archive;
+}
+
+function thenNumbersAreExact(archive) {
+  for (const environment of [archive.payload.workflows[0].evidence.test.environment,
+    archive.payload.events[3].command.payload.environment]) {
+    assert.equal(environment["$serde_json::private::RawValue"],"10");
+    assert.equal(environment.serial,serial);
+    assert.equal(environment.lot,lot);
+    assert.deepEqual(readings.map((_,i) => stringify(environment["value"+i])),readings);
+  }
 }
 
 function* givenForgeries(archive) {
@@ -108,7 +133,7 @@ function* givenForgeries(archive) {
     p => { p.events[2].client = "changed"; },
     p => { p.workflows[0].steps.A.status = "missing"; },
   ]) {
-    const forged = structuredClone(archive);
+    const forged = parse(stringify(archive));
     change(forged.payload);
     forged.manifest.payload_sha256 = sha(canonical(forged.payload));
     yield forged;
@@ -236,6 +261,7 @@ if (values.desktop) {
           assert.equal(receipt.revision,entry.expected_revision+1);
         }
         const archive = desktop.call("export");
+        thenNumbersAreExact(archive);
         assert.equal(archive.manifest.payload_sha256,sha(canonical(archive.payload)));
         assert.equal(archive.payload.events[3].command.payload.environment.serial,serial);
         await thenForgeriesLeaveNoState(reference,archive);

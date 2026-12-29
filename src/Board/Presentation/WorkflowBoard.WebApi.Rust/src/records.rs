@@ -13,9 +13,9 @@ use board_composition::{
     work_records::{self, Access},
 };
 use board_wire::Fault;
-use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
+use work_records::{Record as Value, record};
 
 pub(super) fn routes() -> Router<App> {
     Router::new()
@@ -174,7 +174,7 @@ fn body(raw: &[u8], max: usize) -> ApiResult<Value> {
             "request_too_large",
         ));
     }
-    board_wire::parse_record(raw)
+    Value::parse(raw)
         .ok()
         .filter(Value::is_object)
         .ok_or_else(invalid)
@@ -267,7 +267,7 @@ async fn blob(
             .map_err(fault)?
             .ok_or_else(missing)?;
         Ok(Json(
-            json!({"hash":hash,"blob_base64":STANDARD.encode(data)}),
+            record!({"hash":hash,"blob_base64":STANDARD.encode(data)}),
         ))
     })
     .await
@@ -278,51 +278,18 @@ async fn list(
     q: Parameters,
     headers: HeaderMap,
 ) -> Reply {
-    let offset = q.scalar::<i32>("offset")?.unwrap_or_default();
-    let requested = q.scalar::<i32>("limit")?;
+    let search = work_records::Search {
+        offset: q.scalar("offset")?.unwrap_or_default(),
+        limit: q.scalar("limit")?,
+        query: q.value("q").unwrap_or_default(),
+        status: q.value("status").unwrap_or_default(),
+        external_link: q.value("external_link").unwrap_or_default(),
+    };
     let a = access(&app, id, &profile, &q, &headers, "read")?;
     blocking(move || {
-        let records = app.board.records(&a).list().map_err(fault)?;
-        let limit = requested.unwrap_or(if a.human { 30 } else { i32::MAX });
-        if offset < 0 || limit < 1 || requested.is_some() && limit > 100 {
-            return Err(fail(Fault::invalid("invalid_page")));
-        }
-        let text = q.value("q").unwrap_or_default().to_lowercase();
-        let status = q.value("status").unwrap_or_default();
-        let link = q.value("external_link").unwrap_or_default();
-        let filtered: Vec<_> = records
-            .into_iter()
-            .filter(|w| {
-                (text.is_empty()
-                    || ["title", "id"].iter().any(|k| {
-                        w[k].as_str()
-                            .is_some_and(|s| s.to_lowercase().contains(&text))
-                    }))
-                    && (status.is_empty() || w["status"] == status)
-                    && (link.is_empty()
-                        || w["external_links"]
-                            .as_array()
-                            .or_else(|| w["work_items"].as_array())
-                            .is_some_and(|items| {
-                                items.iter().any(|i| i == &link || i["url"] == link)
-                            }))
-            })
-            .collect();
-        let total = filtered.len();
-        let page: Vec<_> = filtered
-            .into_iter()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .map(|w| {
-                if a.human {
-                    work_records::summary(&w)
-                } else {
-                    w
-                }
-            })
-            .collect();
+        let page = app.board.records(&a).search(&search).map_err(fault)?;
         Ok(Json(
-            json!({"workflows":page,"total":total,"offset":offset}),
+            record!({"workflows":page.items,"total":page.total,"offset":page.offset}),
         ))
     })
     .await

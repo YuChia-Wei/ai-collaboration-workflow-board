@@ -1,5 +1,5 @@
 use super::{Error, Intent, OpenError, RecordSet, Result, Workspace};
-use board_composition::work_records::{hex, portable::preflight};
+use board_composition::work_records::{Record, hex, portable::preflight};
 use serde_json::Value;
 use std::{
     fs::{self, File},
@@ -40,7 +40,7 @@ pub struct Transfer {
     pub principal: String,
     pub empty: bool,
     pub source_principals: Vec<String>,
-    package: Value,
+    package: Record,
 }
 impl Transfer {
     pub fn confirm(self) -> Result<Intent> {
@@ -62,7 +62,7 @@ impl Workspace {
             return Err(OpenError::Invalid("超過套件大小上限。").into());
         }
         let a = RecordSet::Portable(ns.into()).access(product, self.session.principal())?;
-        let package = board_wire::parse_record(raw)?;
+        let package = Record::parse(raw)?;
         preflight(&package)?;
         if package["manifest"]["namespace"] != ns {
             return Err(OpenError::Invalid("namespace_mismatch").into());
@@ -82,7 +82,7 @@ impl Workspace {
             return Err(OpenError::Invalid("explicit_rebinding_required").into());
         }
         Ok(Transfer {
-            manifest: package["manifest"].clone(),
+            manifest: package["manifest"].clone().into_display(),
             product,
             namespace: ns.into(),
             empty: self.session.board().records(&a).empty()?,
@@ -91,7 +91,7 @@ impl Workspace {
             package,
         })
     }
-    pub fn export(&self, product: Uuid, ns: &str) -> Result<Value> {
+    pub fn export(&self, product: Uuid, ns: &str) -> Result<Record> {
         let a = RecordSet::Portable(ns.into()).access(product, self.session.principal())?;
         let archive = self.session.board().export_records(&a)?;
         preflight(&archive)?;
@@ -104,7 +104,7 @@ impl Workspace {
             return Err(OpenError::Invalid("套件超過 30 MB，無法在本機預檢。").into());
         }
         save_new(path, &bytes)?;
-        Ok(package["manifest"].clone())
+        Ok(package["manifest"].clone().into_display())
     }
     pub fn attachment(&self, product: Uuid, ns: &str, hash: &str) -> Result<Vec<u8>> {
         let a = RecordSet::Portable(ns.into()).access(product, self.session.principal())?;

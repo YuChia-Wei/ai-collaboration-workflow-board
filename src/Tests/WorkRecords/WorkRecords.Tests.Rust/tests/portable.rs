@@ -1,3 +1,4 @@
+use board_composition::work_records::Record;
 use board_composition::{
     Board,
     work_records::{Access, hash, hex, portable::preflight},
@@ -35,11 +36,11 @@ fn local(id: Uuid, actor: &str) -> Access {
             .to_vec(),
     }
 }
-fn command(revision: u64, kind: &str, payload: Value) -> Value {
+fn command(revision: u64, kind: &str, payload: Value) -> Record {
     json!({"namespace":"demo","workflow_id":"audit","operation_id":format!("op-{revision}"),"type":kind,
-        "expected_revision":revision,"client":"cli","session":"first","payload":payload})
+        "expected_revision":revision,"client":"cli","session":"first","payload":payload}).into()
 }
-fn create() -> Value {
+fn create() -> Record {
     command(
         0,
         "create_workflow",
@@ -48,7 +49,7 @@ fn create() -> Value {
         "source":{"repo":"org","branch":"main","commit":"f01"}}),
     )
 }
-fn given_history(b: &Board, a: &Access) -> Value {
+fn given_history(b: &Board, a: &Access) -> Record {
     let operations = [
         create(),
         command(
@@ -253,8 +254,9 @@ fn replay_rejects_rehashed_forgery_before_publishing() {
         ("/payload/events/5/operation_id", json!("other")),
         ("/payload/blobs", json!({(hex([1,2])):"AwQ="})),
     ] {
-        let mut bad = archive.clone();
-        *bad.pointer_mut(pointer).unwrap() = change;
+        let mut forged = serde_json::to_value(&archive).unwrap();
+        *forged.pointer_mut(pointer).unwrap() = change;
+        let mut bad = Record::from(forged);
         bad["manifest"]["payload_sha256"] = hash(&bad["payload"]).into();
         assert!(preflight(&bad).is_err(), "{pointer}");
         assert!(b.restore_records(&target, &bad).is_err(), "{pointer}");
@@ -273,5 +275,63 @@ fn replay_rejects_rehashed_forgery_before_publishing() {
     assert_eq!(
         preflight(&bad).unwrap_err().error,
         "independent_approval_required"
+    );
+}
+
+#[test]
+fn portable_directory_uses_literal_links_and_full_records_but_never_another_namespace() {
+    use board_composition::work_records::Search;
+    let dir = tempfile::tempdir().unwrap();
+    let board = Board::web(&dir.path().join("db")).unwrap();
+    let owner = local(product(&board), "owner");
+    let peer = Access {
+        namespace: "other".into(),
+        ..owner.clone()
+    };
+    let records = board.records(&owner);
+    for i in 0..32 {
+        let mut request = create();
+        request["workflow_id"] = format!("report-{i:03}").into();
+        request["operation_id"] = format!("operation-{i}").into();
+        request["payload"]["external_links"] = if i == 0 {
+            json!(["URI:Review"])
+        } else {
+            json!([{"url":"URI:List"}])
+        }
+        .into();
+        board.record(&owner, &request).unwrap();
+    }
+    let all = records.search(&Search::default()).unwrap();
+    assert_eq!((all.total, all.items.len()), (32, 32));
+    assert_eq!(all.items, records.list().unwrap());
+    let select = |s: &str| {
+        records
+            .search(&Search {
+                external_link: s.into(),
+                status: "planned".into(),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    assert_eq!(select("URI:Review").items[0]["id"], "report-000");
+    assert_eq!(select("URI:review").total, 0);
+    assert_eq!(select("URI:List").total, 31);
+    assert_eq!(
+        board
+            .records(&peer)
+            .search(&Search::default())
+            .unwrap()
+            .total,
+        0
+    );
+    let revoked = Access {
+        roles: vec![],
+        ..owner.clone()
+    };
+    assert!(
+        board
+            .records(&revoked)
+            .directory(&Search::default(), None)
+            .is_err()
     );
 }

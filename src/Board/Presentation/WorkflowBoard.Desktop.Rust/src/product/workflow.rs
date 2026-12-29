@@ -75,7 +75,7 @@ impl Flow {
                     .hint_text("篩選工作名稱或識別碼")
                     .desired_width(280.),
             );
-            let filter = self.search.trim().to_lowercase();
+            let filter = board_wire::OrdinalQuery::new(self.search.trim());
             if self.selected.is_none() {
                 self.selected = Some(text(&data.workflows[0]["workflow_id"]).into())
             }
@@ -83,9 +83,7 @@ impl Flow {
                 for row in &data.workflows {
                     let id = text(&row["workflow_id"]);
                     let title = text(&row["title"]);
-                    if !id.to_lowercase().contains(&filter)
-                        && !title.to_lowercase().contains(&filter)
-                    {
+                    if !filter.matches(id) && !filter.matches(title) {
                         continue;
                     }
                     let selected = self.selected.as_deref() == Some(id);

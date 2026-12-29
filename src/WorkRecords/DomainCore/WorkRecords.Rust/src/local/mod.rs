@@ -69,12 +69,12 @@ pub(super) fn apply(
             w = p.clone();
             merge(
                 &mut w,
-                &json!({"id":c.workflow,"namespace":c.access.namespace,"status":"planned","steps":{},"documents":{},"logs":[],"evidence":{},"handoffs":[]}),
+                &record!({"id":c.workflow,"namespace":&c.access.namespace,"status":"planned","steps":record!({}),"documents":record!({}),"logs":[],"evidence":record!({}),"handoffs":[]}),
             )?;
             for key in ["required_documents", "external_links", "limitations"] {
-                default(&mut w, key, json!([]))
+                default(&mut w, key, record!([]))
             }
-            default(&mut w, "legacy_mapping", json!({}));
+            default(&mut w, "legacy_mapping", record!({}));
         }
         "update_workflow" => {
             check(
@@ -106,7 +106,7 @@ pub(super) fn apply(
             let mut step = p.clone();
             merge(
                 &mut step,
-                &json!({"status":"planned","blockers":[],"result":null,"evidence_ids":[]}),
+                &record!({"status":"planned","blockers":[],"result":Value::Null,"evidence_ids":[]}),
             )?;
             w["steps"][id] = step;
         }
@@ -157,7 +157,7 @@ pub(super) fn apply(
                 .as_object_mut()
                 .unwrap()
                 .shift_remove("blob_base64")
-                .unwrap_or_else(|| json!(""));
+                .unwrap_or_else(|| record!(""));
             let bytes = STANDARD
                 .decode(payload.as_str().ok_or(Fault::invalid("invalid_blob"))?)
                 .map_err(|_| Fault::invalid("invalid_blob"))?;
@@ -181,8 +181,8 @@ pub(super) fn apply(
             if authored {
                 return Err(Fault::forbidden("independent_approval_required"));
             }
-            let entry = json!({"document_id":id,"revision":last["revision"],"principal":c.access.principal,"at":at});
-            default(&mut w, "approvals", json!([]));
+            let entry = record!({"document_id":id,"revision":&last["revision"],"principal":&c.access.principal,"at":at});
+            default(&mut w, "approvals", record!([]));
             push(&mut w["approvals"], entry)?;
         }
         _ => return Err(Fault::forbidden("unsupported_command")),
@@ -206,7 +206,7 @@ fn document(w: &mut Value, p: &Value, at: &str) -> Result<()> {
             p["step_id"].is_null() || w["steps"].get(text(&p["step_id"])).is_some(),
             "step_not_found",
         )?;
-        let mut doc = json!({"id":id,"name":id,"kind":"markdown","step_id":p["step_id"],"required":false,"deleted":false,"revisions":[]});
+        let mut doc = record!({"id":id,"name":id,"kind":"markdown","step_id":&p["step_id"],"required":false,"deleted":false,"revisions":[]});
         for k in ["name", "kind", "required"] {
             if let Some(value) = p.get(k) {
                 doc[k] = value.clone()
@@ -241,8 +241,8 @@ fn document(w: &mut Value, p: &Value, at: &str) -> Result<()> {
             "final_requires_successor",
         )?;
     }
-    let mut revision = json!({"revision":prev+1,"previous":(prev>0).then_some(prev),"content":content,
-        "hash":hex(content),"final":false,"relation":p["relation"],"finding_ids":[],"decision_ids":[],"created_at":at});
+    let mut revision = record!({"revision":prev+1,"previous":(prev>0).then_some(prev),"content":content,
+        "hash":hex(content),"final":false,"relation":&p["relation"],"finding_ids":[],"decision_ids":[],"created_at":at});
     for k in ["final", "finding_ids", "decision_ids"] {
         if let Some(value) = p.get(k) {
             revision[k] = value.clone()

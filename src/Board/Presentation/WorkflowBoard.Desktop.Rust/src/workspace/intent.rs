@@ -53,18 +53,20 @@ pub enum Intent {
         payload: Value,
     },
     Collaborate(Value),
+    #[serde(skip_deserializing)]
     Record {
         product: Uuid,
         set: RecordSet,
-        body: Value,
+        body: work_records::Record,
     },
     Replica(Value),
     Publish(Box<source_archive::Bundle>),
+    #[serde(skip_deserializing)]
     Restore {
         product: Uuid,
         operation: Uuid,
         namespace: String,
-        archive: Value,
+        archive: work_records::Record,
     },
 }
 
@@ -213,7 +215,10 @@ impl Intent {
                 product, operation, ..
             } => (*product, operation.clone()),
             Self::Collaborate(r) => (parsed(&r["workflow_ref"]["project_id"])?, op(r)?),
-            Self::Record { product, body, .. } => (*product, op(body)?),
+            Self::Record { product, body, .. } => (
+                *product,
+                body["operation_id"].as_str().ok_or(Error::Mismatch)?.into(),
+            ),
             Self::Replica(_) | Self::Publish(_) => {
                 let r = self.activation()?;
                 (parsed(&r["project_ref"]["project_id"])?, op(r)?)
@@ -222,6 +227,41 @@ impl Intent {
                 product, operation, ..
             } => (*product, operation.to_string()),
         })
+    }
+    // Record and restore journals carry exact numeric tokens. Decode those
+    // variants with the same reader used for persisted events and packages.
+    fn read_saved(group: &str, text: &str) -> Result<Self> {
+        let is_record = group.starts_with("records/");
+        if !is_record && !group.starts_with("restore/") {
+            return serde_json::from_str(text).map_err(|_| Error::Mismatch);
+        }
+        let mut stored = work_records::Record::read_saved(text).map_err(|_| Error::Mismatch)?;
+        let fields = stored
+            .get_mut(if is_record { "Record" } else { "Restore" })
+            .filter(|v| v.is_object())
+            .ok_or(Error::Mismatch)?;
+        let uuid = |key: &str| {
+            fields[key]
+                .as_str()
+                .and_then(|s| s.parse().ok())
+                .ok_or(Error::Mismatch)
+        };
+        let product = uuid("product")?;
+        if is_record {
+            Ok(Self::Record {
+                product,
+                set: serde_json::from_value(fields["set"].take().into_display())
+                    .map_err(|_| Error::Mismatch)?,
+                body: fields["body"].take(),
+            })
+        } else {
+            Ok(Self::Restore {
+                product,
+                operation: uuid("operation")?,
+                namespace: fields["namespace"].as_str().ok_or(Error::Mismatch)?.into(),
+                archive: fields["archive"].take(),
+            })
+        }
     }
     fn serialize(&self) -> Result<String> {
         serde_json::to_string(self).map_err(|_| Error::Mismatch)
@@ -287,19 +327,33 @@ impl Workspace {
             .records(&work_records::Access::personal(id))
             .desktop_namespaces()?)
     }
-    pub fn records(&self, id: Uuid, set: &RecordSet) -> Result<Vec<Value>> {
+    pub fn records(&self, id: Uuid, set: &RecordSet) -> Result<Vec<work_records::Record>> {
         Ok(self
             .session
             .board()
             .records(&set.access(id, self.session.principal())?)
             .list()?)
     }
+    pub fn record_directory(
+        &self,
+        id: Uuid,
+        set: &RecordSet,
+        search: &work_records::Search,
+        anchor: Option<&str>,
+    ) -> Result<work_records::Page<work_records::Listing>> {
+        Ok(self
+            .session
+            .board()
+            .records(&set.access(id, self.session.principal())?)
+            .directory(search, anchor)?)
+    }
     pub fn record_context(&self, id: Uuid, set: &RecordSet, workflow: &str) -> Result<Value> {
         Ok(self
             .session
             .board()
             .records(&set.access(id, self.session.principal())?)
-            .context(workflow)?)
+            .context(workflow)?
+            .into_display())
     }
     pub fn record_document(
         &self,
@@ -313,7 +367,8 @@ impl Workspace {
             .session
             .board()
             .records(&set.access(id, self.session.principal())?)
-            .document(workflow, document, revision)?)
+            .document(workflow, document, revision)?
+            .into_display())
     }
 
     pub fn unfinished(&self) -> Result<std::collections::HashMap<Uuid, super::Unconfirmed>> {
@@ -344,7 +399,8 @@ impl Workspace {
             .into_iter()
             .filter(|(s, _, _)| s.starts_with(&prefix))
             .map(|(scope, operation, body)| {
-                let intent: Intent = serde_json::from_str(&body).map_err(|_| Error::Mismatch)?;
+                let intent =
+                    Intent::read_saved(scope.strip_prefix(&prefix).ok_or(Error::Mismatch)?, &body)?;
                 let key = intent.key(self.session.principal())?;
                 if key.scope() != scope || key.operation != operation || intent.serialize()? != body
                 {
@@ -391,15 +447,18 @@ impl Workspace {
             } => {
                 let a = RecordSet::Portable(namespace.clone())
                     .access(*product, self.session.principal())?;
-                board.records(&a).import(
-                    archive,
-                    &board_composition::now(),
-                    Some(&operation.to_string()),
-                )
+                board
+                    .records(&a)
+                    .import(
+                        archive,
+                        &board_composition::now(),
+                        Some(&operation.to_string()),
+                    )
+                    .map(work_records::Record::into_display)
             }
-            Intent::Record { product, set, body } => {
-                board.record(&set.access(*product, self.session.principal())?, body)
-            }
+            Intent::Record { product, set, body } => board
+                .record(&set.access(*product, self.session.principal())?, body)
+                .map(work_records::Record::into_display),
         };
         // Some protocols reject before creating any receipt. A storage fault or an
         // authorization change is never proof of rejection.
@@ -410,7 +469,12 @@ impl Workspace {
             Err(OpenError::Refused(f))
                 if matches!(
                     f.category,
-                    "invalid" | "not_found" | "conflict" | "limit_exceeded" | "unsupported"
+                    "bad_request"
+                        | "invalid"
+                        | "not_found"
+                        | "conflict"
+                        | "limit_exceeded"
+                        | "unsupported"
                 ) =>
             {
                 self.forget_intent(intent)?
@@ -441,7 +505,7 @@ impl Workspace {
                 board
                     .records(&a)
                     .receipt(cmd.operation)?
-                    .map(|r| cmd.replay(r))
+                    .map(|r| cmd.replay(r).map(work_records::Record::into_display))
                     .transpose()?
             }
             Intent::Restore {
@@ -455,6 +519,7 @@ impl Workspace {
                 board
                     .records(&a)
                     .restore_receipt(archive, &operation.to_string())?
+                    .map(work_records::Record::into_display)
             }
             Intent::Replica(_) | Intent::Publish(_) => {
                 if let Intent::Publish(bundle) = intent {

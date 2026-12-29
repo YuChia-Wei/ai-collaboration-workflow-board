@@ -166,3 +166,35 @@ fn original_bytes_are_selected_by_document_revision_and_digest_only() {
         );
     }
 }
+
+#[test]
+fn fixed_catalog_matches_ordinal_titles_and_facets_without_equating_symbols_or_ligatures() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = fixed_catalog(Some(tmp.path().into()));
+    let commit = "d".repeat(40);
+    publish(
+        tmp.path(),
+        &commit,
+        json!({"source_commit":commit,"workflows":{
+            "first":{"title":"診間 Σ","workflow_kind":"π","owner_skill":"Å","source":{"repo":"MÉD"}},
+            "second":{"title":"診間 K","workflow_kind":"π","owner_skill":"Å","source":{"repo":"MÉD"}},
+            "third":{"title":"診間 K","workflow_kind":"π","owner_skill":"Å","source":{"repo":"MÉD"}}
+        }}),
+    );
+    let search = |q: &str| {
+        store
+            .list(&Filter {
+                q: q.into(),
+                kind: "Π".into(),
+                skill: "å".into(),
+                source: "méd".into(),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    assert_eq!(search("診間 ς")["items"][0]["id"], "first");
+    let page = search("診間 k");
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["id"], "second");
+    assert_eq!(search("診間 K")["items"][0]["id"], "third");
+}

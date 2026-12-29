@@ -1,6 +1,6 @@
 use board_composition::{
     product_registry::{Action, Change, Request},
-    work_records::{hash, hex},
+    work_records::{Record, hash, hex},
 };
 use board_desktop::workspace::{Intent, RecordSet, Workspace, files};
 use serde_json::{Value, json};
@@ -31,7 +31,8 @@ fn command(id: Uuid, typ: &str, expected: i64, payload: Value) -> Intent {
         product: id,
         set: RecordSet::Portable("clinic".into()),
         body: json!({"type":typ,"namespace":"clinic","workflow_id":"triage",
-        "operation_id":Uuid::new_v4(),"expected_revision":expected,"payload":payload}),
+        "operation_id":Uuid::new_v4(),"expected_revision":expected,"payload":payload})
+        .into(),
     }
 }
 fn source() -> Vec<u8> {
@@ -101,7 +102,7 @@ fn restore_and_receipt_commit_together_and_a_new_binding_continues_after_restart
     assert_eq!(work.lookup(&pending[0]).unwrap().unwrap(), receipt);
     assert_eq!(work.submit(&restore).unwrap(), receipt);
     work.acknowledge(&restore, &receipt).unwrap();
-    let original: Value = serde_json::from_slice(&raw).unwrap();
+    let original = Record::parse(&raw).unwrap();
     assert_eq!(
         work.export(id, "clinic").unwrap()["payload"],
         original["payload"]
@@ -135,7 +136,7 @@ fn restore_and_receipt_commit_together_and_a_new_binding_continues_after_restart
 fn rehashed_tampering_is_refused_and_only_one_restore_wins_the_empty_store() {
     let raw = source();
     let (_dir, work, id) = create();
-    let mut forged: Value = serde_json::from_slice(&raw).unwrap();
+    let mut forged = Record::parse(&raw).unwrap();
     forged["payload"]["workflows"][0]["title"] = "竄改".into();
     forged["manifest"]["payload_sha256"] = hash(&forged["payload"]).into();
     assert!(
@@ -167,5 +168,109 @@ fn rehashed_tampering_is_refused_and_only_one_restore_wins_the_empty_store() {
     let winner = if a.is_ok() { first } else { second };
     assert_eq!(work.intents(id).unwrap(), std::slice::from_ref(&winner));
     work.acknowledge(&winner, &a.or(b).unwrap()).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+fn given_reading(product: Uuid, lot: &str) -> Intent {
+    let input = r#"{"namespace":"clinic","workflow_id":"triage","operation_id":"measurement","expected_revision":1,"type":"evidence","payload":{"id":"E1","command":"read","result":"ok","outcome":"passed","source_commit":"1","environment":{"$serde_json::private::RawValue":"7","lot":LOT,"calibration":1.00,"temperature":4.50E+02}}}"#;
+    Intent::Record {
+        product,
+        set: RecordSet::Portable("clinic".into()),
+        body: Record::parse(input.replace("LOT", lot).as_bytes()).unwrap(),
+    }
+}
+
+#[test]
+fn a_number_changed_beyond_machine_precision_cannot_replay_or_replace_an_unconfirmed_observation() {
+    let (dir, work, id) = create();
+    let start = command(
+        id,
+        "create_workflow",
+        0,
+        json!({"title":"清點","goal":"核對讀值","authorized_scope":"儀器","policy_version":"1","template_version":"1",
+        "next_step":"讀取","next_owner":"ops","source":{"repo":"clinic","branch":"main","commit":"1"}}),
+    );
+    let receipt = work.submit(&start).unwrap();
+    work.acknowledge(&start, &receipt).unwrap();
+    let original = given_reading(id, "18446744073709551616");
+    work.stage(&original).unwrap();
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.intents(id).unwrap(), std::slice::from_ref(&original));
+    assert!(work.lookup(&original).unwrap().is_none());
+    let receipt = work.submit(&original).unwrap();
+    drop(work);
+
+    let work = Workspace::open(dir.path()).unwrap();
+    let changed = given_reading(id, "18446744073709551617");
+    assert!(work.lookup(&changed).is_err());
+    assert!(work.submit(&changed).is_err());
+    assert_eq!(work.lookup(&original).unwrap().as_ref(), Some(&receipt));
+    assert_eq!(work.submit(&original).unwrap(), receipt);
+    work.acknowledge(&original, &receipt).unwrap();
+    assert!(work.submit(&changed).is_err());
+    let archive = work.export(id, "clinic").unwrap();
+    let events = archive["payload"]["events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    let source = &events[1]["command"]["payload"]["environment"];
+    assert_eq!(source["$serde_json::private::RawValue"], "7");
+    assert_eq!(source["lot"].to_string(), "18446744073709551616");
+    assert_eq!(source["calibration"].to_string(), "1.00");
+    assert_eq!(source["temperature"].to_string(), "4.50E+02");
+}
+
+fn given_personal_record(product: Uuid, source: &str) -> Intent {
+    Intent::Record {
+        product,
+        set: RecordSet::Human,
+        body: json!({"service_contract_version":"framework-board/1","type":"create_workflow",
+            "workflow_id":"audit","operation_id":"first","expected_revision":0,
+            "payload":{"title":"門診","goal":"核對","authorized_scope":"院方","workflow_kind":"audit",
+                "owner_skill":"ops","next_step":"排班","next_owner":"ops","source":{"repo":source}}}).into(),
+    }
+}
+
+#[test]
+fn a_definitive_input_error_does_not_leave_a_personal_record_waiting_for_a_receipt() {
+    let (dir, work, id) = create();
+    let invalid = given_personal_record(id, "https:visit");
+    work.stage(&invalid).unwrap();
+    assert_eq!(
+        work.submit(&invalid).unwrap_err().to_string(),
+        "invalid_source"
+    );
+    assert!(work.lookup(&invalid).unwrap().is_none());
+    assert!(work.records(id, &RecordSet::Human).unwrap().is_empty());
+    assert!(work.intents(id).unwrap().is_empty());
+    drop(work);
+
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    let corrected = given_personal_record(id, "https://example.org/clinic");
+    let receipt = work.submit(&corrected).unwrap();
+    assert_eq!(receipt["revision"], 1);
+    work.acknowledge(&corrected, &receipt).unwrap();
+}
+
+#[test]
+fn interrupted_personal_receipt_rolls_back_the_event_and_leaves_an_exact_retry() {
+    let (dir, work, id) = create();
+    let request = given_personal_record(id, "https://example.org/clinic");
+    let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    db.execute_batch("CREATE TRIGGER cut BEFORE INSERT ON record_operations BEGIN SELECT RAISE(ABORT,'cut'); END").unwrap();
+    assert!(work.submit(&request).is_err());
+    drop(work);
+    db.execute_batch("DROP TRIGGER cut").unwrap();
+    drop(db);
+
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.lookup(&request).unwrap().is_none());
+    assert!(work.records(id, &RecordSet::Human).unwrap().is_empty());
+    let pending = work.intents(id).unwrap();
+    assert_eq!(pending, std::slice::from_ref(&request));
+    let receipt = work.submit(&pending[0]).unwrap();
+    assert_eq!(receipt["revision"], 1);
+    work.acknowledge(&request, &receipt).unwrap();
+    assert_eq!(work.records(id, &RecordSet::Human).unwrap().len(), 1);
     assert!(work.unfinished().unwrap().is_empty());
 }

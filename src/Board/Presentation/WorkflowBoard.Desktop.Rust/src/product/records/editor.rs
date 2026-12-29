@@ -556,7 +556,7 @@ impl Form {
         if !self.creating() {
             tag(ui, &format!("{} · 修訂 {}", self.workflow, self.version));
         }
-        let stale = !self.creating() && w["revision"] != self.version;
+        let stale = !self.creating() && (w["id"] != self.workflow || w["revision"] != self.version);
         if stale {
             ui.colored_label(RED, "此工作已更新，請保留所需文字並重新核對最新修訂。");
         }
@@ -580,7 +580,7 @@ impl Form {
         Some(Intent::Record {
             product,
             set: set.clone(),
-            body,
+            body: body.into(),
         })
     }
 }

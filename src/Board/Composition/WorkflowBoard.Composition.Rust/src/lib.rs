@@ -70,21 +70,21 @@ impl Board {
     pub fn export_records(
         &self,
         access: &work_records::Access,
-    ) -> Result<serde_json::Value, OpenError> {
+    ) -> Result<work_records::Record, OpenError> {
         self.records(access).export(&now())
     }
     pub fn restore_records(
         &self,
         access: &work_records::Access,
-        package: &serde_json::Value,
-    ) -> Result<serde_json::Value, OpenError> {
+        package: &work_records::Record,
+    ) -> Result<work_records::Record, OpenError> {
         self.records(access).restore(package, &now())
     }
     pub fn record(
         &self,
         access: &work_records::Access,
-        request: &serde_json::Value,
-    ) -> Result<serde_json::Value, OpenError> {
+        request: &work_records::Record,
+    ) -> Result<work_records::Record, OpenError> {
         self.records(access).execute(request, &now())
     }
     pub fn catalog(&self, id: Uuid) -> Result<source_observation::Catalog, OpenError> {

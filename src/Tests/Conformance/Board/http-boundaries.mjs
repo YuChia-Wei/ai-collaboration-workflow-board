@@ -5,6 +5,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { ordinalSearch, personalCommands, recordPages } from "../LocalRecords/commands.mjs";
 import { queryParameters } from "./query-parameters.mjs";
 import { operationShapes } from "./operation-shapes.mjs";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
@@ -166,6 +167,15 @@ try {
   const beforeQueries = requests;
   await queryParameters(send, product);
   assert.equal(requests - beforeQueries, 4 + 29 * 2 + 2 * 3 * (26 + 4) + 9 + 8 * 2);
+  const beforeRecords = requests;
+  await personalCommands(send, product);
+  assert.equal(requests - beforeRecords, 18 + 1 + 4 * 4 + 6 + 9);
+  const beforeSearch = requests;
+  await ordinalSearch(send, product);
+  assert.equal(requests - beforeSearch, 21 * 4);
+  const beforePages = requests;
+  await recordPages(send, product);
+  assert.equal(requests - beforePages, 6 + 4);
   assert.equal(failures.length, 0, failures.length + " divergent responses\n" + failures.slice(0, 15).join("\n"));
   console.log("PASS", requests, "paired HTTP responses, including invalid inputs and full planning projections");
 } finally {

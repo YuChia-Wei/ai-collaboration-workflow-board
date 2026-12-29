@@ -6,7 +6,9 @@ publish = false
 
 [dependencies]
 base64.workspace = true
-serde_json.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+indexmap.workspace = true
 uuid.workspace = true
 board-wire.workspace = true
 url.workspace = true

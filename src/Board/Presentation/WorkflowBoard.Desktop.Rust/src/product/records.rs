@@ -1,3 +1,4 @@
+mod directory;
 mod editor;
 mod transfer;
 use super::*;
@@ -13,7 +14,7 @@ pub(super) struct Journal {
     namespace: String,
     selected: String,
     scopes: Read<Uuid, Vec<String>>,
-    list: Read<(Uuid, RecordSet), Vec<Value>>,
+    directory: directory::Directory,
     context: Read<(Uuid, RecordSet, String, i64), Value>,
     document: Read<(Uuid, RecordSet, String, String, i32), Value>,
     opened: Option<(String, i32)>,
@@ -43,7 +44,7 @@ impl Journal {
         self.form.is_some() || self.opened.is_some() || self.files.is_some()
     }
     pub fn refresh(&mut self) {
-        self.list = Read::default();
+        self.directory.refresh(&self.selected);
         self.context = Read::default();
         self.scopes = Read::default();
     }
@@ -52,7 +53,10 @@ impl Journal {
             return;
         }
         if let Intent::Record { body, .. } = intent {
-            self.selected = text(&body["workflow_id"]).into()
+            self.selected = body["workflow_id"].as_str().unwrap_or_default().into();
+            if body["type"] == "create_workflow" {
+                self.directory = directory::Directory::default();
+            }
         }
         self.form = None;
         self.files = None;
@@ -62,6 +66,7 @@ impl Journal {
             self.set = set;
             self.notice = None;
             self.selected.clear();
+            self.directory = directory::Directory::default();
             self.refresh()
         }
     }
@@ -137,49 +142,27 @@ impl Journal {
         message: &Option<(bool, String)>,
         worker: &Worker,
     ) -> Option<Intent> {
+        // A modal intercepts pointer events. Disable the underlying widgets
+        // for keyboard and assistive actions as well.
+        if self.editing() {
+            ui.disable();
+        }
         let product = board.product.id;
         self.header(ui, worker, product);
         let mut submit = None;
-        let set = self.set.clone();
-        let data = self
-            .list
-            .get(ui, worker, (product, set.clone()), move |w| {
-                Ok(w.records(product, &set)?
-                    .iter()
-                    .map(work_records::summary)
-                    .collect::<Vec<_>>())
-            })?;
         let human = self.set == RecordSet::Human;
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add(primary(if human {
-                    "建立人工紀錄"
-                } else {
-                    "建立可攜工作"
-                }))
-                .clicked()
-            {
-                self.form = Some(Form::new(Kind::New, human, &Value::Null));
-            }
-            tag(ui, &format!("{} 筆", data.len()));
-            for w in data {
-                let id = text(&w["id"]);
-                ui.selectable_value(
-                    &mut self.selected,
-                    id.to_owned(),
-                    format!("{} · {id}", text(&w["title"])),
-                );
-            }
-        });
-        if self.selected.is_empty()
-            && let Some(w) = data.first()
-        {
-            self.selected = text(&w["id"]).into()
-        }
+        let rows = self.directory.show(
+            ui,
+            worker,
+            product,
+            &self.set,
+            &mut self.selected,
+            &mut self.form,
+        )?;
         let mut current = &Value::Null;
-        if let Some(row) = data.iter().find(|w| w["id"] == self.selected) {
+        if let Some(row) = rows.iter().find(|w| w.id == self.selected) {
             let name = self.selected.clone();
-            let revision = row["revision"].as_i64()?;
+            let revision = row.revision;
             let set = self.set.clone();
             if let Some(view) = self.context.get(
                 ui,
@@ -206,13 +189,19 @@ impl Journal {
                 );
             }
         } else {
-            tag(ui, "此範圍還沒有工作紀錄。");
+            if self.directory.filtered() {
+                tag(ui, "沒有符合篩選的紀錄，請更換條件或清除篩選。");
+            } else {
+                tag(ui, "此範圍還沒有工作紀錄。");
+            }
         }
-        if let Some(form) = &mut self.form
-            && (form.creating() || !current.is_null())
-        {
+        if let Some(form) = &mut self.form {
             let closed = sheet(ui.ctx(), message, |ui| {
-                submit = form.show(ui, worker, product, &self.set, current);
+                if form.creating() || !current.is_null() {
+                    submit = form.show(ui, worker, product, &self.set, current);
+                } else {
+                    ui.label("正在核對紀錄。若無法載入，可取消編輯後重新整理。");
+                }
             });
             if closed {
                 self.form = None

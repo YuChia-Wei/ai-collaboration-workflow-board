@@ -61,7 +61,7 @@ impl Copies {
             return (None, None);
         }
         field(ui, "搜尋版本、來源或名稱", &mut self.filter);
-        let term = self.filter.trim().to_lowercase();
+        let term = board_wire::OrdinalQuery::new(self.filter.trim());
         let before = self.selected.clone();
         ScrollArea::vertical()
             .id_salt("published")
@@ -81,7 +81,7 @@ impl Copies {
                             "歷史版本"
                         }
                     );
-                    if !term.is_empty() && !caption.to_lowercase().contains(&term) {
+                    if !term.matches(&caption) {
                         continue;
                     }
                     if ui

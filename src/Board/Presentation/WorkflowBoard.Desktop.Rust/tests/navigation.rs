@@ -1613,3 +1613,132 @@ fn picking_cancelling_and_saving_return_focus_without_showing_a_recovery_dialog(
     assert!(data.pending().unwrap().is_empty());
     assert_eq!(data.product(id).unwrap().name, "牙科");
 }
+
+#[test]
+fn an_invalid_personal_task_can_be_corrected_in_the_same_form_without_a_retry_prompt() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作紀錄");
+    given_record(&mut ui, false);
+    ui.click("新增紀錄任務");
+    ui.click("確認新增紀錄任務");
+    ui.sees("請填寫任務標題與負責技能");
+    ui.locate("所有狀態", |n| {
+        n.role() == Role::Button && n.is_disabled()
+    });
+    ui.locate("確認新增紀錄任務", |n| {
+        n.role() == Role::Button && !n.is_disabled()
+    });
+    ui.input("任務標題", "通知診間");
+    ui.click("確認新增紀錄任務");
+    ui.sees("通知診間");
+    ui.sees("已確認人工紀錄 · 修訂 2");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    let saved = work.record_context(id, &RecordSet::Human, "audit").unwrap();
+    assert_eq!(saved["workflow"]["steps"]["T1"]["title"], "通知診間");
+    assert_eq!(saved["workflow"]["revision"], 2);
+}
+
+fn given_personal_directory(work: &Workspace, product: Uuid, count: usize) {
+    for i in 1..=count {
+        let create = Intent::Record {
+            product,
+            set: RecordSet::Human,
+            body: serde_json::json!({
+                "service_contract_version":"framework-board/1", "type":"create_workflow",
+                "workflow_id":format!("A{i:03}"), "operation_id":format!("register-{i}"),
+                "expected_revision":0, "payload":{"title":"每日盤點","goal":format!("查核區域 {i}"),
+                    "authorized_scope":"門診","workflow_kind":"manual","owner_skill":"ops",
+                    "next_step":"確認","next_owner":"ops"}
+            })
+            .into(),
+        };
+        let receipt = work.submit(&create).unwrap();
+        work.acknowledge(&create, &receipt).unwrap();
+    }
+}
+
+#[test]
+fn personal_directory_pages_filter_before_selection_and_follow_a_new_record_outside_the_first_page()
+{
+    let (dir, work, id) = fixture();
+    given_personal_directory(&work, id, 23);
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作紀錄");
+    ui.sees("第 1 至 10 筆，共 23 筆");
+    ui.click("下一頁紀錄");
+    ui.sees("第 11 至 20 筆，共 23 筆");
+    ui.click("每日盤點 · A018");
+    ui.sees("查核區域 18");
+    ui.input("搜尋紀錄", "a022");
+    ui.sees("查核區域 22");
+    ui.click("完成");
+    ui.sees("沒有符合篩選的紀錄");
+    ui.click("清除紀錄篩選");
+    ui.sees("第 1 至 10 筆，共 23 筆");
+    given_record(&mut ui, false);
+    ui.sees("第 21 至 24 筆，共 24 筆");
+    ui.sees("audit · 待處理 · 修訂 1");
+    ui.click("上一頁紀錄");
+    ui.sees("第 11 至 20 筆，共 24 筆");
+    ui.click("每日盤點 · A017");
+    ui.sees("查核區域 17");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.records(id, &RecordSet::Human).unwrap().len(), 24);
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn a_concurrent_title_change_does_not_attach_the_draft_to_a_different_matching_record() {
+    let (dir, work, id) = fixture();
+    given_personal_directory(&work, id, 2);
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作紀錄");
+    ui.input("搜尋紀錄", "每日盤點");
+    ui.sees("A001 · 待處理 · 修訂 1");
+    ui.click("新增紀錄任務");
+    ui.input("任務標題", "待核對的文字");
+
+    worker
+        .schedule(move |w| {
+            let rename = Intent::Record {
+                product: id,
+                set: RecordSet::Human,
+                body: serde_json::json!({
+                    "service_contract_version":"framework-board/1","type":"update_workflow",
+                    "workflow_id":"A001","operation_id":"rewrite","expected_revision":1,
+                    "payload":{"title":"每週清點"}
+                })
+                .into(),
+            };
+            let receipt = w.submit(&rename).unwrap();
+            w.acknowledge(&rename, &receipt).unwrap();
+        })
+        .recv_timeout(Duration::from_secs(4))
+        .unwrap();
+    ui.click("確認新增紀錄任務");
+    ui.sees("此工作已更新");
+    ui.sees("待核對的文字");
+    ui.locate("確認新增紀錄任務", |node| {
+        node.role() == Role::Button && node.is_disabled()
+    });
+    ui.click("取消編輯");
+    ui.sees("每週清點 · A001");
+    ui.sees("A001 · 待處理 · 修訂 2");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    for key in ["A001", "A002"] {
+        let record = work.record_context(id, &RecordSet::Human, key).unwrap();
+        assert_eq!(record["workflow"]["steps"], serde_json::json!({}));
+    }
+}

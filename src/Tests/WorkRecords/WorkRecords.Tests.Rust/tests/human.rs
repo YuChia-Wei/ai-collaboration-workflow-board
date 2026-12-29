@@ -1,4 +1,5 @@
 use board_composition::Board;
+use board_composition::work_records::Record;
 use serde_json::{Value, json};
 use uuid::Uuid;
 fn product(board: &Board) -> Uuid {
@@ -21,10 +22,10 @@ fn product(board: &Board) -> Uuid {
     );
     id
 }
-fn command(workflow: &str, revision: u64, kind: &str, payload: Value) -> Value {
-    json!({"service_contract_version":"framework-board/1","workflow_id":workflow,"operation_id":Uuid::new_v4(),"type":kind,"expected_revision":revision,"payload":payload})
+fn command(workflow: &str, revision: u64, kind: &str, payload: Value) -> Record {
+    json!({"service_contract_version":"framework-board/1","workflow_id":workflow,"operation_id":Uuid::new_v4(),"type":kind,"expected_revision":revision,"payload":payload}).into()
 }
-fn create() -> Value {
+fn create() -> Record {
     command(
         "audit",
         0,
@@ -171,4 +172,80 @@ fn task_dependencies_evidence_and_receipt_rollback() {
     let w = b.records(&a).get("audit").unwrap().unwrap();
     assert_eq!(w["steps"]["B"]["status"], "in_progress");
     assert_eq!(b.records(&a).events(2).unwrap().len(), 4);
+}
+
+#[test]
+fn directory_search_pages_after_filtering_without_disclosing_documents_or_other_owners() {
+    use board_composition::work_records::Search;
+    let dir = tempfile::tempdir().unwrap();
+    let board = Board::web(&dir.path().join("db")).unwrap();
+    let a = Access::personal(product(&board));
+    let b = Access {
+        principal: "second".into(),
+        ..a.clone()
+    };
+    let link = "https://clinic.test/X";
+    for i in 1..=35 {
+        let mut entry = create();
+        entry["workflow_id"] = format!("room-{i:02}").into();
+        entry["payload"]["title"] = "門診核對".into();
+        if i % 2 == 0 {
+            entry["payload"]["work_items"] = json!([{"url":link}]).into();
+        }
+        board.record(&a, &entry).unwrap();
+    }
+    board.record(&b, &create()).unwrap();
+    let records = board.records(&a);
+    let first = records.search(&Search::default()).unwrap();
+    assert_eq!((first.items.len(), first.total, first.offset), (30, 35, 0));
+    assert_eq!(first.items[0]["id"], "room-01");
+    assert_eq!(first.items[29]["id"], "room-30");
+    assert!(
+        first
+            .items
+            .iter()
+            .all(|r| r.get("documents").is_none() && r.get("goal").is_none())
+    );
+    assert_eq!(
+        board.records(&b).search(&Search::default()).unwrap().total,
+        1
+    );
+
+    let mut search = Search {
+        query: "ROOM".into(),
+        status: "pending".into(),
+        external_link: link.into(),
+        offset: 5,
+        limit: Some(4),
+    };
+    let indexed = records.directory(&search, None).unwrap();
+    assert_eq!(
+        (indexed.total, indexed.offset, indexed.items.len()),
+        (17, 5, 4)
+    );
+    let selected = records.search(&search).unwrap();
+    assert_eq!(selected.total, indexed.total);
+    assert_eq!(selected.items.len(), 4);
+    for (i, listing) in indexed.items.iter().enumerate() {
+        assert_eq!(listing.id, format!("room-{}", 12 + 2 * i));
+        assert_eq!(selected.items[i]["id"], listing.id);
+        assert_eq!(selected.items[i]["revision"], listing.revision);
+    }
+    let anchored = records.directory(&search, Some("room-34")).unwrap();
+    assert_eq!((anchored.offset, anchored.items.len()), (16, 1));
+    search.offset = 99;
+    let beyond = records.search(&search).unwrap();
+    assert_eq!(
+        (beyond.total, beyond.offset, beyond.items.len()),
+        (17, 99, 0)
+    );
+    search.external_link.make_ascii_lowercase();
+    assert_eq!(records.search(&search).unwrap().total, 0);
+    for (offset, limit) in [(-1, None), (0, Some(0)), (0, Some(101))] {
+        search.offset = offset;
+        search.limit = limit;
+        assert!(
+            matches!(records.search(&search),Err(OpenError::Refused(e)) if e.error=="invalid_page")
+        );
+    }
 }

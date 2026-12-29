@@ -1,11 +1,15 @@
 //! Independent personal and portable workflow records.
+#[macro_use]
+mod data;
+use Record as Value;
+pub use data::Record;
 mod application;
 mod human;
 mod local;
 pub mod portable;
-pub use application::{Change, Command, context, summary};
+pub use application::{Change, Command, Listing, Page, Search, context, summary};
 use board_wire::{Fault, Result, digest};
-use serde_json::{Value, json};
+use serde_json::json;
 use uuid::Uuid;
 
 pub const HUMAN: &str = "framework-board/1";

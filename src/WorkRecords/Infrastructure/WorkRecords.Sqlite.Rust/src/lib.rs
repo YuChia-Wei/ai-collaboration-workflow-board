@@ -1,3 +1,4 @@
+mod directory;
 mod portable;
 pub fn migrate_restores(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.execute_batch("CREATE TABLE desktop_restores(scope TEXT NOT NULL REFERENCES record_stores(scope),operation TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(scope,operation));")
@@ -17,17 +18,21 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 
 use board_wire::Fault;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::Value;
 use sqlite_support::{
     Database, Error,
-    snapshots::{Result, decode, encode},
+    snapshots::{Result, encode},
 };
+use work_records::Record as Value;
 use work_records::{Access, Command, context};
 
 pub struct Records<'a> {
     pub database: &'a Database,
     pub access: &'a Access,
     pub desktop: bool,
+}
+
+fn decode(text: &str) -> Result<Value> {
+    Ok(Value::read_saved(text)?)
 }
 
 fn check(tx: &Connection, access: &Access) -> Result<()> {
@@ -93,7 +98,7 @@ fn persist_documents(
             if let Some(content) = v
                 .as_object_mut()
                 .ok_or(Error::Incomplete)?
-                .remove("content")
+                .shift_remove("content")
             {
                 single(tx.execute(
                     "INSERT INTO record_documents VALUES (?,?,?,?,?)",
@@ -154,7 +159,7 @@ impl Records<'_> {
     pub fn document(&self, wid: &str, id: &str, revision: i32) -> Result<Value> {
         self.read(|tx,scope|{
             let w=workflow(tx,scope,wid)?.ok_or(Fault::missing("document_not_found"))?;
-            let mut selected=w["documents"][id]["revisions"].get(revision.checked_sub(1).unwrap_or(-1) as usize)
+            let mut selected=w["documents"][id]["revisions"].as_array().ok_or(Fault::missing("document_not_found"))?.get(revision.checked_sub(1).unwrap_or(-1) as usize)
                 .cloned().ok_or(Fault::missing("document_not_found"))?;
             if self.access.human{
                 let raw=tx.query_row("SELECT content FROM record_documents WHERE scope=? AND workflow=? AND document=? AND revision=?",

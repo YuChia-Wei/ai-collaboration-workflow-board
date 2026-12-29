@@ -15,12 +15,6 @@ pub fn parse(raw: &[u8], limit: usize) -> Result<Value> {
         .map(|v| v.0)
         .map_err(|_| Fault::invalid("invalid_json"))
 }
-/// Work records deliberately permit 64-bit serial numbers and numeric environment values.
-pub fn parse_record(raw: &[u8]) -> Result<Value> {
-    serde_json::from_slice::<Strict<false>>(raw)
-        .map(|v| v.0)
-        .map_err(|_| Fault::invalid("invalid_json"))
-}
 impl<'de, const SAFE: bool> Deserialize<'de> for Strict<SAFE> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         d.deserialize_any(StrictVisitor::<SAFE>).map(Strict)

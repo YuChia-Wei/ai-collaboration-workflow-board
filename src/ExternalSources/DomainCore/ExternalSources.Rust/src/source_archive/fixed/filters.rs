@@ -1,4 +1,5 @@
 use super::{Snapshot, actions::active, text};
+use board_wire::{OrdinalQuery, ordinal_equal};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -13,15 +14,15 @@ pub struct Filter {
     pub offset: Option<i32>,
     pub limit: Option<i32>,
 }
-fn includes(v: &Value, q: &str) -> bool {
+fn includes(v: &Value, q: &OrdinalQuery) -> bool {
     match v {
-        Value::String(s) => s.to_lowercase().contains(q),
+        Value::String(s) => q.matches(s),
         Value::Array(a) => a.iter().any(|v| includes(v, q)),
         Value::Object(m) => m.values().any(|v| includes(v, q)),
         _ => false,
     }
 }
-fn matches(wf: &Value, f: &Filter) -> bool {
+fn matches(wf: &Value, f: &Filter, q: &OrdinalQuery) -> bool {
     let eq = |v: &Value, filter: &str| {
         let s = text(v);
         let filter = filter.trim();
@@ -29,13 +30,13 @@ fn matches(wf: &Value, f: &Filter) -> bool {
             || if filter.eq_ignore_ascii_case("unrecorded") {
                 s.trim().is_empty()
             } else {
-                s.eq_ignore_ascii_case(filter)
+                ordinal_equal(s, filter)
             }
     };
     let source = f.source.trim();
     if !eq(&wf["workflow_kind"], &f.kind)
         || !eq(&wf["owner_skill"], &f.skill)
-        || !source.is_empty() && !text(&wf["source"]["repo"]).eq_ignore_ascii_case(source)
+        || !source.is_empty() && !ordinal_equal(text(&wf["source"]["repo"]), source)
     {
         return false;
     }
@@ -45,8 +46,8 @@ fn matches(wf: &Value, f: &Filter) -> bool {
         "" => true,
         "unrecorded" => status.trim().is_empty() || status.eq_ignore_ascii_case(&filter),
         _ => {
-            status.eq_ignore_ascii_case(&filter)
-                || text(&wf["mapped_status"]).eq_ignore_ascii_case(&filter)
+            ordinal_equal(status, &filter)
+                || ordinal_equal(text(&wf["mapped_status"]), &filter)
                 || filter == "source_completed"
                     && matches!(status.to_ascii_lowercase().as_str(), "done" | "completed")
                 || filter == "in_progress" && active(status)
@@ -55,7 +56,6 @@ fn matches(wf: &Value, f: &Filter) -> bool {
     if !ok {
         return false;
     }
-    let q = f.q.trim().to_lowercase();
     q.is_empty()
         || [
             "id",
@@ -72,15 +72,15 @@ fn matches(wf: &Value, f: &Filter) -> bool {
             "next_action",
         ]
         .iter()
-        .any(|k| includes(&wf[k], &q))
+        .any(|k| includes(&wf[k], q))
         || ["repo", "path"]
             .iter()
-            .any(|k| includes(&wf["source"][k], &q))
+            .any(|k| includes(&wf["source"][k], q))
         || wf["documents"].as_object().is_some_and(|m| {
             m.iter().any(|(id, d)| {
-                d["id"].as_str().unwrap_or(id).to_lowercase().contains(&q)
-                    || includes(&d["name"], &q)
-                    || includes(&d["source_path"], &q)
+                q.matches(d["id"].as_str().unwrap_or(id))
+                    || includes(&d["name"], q)
+                    || includes(&d["source_path"], q)
             })
         })
 }
@@ -93,6 +93,7 @@ impl Snapshot {
         } as usize;
         let offset = f.offset.unwrap_or_default().max(0) as usize;
         let mut facets = json!({"status":{},"workflow_kind":{},"owner_skill":{},"source":{}});
+        let q = OrdinalQuery::new(f.q.trim());
         let mut total = 0;
         let mut items = vec![];
         for row in &self.workflows {
@@ -111,7 +112,7 @@ impl Snapshot {
                 let prior = facets[key][label].as_u64().unwrap_or_default();
                 facets[key][label] = (prior + 1).into();
             }
-            if matches(row, f) {
+            if matches(row, f, &q) {
                 if total >= offset && items.len() < limit {
                     let mut summary = row.clone();
                     summary.as_object_mut().unwrap().shift_remove("documents");

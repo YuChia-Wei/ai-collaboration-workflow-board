@@ -17,7 +17,7 @@ fn check(condition: bool, error: &'static str) -> Result<()> {
     }
 }
 fn counts(p: &Value) -> Result<Value> {
-    let mut result = json!({});
+    let mut result = record!({});
     for key in TABLES {
         let n = if *key == "blobs" {
             p[key].as_object().map(|v| v.len())
@@ -34,10 +34,10 @@ pub fn package(ns: &str, payload: Value, at: &str) -> Result<Value> {
         .map(|e| e["seq"].as_i64().ok_or_else(structure))
         .transpose()?
         .unwrap_or(0);
-    let manifest = json!({"format":"workflow-portable","version":1,"schema_version":1,
+    let manifest = record!({"format":"workflow-portable","version":1,"schema_version":1,
         "namespace":ns,"cutoff_seq":cutoff,"exported_at":at,"payload_sha256":hash(&payload),"counts":counts(&payload)?,
         "secrets_included":false,"identity_rebinding_required":true,"external_effects_enabled":false});
-    Ok(json!({"manifest":manifest,"payload":payload}))
+    Ok(record!({"manifest":manifest,"payload":payload}))
 }
 
 pub fn preflight(package: &Value) -> Result<Value> {
@@ -169,7 +169,7 @@ fn verify(package: &Value) -> Result<Value> {
             false,
             authors.contains(&(wid, who)),
         )?;
-        let receipt = board_wire::parse_record(require(&op["result"])?.as_bytes())?;
+        let receipt = Value::parse(require(&op["result"])?.as_bytes())?;
         check(receipt == change.receipt, "invalid_operation_result")?;
         history.insert(wid, change.snapshot);
         blobs.extend(change.blobs);
@@ -210,7 +210,7 @@ fn verify(package: &Value) -> Result<Value> {
     }
     check(blobs.is_empty(), "history_blob_mismatch")?;
     Ok(
-        json!({"valid":true,"counts":m["counts"],"payload_sha256":m["payload_sha256"],
+        record!({"valid":true,"counts":&m["counts"],"payload_sha256":&m["payload_sha256"],
         "identity_rebinding_required":true,"external_effects_enabled":false}),
     )
 }

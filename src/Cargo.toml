@@ -38,6 +38,8 @@ board-desktop = { path = "Board/Presentation/WorkflowBoard.Desktop.Rust", defaul
 rustix = { version = "1", features = ["process"] }
 archive-files = { path = "ExternalSources/Infrastructure/SourceArchive.Files.Rust" }
 hmac = "0.12"
+icu_casemap = "2"
+indexmap = { version = "2", features = ["serde"] }
 getrandom = "0.4"
 yaml-rust2 = { version = "0.11", default-features = false }
 work-records = { path = "WorkRecords/DomainCore/WorkRecords.Rust" }
