@@ -57,6 +57,7 @@ impl Board {
         }
         steps.push(sqlite_support::migrate_instance);
         steps.push(records_sqlite::index_event_operations);
+        steps.push(collaboration_sqlite::index_event_operations);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })
@@ -100,32 +101,6 @@ impl Board {
     pub fn catalog_receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>, OpenError> {
         self.database
             .read(|tx| catalog::CATALOG.lookup(tx, id, op, None))
-    }
-    pub fn matching_observation(
-        &self,
-        op: &Operation<source_observation::ObservationInput>,
-    ) -> Result<Option<Receipt>, OpenError> {
-        self.database.read(|tx| {
-            catalog::CATALOG.lookup(
-                tx,
-                op.product_id,
-                op.operation_id,
-                Some(&sqlite_support::snapshots::encode(op)?),
-            )
-        })
-    }
-    pub fn matching_delivery(
-        &self,
-        op: &Operation<delivery::Change>,
-    ) -> Result<Option<Receipt>, OpenError> {
-        self.database.read(|tx| {
-            delivery_sqlite::DELIVERIES.lookup(
-                tx,
-                op.product_id,
-                op.operation_id,
-                Some(&sqlite_support::snapshots::encode(op)?),
-            )
-        })
     }
     pub fn backlog(&self) -> product_backlog::Planning<impl product_backlog::Store + '_> {
         product_backlog::Planning(planning_sqlite::product_backlog::SqlitePlanning(

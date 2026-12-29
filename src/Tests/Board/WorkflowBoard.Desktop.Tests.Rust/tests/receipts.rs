@@ -272,3 +272,80 @@ fn an_ignored_delete_does_not_mark_an_unconfirmed_edit_as_clean() {
     work.confirm_plan(&op, &saved).unwrap();
     assert!(work.planning_pending(op.product_id).unwrap().is_empty());
 }
+
+#[path = "support/confirmation.rs"]
+mod confirmation;
+
+fn verify_acknowledgement(
+    table: &str,
+    request: impl FnOnce(Uuid) -> board_desktop::workspace::Intent,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let (change, _) = register(&work);
+    let intent = request(change.product_id);
+    let receipt = work.submit(&intent).unwrap();
+    assert_eq!(receipt["accepted"], true, "{receipt}");
+    {
+        let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+        confirmation::require_rollback(&work, &db, &intent, &receipt, table, "operation_id");
+    }
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(
+        work.intents(change.product_id).unwrap(),
+        std::slice::from_ref(&intent)
+    );
+    assert_eq!(work.lookup(&intent).unwrap().as_ref(), Some(&receipt));
+    work.acknowledge(&intent, &receipt).unwrap();
+    work.acknowledge(&intent, &receipt).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn an_observation_acknowledgement_depends_on_its_original_decision() {
+    verify_acknowledgement("observation_operations", |product_id| {
+        board_desktop::workspace::Intent::Observe(board_composition::Operation {
+            product_id,
+            actor: "local-owner".into(),
+            operation_id: Uuid::new_v4(),
+            expected_revision: 0,
+            change: board_composition::source_observation::Observation {
+                coverage: "complete".into(),
+                observed_at: Some(board_composition::now()),
+                pbis: vec![],
+            },
+        })
+    });
+}
+
+#[test]
+fn a_delivery_acknowledgement_depends_on_its_original_decision() {
+    use board_composition::delivery::{Change, Environment};
+    verify_acknowledgement("delivery_operations", |product_id| {
+        board_desktop::workspace::Intent::Deliver(board_composition::Operation {
+            product_id,
+            actor: "local-owner".into(),
+            operation_id: Uuid::new_v4(),
+            expected_revision: 0,
+            change: Change::Environment(Environment {
+                environment_id: "qa".into(),
+                name: "院方驗收".into(),
+                purpose: "核對公告".into(),
+                retired: false,
+            }),
+        })
+    });
+}
+
+#[test]
+fn a_workflow_acknowledgement_depends_on_its_original_decision() {
+    verify_acknowledgement("collaboration_operations", |product| {
+        board_desktop::workspace::Intent::Link {
+            product,
+            workflow: "notice".into(),
+            operation: Uuid::new_v4().to_string(),
+            payload: serde_json::json!({"type":"workflow.create","expectedRevision":0,"title":"門診公告","goal":"核對","pbis":[]}),
+        }
+    });
+}

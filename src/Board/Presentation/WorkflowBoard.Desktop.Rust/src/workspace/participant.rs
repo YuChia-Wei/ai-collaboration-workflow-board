@@ -193,31 +193,33 @@ impl Participant {
         Ok(result?)
     }
     pub fn lookup(&self, work: &Workspace, intent: &Intent) -> Result<Option<Value>> {
+        self.resolve(work, intent, None)
+    }
+    pub fn acknowledge(&self, work: &Workspace, intent: &Intent, receipt: &Value) -> Result<()> {
+        self.resolve(work, intent, Some(receipt)).map(drop)
+    }
+    fn resolve(
+        &self,
+        work: &Workspace,
+        intent: &Intent,
+        received: Option<&Value>,
+    ) -> Result<Option<Value>> {
         self.check(work)?;
         let op = self.authorize(intent)?;
-        let board = work.session.board();
-        let receipt = match intent {
+        let confirmation = received
+            .map(|r| intent.confirmation(self.scope(), r))
+            .transpose()?;
+        let decision = work.session.decision(&op, confirmation);
+        Ok(match intent {
             Intent::Collaborate(_) => {
-                board.command_receipt(&intent.command(&self.task_access()?)?)?
+                decision.collaboration(&intent.command(&self.task_access()?)?)
             }
             Intent::Record { body, .. } => {
                 let access = self.reviewer()?;
-                let cmd = work_records::Command::prepare(&access, body)?;
-                board
-                    .records(&access)
-                    .receipt(&op)?
-                    .map(|r| cmd.replay(r).map(work_records::Record::into_display))
-                    .transpose()?
+                decision.record(&work_records::Command::prepare(&access, body)?)
             }
             _ => return Err(Error::Access),
-        };
-        if receipt
-            .as_ref()
-            .is_some_and(|r| r["operation_id"] != op || !r["accepted"].is_boolean())
-        {
-            return Err(Error::Mismatch);
-        }
-        Ok(receipt)
+        }?)
     }
     fn forget(&self, work: &Workspace, intent: &Intent) -> Result<()> {
         work.session.forget(
@@ -226,11 +228,5 @@ impl Participant {
             &intent.serialize()?,
         )?;
         Ok(())
-    }
-    pub fn acknowledge(&self, work: &Workspace, intent: &Intent, receipt: &Value) -> Result<()> {
-        if self.lookup(work, intent)?.as_ref() != Some(receipt) {
-            return Err(Error::Mismatch);
-        }
-        self.forget(work, intent)
     }
 }

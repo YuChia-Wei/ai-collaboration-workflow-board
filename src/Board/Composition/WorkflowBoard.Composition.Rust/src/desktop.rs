@@ -1,4 +1,6 @@
+mod decision;
 use crate::{Board, OpenError, Space};
+pub use decision::{Confirmation, Decision};
 use rusqlite::{Transaction, params};
 use std::{fs, path::Path};
 

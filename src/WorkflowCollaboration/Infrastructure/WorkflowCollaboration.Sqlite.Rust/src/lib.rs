@@ -85,16 +85,49 @@ pub fn activity(db: &Connection, id: Uuid) -> Result<(usize, Vec<collaboration::
     Ok((count, active))
 }
 
-pub fn receipt(db: &Connection, id: Uuid, op: &str) -> Result<Option<Value>> {
-    db.query_row(
-        "SELECT receipt FROM collaboration_operations WHERE product_id=? AND operation_id=?",
-        params![id.to_string(), op],
-        |r| r.get::<_, String>(0),
+pub fn index_event_operations(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX collaboration_event_by_operation
+        ON collaboration_events(product_id, json_extract(event,'$.operation_id'));",
     )
-    .optional()?
-    .as_deref()
-    .map(decode)
-    .transpose()
+}
+
+/// Look up both sides, including an event whose receipt went missing. Keep
+/// this independent of the present revision and of the caller's workflow.
+pub fn receipt(db: &Connection, id: Uuid, op: &str) -> Result<Option<Value>> {
+    let (raw, workflow, revision, body) = db.query_row(
+        "SELECT o.receipt,e.workflow_id,e.revision,e.event
+         FROM (SELECT ?1 AS product, ?2 AS operation) AS key
+         LEFT JOIN collaboration_operations AS o
+           ON o.product_id=key.product AND o.operation_id=key.operation
+         LEFT JOIN collaboration_events AS e
+           ON e.product_id=key.product AND json_extract(e.event,'$.operation_id')=key.operation",
+        params![id.to_string(), op],
+        |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<String>>(3)?,
+            ))
+        },
+    )?;
+    let Some(raw) = raw else {
+        if body.is_some() {
+            return Err(Error::Incomplete);
+        }
+        return Ok(None);
+    };
+    let saved: Value = decode(&raw)?;
+    let event: Option<Value> = body.as_deref().map(decode).transpose()?;
+    if event.as_ref().is_some_and(|e| {
+        e["workflow_ref"]["workflow_id"].as_str() != workflow.as_deref()
+            || e["revision"].as_i64() != revision
+    }) || !collaboration::consistent_decision(id, op, &saved, event.as_ref())
+    {
+        return Err(Error::Incomplete);
+    }
+    Ok(Some(saved))
 }
 fn one(count: usize) -> Result<()> {
     if count != 1 {

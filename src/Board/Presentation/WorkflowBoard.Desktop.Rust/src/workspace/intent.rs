@@ -263,6 +263,17 @@ impl Intent {
             })
         }
     }
+    pub(super) fn confirmation<'a>(
+        &self,
+        scope: String,
+        received: &'a Value,
+    ) -> Result<board_composition::desktop::Confirmation<'a>> {
+        Ok(board_composition::desktop::Confirmation {
+            scope,
+            payload: self.serialize()?,
+            received,
+        })
+    }
     pub(super) fn serialize(&self) -> Result<String> {
         serde_json::to_string(self).map_err(|_| Error::Mismatch)
     }
@@ -510,67 +521,44 @@ impl Workspace {
             .forget(&key.scope(), &key.operation, &intent.serialize()?)?)
     }
     pub fn lookup(&self, intent: &Intent) -> Result<Option<Value>> {
-        let key = intent.key(self.session.principal())?;
-        let board = self.session.board();
-        let access = authority();
+        self.resolve(intent, None)
+    }
+    pub fn acknowledge(&self, intent: &Intent, received: &Value) -> Result<()> {
+        self.resolve(intent, Some(received)).map(drop)
+    }
+    fn resolve(&self, intent: &Intent, received: Option<&Value>) -> Result<Option<Value>> {
+        let principal = self.session.principal();
+        let key = intent.key(principal)?;
+        let confirmation = received
+            .map(|r| intent.confirmation(key.scope(), r))
+            .transpose()?;
+        let decision = self.session.decision(&key.operation, confirmation);
         let found = match intent {
-            Intent::Observe(op) => board.matching_observation(op)?.map(|r| json!(r)),
-            Intent::Deliver(op) => board.matching_delivery(op)?.map(|r| json!(r)),
+            Intent::Observe(op) => decision.observation(op),
+            Intent::Deliver(op) => decision.delivery(op),
             Intent::Link { .. } | Intent::Collaborate(_) => {
-                board.command_receipt(&intent.command(&access)?)?
+                decision.collaboration(&intent.command(&authority())?)
             }
             Intent::Record { product, set, body } => {
-                let a = set.access(*product, self.session.principal())?;
-                let cmd = work_records::Command::prepare(&a, body)?;
-                board
-                    .records(&a)
-                    .receipt(cmd.operation)?
-                    .map(|r| cmd.replay(r).map(work_records::Record::into_display))
-                    .transpose()?
+                let access = set.access(*product, principal)?;
+                decision.record(&work_records::Command::prepare(&access, body)?)
             }
             Intent::Restore {
                 product,
                 namespace,
-                operation,
                 archive,
+                ..
             } => {
-                let a = RecordSet::Portable(namespace.clone())
-                    .access(*product, self.session.principal())?;
-                board
-                    .records(&a)
-                    .restore_receipt(archive, &operation.to_string())?
-                    .map(work_records::Record::into_display)
+                let access = RecordSet::Portable(namespace.clone()).access(*product, principal)?;
+                decision.restore(&access, archive)
             }
             Intent::Replica(_) | Intent::Publish(_) => {
                 if let Intent::Publish(bundle) = intent {
                     bundle.validate()?;
                 }
-                let body = intent.activation()?;
-                let response=self.replica(&json!({"service_contract_version":source_archive::PROFILE,"schema_version":"1.0",
-                    "project_ref":body["project_ref"],"query":"replica.operation.get","payload":{"operation_id":key.operation}}))?;
-                let r = response.get("receipt").cloned();
-                if let Some(ref saved) = r
-                    && (saved["project_ref"] != body["project_ref"]
-                        || saved["request_digest"]
-                            != source_archive::request_digest(body, &access.owner, &access.actor))
-                {
-                    return Err(Error::Mismatch);
-                }
-                r
+                decision.replica(&authority(), intent.activation()?)
             }
         };
-        if found
-            .as_ref()
-            .is_some_and(|r| r["operation_id"] != key.operation || !r["accepted"].is_boolean())
-        {
-            return Err(Error::Mismatch);
-        }
-        Ok(found)
-    }
-    pub fn acknowledge(&self, intent: &Intent, received: &Value) -> Result<()> {
-        if self.lookup(intent)?.as_ref() != Some(received) {
-            return Err(Error::Mismatch);
-        }
-        self.forget_intent(intent)
+        Ok(found?)
     }
 }

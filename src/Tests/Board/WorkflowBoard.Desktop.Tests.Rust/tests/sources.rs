@@ -1,3 +1,5 @@
+#[path = "support/confirmation.rs"]
+mod confirmation;
 use board_composition::{
     prepare_publication,
     product_registry::{Action, Change, Request},
@@ -73,6 +75,19 @@ fn published_versions_survive_source_changes_stale_writers_and_reopening() {
     let second = prepare(folder, settings(id, "v2", 1));
     let answer = work.submit(&second).unwrap();
     assert_eq!(answer["revision"], 2);
+    {
+        let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+        for (pending, decision) in [(&first, &receipt), (&stale, &declined), (&second, &answer)] {
+            confirmation::require_rollback(
+                &work,
+                &db,
+                pending,
+                decision,
+                "replica_operations",
+                "operation",
+            );
+        }
+    }
     work.acknowledge(&second, &answer).unwrap();
     assert!(
         work.submit(&prepare(folder, settings(id, "v1", 2)))

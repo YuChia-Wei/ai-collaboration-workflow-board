@@ -201,25 +201,6 @@ impl Board {
             })
         })
     }
-    pub fn command_receipt(&self, cmd: &Command<'_>) -> Result<Option<Value>> {
-        cmd.access.require("read")?;
-        self.database.read(|tx| {
-            let Some(saved) = collaboration_sqlite::receipt(tx, cmd.id, cmd.operation())? else {
-                return Ok(None);
-            };
-            if saved["request_digest"] != cmd.digest {
-                return Err(Fault::conflict("operation_payload_conflict").into());
-            }
-            if saved["operation_id"] != cmd.operation()
-                || !cmd.project
-                    && (saved["workflow_ref"] != cmd.request["workflow_ref"]
-                        || saved["actor"] != cmd.access.actor)
-            {
-                return Err(OpenError::Incomplete);
-            }
-            Ok(Some(saved))
-        })
-    }
     pub fn link(
         &self,
         id: Uuid,

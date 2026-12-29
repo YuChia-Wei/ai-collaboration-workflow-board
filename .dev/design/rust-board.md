@@ -224,3 +224,15 @@ Linux 8 項工作區測試通過。Windows GNU 交叉編譯後在 Wine 10 執行
 從 `8d579b5` 建立的測試庫分別替換還原回條的產品 ID、一般工作回條的工作 ID，以及事件命令的標題。原先查詢會交出錯誤結果。現在[還原回條](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust/src/portable.rs)重建完整預期欄位，含目標產品、namespace、操作、原指派、套件摘要和截止序號。[工作紀錄](../../src/WorkRecords/DomainCore/WorkRecords.Rust/src/application.rs)由原始事件核對命令摘要、操作者、識別與修訂，區分人工和可攜回條。SQLite 在同一交易讀取兩筆，只剩一筆、資訊不符或額外欄位均當作資料不完整，不能直接當成新命令或清除待確認意圖。這些檢查辨認局部損壞，不能抵抗有權同步改寫整份資料庫的人。
 
 Web 第 9 版、桌面第 11 版對 `record_events` 的範圍與頂層操作識別建立唯一索引，不必逐份讀取附加原文來辨認新操作。[升級測試](../../src/Tests/WorkRecords/WorkRecords.Tests.Rust/tests/human.rs)在 Web 8 的測試資料重複加入同一事件，升級失敗後原檔位元組相同。排除測試重複項後查詢使用新索引，即使兩個合法識別在內嵌 NUL 後才不同，也能分別取回。另以升級前的 Release 範例生成桌面第 10 版，匯出一份兩個事件的可攜紀錄，換新版開啟後升至 11，逐欄比對整份 payload 及摘要相同。兩次啟動均用同一個暫存工作區。
+
+### 確認時的交易邊界
+
+[桌面測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/support/confirmation.rs)在移除意圖的同一交易觸發測試故障，刪除該操作的回條。原先分開交易讀回和清理時，外部觀察、交付、協作、來源副本、工作紀錄及套件還原都錯誤回報確認成功。現在[組裝層](../../src/Board/Composition/WorkflowBoard.Composition.Rust/src/desktop/decision.rs)在同一寫入交易試刪、核對操作與原始決定，再提交。資料不完整時整筆回滾。只讀查詢維持獨立讀取交易，套件摘要在鎖外計算。接受、拒絕與重啟沿用同一流程。一般模式與受託模式仍各自核實權限、工作範圍與原始請求。
+
+此修改保留三次持久提交，依序保存意圖、業務結果及回條、使用者確認。Release 的 receipts、sources、transfer 共 22 項通過，含回條移除、更新修訂、刪除事件、忽略清理與第二視窗重複確認。測試只對一次性 Rust SQLite 注入故障，沒有模擬實體磁碟毀損。
+
+### 協作回條與工作流事件核對
+
+重啟後若只剩回條，原先會看見缺少事件的「接受」。若只剩事件，另一個工作流可能重用同一產品下的操作識別。[回條查詢](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/lib.rs)改用同一個查詢取得兩側。[領域核對](../../src/WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust/src/decision.rs)檢查契約、產品、工作流、操作、前後修訂、操作者、時間與效果，拒絕不一致的資料。已拒絕命令不可有事件。產品命令使用登錄修訂，亦不建立工作流事件。此處不以目前的工作流狀態重算過去決定。
+
+Web 第 10 版與桌面第 12 版對協作事件建立產品與操作識別的唯一索引。[升級及損壞測試](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust/tests/transactions.rs)涵蓋跨產品重用、同產品重複回滾與部分遺失。另以舊版 Release 建立第 11 版桌面工作區，內含三筆協作與兩筆工作紀錄事件。升級副本後逐列比對 30 張表、可攜 payload 與 SHA-256 相同，查詢計畫以兩欄查找 `collaboration_event_by_operation`。舊程式開啟第 12 版回報不支援，目錄內檔案摘要不變。另在 Linux Xvfb 開啟有交接的舊版副本，第二人承接後工作修訂為 8，仍可見第一人的進度、證據與交接。

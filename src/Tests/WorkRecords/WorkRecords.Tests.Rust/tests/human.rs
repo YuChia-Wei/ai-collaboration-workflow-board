@@ -320,7 +320,8 @@ fn event_operation_index_upgrades_in_place_and_aborts_on_ambiguous_history() {
     // Model Web schema 8, which could not enforce event uniqueness at the SQL layer.
     let sql = Connection::open(&db).unwrap();
     sql.execute_batch(
-        "DROP INDEX record_event_by_operation; PRAGMA user_version=8;
+        "DROP INDEX collaboration_event_by_operation;
+        DROP INDEX record_event_by_operation; PRAGMA user_version=8;
         INSERT INTO record_events SELECT scope,3,workflow,body FROM record_events WHERE seq=1;",
     )
     .unwrap();
@@ -358,7 +359,7 @@ fn event_operation_index_upgrades_in_place_and_aborts_on_ambiguous_history() {
     assert_eq!(
         sql.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
             .unwrap(),
-        9
+        10
     );
     assert_eq!(board.records(&owner).events(0).unwrap().len(), 2);
 }

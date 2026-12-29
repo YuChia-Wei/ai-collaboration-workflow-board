@@ -144,6 +144,16 @@ fn persist_documents(
     }
     Ok(())
 }
+pub fn matching_receipt(tx: &Connection, command: &Command<'_>) -> Result<Option<Value>> {
+    let access = command.access;
+    access.require("read")?;
+    check(tx, access)?;
+    receipt(tx, access, &access.scope(), command.operation)?
+        .map(|r| command.replay(r))
+        .transpose()
+        .map_err(Into::into)
+}
+
 impl Records<'_> {
     fn read<T>(&self, query: impl FnOnce(&Transaction<'_>, &str) -> Result<T>) -> Result<T> {
         self.access.require("read")?;

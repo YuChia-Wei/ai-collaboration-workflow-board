@@ -81,14 +81,22 @@ fn restored(
 }
 
 impl Records<'_> {
-    pub fn restore_receipt(&self, archive: &Value, operation: &str) -> Result<Option<Value>> {
+    /// Keep package hashing outside the write lock. This method is used only
+    /// when verifying a restore that was staged in the desktop journal.
+    pub fn restore_receipt_in(
+        &self,
+        tx: &Transaction<'_>,
+        operation: &str,
+        hash: &str,
+        cutoff: &Value,
+    ) -> Result<Option<Value>> {
+        self.access.require("read")?;
         self.access.require("write")?;
         if !self.desktop || self.access.human {
             return Err(Fault::forbidden("forbidden").into());
         }
-        let hash = work_records::hash(archive);
-        let cutoff = &archive["manifest"]["cutoff_seq"];
-        self.read(|tx, _| restored(tx, self.access, operation, &hash, cutoff))
+        check(tx, self.access)?;
+        restored(tx, self.access, operation, hash, cutoff)
     }
     pub fn empty(&self) -> Result<bool> {
         self.read(|tx, s| {

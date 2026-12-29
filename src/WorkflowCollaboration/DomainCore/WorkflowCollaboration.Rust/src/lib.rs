@@ -3,6 +3,7 @@
 mod access;
 mod activity;
 mod application;
+mod decision;
 mod domain;
 mod links;
 mod queries;
@@ -10,6 +11,7 @@ pub use access::*;
 pub use activity::{ActiveWorkflow, Activity};
 pub use application::*;
 use board_wire::{Fault, Result, Schema};
+pub use decision::consistent_decision;
 pub use domain::{Change, summary};
 pub use queries::*;
 use serde_json::{Value, json};

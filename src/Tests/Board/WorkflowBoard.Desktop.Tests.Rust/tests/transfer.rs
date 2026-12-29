@@ -1,3 +1,5 @@
+#[path = "support/confirmation.rs"]
+mod confirmation;
 use board_composition::{
     product_registry::{Action, Change, Request},
     work_records::{Record, hash, hex},
@@ -546,7 +548,28 @@ fn mismatched_decisions_must_not_clear_a_pending_record_or_restore() {
         }
         replace(&original);
         assert_eq!(work.lookup(&request).unwrap().unwrap(), original);
+        confirmation::require_rollback(&work, &db, &request, &original, table, key);
         work.acknowledge(&request, &original).unwrap();
     }
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn record_acknowledgement_requires_the_persisted_event_and_its_receipt() {
+    let (dir, work, id) = create();
+    let input = given_personal_record(id, "https://example.org/clinic");
+    let decision = work.submit(&input).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    confirmation::require_rollback(&work, &db, &input, &decision, "record_operations", "id");
+    db.execute_batch("CREATE TRIGGER lost_event AFTER DELETE ON desktop_intents
+        BEGIN DELETE FROM record_events WHERE json_extract(body,'$.operation_id')=OLD.operation; END;").unwrap();
+    assert!(work.acknowledge(&input, &decision).is_err());
+    db.execute_batch("DROP TRIGGER lost_event;").unwrap();
+    drop(db);
+    drop(work);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.intents(id).unwrap(), std::slice::from_ref(&input));
+    assert_eq!(work.lookup(&input).unwrap().as_ref(), Some(&decision));
+    work.acknowledge(&input, &decision).unwrap();
     assert!(work.unfinished().unwrap().is_empty());
 }

@@ -14,7 +14,7 @@ pub fn prepare_publication(folder: &Path, request: Publication) -> Result<Bundle
     Ok(request.prepare(archive_files::snapshot_folder(folder)?)?)
 }
 
-fn authorize(access: &Access, writing: bool) -> Result<(), OpenError> {
+pub(super) fn authorize(access: &Access, writing: bool) -> Result<(), OpenError> {
     access.require("read")?;
     if access.actor["binding_id"].is_null() {
         return Err(Fault::new("unauthorized", "unauthenticated").into());
@@ -25,6 +25,25 @@ fn authorize(access: &Access, writing: bool) -> Result<(), OpenError> {
     Ok(())
 }
 
+pub(super) fn on_project<T>(
+    tx: &rusqlite::Transaction<'_>,
+    project: Uuid,
+    access: &Access,
+    job: impl FnOnce(&Store<'_, '_>) -> Result<T, OpenError>,
+) -> Result<T, OpenError> {
+    if planning_sqlite::product_registry::find(tx, project)
+        .map_err(planning_error)?
+        .is_none()
+    {
+        return Err(Fault::missing("project_not_found").into());
+    }
+    job(&Store {
+        tx,
+        owner: &access.owner,
+        project: &project.to_string(),
+    })
+}
+
 impl Board {
     fn scoped_archive<T>(
         &self,
@@ -33,19 +52,7 @@ impl Board {
         writing: bool,
         job: impl FnOnce(&Store<'_, '_>) -> Result<T, OpenError>,
     ) -> Result<T, OpenError> {
-        let transaction = |tx: &rusqlite::Transaction<'_>| {
-            if planning_sqlite::product_registry::find(tx, project)
-                .map_err(planning_error)?
-                .is_none()
-            {
-                return Err(Fault::missing("project_not_found").into());
-            }
-            job(&Store {
-                tx,
-                owner: &access.owner,
-                project: &project.to_string(),
-            })
-        };
+        let transaction = |tx: &rusqlite::Transaction<'_>| on_project(tx, project, access, job);
         if writing {
             self.database.write(transaction)
         } else {

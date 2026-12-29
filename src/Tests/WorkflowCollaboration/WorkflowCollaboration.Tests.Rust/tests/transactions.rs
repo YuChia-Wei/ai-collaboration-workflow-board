@@ -103,3 +103,209 @@ fn find_cursor_pins_query_and_expires_on_new_matches() {
     assert_eq!(create("a")["accepted"], true);
     assert!(matches!(find(token,""),Err(OpenError::Refused(e)) if e.error=="snapshot_expired"));
 }
+
+fn plan() -> Value {
+    json!({"type":"workflow.create","expectedRevision":0,"title":"週日門診","goal":"核對","pbis":[]})
+}
+fn operation(board: &Board, id: Uuid, op: &str) -> Result<Value, OpenError> {
+    board.query(
+        &json!({"service_contract_version":PROFILE,"schema_version":"2.0","query":"operation.get",
+        "payload":{"workflow_ref":reference(id,"clinic"),"operation_id":op}}),
+        &Access::local(false),
+    )
+}
+
+#[test]
+fn an_orphan_event_prevents_reusing_the_operation_for_a_different_workflow() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let board = Board::web(&path).unwrap();
+    let owner = Access::local(true);
+    let id = Uuid::new_v4();
+    board.collaborate(request(id, "register"), &owner).unwrap();
+    let first = board.link(id, "clinic", "create", plan(), &owner).unwrap();
+    assert_eq!(first["accepted"], true);
+    drop(board);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        db.execute(
+            "DELETE FROM collaboration_operations WHERE operation_id='create'",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    drop(db);
+    let board = Board::web(&path).unwrap();
+    let result = board.link(id, "another", "create", plan(), &owner);
+    assert!(
+        matches!(result, Err(OpenError::Incomplete)),
+        "duplicate application {result:?}"
+    );
+    assert!(matches!(
+        operation(&board, id, "create"),
+        Err(OpenError::Incomplete)
+    ));
+    assert_eq!(board.workflows(id).unwrap().len(), 1);
+    assert_eq!(
+        operation(&board, id, "unseen").unwrap()["outcome"],
+        "unknown"
+    );
+}
+
+#[test]
+fn impossible_decisions_cannot_be_returned_or_replayed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let board = Board::web(&path).unwrap();
+    let owner = Access::local(true);
+    let id = Uuid::new_v4();
+    board.collaborate(request(id, "register"), &owner).unwrap();
+    let saved = board.link(id, "clinic", "create", plan(), &owner).unwrap();
+    let rejected = board.link(id, "clinic", "repeat", plan(), &owner).unwrap();
+    assert_eq!(saved["accepted"], true);
+    assert_eq!(rejected["accepted"], false);
+    assert_eq!(
+        operation(&board, id, "repeat").unwrap()["receipt"],
+        rejected
+    );
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TEMP TABLE original_events AS SELECT * FROM collaboration_events;
+        CREATE TEMP TABLE original_operations AS SELECT * FROM collaboration_operations;",
+    )
+    .unwrap();
+    for (op, damage) in [
+        ("create", "DELETE FROM collaboration_events"),
+        (
+            "create",
+            "UPDATE collaboration_events SET workflow_id='other'",
+        ),
+        ("create", "UPDATE collaboration_events SET revision=2"),
+        (
+            "create",
+            "UPDATE collaboration_events SET event=json_set(event,'$.actor.subject_id','other')",
+        ),
+        (
+            "create",
+            "UPDATE collaboration_events SET event=json_set(event,'$.effects',json('[]'))",
+        ),
+        (
+            "create",
+            "UPDATE collaboration_operations SET receipt=json_set(receipt,'$.revision',2) WHERE operation_id='create'",
+        ),
+        (
+            "create",
+            "UPDATE collaboration_operations SET receipt=json_set(receipt,'$.before_revision',1) WHERE operation_id='create'",
+        ),
+        (
+            "create",
+            "UPDATE collaboration_operations SET receipt=json_set(receipt,'$.accepted_at','2025-02-02T02:00:00.000Z') WHERE operation_id='create'",
+        ),
+        (
+            "repeat",
+            "UPDATE collaboration_operations SET receipt=json_remove(receipt,'$.failure') WHERE operation_id='repeat'",
+        ),
+        (
+            "repeat",
+            "UPDATE collaboration_operations SET receipt=json_set(receipt,'$.operation_id','wrong') WHERE operation_id='repeat'",
+        ),
+        (
+            "repeat",
+            "UPDATE collaboration_events SET event=json_set(event,'$.operation_id','repeat')",
+        ),
+    ] {
+        assert_eq!(db.execute(damage, []).unwrap(), 1);
+        let result = operation(&board, id, op);
+        assert!(
+            matches!(result, Err(OpenError::Incomplete)),
+            "read {damage} => {result:?}"
+        );
+        assert!(
+            matches!(
+                board.link(id, "clinic", op, plan(), &owner),
+                Err(OpenError::Incomplete)
+            ),
+            "replay {damage}"
+        );
+        db.execute_batch(
+            "BEGIN;
+            DELETE FROM collaboration_events;
+            DELETE FROM collaboration_operations;
+            INSERT INTO collaboration_events SELECT * FROM original_events;
+            INSERT INTO collaboration_operations SELECT * FROM original_operations;
+            COMMIT;",
+        )
+        .unwrap();
+        assert_eq!(operation(&board, id, "create").unwrap()["receipt"], saved);
+        assert_eq!(
+            operation(&board, id, "repeat").unwrap()["receipt"],
+            rejected
+        );
+    }
+}
+
+#[test]
+fn the_event_index_is_per_product_and_rejects_ambiguous_legacy_events_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board");
+    let ids = [Uuid::new_v4(), Uuid::new_v4()];
+    let board = Board::web(&path).unwrap();
+    let owner = Access::local(true);
+    let original = ids.map(|id| {
+        board.collaborate(request(id, "register"), &owner).unwrap();
+        board.link(id, "clinic", "create", plan(), &owner).unwrap()
+    });
+    drop(board);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "DROP INDEX collaboration_event_by_operation;
+        PRAGMA user_version=9;",
+    )
+    .unwrap();
+    assert_eq!(db.execute("INSERT INTO collaboration_events
+        SELECT product_id, 'duplicate', revision, event FROM collaboration_events WHERE product_id=?",
+        [ids[0].to_string()]).unwrap(),1);
+    drop(db);
+    let damaged = std::fs::read(&path).unwrap();
+    assert!(matches!(Board::web(&path), Err(OpenError::Database(_))));
+    assert_eq!(damaged, std::fs::read(&path).unwrap());
+
+    let db = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        db.execute(
+            "DELETE FROM collaboration_events WHERE workflow_id='duplicate'",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    drop(db);
+    let board = Board::web(&path).unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let index: String = db
+        .query_row(
+            "EXPLAIN QUERY PLAN SELECT event FROM collaboration_events
+         WHERE product_id='p' AND json_extract(event,'$.operation_id')='o'",
+            [],
+            |r| r.get(3),
+        )
+        .unwrap();
+    assert!(
+        index.contains("collaboration_event_by_operation"),
+        "{index}"
+    );
+    assert_eq!(
+        db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+            .unwrap(),
+        10
+    );
+    for (id, saved) in ids.into_iter().zip(original) {
+        assert_eq!(operation(&board, id, "create").unwrap()["receipt"], saved);
+        assert_eq!(
+            board.link(id, "clinic", "create", plan(), &owner).unwrap(),
+            saved
+        );
+        assert_eq!(board.workflows(id).unwrap().len(), 1);
+    }
+}
