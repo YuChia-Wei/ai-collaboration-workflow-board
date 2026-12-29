@@ -9,6 +9,7 @@ use uuid::Uuid;
 pub enum Task {
     Refresh,
     Submit(Change),
+    Example(Change),
     Check(Change),
     Retry(Change),
 }
@@ -38,6 +39,7 @@ impl Workspace {
         let decision = (|| match task {
             Task::Refresh => Ok(None),
             Task::Submit(c) => self.commit(&c).map(Some),
+            Task::Example(c) => self.example(&c).map(Some),
             Task::Check(c) => self.lookup_change(&c),
             Task::Retry(c) => match self.lookup_change(&c)? {
                 Some(r) => Ok(Some(r)),
@@ -197,7 +199,11 @@ impl Window {
         if let Task::Check(change) = &task {
             self.retry = Some(change.clone())
         }
-        if let Task::Submit(change) | Task::Check(change) | Task::Retry(change) = &task {
+        if let Task::Submit(change)
+        | Task::Example(change)
+        | Task::Check(change)
+        | Task::Retry(change) = &task
+        {
             self.submitted = Some(change.clone())
         }
         #[cfg(feature = "gui")]

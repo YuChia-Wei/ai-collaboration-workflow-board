@@ -874,3 +874,268 @@ fn recovery_summary_opens_the_correct_product_for_planning_and_external_work() {
     assert!(work.planning_pending(other).unwrap().is_empty());
     assert_eq!(work.plan(other).unwrap().backlog.revision, 1);
 }
+
+#[test]
+fn example_is_opt_in_and_the_seven_cards_remain_editable_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.sees("建立第一個產品");
+    assert!(
+        worker
+            .schedule(|w| w.products().unwrap())
+            .recv()
+            .unwrap()
+            .is_empty()
+    );
+    ui.click("建立範例產品");
+    ui.sees("查看本週可預約的時段");
+    ui.sees("跨月時顯示前一日");
+    let id = ui.window.selected.unwrap();
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.products().unwrap().len(), 1);
+    let plan = work.plan(id).unwrap();
+    assert_eq!(plan.calendar.calendar_revision, 1);
+    assert_eq!(plan.backlog.revision, 10);
+    assert_eq!(plan.backlog.items.len(), 7);
+    assert_eq!(
+        plan.backlog
+            .items
+            .iter()
+            .filter(|i| i.sprint_id.is_some())
+            .count(),
+        3
+    );
+    let done = plan
+        .backlog
+        .items
+        .iter()
+        .find(|i| i.state_id == "done")
+        .unwrap();
+    assert_eq!(done.history.len(), 3);
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("跨月時顯示前一日");
+    ui.click("編輯");
+    ui.input("說明", "月份不同");
+    ui.click("儲存卡片");
+    ui.sees("月份不同");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.plan(id).unwrap().backlog.revision, 11);
+    assert!(work.pending().unwrap().is_empty());
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn create_a_story_with_parents_collapse_and_reveal_a_match() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("連同上層新增 Story");
+    ui.input("新 Epic 名稱", "回診");
+    ui.input("新 Feature 名稱", "提醒功能");
+    ui.input("Story 標題", "發送通知");
+    ui.click("一次建立階層");
+    ui.sees("發送通知");
+    ui.click("收合 回診");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("提醒功能"))
+    );
+    ui.input("篩選待辦", "發送");
+    ui.sees("提醒功能");
+    ui.sees("發送通知");
+    drop(ui);
+    drop(worker);
+    let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
+    assert_eq!(plan.backlog.revision, 2);
+    let items = &plan.backlog.items;
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[3].parent_id, Some(items[2].id));
+    assert_eq!(items[2].parent_id, Some(items[1].id));
+}
+
+#[test]
+fn sprint_assignment_moves_only_the_related_bug_and_the_agenda_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.click("跨月時顯示前一日");
+    let p = ui.window.selected.unwrap();
+    let original = worker
+        .schedule(move |w| {
+            w.plan(p)
+                .unwrap()
+                .backlog
+                .items
+                .into_iter()
+                .find(|i| i.title == "查看本週可預約的時段")
+                .unwrap()
+        })
+        .recv()
+        .unwrap();
+    ui.click("排入 Sprint 01");
+    ui.sees("待辦 11");
+    ui.click("Sprint 排程");
+    ui.sees("4 張卡");
+    ui.click("跨月時顯示前一日");
+    ui.click("移出 Sprint");
+    ui.sees("待辦 12");
+    let id = ui.window.selected.unwrap();
+    drop(ui);
+    drop(worker);
+    let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
+    let bug = plan.backlog.items.iter().find(|i| i.kind == "Bug").unwrap();
+    let story = plan
+        .backlog
+        .items
+        .iter()
+        .find(|i| Some(i.id) == bug.related_story_id)
+        .unwrap();
+    assert!(bug.sprint_id.is_none());
+    assert_eq!(story.sprint_id, Some(plan.calendar.sprints[0].id));
+    assert_eq!(story, &original);
+    assert_eq!(plan.calendar.calendar_revision, 1);
+}
+
+#[test]
+fn changing_stage_labels_preserves_the_original_history() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("狀態看板");
+    ui.click("設定階段");
+    ui.input("階段名稱 active", "審查");
+    ui.click("儲存流程");
+    ui.sees("審查");
+    ui.click("查看及移動");
+    ui.click("審查");
+    ui.click("確認轉換");
+    ui.sees("待辦 3");
+    drop(ui);
+    drop(worker);
+    let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
+    let history = &plan.backlog.items[0].history;
+    assert_eq!(history[0].to.label, "New");
+    assert!(history[1].to.label.contains("審查"));
+    assert_eq!(history[1].to.id, "active");
+}
+
+impl Screen<'_> {
+    fn arrow(&mut self, key: egui::Key) {
+        self.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        self.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+    }
+    fn point(&mut self, label: &str) -> egui::Pos2 {
+        let target = self.locate(label, |n| {
+            n.role() == Role::Button && Self::name(n) == label
+        });
+        let bounds = self
+            .nodes
+            .iter()
+            .find(|n| n.0 == target)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        egui::pos2(
+            ((bounds.x0 + bounds.x1) * 0.5) as f32,
+            ((bounds.y0 + bounds.y1) * 0.5) as f32,
+        )
+    }
+    fn drag_row(&mut self, from: &str, to: &str) {
+        let card = self.point(from);
+        let target = self.point(to);
+        let handle = self
+            .nodes
+            .iter()
+            .find_map(|(_, n)| {
+                let b = n.bounds()?;
+                (Self::name(n) == format!("拖曳排序 {from}")
+                    && (b.y0..=b.y1).contains(&(card.y as f64)))
+                .then(|| egui::pos2(((b.x0 + b.x1) / 2.) as f32, card.y))
+            })
+            .expect("drag handle on the same row");
+        let mouse = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(handle)]);
+        self.frame(vec![mouse(handle, true)]);
+        for step in 1..=6 {
+            self.frame(vec![Event::PointerMoved(
+                handle.lerp(target, step as f32 / 6.),
+            )]);
+        }
+        self.frame(vec![mouse(target, false)]);
+        self.frame(vec![]);
+    }
+}
+#[test]
+fn arrows_traverse_the_hierarchy_from_a_focused_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    let epic = ui.locate("門診預約", |n| {
+        n.role() == Role::Button && Screen::name(n) == "門診預約"
+    });
+    ui.act(epic, Action::Focus);
+    ui.arrow(egui::Key::ArrowRight);
+    ui.sees("Feature · 版本");
+    ui.arrow(egui::Key::ArrowDown);
+    ui.sees("User Story · 版本");
+    ui.arrow(egui::Key::ArrowUp);
+    ui.sees("Feature · 版本");
+    ui.arrow(egui::Key::ArrowLeft);
+    ui.sees("展開 線上掛號");
+    ui.arrow(egui::Key::ArrowLeft);
+    ui.sees("Epic · 版本");
+}
+#[test]
+fn dragging_siblings_and_the_move_button_use_the_same_persisted_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    let earlier = "整理門診時段與剩餘名額";
+    let later = "設計無空位的提示";
+    ui.drag_row(later, earlier);
+    ui.sees("待辦 11");
+    assert!(ui.point(later).y < ui.point(earlier).y);
+    ui.click(later);
+    ui.click("下移");
+    ui.sees("待辦 12");
+    let id = ui.window.selected.unwrap();
+    drop(ui);
+    drop(worker);
+    let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
+    let tasks: Vec<_> = plan
+        .backlog
+        .items
+        .iter()
+        .filter(|i| i.kind == "Task")
+        .map(|i| i.title.as_str())
+        .collect();
+    assert_eq!(tasks, [earlier, later]);
+}

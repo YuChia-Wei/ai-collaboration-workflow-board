@@ -1,5 +1,6 @@
 pub mod files;
 mod intent;
+mod sample;
 use board_composition::product_backlog::{Operation, Plan, Receipt as PlanReceipt};
 use board_composition::{
     OpenError,

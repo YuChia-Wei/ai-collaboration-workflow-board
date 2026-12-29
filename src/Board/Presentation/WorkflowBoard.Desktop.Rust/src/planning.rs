@@ -1,5 +1,8 @@
+mod agenda;
 mod cards;
 mod editor;
+mod flow;
+mod tree;
 
 use crate::{
     views::{primary, tag},
@@ -76,6 +79,8 @@ pub struct Pane {
     conflict: bool,
     search: String,
     jump: bool,
+    folded: std::collections::HashSet<Uuid>,
+    agenda: agenda::Period,
 }
 
 impl Pane {
@@ -130,8 +135,15 @@ impl Pane {
                             loaded.pending.retain(|p| *p != op);
                             if receipt.accepted {
                                 self.form = None;
-                                if let Change::Create(c) = &op.request.change {
-                                    self.selected = Some(c.item_id);
+                                match &op.request.change {
+                                    Change::Create(c) => self.reveal(c.item_id),
+                                    Change::CreateStoryWithParents { item_id, .. } => {
+                                        self.reveal(*item_id)
+                                    }
+                                    Change::CreateSprint(s) => {
+                                        self.agenda = agenda::Period::Sprint(s.sprint_id)
+                                    }
+                                    _ => (),
                                 }
                             } else {
                                 self.error = receipt.error;
@@ -198,7 +210,7 @@ impl Pane {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Backlog, "需求待辦");
                 ui.selectable_value(&mut self.tab, Tab::Board, "狀態看板");
-                ui.selectable_value(&mut self.tab, Tab::Calendar, "Sprint");
+                ui.selectable_value(&mut self.tab, Tab::Calendar, "Sprint 排程");
                 tag(
                     ui,
                     &format!(
@@ -262,44 +274,12 @@ impl Pane {
             ui.ctx().request_repaint()
         }
     }
-    fn sprints(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
-        let settings = plan.calendar.sprint_settings;
-        ui.horizontal_wrapped(|ui| {
-            if ui.add(primary("新增 Sprint")).clicked() {
-                self.form = Some(Form::schedule(settings, None));
-            }
-            if ui.button("設定預設週期").clicked() {
-                self.form = Some(Form::Settings(settings));
-            }
-            tag(
-                ui,
-                &format!(
-                    "每 {} 週 · 星期 {} 開始",
-                    settings.duration_weeks, settings.start_weekday
-                ),
-            );
-        });
-        for s in &plan.calendar.sprints {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(&s.name);
-                ui.monospace(format!("{} – {}", s.start_date, s.end_date));
-                tag(
-                    ui,
-                    &format!(
-                        "{} 張卡",
-                        plan.backlog
-                            .items
-                            .iter()
-                            .filter(|i| i.sprint_id == Some(s.id))
-                            .count()
-                    ),
-                );
-                if ui.button("調整日期").clicked() {
-                    self.form = Some(Form::schedule(settings, Some(s)))
-                }
-            });
-        }
-        None
+    fn reveal(&mut self, card: Uuid) {
+        self.tab = Tab::Backlog;
+        self.selected = Some(card);
+        self.search.clear();
+        self.folded.clear();
+        self.jump = true;
     }
 }
 

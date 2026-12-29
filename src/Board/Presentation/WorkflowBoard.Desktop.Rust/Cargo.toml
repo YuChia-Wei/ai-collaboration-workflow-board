@@ -14,13 +14,13 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 directories = { workspace = true, optional = true }
-chrono = { workspace = true, optional = true }
+chrono.workspace = true
 thiserror.workspace = true
 tempfile.workspace = true
 
 [features]
 default = ["gui"]
-gui = ["dep:rfd", "dep:eframe", "dep:directories", "dep:chrono"]
+gui = ["dep:rfd", "dep:eframe", "dep:directories"]
 
 [[bin]]
 name = "board-desktop"

@@ -7,6 +7,15 @@ use eframe::egui::{ComboBox, Slider, TextEdit, Ui};
 use uuid::Uuid;
 
 pub(super) enum Form {
+    Flow(super::flow::Editor),
+    Hierarchy {
+        epic: Option<Uuid>,
+        epic_title: String,
+        feature_title: String,
+        story: String,
+        description: String,
+        sprint: Option<Uuid>,
+    },
     Card {
         data: Create,
         edit: bool,
@@ -29,7 +38,7 @@ pub(super) enum Form {
     },
 }
 
-fn text(ui: &mut Ui, label: &str, value: &mut String) {
+pub(super) fn text(ui: &mut Ui, label: &str, value: &mut String) {
     let name = ui.label(label);
     ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY))
         .labelled_by(name.id);
@@ -65,6 +74,16 @@ fn settings_form(ui: &mut Ui, settings: &mut Settings) {
 }
 
 impl Form {
+    pub fn hierarchy() -> Self {
+        Self::Hierarchy {
+            epic: None,
+            epic_title: String::new(),
+            feature_title: String::new(),
+            story: String::new(),
+            description: String::new(),
+            sprint: None,
+        }
+    }
     pub fn schedule(mut settings: Settings, s: Option<&Sprint>) -> Self {
         if let Some(s) = s {
             use chrono::Datelike;
@@ -128,6 +147,50 @@ impl Form {
                 .into_iter()
         };
         match self {
+            Self::Flow(form) => form.show(ui, plan),
+            Self::Hierarchy {
+                epic,
+                epic_title,
+                feature_title,
+                story,
+                description,
+                sprint,
+            } => {
+                ui.heading("連同上層新增 User Story");
+                tag(
+                    ui,
+                    "選擇既有 Epic，或保持「無」並填寫新 Epic。整個階層在一次操作中儲存。",
+                );
+                select(ui, "既有 Epic", epic, cards("Epic"));
+                if epic.is_none() {
+                    text(ui, "新 Epic 名稱", epic_title)
+                }
+                text(ui, "新 Feature 名稱", feature_title);
+                text(ui, "Story 標題", story);
+                text(ui, "Story 說明", description);
+                select(
+                    ui,
+                    "Sprint",
+                    sprint,
+                    plan.calendar.sprints.iter().map(|s| (s.id, s.name.clone())),
+                );
+                ui.add(primary("一次建立階層"))
+                    .clicked()
+                    .then(|| Change::CreateStoryWithParents {
+                        item_id: Uuid::new_v4(),
+                        title: story.clone(),
+                        feature_id: Uuid::new_v4(),
+                        feature_title: feature_title.clone(),
+                        epic_id: epic.unwrap_or_else(Uuid::new_v4),
+                        epic_title: if epic.is_none() {
+                            Some(epic_title.clone())
+                        } else {
+                            None
+                        },
+                        description: description.clone(),
+                        sprint_id: *sprint,
+                    })
+            }
             Self::Card { data: c, edit } => {
                 ui.heading(format!(
                     "{} {}",

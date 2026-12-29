@@ -1,22 +1,10 @@
 use super::{Form, Pane};
-use crate::views::{panel, primary, tag};
+use crate::views::{panel, tag};
 use board_composition::product_backlog::{Change, Item, Plan};
 use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui};
 use uuid::Uuid;
 
-fn flatten<'a>(
-    items: &'a [Item],
-    parent: Option<Uuid>,
-    level: usize,
-    rows: &mut Vec<(usize, &'a Item)>,
-) {
-    for item in items.iter().filter(|i| i.parent_id == parent) {
-        rows.push((level, item));
-        flatten(items, Some(item.id), level + 1, rows);
-    }
-}
-
-fn kind_picker(ui: &mut Ui, kind: &mut String) {
+pub(super) fn kind_picker(ui: &mut Ui, kind: &mut String) {
     ComboBox::from_id_salt("kind")
         .selected_text(&*kind)
         .show_ui(ui, |ui| {
@@ -27,82 +15,18 @@ fn kind_picker(ui: &mut Ui, kind: &mut String) {
 }
 
 impl Pane {
-    pub(super) fn tree(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
-        let b = &plan.backlog;
+    pub(super) fn details(&mut self, ui: &mut Ui, plan: &Plan, item: &Item) -> Option<Change> {
         let mut command = None;
-        ui.horizontal_wrapped(|ui| {
-            kind_picker(ui, &mut self.kind);
-            if ui.add(primary("＋ 新增卡片")).clicked() {
-                self.form = Some(Form::create(&self.kind, None))
-            }
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .desired_width(170.)
-                    .hint_text("篩選標題"),
-            );
-        });
-        let mut rows = vec![];
-        flatten(&b.items, None, 0, &mut rows);
-        if rows.is_empty() {
-            tag(ui, "新增 Epic 開始分解需求，或建立獨立的 Bug。")
+        tag(
+            ui,
+            &format!("{} · 版本 {} · {}", item.kind, item.source_version, item.id),
+        );
+        if !item.description.is_empty() {
+            ui.label(&item.description);
         }
-        let filter = self.search.trim().to_lowercase();
-        for (level, item) in rows {
-            if !item.title.to_lowercase().contains(&filter) {
-                continue;
-            }
-            let selected = self.selected == Some(item.id);
-            let row = ui.horizontal(|ui| {
-                ui.add_space(level as f32 * 18.);
-                let drag = ui.dnd_drag_source(egui::Id::new(("order", item.id)), item.id, |ui| {
-                    ui.label("⠿");
-                });
-                drag.response.on_hover_text("拖曳至同層卡片前方");
-                tag(ui, &item.kind);
-                let stage = b.flows[&item.kind]
-                    .state(&item.state_id)
-                    .map_or("?", |s| s.label.as_str());
-                if ui
-                    .add(Button::selectable(selected, &item.title).wrap())
-                    .clicked()
-                {
-                    self.selected = if selected { None } else { Some(item.id) };
-                }
-                tag(ui, stage);
-                if let Some(s) = plan
-                    .calendar
-                    .sprints
-                    .iter()
-                    .find(|s| Some(s.id) == item.sprint_id)
-                {
-                    ui.small(&s.name);
-                }
-            });
-            if let Some(source) = row.response.dnd_release_payload::<Uuid>()
-                && *source != item.id
-            {
-                command = Some(Change::Move {
-                    item_id: *source,
-                    before_id: Some(item.id),
-                });
-            }
-            if selected {
-                if self.jump {
-                    row.response.scroll_to_me(Some(egui::Align::Min));
-                    self.jump = false;
-                }
-                panel().show(ui, |ui| {
-                    if let Some(c) = self.details(ui, plan, item) {
-                        command = Some(c)
-                    }
-                });
-            }
+        if let Some(c) = super::agenda::assignments(ui, plan, item) {
+            command = Some(c)
         }
-        command
-    }
-    fn details(&mut self, ui: &mut Ui, plan: &Plan, item: &Item) -> Option<Change> {
-        let mut command = None;
-        ui.label(&item.description);
         if item.kind == "Bug" {
             ui.label(format!(
                 "預期　{}\n實際　{}",
@@ -189,29 +113,64 @@ impl Pane {
         command
     }
     pub(super) fn board(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
-        kind_picker(ui, &mut self.kind);
+        ui.horizontal_wrapped(|ui| {
+            kind_picker(ui, &mut self.kind);
+            if ui.button("設定階段").clicked()
+                && let Some(flow) = plan.backlog.flows.get(&self.kind)
+            {
+                self.form = Some(Form::Flow(super::flow::Editor::new(&self.kind, flow)));
+            }
+            tag(ui, "拖曳至下一階段，或按「查看及移動」。");
+        });
         let b = &plan.backlog;
         let flow = b.flows.get(&self.kind)?;
+        let width = (ui.available_width() / flow.states.len() as f32 - 40.).clamp(170., 310.);
         ScrollArea::horizontal().show(ui, |ui| {
             ui.horizontal_top(|ui| {
+                ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::from_rgb(228, 235, 241);
+                ui.visuals_mut().widgets.active.bg_fill = egui::Color32::from_rgb(194, 231, 223);
                 for stage in &flow.states {
-                    let response = ui.dnd_drop_zone::<Uuid, _>(panel(), |ui| {
-                        ui.set_width(162.);
-                        ui.set_min_height(140.);
-                        ui.strong(&stage.label);
-                        for item in b
-                            .items
-                            .iter()
-                            .filter(|i| i.kind == self.kind && i.state_id == stage.id)
-                        {
-                            ui.dnd_drag_source(egui::Id::new(("card", item.id)), item.id, |ui| {
-                                ui.label(&item.title);
+                    let response = ui.dnd_drop_zone::<Uuid, _>(panel().inner_margin(12), |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(width);
+                            ui.set_min_height(164.);
+                            let group: Vec<_> = b
+                                .items
+                                .iter()
+                                .filter(|item| item.kind == self.kind && item.state_id == stage.id)
+                                .collect();
+                            ui.horizontal_wrapped(|ui| {
+                                ui.strong(&stage.label);
+                                tag(ui, &format!("{} 張卡", group.len()));
                             });
-                            if ui.small_button("查看及移動").clicked() {
-                                self.selected = Some(item.id)
+                            if group.is_empty() {
+                                tag(ui, "目前沒有卡片。")
                             }
-                            ui.separator();
-                        }
+                            for item in group {
+                                panel().inner_margin(12).show(ui, |ui| {
+                                    ui.set_width(width - 26.);
+                                    ui.dnd_drag_source(ui.id().with(item.id), item.id, |ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(&item.title).strong(),
+                                            )
+                                            .wrap(),
+                                        );
+                                    });
+                                    if let Some(s) = plan
+                                        .calendar
+                                        .sprints
+                                        .iter()
+                                        .find(|s| Some(s.id) == item.sprint_id)
+                                    {
+                                        tag(ui, &s.name);
+                                    }
+                                    if ui.button("查看及移動").clicked() {
+                                        self.selected = Some(item.id)
+                                    }
+                                });
+                            }
+                        });
                     });
                     if let Some(id) = response.1
                         && let Some(item) =

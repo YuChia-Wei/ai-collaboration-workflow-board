@@ -7,7 +7,7 @@ use std::time::Duration;
 
 pub const INK: Color32 = Color32::from_rgb(27, 45, 65);
 pub(crate) const TEAL: Color32 = Color32::from_rgb(0, 106, 98);
-const MUTED: Color32 = Color32::from_rgb(78, 98, 117);
+pub(crate) const MUTED: Color32 = Color32::from_rgb(78, 98, 117);
 pub(crate) const RED: Color32 = Color32::from_rgb(164, 43, 34);
 
 pub(crate) fn primary(text: &str) -> Button<'static> {
@@ -197,7 +197,7 @@ pub(crate) fn show_window(
                         state.recovery = true;
                     }
                     if state.busy() {
-                        ui.spinner();
+                        ui.add(egui::Spinner::new().color(Color32::WHITE));
                     }
                 });
             });
@@ -263,7 +263,7 @@ pub(crate) fn show_window(
         .frame(
             Frame::new()
                 .fill(Color32::from_rgb(244, 247, 249))
-                .inner_margin(26),
+                .inner_margin(20),
         )
         .show(ctx, |ui| {
             if let Some(error) = &state.error {
@@ -279,8 +279,7 @@ pub(crate) fn show_window(
                 return;
             }
             if let Some(p) = state.current().cloned() {
-                ui.add_space(6.);
-                panel().show(ui, |ui| {
+                panel().inner_margin(14).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(&p.name).strong().size(23.));
@@ -290,8 +289,6 @@ pub(crate) fn show_window(
                         {
                             state.edit(Some(p.clone()));
                         }
-                    });
-                    ui.horizontal_wrapped(|ui| {
                         tag(ui, &format!("登錄修訂  {}", p.revision));
                         ui.separator();
                         ui.monospace(p.id.to_string());
@@ -340,6 +337,19 @@ pub(crate) fn show_window(
                     if ui.add_enabled(writable, primary("建立產品")).clicked() {
                         state.edit(None)
                     }
+                    ui.add_space(14.);
+                    if ui
+                        .add_enabled(writable, Button::new("建立範例產品"))
+                        .clicked()
+                    {
+                        let example = crate::windows::Editor {
+                            name: "預約服務".into(),
+                            ..Default::default()
+                        }
+                        .command();
+                        state.send(worker, Task::Example(example))
+                    }
+                    tag(ui, "「預約服務」含 7 張可編輯的卡片與 1 期 Sprint。");
                     tag(ui, "資料只保存在這台電腦。");
                 });
             }
