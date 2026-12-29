@@ -23,13 +23,20 @@ fn optional<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>> {
 }
 pub(super) fn invoke(board: &Board, access: &Access, tool: &Tool, args: &Value) -> Result<Value> {
     let schema = &tool.descriptor["inputSchema"];
+    let create_workflow = tool.operation == "workflow.create";
     let fields = args.as_object().ok_or_else(invalid)?;
     if fields.keys().any(|k| schema["properties"].get(k).is_none())
         || schema["required"]
             .as_array()
             .into_iter()
             .flatten()
-            .any(|k| !fields.contains_key(k.as_str().unwrap_or_default()))
+            .filter_map(Value::as_str)
+            .any(|key| {
+                // The published schema requires both fields. The wire format
+                // leaves missing names for the workflow command to reject.
+                let deferred = create_workflow && matches!(key, "title" | "goal");
+                !deferred && !fields.contains_key(key)
+            })
     {
         return Err(invalid());
     }
@@ -75,12 +82,16 @@ pub(super) fn invoke(board: &Board, access: &Access, tool: &Tool, args: &Value) 
                 .map_err(failure)?
                 .ok_or_else(unknown)?
         ),
-        ("delivery", "milestones") => json!(
-            board
-                .delivery(id)
-                .map_err(failure)?
-                .milestones(optional(args, "recipient")?, optional(args, "environment")?)
-        ),
+        ("delivery", "milestones") => {
+            let recipient = optional(args, "recipient")?;
+            let environment = optional(args, "environment")?;
+            json!(
+                board
+                    .delivery(id)
+                    .map_err(failure)?
+                    .milestones(recipient, environment)
+            )
+        }
         ("delivery", "item") => json!(
             board
                 .item_delivery(
@@ -109,15 +120,20 @@ pub(super) fn invoke(board: &Board, access: &Access, tool: &Tool, args: &Value) 
             )
         }
         ("planning", "read") => {
-            let plan = board.planning(id, access).map_err(failure)?;
-            json!({"project_id":id,"catalog":plan["catalog"],"workflows":plan["workflows"]})
+            let (catalog, workflows) = board.linked_work(id, access).map_err(failure)?;
+            let mut result = json!({"project_id":id,"catalog":catalog});
+            result["workflows"] = Value::Array(workflows);
+            result
         }
         ("planning", kind) => {
-            let mut payload =
-                json!({"type":kind,"expectedRevision":expected()?,"pbis":args["pbis"]});
-            if kind == "workflow.create" {
-                payload["title"] = args["title"].clone();
-                payload["goal"] = args["goal"].clone()
+            // Workflow revisions use the full safe JSON integer range.
+            // Delivery and backlog instead bind a 32-bit integer.
+            let revision = args["expected_revision"].as_i64().ok_or_else(invalid)?;
+            let pbis = args["pbis"].as_array().ok_or_else(invalid)?;
+            let mut payload = json!({"type":kind,"expectedRevision":revision,"pbis":pbis});
+            if create_workflow {
+                payload["title"] = optional(args, "title")?.into();
+                payload["goal"] = optional(args, "goal")?.into();
             }
             board
                 .link(

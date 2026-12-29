@@ -24,23 +24,30 @@ impl<'a> Command<'a> {
         access.require("read")?;
         access.require("plan")?;
         let request = links::prepare(id, workflow, operation, payload)?;
-        Self::new(request, access, true)
+        Self::new(request, access, Some(id))
     }
     pub fn parse(request: Value, access: &'a Access) -> Result<Self> {
         access.require("read")?;
         validate(&request, false)?;
         access.command(string(&request["command"]))?;
-        Self::new(request, access, false)
+        Self::new(request, access, None)
     }
-    fn new(request: Value, access: &'a Access, planning: bool) -> Result<Self> {
+    fn new(request: Value, access: &'a Access, planned_product: Option<Uuid>) -> Result<Self> {
         let project = string(&request["command"]).starts_with("project.");
-        let id = project_id(
-            &request[if project {
-                "project_ref"
-            } else {
-                "workflow_ref"
-            }],
-        )?;
+        // Planning already holds a typed product ID. Resolve its existence in
+        // the transaction, just as the registry does. Only external reference
+        // objects need the collaboration protocol's strict identifier check.
+        let planning = planned_product.is_some();
+        let id = match planned_product {
+            Some(id) => id,
+            None => project_id(
+                &request[if project {
+                    "project_ref"
+                } else {
+                    "workflow_ref"
+                }],
+            )?,
+        };
         let purpose = if planning {
             "workflow-board-planning"
         } else if project {

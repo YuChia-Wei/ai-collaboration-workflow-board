@@ -232,6 +232,9 @@ fn planning_snapshot_keeps_absent_invalid_and_unrelated_rows_distinct() {
             b.snapshot(id, &access),
             Err(OpenError::Incomplete)
         ));
+        let (catalog, workflows) = b.linked_work(id, &access).unwrap();
+        assert_eq!(catalog.revision, 0);
+        assert!(workflows.is_empty());
         check(empty, (0, 0));
         if id == todo {
             check(calendar, (0, 1));

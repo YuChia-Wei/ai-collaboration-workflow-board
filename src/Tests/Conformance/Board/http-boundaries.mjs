@@ -140,6 +140,14 @@ async function boundaries(send) {
     "/bad", "/" + nil, "/" + id, "/" + id + "/operations/bad", "/bad/operations/" + id, "/" + id + "/operations/" + nil]) {
     await send(products + query);
   }
+  for (const type of ["workflow.create", "workflow.link", "workflow.unlink"]) {
+    const selected = { source: "native", item_id: randomUUID(), source_version: "1" };
+    const request = type === "workflow.create"
+      ? { type, expectedRevision: 0, title: "確認", goal: "排班", pbis: [] }
+      : { type, expectedRevision: 1, pbis: [selected] };
+    const error = await send(products + "/" + nil + "/workflows/check/operations/select", "PUT", request);
+    assert.deepEqual(error, { error: "project_not_found", category: "not_found", details: {} });
+  }
   const malformed = [
     ["broken", "{"], ["absent"], ["empty", {}], ["null", null], ["null name", { ...create(), name: null }],
     ["bad id", { ...create(), operationId: "foo" }], ["compact id", { ...create(), operationId: id.replaceAll("-", "") }],
@@ -197,7 +205,7 @@ try {
   const { product, other } = await projection(send);
   assert.equal(requests, 243);
   await boundaries(send);
-  assert.equal(requests, 346);
+  assert.equal(requests, 346 + 3);
   const beforeRoutes = requests;
   await routeValues(send);
   assert.equal(requests - beforeRoutes, 1 + 15 * 3 + 8 * 3 + 12 * 2 + 13);

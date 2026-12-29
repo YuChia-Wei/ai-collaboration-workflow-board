@@ -179,6 +179,13 @@ impl Board {
     pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
         self.database.read(|tx| overview(tx, id))
     }
+    /// A selection only needs the observation catalog and work already
+    /// linked. Native cards and deliveries have separate queries.
+    pub fn linked_work(&self, id: Uuid, access: &Access) -> Result<(Catalog, Vec<Value>)> {
+        access.require("read")?;
+        self.database
+            .read(|tx| Ok((CATALOG.load(tx, id)?, overview(tx, id)?)))
+    }
     pub fn planning(&self, id: Uuid, access: &Access) -> Result<Value> {
         Ok(serde_json::to_value(self.snapshot(id, access)?)?)
     }

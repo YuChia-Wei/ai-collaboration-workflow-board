@@ -240,6 +240,7 @@ fn active_card_matches_the_full_workflow_and_excludes_history_and_private_notes(
     denied.rights.remove("read");
     assert!(c.board.overview(c.id, &denied).is_err());
     assert!(c.board.planning(c.id, &denied).is_err());
+    assert!(c.board.linked_work(c.id, &denied).is_err());
     let overview =
         |c: &Case, a: &Access| serde_json::to_value(c.board.overview(c.id, a).unwrap()).unwrap();
     let draft = json!({
@@ -256,6 +257,9 @@ fn active_card_matches_the_full_workflow_and_excludes_history_and_private_notes(
     c.execute(block, &planner);
     c.accept("C16");
     let plan = c.board.planning(c.id, &read_only).unwrap();
+    let (catalog, workflows) = c.board.linked_work(c.id, &read_only).unwrap();
+    assert_eq!(plan["workflows"], Value::Array(workflows));
+    assert_eq!(plan["catalog"], json!(catalog));
     let workflow = &plan["workflows"][0];
     assert_eq!(workflow["status"], "active");
     assert_eq!(
