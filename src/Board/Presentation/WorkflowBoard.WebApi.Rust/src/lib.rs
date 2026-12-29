@@ -3,10 +3,12 @@ mod catalog;
 mod collaboration;
 mod configuration;
 mod delivery;
+mod fixed;
 mod mcp;
 mod middleware;
 mod records;
 mod registry;
+mod replicas;
 
 use axum::{
     Json, Router,
@@ -22,6 +24,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 struct App {
     board: Board,
+    fixed: board_composition::FixedCatalog,
     key: Arc<str>,
     planner: bool,
     bindings: Arc<middleware::Bindings>,
@@ -30,6 +33,13 @@ struct App {
 
 pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
     let app = App {
+        fixed: board_composition::fixed_catalog(
+            std::env::var("Board__SourceCatalog")
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .map(Into::into),
+        ),
         board: Board::web(&config.database)?,
         key: config.gateway_key.into(),
         planner: config.planner,
@@ -50,6 +60,8 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         .merge(collaboration::routes())
         .merge(mcp::routes())
         .merge(records::routes())
+        .merge(replicas::routes())
+        .merge(fixed::routes())
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             middleware::authorize,

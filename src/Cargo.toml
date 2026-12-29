@@ -11,6 +11,7 @@ members = [
     "Delivery/Infrastructure/Delivery.Sqlite.Rust",
     "ExternalSources/DomainCore/ExternalSources.Rust",
     "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust",
+    "ExternalSources/Infrastructure/SourceArchive.Files.Rust",
     "ProductPlanning/DomainCore/ProductPlanning.Rust",
     "ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust",
     "Tests/Delivery/Delivery.Tests.Rust",
@@ -28,6 +29,10 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+archive-files = { path = "ExternalSources/Infrastructure/SourceArchive.Files.Rust" }
+hmac = "0.12"
+getrandom = "0.4"
+yaml-rust2 = { version = "0.11", default-features = false }
 work-records = { path = "WorkRecords/DomainCore/WorkRecords.Rust" }
 records-sqlite = { path = "WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust" }
 base64 = "0.22"

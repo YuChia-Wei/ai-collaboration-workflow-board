@@ -63,12 +63,14 @@ impl Tool {
                 })
     }
     fn call(&self, board: &Board, access: &Access, args: Value) -> Result<Value, Fault> {
-        if self.area == "collaboration" {
+        if matches!(self.area, "source" | "collaboration") {
             let key = if self.read { "query" } else { "command" };
             if args[key] != self.operation {
                 return Err(Fault::invalid("tool_argument_mismatch"));
             }
-            return if self.read {
+            return if self.area == "source" {
+                board.replica(&args, self.read, access)
+            } else if self.read {
                 board.query(&args, access)
             } else {
                 board.collaborate(args, access)
@@ -121,6 +123,12 @@ fn contracts(tools: &mut Vec<Tool>, area: &'static str, prefix: &str, source: &s
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let mut tools = vec![];
     contracts(&mut tools, "collaboration", "board", SCHEMA);
+    contracts(
+        &mut tools,
+        "source",
+        "source",
+        board_composition::source_archive::SCHEMA,
+    );
     schema::products(&mut tools);
     tools
 });

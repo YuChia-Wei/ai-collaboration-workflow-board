@@ -69,6 +69,8 @@ async fn discovery_is_scoped_and_rechecks_grants_per_call() {
     )
     .await;
     for (group, count) in [
+        ("", 69),
+        ("source", 11),
         ("product", 26),
         ("collaboration", 32),
         ("backlog", 11),

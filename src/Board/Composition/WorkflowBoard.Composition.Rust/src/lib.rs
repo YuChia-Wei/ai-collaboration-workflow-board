@@ -1,4 +1,10 @@
 mod deliveries;
+mod replicas;
+pub use external_sources::source_archive;
+pub type FixedCatalog = source_archive::fixed::Catalog<archive_files::Directory>;
+pub fn fixed_catalog(path: Option<std::path::PathBuf>) -> FixedCatalog {
+    source_archive::fixed::Catalog(archive_files::Directory(path))
+}
 mod workflows;
 pub use collaboration;
 pub mod desktop;
@@ -44,6 +50,7 @@ impl Board {
         steps.push(delivery_sqlite::migrate);
         steps.push(collaboration_sqlite::migrate);
         steps.push(records_sqlite::migrate);
+        steps.push(sources_sqlite::source_archive::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
             desktop: matches!(space, Space::Desktop),
