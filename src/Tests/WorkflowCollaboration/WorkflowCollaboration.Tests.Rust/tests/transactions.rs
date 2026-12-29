@@ -309,3 +309,61 @@ fn the_event_index_is_per_product_and_rejects_ambiguous_legacy_events_atomically
         assert_eq!(board.workflows(id).unwrap().len(), 1);
     }
 }
+
+#[test]
+fn project_directory_uses_registry_order_and_cursor_while_preserving_each_identity() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("board");
+    let board = Board::web(&file).unwrap();
+    let writer = Access::local(true);
+    let reader = Access::local(false);
+    let examples: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../BC-Contracts/Collaboration/examples.json"
+    ))
+    .unwrap();
+    let mut list = examples
+        .into_iter()
+        .find(|item| item["id"] == "P03")
+        .unwrap()["value"]
+        .take();
+    assert_eq!(
+        board.query(&list, &reader).unwrap(),
+        json!({"items":[],"has_more":false,"cursor":null})
+    );
+    let keys = [1, 2, 3].map(Uuid::from_u128);
+    for id in keys.into_iter().rev() {
+        let receipt = board.collaborate(request(id, "same"), &writer).unwrap();
+        assert_eq!(receipt["accepted"], true);
+    }
+    let mut rename = request(keys[1], "rename");
+    rename["command"] = "project.rename".into();
+    rename["expected_revision"] = 1.into();
+    rename["payload"]["name"] = "🧪 例外".into();
+    assert_eq!(
+        board.collaborate(rename, &writer).unwrap()["accepted"],
+        true
+    );
+    list["payload"]["limit"] = 2.into();
+    let first = board.query(&list, &reader).unwrap();
+    let cursor = board.registry().list(2, None).unwrap().next_cursor.unwrap();
+    let item = |i: usize| {
+        json!({"project_ref":{"store_id":"local","namespace":"personal","project_id":keys[i]},
+        "name":if i==1 {"🧪 例外"}else{"核對門診"},"revision":if i==1{2}else{1},"workflow_contract":PROFILE})
+    };
+    assert_eq!(
+        first,
+        json!({"items":[item(0),item(1)],"has_more":true,"cursor":cursor})
+    );
+    drop(board);
+    let board = Board::web(&file).unwrap();
+    list["payload"]["cursor"] = first["cursor"].clone();
+    assert_eq!(
+        board.query(&list, &reader).unwrap(),
+        json!({"items":[item(2)],"has_more":false,"cursor":null})
+    );
+    list["payload"]["limit"] = 1.into();
+    assert_eq!(
+        board.query(&list, &reader).unwrap_err().to_string(),
+        "invalid_cursor"
+    );
+}

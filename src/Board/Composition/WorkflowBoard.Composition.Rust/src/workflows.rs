@@ -10,7 +10,7 @@ use delivery_sqlite::DELIVERIES;
 use planning_sqlite::{product_backlog as backlog, product_registry as registry};
 use rusqlite::Transaction;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sources_sqlite::source_observation::CATALOG;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -82,8 +82,13 @@ impl Products for ProductView<'_, '_> {
 }
 
 fn project_row(product: Product) -> Value {
-    json!({"project_ref":{"store_id":"local","namespace":"personal","project_id":product.id},
-        "name":product.name,"revision":product.revision,"workflow_contract":PROFILE})
+    let reference = json!({"store_id":"local","namespace":"personal","project_id":product.id});
+    let mut row = Map::with_capacity(4);
+    row.insert("project_ref".into(), reference);
+    row.insert("name".into(), Value::String(product.name));
+    row.insert("revision".into(), product.revision.into());
+    row.insert("workflow_contract".into(), PROFILE.into());
+    Value::Object(row)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -243,11 +248,14 @@ impl Board {
                 product_planning::Error::Invalid(_) => OpenError::Refused(invalid()),
                 e => planning_error(e),
             })?;
-            return Ok(json!({
-                "items":page.items.into_iter().map(project_row).collect::<Vec<_>>(),
-                "has_more":page.next_cursor.is_some(),
-                "cursor":page.next_cursor
-            }));
+            // The projected rows are already JSON values. Move them into
+            // the envelope without serializing and cloning the whole page.
+            let items = page.items.into_iter().map(project_row).collect();
+            let mut result = Map::with_capacity(3);
+            result.insert("items".into(), Value::Array(items));
+            result.insert("has_more".into(), page.next_cursor.is_some().into());
+            result.insert("cursor".into(), json!(page.next_cursor));
+            return Ok(Value::Object(result));
         }
         let id = project_id(reference)?;
         if matches!(name, "workflow.find" | "workflow.context" | "context.page") {
