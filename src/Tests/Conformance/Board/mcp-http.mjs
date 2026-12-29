@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {productTools} from "../../../Clients/WorkflowBoard.Cli/product-tools.mjs";
 import examples from "../../../BC-Contracts/Collaboration/examples.json" with {type:"json"};
+import handoff from "../WorkflowCollaboration/handoff.json" with {type:"json"};
 import replicas from "../../../BC-Contracts/SourceReplica/examples.json" with {type:"json"};
 import {Client,StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 import {StdioClientTransport} from "@modelcontextprotocol/client/stdio";
@@ -23,8 +24,10 @@ export async function verifyMcp(startBoard, { blockReceiptWrites }) {
     return token;
   }
   const reader=grant(0,"test-reader",["read"]);
-  const alice=grant(1,"agent-A",["read","execute"]);
-  const bob=grant(2,"agent-B",["read","execute"]);
+  assert.equal(handoff.scenario, "workflow/task-handoff/v1");
+  assert.notEqual(handoff.reporter, handoff.successor);
+  const alice=grant(1,handoff.reporter,["read","execute"]);
+  const bob=grant(2,handoff.successor,["read","execute"]);
   const version="2025-11-25";
   const headers={Accept:"application/json, text/event-stream","Content-Type":"application/json","MCP-Protocol-Version":version};
   const send=(url,message,extra={})=>fetch(url+"/mcp",{method:"POST",headers:{...headers,...extra},
@@ -326,28 +329,23 @@ export async function verifyMcp(startBoard, { blockReceiptWrites }) {
       assert.equal(claim.actor.subject_id, "agent-A");
       const assignment = (await readTaskFromSummary(6, alice)).summary.assignment.ref;
       const first = command("C10", 6);
-      Object.assign(first.payload, { assignment, summary: "等待公告" });
+      Object.assign(first.payload, { assignment, summary: handoff.first });
       const impostor = { ...first, operation_id: "other-actor" };
       assert.equal((await call("board_task_progress", impostor, bob)).isError, true);
       const logged = await success("board_task_progress", first, alice);
       assert.deepEqual(await success("board_task_progress", first, alice), logged);
 
       const next = { ...command("C10", 7), operation_id: "announcement-found" };
-      Object.assign(next.payload, { assignment, summary: "已找到公告", evidence: [{
-        id: "E1", summary: "確認公告內容", outcome: "passed", observed_at: null, artifact_refs: [], limitations: [],
-      }] });
+      Object.assign(next.payload, { assignment, ...handoff.next });
       const reported = await success("board_task_progress", next, alice);
       const release = command("C11", 8);
       release.payload.assignment = assignment;
       await success("board_task_release", release, alice);
       const released = await readTaskFromSummary(9, bob);
       assert.equal(released.summary.assignment, null);
-      const expected = {
-        summary: "已找到公告", evidence_ids: ["E1"], at: reported.accepted_at,
-        actor: { subject_id: "agent-A", binding_id: "grant-agent-A", kind: "agent" },
-      };
+      const expected = { ...handoff.expected.progress, at: reported.accepted_at };
       assert.deepEqual(released.progress, expected);
-      return expected;
+      return { expected, assignment };
     }
 
     async function whenBobTakesOver() {
@@ -358,7 +356,7 @@ export async function verifyMcp(startBoard, { blockReceiptWrites }) {
 
     function thenBobHoldsTheTaskWithAlicesLatestProgress(task, reported) {
       assert.equal(task.summary.assignment.actor.subject_id, "agent-B");
-      assert.equal(task.summary.assignment.ref.generation, 2);
+      assert.equal(task.summary.assignment.ref.generation, handoff.expected.generation);
       assert.deepEqual(task.progress, reported);
       assert.equal(task.result, null);
     }
@@ -382,16 +380,20 @@ export async function verifyMcp(startBoard, { blockReceiptWrites }) {
       assert.deepEqual(task.progress, reported);
       assert.equal(task.summary.assignment, null);
       assert.equal(task.summary.status, "completed");
-      assert.equal(task.result.actor.subject_id, "agent-B");
-      assert.equal(task.result.summary, "分析完成");
-      assert.deepEqual(task.result.criterion_results, [
-        { criterion_index: 0, outcome: "satisfied", explanation: "結果文件可讀", evidence_ids: [] },
-      ]);
+      assert.equal(task.result.actor.subject_id, handoff.expected.completedBy);
+      assert.equal(task.result.summary, handoff.expected.result.summary);
+      assert.deepEqual(task.result.criterion_results, handoff.expected.result.criterion_results);
     }
 
-    const reported = await givenAliceReportsTwiceAndReleases();
+    const { expected: reported, assignment } = await givenAliceReportsTwiceAndReleases();
     const takeover = await whenBobTakesOver();
     thenBobHoldsTheTaskWithAlicesLatestProgress(takeover, reported);
+    const expired = { ...command("C10", 10), operation_id: "old-assignment" };
+    expired.payload.assignment = assignment;
+    const refused = await call("board_task_progress", expired, bob);
+    assert.equal(refused.isError, true);
+    assert.equal(refused.structuredContent.failure.error, "assignment_expired");
+    assert.deepEqual(await readTaskFromSummary(10, bob), takeover);
 
     await restartWithAccess("ReadOnly");
     assert.ok((await list()).every(t => t.annotations.readOnlyHint));

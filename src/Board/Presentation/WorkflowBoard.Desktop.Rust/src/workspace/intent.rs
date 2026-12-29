@@ -244,6 +244,16 @@ impl Workspace {
             .board()
             .item_delivery(id, item, recipient, env)?)
     }
+    pub fn review_snapshot(
+        &self,
+        id: Uuid,
+        workflow: Option<&str>,
+    ) -> Result<(PlanningSnapshot, Option<Value>)> {
+        Ok(self
+            .session
+            .board()
+            .review_snapshot(id, workflow, &authority())?)
+    }
     pub fn review(&self, id: Uuid, workflow: &str, revision: i64) -> Result<Value> {
         Ok(self
             .session

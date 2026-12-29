@@ -94,7 +94,53 @@ pub struct PlanningSnapshot {
     pub workflows: Vec<Value>,
 }
 
+impl PlanningSnapshot {
+    fn load(tx: &Transaction<'_>, id: Uuid) -> Result<Self> {
+        let product = registry::find(tx, id)
+            .map_err(planning_error)?
+            .ok_or(OpenError::Missing("找不到產品。"))?;
+        Ok(Self {
+            product,
+            catalog: CATALOG.load(tx, id)?,
+            plan: backlog::read(tx, id).map_err(planning_error)?,
+            delivery: DELIVERIES.load(tx, id)?,
+            workflows: overview(tx, id)?,
+        })
+    }
+}
+
 impl Board {
+    /// A workflow selection and all of its detail belong to one SQLite snapshot.
+    /// A later click reads the current revision, even if another window unlinked an item.
+    pub fn review_snapshot(
+        &self,
+        id: Uuid,
+        selected: Option<&str>,
+        access: &Access,
+    ) -> Result<(PlanningSnapshot, Option<Value>)> {
+        access.require("read")?;
+        self.database.read(|tx| {
+            let snapshot = PlanningSnapshot::load(tx, id)?;
+            let row = match selected {
+                Some(name) => Some(
+                    snapshot
+                        .workflows
+                        .iter()
+                        .find(|row| row["workflow_id"] == name)
+                        .ok_or(Fault::missing("workflow_not_found"))?,
+                ),
+                None => snapshot.workflows.first(),
+            };
+            let review = row
+                .map(|row| {
+                    let name = row["workflow_id"].as_str().ok_or(OpenError::Incomplete)?;
+                    let revision = row["revision"].as_i64().ok_or(OpenError::Incomplete)?;
+                    collaboration_sqlite::review(tx, id, name, revision, access)
+                })
+                .transpose()?;
+            Ok((snapshot, review))
+        })
+    }
     pub fn review(
         &self,
         id: Uuid,
@@ -122,22 +168,7 @@ impl Board {
     }
     pub fn snapshot(&self, id: Uuid, access: &Access) -> Result<PlanningSnapshot> {
         access.require("read")?;
-        self.database.read(|tx| {
-            let product = registry::find(tx, id)
-                .map_err(planning_error)?
-                .ok_or(OpenError::Missing("找不到產品。"))?;
-            let catalog: Catalog = CATALOG.load(tx, id)?;
-            let plan = backlog::read(tx, id).map_err(planning_error)?;
-            let delivery: delivery::Delivery = DELIVERIES.load(tx, id)?;
-            let workflows = overview(tx, id)?;
-            Ok(PlanningSnapshot {
-                product,
-                plan,
-                catalog,
-                delivery,
-                workflows,
-            })
-        })
+        self.database.read(|tx| PlanningSnapshot::load(tx, id))
     }
     pub fn overview(&self, id: Uuid, access: &Access) -> Result<Value> {
         access.require("read")?;

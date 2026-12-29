@@ -8,7 +8,6 @@ use serde_json::json;
 
 #[derive(Default)]
 pub(super) struct Execution {
-    view: Read<(Uuid, String, i64), Value>,
     document: Read<Value, Value>,
     opened: Option<Value>,
     draft: Option<Draft>,
@@ -36,13 +35,13 @@ fn joined(values: &Value) -> String {
         .collect::<Vec<_>>()
         .join("、")
 }
-fn authored(ui: &mut Ui, kind: &str, body: &Value, date: &str) {
+fn authored(ui: &mut Ui, kind: &str, body: &Value, date: &str, role: &str) {
     if !body.is_null() {
         ui.label(format!("{} · {}", kind, text(&body["summary"])));
         tag(
             ui,
             &format!(
-                "{} · {}",
+                "{role} · {} · {}",
                 text(&body["actor"]["subject_id"]),
                 text(&body[date])
             ),
@@ -129,7 +128,7 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
     if !view["result"].is_null() {
         let r = &view["result"];
         if status == "completed" {
-            authored(ui, "工作成果", r, "completed_at");
+            authored(ui, "工作成果", r, "completed_at", "提交者");
         } else {
             ui.label(format!(
                 "取消原因 · {}　未完成 · {}",
@@ -185,14 +184,22 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                         ),
                     )
                 }
-                authored(ui, "最新進度", &task["progress"], "at");
-                authored(ui, "成果", &task["result"], "completed_at");
+                authored(ui, "最新進度", &task["progress"], "at", "回報者");
+                let evidence = joined(&task["progress"]["evidence_ids"]);
+                if !evidence.is_empty() {
+                    tag(ui, &format!("進度證據 · {evidence}"));
+                }
+                authored(ui, "成果", &task["result"], "completed_at", "提交者");
                 ui.collapsing("核對條件與成果依據", |ui| {
                     for c in rows(&def["completion_criteria"]) {
                         ui.label(format!("• {}", text(c)));
                     }
                     for c in rows(&task["result"]["criterion_results"]) {
                         ui.label(format!("符合 · {}", text(&c["explanation"])));
+                        let ids = joined(&c["evidence_ids"]);
+                        if !ids.is_empty() {
+                            tag(ui, &format!("判定證據 · {ids}"));
+                        }
                     }
                     for d in rows(&task["result"]["artifacts"]) {
                         tag(ui, &doc_label(&d["ref"]))
@@ -204,6 +211,9 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                 if terminal || matches!(text(&task["status"]), "completed" | "cancelled") {
                     return;
                 }
+                if !assignment.is_null() && task["can_report"] == false {
+                    tag(ui, "由其他人承接。僅承接者可回報進度與提交成果。");
+                }
                 ui.horizontal_wrapped(|ui| {
                     let mut action = |label: &str, kind: &'static str| {
                         if ui.button(label).clicked() {
@@ -214,10 +224,12 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                         action("認領任務", "task.claim")
                     }
                     if !assignment.is_null() {
-                        action("回報進度", "task.progress");
+                        if task["can_report"] == true {
+                            action("回報進度", "task.progress");
+                            action("完成任務", "task.complete");
+                        }
                         action("交回任務", "task.release");
                         action("標示受阻", "task.block");
-                        action("完成任務", "task.complete");
                     } else if task["status"] == "blocked" {
                         action("解除阻礙", "task.unblock")
                     }
@@ -297,7 +309,11 @@ fn history(ui: &mut Ui, view: &Value) {
         ));
         tag(
             ui,
-            &format!("{} · {}", text(&e["id"]), text(&e["observed_at"])),
+            &format!(
+                "{} · {}",
+                text(&e["id"]),
+                e["observed_at"].as_str().unwrap_or("未指定觀察時間")
+            ),
         );
     }
     if !rows(&view["assignments"]).is_empty() {
@@ -331,17 +347,9 @@ impl Execution {
         &mut self,
         ui: &mut Ui,
         worker: &Worker,
-        id: Uuid,
-        row: &Value,
+        state: &Value,
         message: &Option<(bool, String)>,
     ) -> Option<Intent> {
-        let name = text(&row["workflow_id"]).to_owned();
-        let revision = row["revision"].as_i64()?;
-        let state = self
-            .view
-            .get(ui, worker, (id, name.clone(), revision), move |workspace| {
-                workspace.review(id, &name, revision)
-            })?;
         actions(ui, state, &mut self.draft);
         if !rows(&state["documents"]).is_empty() {
             ui.horizontal_wrapped(|ui| {

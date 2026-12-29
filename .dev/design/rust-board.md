@@ -44,6 +44,12 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 
 以 `cargo test -p desktop-tests --test selection` 從桌面 Workspace 載入原始 selection-recovery.json，包括同名產品、同識別人工紀錄、交付環境、外部觀察被替換、寫入前及通知前兩次重啟、拒絕與成功回條、同期最新 v3 和解除歷史。另在工作樹外複製這個測試與資料，僅將 expected.recovered.linked[1].source_version 改為 v3，歷史選取比對得到 v2 而失敗，原檔重跑通過。這項 Linux 測試不啟動圖形視窗。
 
+## DT-08 交接與一致審閱
+
+[情境四](../../Docs/scenarios.md#情境四)的 [FT-Q05 資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json) 同時由 MCP 和 Rust 原生桌面測試讀取。A 先後回報兩次並交回，B 接手後沿用 A 的舊承接會被拒絕。B 使用新承接並提交成果後，重開仍能分辨進度回報者、原回報時間、進度證據 E1 和成果提交者。桌面測試直接向組裝入口提供兩個有限權限的測試身分，並由工作區擁有者檢視，不開放介面指定 ActorRef。
+
+[原生審閱測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)重現另一視窗解除關聯後才切換工作。舊版仍顯示原修訂及舊關聯，詳情回報衝突。現在切換時在同一讀取交易取得摘要、指定工作與文件依據，避免在摘要和詳情之間多次重試。缺少指定識別即停止，不能自動改成第一筆。另以兩個執行緒交錯 16 次連結異動及 32 次審閱，核對一般使用者看到的修訂、歷史筆數及目前關聯。送出命令時仍檢查使用者實際讀取的修訂。
+
 ## DT-09 單一 namespace 交換
 
 Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。
@@ -63,7 +69,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。 | AccessKit 樹和鍵盤事件不能證明讀屏軟體可操作。尚待繁中輸入法、高對比、縮放及焦點的完整平台走查。 |
 | DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。未跑平台記憶體診斷。 |
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
-| DT-08 | 核心另驗編碼向量與協作範例。原生表單可執行計畫、任務、承接、阻擋、恢復、決策及成果。 | 本機只有一個可信身分，不支援兩位獨立身分互審，不能據此認定整項通過。 |
+| DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面以測試用授權注入兩個執行者，再由本機擁有者讀取。產品只信任一個本機身分，不支援兩人獨立登入和互審。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗 GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
 | DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
 | DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |

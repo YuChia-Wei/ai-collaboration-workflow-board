@@ -1183,3 +1183,94 @@ fn a_slow_read_does_not_steal_the_next_product_click_or_apply_to_the_new_product
     ui.sees("排班");
     assert_eq!(ui.window.selected, Some(id));
 }
+
+#[path = "support/handoff.rs"]
+mod handoff;
+
+#[test]
+fn a_review_links_each_report_to_its_author_and_never_offers_to_impersonate_the_assignee() {
+    for complete in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, expected) = handoff::given(dir.path(), complete);
+        let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+        let mut ui = Screen::new(&worker);
+        ui.click("工作流與觀察");
+        ui.sees("最新進度 · 已找到公告");
+        ui.sees(&format!(
+            "回報者 · agent-A · {}",
+            expected["progress"]["at"].as_str().unwrap()
+        ));
+        ui.sees("進度證據 · E1");
+        if complete {
+            ui.sees("成果 · 分析完成");
+            ui.sees(&format!(
+                "提交者 · agent-B · {}",
+                expected["completedAt"].as_str().unwrap()
+            ));
+        } else {
+            ui.sees("agent-B · 第 2 次承接");
+            ui.sees("由其他人承接");
+        }
+        for label in ["回報進度", "完成任務"] {
+            assert!(
+                !ui.nodes
+                    .iter()
+                    .any(|(_, n)| Screen::name(n) == label && !n.is_disabled()),
+                "{label}"
+            );
+        }
+    }
+}
+
+#[test]
+fn selecting_a_workflow_after_concurrent_unlink_renders_one_current_revision() {
+    use serde_json::json;
+    let (_dir, work, id) = fixture();
+    let item = work.plan(id).unwrap().backlog.items.remove(0);
+    let card = json!({"source":"native","item_id":item.id,"source_version":item.source_version});
+    let link = move |work: &Workspace, workflow: &str, payload| {
+        let command = Intent::Link {
+            product: id,
+            workflow: workflow.into(),
+            operation: Uuid::new_v4().to_string(),
+            payload,
+        };
+        let receipt = work.submit(&command).unwrap();
+        assert_eq!(receipt["accepted"], true, "{receipt}");
+        work.acknowledge(&command, &receipt).unwrap();
+    };
+    for (workflow, title) in [("first", "門診"), ("review", "排班表")] {
+        link(
+            &work,
+            workflow,
+            json!({"type":"workflow.create","expectedRevision":0,"title":title,"goal":"同時檢閱","pbis":[card]}),
+        );
+    }
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作流與觀察");
+    ui.sees("first · 修訂 1");
+    ui.sees("已固定 1 項");
+    worker
+        .schedule(move |w| {
+            link(
+                w,
+                "review",
+                json!({"type":"workflow.unlink","expectedRevision":1,"pbis":[card]}),
+            )
+        })
+        .recv()
+        .unwrap();
+    ui.click("排班表 · review");
+    ui.sees("review · 修訂 2");
+    ui.sees("已固定 0 項");
+    ui.sees("建立計畫");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("已固定 1 項"))
+    );
+    ui.click("門診 · first");
+    ui.sees("first · 修訂 1");
+    ui.sees("已固定 1 項");
+}

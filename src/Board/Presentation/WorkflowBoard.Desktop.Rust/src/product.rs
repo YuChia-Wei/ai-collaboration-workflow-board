@@ -33,6 +33,7 @@ enum Page {
 struct Data {
     board: std::sync::Arc<PlanningSnapshot>,
     pending: Vec<Intent>,
+    review: Option<Value>,
 }
 
 enum Answer {
@@ -196,6 +197,8 @@ impl Pane {
     }
     fn load(&mut self, worker: &Worker, id: Uuid, ack: Option<(Box<Intent>, Value)>) {
         self.refresh = false;
+        let workflow_page = self.page == Page::Workflow;
+        let selected = self.workflow.selected.clone();
         let waiting = if ack.is_some() {
             InFlight::Settling
         } else {
@@ -205,9 +208,17 @@ impl Pane {
             if let Some((intent, r)) = ack {
                 workspace.acknowledge(&intent, &r)?
             }
-            let board = std::sync::Arc::new(workspace.snapshot(id)?);
             let pending = workspace.intents(id)?;
-            Ok(Answer::Read(Box::new(Data { board, pending })))
+            let (snapshot, review) = if workflow_page && pending.is_empty() {
+                workspace.review_snapshot(id, selected.as_deref())?
+            } else {
+                (workspace.snapshot(id)?, None)
+            };
+            Ok(Answer::Read(Box::new(Data {
+                board: std::sync::Arc::new(snapshot),
+                pending,
+                review,
+            })))
         })))
     }
     fn submit(&mut self, worker: &Worker, intent: Intent, recovery: bool, retry: bool) {
@@ -375,13 +386,24 @@ impl Pane {
             let intent = ScrollArea::vertical()
                 .id_salt(("product", id, self.page as u8))
                 .show(ui, |ui| match self.page {
-                    Page::Workflow => self.workflow.show(ui, &data.board, &self.message, worker),
+                    Page::Workflow => self.workflow.show(
+                        ui,
+                        &data.board,
+                        data.review.as_ref(),
+                        &self.message,
+                        worker,
+                    ),
                     Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
                     Page::Records => self.records.show(ui, &data.board, &self.message, worker),
                     Page::Archive => self.archive.show(ui, &data.board, &self.message, worker),
                     Page::Planning => None,
                 })
                 .inner;
+            if std::mem::take(&mut self.workflow.refresh) {
+                self.refresh = true;
+                self.message = None;
+                ui.ctx().request_repaint();
+            }
             if let Some(card) = self.delivery.open.take() {
                 self.page = Page::Planning;
                 planning.go_to(id, card);

@@ -41,6 +41,9 @@ impl Access {
     pub fn subject(&self) -> &str {
         super::string(&self.actor["subject_id"])
     }
+    pub(crate) fn holds(&self, assignment: &Value) -> bool {
+        !assignment.is_null() && assignment["actor"] == self.actor
+    }
     pub fn command(&self, name: &str) -> Result<()> {
         self.require("read")?;
         self.require(match name {

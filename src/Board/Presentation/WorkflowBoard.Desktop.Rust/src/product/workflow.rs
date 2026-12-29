@@ -14,7 +14,8 @@ enum Form {
 
 #[derive(Default)]
 pub(super) struct Flow {
-    selected: Option<String>,
+    pub(super) selected: Option<String>,
+    pub(super) refresh: bool,
     form: Option<Form>,
     search: String,
     execution: Execution,
@@ -45,6 +46,7 @@ impl Flow {
         &mut self,
         ui: &mut Ui,
         data: &PlanningSnapshot,
+        review: Option<&Value>,
         message: &Option<(bool, String)>,
         worker: &Worker,
     ) -> Option<Intent> {
@@ -90,20 +92,24 @@ impl Flow {
                     if ui
                         .add(Button::selectable(selected, format!("{title} · {id}")).wrap())
                         .clicked()
+                        && !selected
                     {
-                        self.selected = Some(id.into())
+                        self.selected = Some(id.into());
+                        self.refresh = true;
                     }
                 }
             });
+            if self.refresh {
+                return None;
+            }
             if let Some(row) = data
                 .workflows
                 .iter()
                 .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
             {
+                let view = review?;
                 self.summary(ui, row);
-                intent = self
-                    .execution
-                    .show(ui, worker, data.product.id, row, message);
+                intent = self.execution.show(ui, worker, view, message);
             }
         }
         if let Some(form) = &mut self.form {

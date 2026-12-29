@@ -173,3 +173,69 @@ fn stale_selection_then_replay_and_unlink_across_restart() {
         expected["unchanged"]["calendar"]
     );
 }
+
+#[test]
+fn reviewing_while_links_change_never_mixes_overview_and_task_revisions() {
+    let (_dir, board, data, id, other) = setup();
+    let reader = Access::local(false);
+    let planner = Access::local(true);
+    publish(&board, id, &data["observation"], 0);
+    let selected = selection(&board.planning(id, &reader).unwrap());
+    let name = data["workflow_id"].as_str().unwrap();
+    let create = json!({"type":"workflow.create","expectedRevision":0,"title":data["title"],"goal":data["goal"],"pbis":selected});
+    assert_eq!(
+        board.link(id, name, "setup", create, &planner).unwrap()["accepted"],
+        true
+    );
+    assert!(board.review_snapshot(other, Some(name), &reader).is_err());
+    assert!(
+        board
+            .review_snapshot(id, Some("not-selected"), &reader)
+            .is_err()
+    );
+    assert!(
+        board
+            .review_snapshot(other, None, &reader)
+            .unwrap()
+            .1
+            .is_none()
+    );
+    let read = || {
+        let (overview, detail) = board.review_snapshot(id, Some(name), &reader).unwrap();
+        let detail = detail.unwrap();
+        let row = &overview.workflows[0];
+        assert_eq!(detail["workflow_ref"], reference(id, name));
+        assert_eq!(detail["revision"], row["revision"]);
+        let revision = row["revision"].as_u64().unwrap();
+        assert_eq!(row["history"].as_array().unwrap().len() as u64, revision);
+        assert_eq!(
+            row["pbis"].as_array().unwrap().len(),
+            if revision % 2 == 0 { 0 } else { 2 }
+        );
+        revision
+    };
+    assert_eq!(read(), 1);
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            start.wait();
+            for expected in 1..=16 {
+                let action = if expected % 2 == 0 {
+                    "workflow.link"
+                } else {
+                    "workflow.unlink"
+                };
+                let payload = json!({"type":action,"expectedRevision":expected,"pbis":selected});
+                let receipt = board
+                    .link(id, name, &format!("link-{expected}"), payload, &planner)
+                    .unwrap();
+                assert_eq!(receipt["accepted"], true, "{receipt}");
+            }
+        });
+        start.wait();
+        for _ in 0..32 {
+            read();
+        }
+    });
+    assert_eq!(read(), 17);
+}

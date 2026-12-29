@@ -89,6 +89,9 @@
     <File Path="Tests/Conformance/ProductRegistry/rename-recovery.json" />
     <File Path="Tests/Conformance/ProductRegistry/run.mjs" />
   </Folder>
+  <Folder Name="/Tests/Conformance/WorkflowCollaboration/">
+    <File Path="Tests/Conformance/WorkflowCollaboration/handoff.json" />
+  </Folder>
   <Folder Name="/Tests/Conformance/WorkRecords/">
     <File Path="Tests/Conformance/WorkRecords/gateway.mjs" />
   </Folder>
