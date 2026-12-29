@@ -76,7 +76,8 @@ function supplemental(name, dir, lines, collect) {
 }
 
 export function notices(packages) {
-  const lines = ["Cargo build inventory (includes build tools and macros).",
+  const font = readFileSync(join(src, "Board/Presentation/WorkflowBoard.Desktop.Rust/assets/OFL.txt"), "utf8");
+  const lines = [font.trim(), "", "Cargo build inventory (includes build tools and macros).",
     "SQLite — public domain — https://sqlite.org/copyright.html", ""];
   const texts = new Map();
   const missing = [];

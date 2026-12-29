@@ -28,6 +28,7 @@ function compile(directory) {
   const files = read("git", "ls-files", "-z", "--", ".").split("\0").filter(file =>
     /^(Cargo\.(lock|toml)|rust-toolchain\.toml)$/.test(file) ||
     /\.Rust\/(Cargo\.toml|.*\.rs)$/.test(file) ||
+    file === "Board/Presentation/WorkflowBoard.Desktop.Rust/assets/BoardTC-Regular.otf" ||
     /^(BC-Contracts|Tests\/Conformance)\/.*\.json$/.test(file));
   const tools = ["cc", "as", "ar", "ld", "pkg-config"].flatMap(tool => mount("/usr/bin/" + tool));
   const args = [...common, "--unshare-net", ...systemLibraries(), ...mount("/usr/include"),

@@ -31,6 +31,7 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+ab_glyph = "0.2.33"
 winapi-util = "0.1.11"
 rfd = "0.15"
 board-desktop = { path = "Board/Presentation/WorkflowBoard.Desktop.Rust", default-features = false }

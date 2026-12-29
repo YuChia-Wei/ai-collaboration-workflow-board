@@ -71,6 +71,8 @@ test("supplements a release only from the matching upstream revision and include
   assert.deepEqual(report.missing, []);
   assert.ok(report.text.includes("https://github.com/emilk/egui/blob/" + commit + "/LICENSE-MIT"));
   assert.match(report.text, /Emil Ernerfeldt/);
+  assert.match(report.text, /Board TC Regular/);
+  assert.match(report.text, /SIL OPEN FONT LICENSE Version 1\.1/);
   assert.match(report.text, /The Chromium Authors/);
   assert.match(report.text, /Redistribution and use in source and binary forms/);
   for (const other of [crate(t, "egui", "0.34.0", commit), crate(t, "egui", "0.33.3"),

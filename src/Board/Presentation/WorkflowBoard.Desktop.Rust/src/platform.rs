@@ -76,36 +76,79 @@ pub(crate) fn set_contrast(ctx: &egui::Context, high: bool) {
     }
 }
 
-pub fn style(ctx: &egui::Context) {
-    let mut fonts = FontDefinitions::default();
-    let windows =
-        PathBuf::from(env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
-    let candidates = [
-        (windows.join("msjh.ttc"), 0),
-        (windows.join("msyh.ttc"), 0),
-        (PathBuf::from("/System/Library/Fonts/PingFang.ttc"), 3),
-        (PathBuf::from("/System/Library/Fonts/STHeiti Light.ttc"), 0),
-        (
-            PathBuf::from("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
-            3,
-        ),
-        (
-            PathBuf::from("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
-            0,
-        ),
-    ];
-    if let Some((bytes, index)) = candidates
-        .into_iter()
-        .find_map(|(file, i)| std::fs::read(file).ok().map(|b| (b, i)))
+fn system_fonts() -> Vec<(PathBuf, u32)> {
+    #[cfg(windows)]
     {
-        let mut data = FontData::from_owned(bytes);
-        data.index = index;
-        fonts.font_data.insert("CJK".into(), data.into());
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts.families.entry(family).or_default().push("CJK".into());
-        }
+        let windows = PathBuf::from(env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()))
+            .join("Fonts");
+        vec![
+            (windows.join("msjh.ttc"), 0),
+            (windows.join("msyh.ttc"), 0),
+            (windows.join("mingliu.ttc"), 0),
+        ]
     }
-    ctx.set_fonts(fonts);
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            (PathBuf::from("/System/Library/Fonts/PingFang.ttc"), 3),
+            (PathBuf::from("/System/Library/Fonts/STHeiti Light.ttc"), 0),
+        ]
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        vec![
+            (
+                PathBuf::from("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+                3,
+            ),
+            (
+                PathBuf::from("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"),
+                0,
+            ),
+        ]
+    }
+}
+
+const FALLBACK: &[u8] = include_bytes!("../assets/BoardTC-Regular.otf");
+
+fn system_face(path: PathBuf, preferred: u32) -> Option<FontData> {
+    use ab_glyph::{Font, FontRef};
+    let bytes = std::fs::read(path).ok()?;
+    // egui assumes a valid font and collection index. Skip an unsupported
+    // system face instead of panicking on a missing or malformed font.
+    let index = [preferred, 0].into_iter().find(|&i| {
+        FontRef::try_from_slice_and_index(&bytes, i).is_ok_and(|font| {
+            "繁體臺灣".chars().all(|c| {
+                let glyph = font.glyph_id(c);
+                glyph.0 != 0 && font.outline(glyph).is_some()
+            })
+        })
+    })?;
+    let mut data = FontData::from_owned(bytes);
+    data.index = index;
+    Some(data)
+}
+
+fn desktop_fonts(candidates: impl IntoIterator<Item = (PathBuf, u32)>) -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    let mut register = |name: &str, data: FontData| {
+        fonts.font_data.insert(name.into(), data.into());
+        for family in [FontFamily::Proportional, FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push(name.into());
+        }
+    };
+    if let Some(data) = candidates
+        .into_iter()
+        .find_map(|(file, index)| system_face(file, index))
+    {
+        register("CJK", data);
+    }
+    register("Board TC", FontData::from_static(FALLBACK));
+    fonts
+}
+
+pub fn style(ctx: &egui::Context) {
+    ctx.set_fonts(desktop_fonts(system_fonts()));
     ctx.set_theme(egui::Theme::Light);
     set_contrast(ctx, false);
     ctx.style_mut(|s| {
@@ -156,5 +199,46 @@ impl eframe::App for Desktop {
                 .push((ViewportId::from_hash_of(("board", self.serial)), window));
             ctx.request_repaint();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_broken_system_face_is_skipped_and_the_fallback_keeps_lower_priority() {
+        let dir = tempfile::tempdir().unwrap();
+        let broken = dir.path().join("broken.ttc");
+        let single = dir.path().join("single.otf");
+        std::fs::write(&broken, b"not a collection").unwrap();
+        std::fs::write(&single, FALLBACK).unwrap();
+        assert!(system_face(broken.clone(), 0).is_none());
+        let fonts = desktop_fonts([(broken, 0), (single, 3)]);
+        assert_eq!(fonts.font_data["CJK"].index, 0);
+        for names in fonts.families.values() {
+            assert_eq!(&names[names.len() - 2..], &["CJK", "Board TC"]);
+        }
+    }
+
+    #[test]
+    fn the_chinese_interface_has_outlines_without_a_system_font() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(desktop_fonts([]));
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.fonts_mut(|fonts| {
+                let text = "建立範例產品另開視窗重新整理排班早診晚診你好臺灣ㄓㄨㄥˊˇˋ˙";
+                use ab_glyph::{Font, FontRef};
+                let face = FontRef::try_from_slice(FALLBACK).unwrap();
+                for c in text.chars() {
+                    let id = face.glyph_id(c);
+                    assert_ne!(id.0, 0, "{c}");
+                    assert!(face.outline_glyph(id.with_scale(18.)).is_some(), "{c}");
+                }
+                for family in [FontFamily::Proportional, FontFamily::Monospace] {
+                    let id = egui::FontId::new(18., family);
+                    assert!(fonts.has_glyphs(&id, text), "missing Chinese characters");
+                }
+            });
+        });
     }
 }
