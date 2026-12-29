@@ -1,8 +1,8 @@
 # Rust Web API 與原生桌面開發交接
 
-以兩組對照回答實作差異。第一組是 .NET Web API 與 Rust Web API，第二組是 .NET 桌面與純 Rust 原生桌面。先核對相同業務結果，再量測成本。此階段已提供 .NET 基準、共同資料與可替換後端的測試入口，Rust 產品、Cargo 工作區及平台成績仍待建立。
+以兩組對照回答實作差異。第一組是 .NET Web API 與 Rust Web API，第二組是 .NET 桌面與純 Rust 原生桌面。先核對相同業務結果，再量測成本。從 `origin/main` 的 `9ab0f499420a43cc6f1961621da4e142cbc00a84` 建立 `feat/rust-board`。兩個 Rust 入口已可獨立建置，.NET 基準仍保留。見[建置、啟動及封裝](../../src/README.md#rust-對照版)、[設計和分項結果](../design/rust-board.md)與 [CI](../../.github/workflows/rust.yml)。
 
-## 從哪裡開始
+## 如何重跑開發順序
 
 1. 讀 [SYS-01、SYS-08](../specs/system.spec.md)、[登錄契約](../../src/BC-Contracts/Board/product-registry.md)及 [PR-01～03](../specs/tests/product-registry-conformance.test-spec.md)。固定起始提交與[共同資料](../../src/Tests/Conformance/ProductRegistry/rename-recovery.json)，讓 Rust 測試直接載入同一份 JSON。若開發環境沒有 .NET，仍可用 Node 與 Rust 後端執行直接 HTTP 驗收。
 2. 先完成 ProductRegistry 的 Rust 業務規則、應用操作及真實本機持久化。從空白資料實際建立、競爭、提交、重開與重送。核對原始回條、錯誤、各產品狀態和修訂。遇到資料或契約疑義時保留失敗和重現步驟，分開處理契約修訂。避免用目前輸出重寫預期，或把整份測試資料讀進產品當成固定答案。
@@ -11,7 +11,7 @@
 
 ## 程式碼位置
 
-沿用 [Board 的領域分工](../specs/domain-map.md)。在各自負責的 `src/` 子目錄以 `.Rust` 後綴區分，以下是建議位置。依實際需要建立，無須先產生空專案。
+沿用 [Board 的領域分工](../specs/domain-map.md)。在各自負責的 `src/` 子目錄以 `.Rust` 後綴區分，以下為目前對應位置。
 
 | 責任 | 路徑範例 |
 | --- | --- |
@@ -20,9 +20,12 @@
 | 本機資料存取 | `src/ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust/` |
 | 跨領域交易組裝 | `src/Board/Composition/WorkflowBoard.Composition.Rust/` |
 | HTTP 主機及原生桌面入口 | `src/Board/Presentation/WorkflowBoard.WebApi.Rust/`、`src/Board/Presentation/WorkflowBoard.Desktop.Rust/` |
+| 其他領域 | `src/{ExternalSources,Delivery,WorkflowCollaboration,WorkRecords}/{DomainCore,Infrastructure}` 各自的 `.Rust` 目錄 |
+| 共用支援 | `src/BuildingBlocks/{BoardOperations,BoardWire,SqliteSupport}.Rust`，分別保存共用操作型別、編碼規則及 SQLite 連線／交易 |
+| 其他整合與量測 | `src/Tests/<業務範圍>/*.Tests.Rust`、`src/Tests/Board/*.Tests.Rust`、`src/Tests/Performance/Board.Desktop.Performance.Rust` |
 | Rust 整合測試與共同資料 | `src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/`、[Tests/Conformance](../../src/Tests/Conformance) |
 
-其餘領域按相同原則放回 Delivery、ExternalSources、WorkflowCollaboration、WorkRecords。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
+Workspace 有 17 個產品 crate、6 個測試 crate、1 個量測 crate。API 黑箱測試另有 Node 入口。用 `node Tooling/Architecture/rust.mjs` 確認依賴。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
 
 ## Web API 的測試介面
 
@@ -39,7 +42,7 @@
 
 ## 桌面與雲端分工
 
-Windows、macOS 的應用程式核心和原生 UI 都用 Rust。依[桌面規格](../specs/desktop/rust.spec.md)在同一程序呼叫應用入口。先讓無圖形環境能以 Rust 原生測試執行 PR-01～03，保留交易和重開的真實行為。分開建置 UI 相依項目，讓核心與 Web API 可各自驗證。原生 UI 選型時實驗雙視窗、鍵盤操作、可及性及自動化定位。每個目標平台各跑 [DT-01～06](../specs/tests/desktop.test-spec.md#第一階段)，雲端核心結果不能代替安裝、輸入法或讀屏實測。
+Windows、macOS 的應用程式核心和原生 UI 都用 Rust。依[桌面規格](../specs/desktop/rust.spec.md)在同一程序呼叫應用入口。先讓無圖形環境能以 Rust 原生測試執行 PR-01～03，保留交易和重開的真實行為。分開建置 UI 相依項目，讓核心與 Web API 可各自驗證。目前 eframe 建立原生視窗、egui 自繪元件，rfd 選檔。測試先驗雙視窗、鍵盤操作及 AccessKit 定位。每個目標平台各跑 [DT-01～06](../specs/tests/desktop.test-spec.md#第一階段)，雲端核心結果不能代替安裝、輸入法或讀屏實測。
 
 ## 比較時保留的證據
 

@@ -18,6 +18,6 @@
 | 本機可攜工作紀錄 | [表單與權限](local-records/adapters/clients-and-storage.spec.md) · [操作](local-records/workflow/behaviors/commands.spec.md) · [查詢](local-records/workflow/behaviors/queries.spec.md) · [匯出、預檢及匯入](local-records/portability/export-restore.spec.md) |
 | 本機互動效能（提案） | [操作時間、回覆量與記憶體效率](performance.spec.md) · [量測與判定](tests/performance.test-spec.md) |
 | 驗收設計 | [情境與驗證範圍](tests/README.md) |
-| Rust Web API 與原生桌面（待實作） | [兩組對照與開發順序](../guides/rust-development.md) · [共同驗收](tests/product-registry-conformance.test-spec.md) · [桌面開發規格](desktop/rust.spec.md) · [平台驗收](tests/desktop.test-spec.md) |
+| Rust Web API 與原生桌面（獨立對照版） | [兩組對照與開發順序](../guides/rust-development.md) · [共同驗收](tests/product-registry-conformance.test-spec.md) · [桌面開發規格](desktop/rust.spec.md) · [平台驗收](tests/desktop.test-spec.md) |
 
 [領域地圖](domain-map.md)說明各領域的寫入權。[MVP 驗收對照](tests/internal-mvp.md)列出本機實作、測試入口與證據範圍。GitHub Issues、Projects 與遠端部署的供應端串接安排在 MVP 驗收之後。

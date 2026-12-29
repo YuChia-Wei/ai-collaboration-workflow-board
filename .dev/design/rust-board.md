@@ -49,3 +49,23 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。
 
 共用序號 9007199254740993、混合換行、二進位附件、原始回條與七個重新計算摘要的篡改反例。來源停止並移開後，目的端能繼續寫入。桌面套件上限 30,000,000 位元組，另測還原回條寫入失敗全數回滾、二者競爭空庫及重開復原。這些測試未覆蓋 D1、跨系統安裝、獨立第二位本機審閱者或整庫轉移。
+
+## 桌面分項證據
+
+以下是 Linux x86_64 的分項觀察，僅說明實際走過的入口。案例與驗收條件仍由 [DT-01～11](../specs/tests/desktop.test-spec.md) 管理。對照點 `cf6832f` 的 `cargo test -p board-desktop -p desktop-tests` 通過 44 項，`4e4a0fb` 的 Workspace 預設與無 GUI 各通過 91、67 項，兩組重疊。
+
+| 案例 | Linux 上觀察到的結果及重現入口 | 覆蓋限制 |
+| --- | --- | --- |
+| DT-01 | `25524cf` 的 [package-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs) 在 Xvfb 解壓並啟動 `cf6832f` 的程式。程式取得空 PATH、新 HOME、預設資料位置。XTEST 以鍵盤建立兩個 Clinic，跨啟動仍有兩個 ID、各一筆回條。程序抽樣無 IP socket、CoreCLR、hostfxr 或 libnode。 | 開發主機仍裝有工具。抽查不能排除所有短暫連線，尚缺斷網乾淨機器、簽章與實機安裝。 |
+| DT-02 | [navigation.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs) 延遲甲的讀取，清單同名，切到乙後看不到甲的「排班」。修正前因讀取停用切換而失敗。關窗前未送出的草稿不寫入。 | 無圖形測試注入 egui 輸入，作業系統前景切換另驗。 |
+| DT-03 | [registry_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) 在真實雙窗連續跑六次。先建立第三個同名產品，兩窗以修訂 1 送出早診及晚診。晚診衝突時保有輸入並顯示早診。關窗重開維持修訂 2，待辦及行事曆均為 0。另驗第二程序退出碼 1。 | UI 先後送出，並行競爭見 PR-02。Xvfb 使用軟體繪圖。 |
+| DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
+| DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。 | AccessKit 樹和鍵盤事件不能證明讀屏軟體可操作。尚待繁中輸入法、高對比、縮放及焦點的完整平台走查。 |
+| DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。未跑平台記憶體診斷。 |
+| DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
+| DT-08 | 核心另驗編碼向量與協作範例。原生表單可執行計畫、任務、承接、阻擋、恢復、決策及成果。 | 本機只有一個可信身分，不支援兩位獨立身分互審，不能據此認定整項通過。 |
+| DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗 GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
+| DT-10 | sqlite-support 實測升版中斷全數回滾、舊程序等候升版鎖後停止寫入、較新版本及其他資料庫原樣保留。桌面另驗連結、截斷檔與遺失檔。 | 未驗簽章安裝器、更新、解除安裝及真實磁碟耗盡。 |
+| DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
+
+`cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check` 與 `registry_check` 建立，後者仍以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。

@@ -1,5 +1,7 @@
 # 本機開發與執行
 
+[.NET 桌面](#桌面工作區) · [.NET 網站](#web-本機啟動) · [Rust 對照版](#rust-對照版) · [跨實作驗收](#跨實作驗收)
+
 ## 桌面工作區
 
 在 `src/` 執行。開發環境需可建置 net10.0 的 SDK 及 .NET 10 執行環境。使用封裝後的自含式版本時，直接啟動應用程式。
@@ -69,9 +71,9 @@ npm start
 
 每個部署提供一個本機單人資料空間。預設 `Board__Access=Planner` 可讀寫；設為 `ReadOnly` 後重啟即可唯讀瀏覽。API 依伺服器設定執行權限檢查。瀏覽器以 `GET /api/local/access` 讀取可用操作。使用者切換產品時，每個產品各自維護登錄修訂、待辦修訂與操作回條。
 
-本機 SQLite 預設位置為 `Board/Presentation/WorkflowBoard.WebApi/App_Data/workflow-board.sqlite`。`Board__Database` 可指定資料檔絕對路徑。容器設定與持久化空間見[Compose 使用方式](../container-compose/README.md)。
+.NET Web API 的 SQLite 預設位置為 `Board/Presentation/WorkflowBoard.WebApi/App_Data/workflow-board.sqlite`。`Board__Database` 可指定資料檔絕對路徑。容器設定與持久化空間見[Compose 使用方式](../container-compose/README.md)。
 
-首次升級時，Board 在一筆交易中將舊待辦的期間與預設移入 `sprint_calendars`。兩個聚合沿用原修訂為起點，之後各自遞增。既有回條仍以產品與操作識別查詢。升級前應保存一致的資料庫備份。同步更新 Web 與 Board，重新載入舊分頁。舊版 Board 無法讀取拆分後的期間，資料庫會拒絕將行事曆寫回待辦。若需降版，應先處理升級後的新增資料，再搭配升級前的備份還原。
+首次升級時，.NET Board 在一筆交易中將舊待辦的期間與預設移入 `sprint_calendars`。兩個聚合沿用原修訂為起點，之後各自遞增。既有回條仍以產品與操作識別查詢。升級前應保存一致的資料庫備份。同步更新 Web 與 Board，重新載入舊分頁。舊版 Board 無法讀取拆分後的期間，資料庫會拒絕將行事曆寫回待辦。若需降版，應先處理升級後的新增資料，再搭配升級前的備份還原。
 
 在本機啟動 Board 後，另開終端機，在 `src/` 列出產品。將輸出的產品 ID 與畫面上的 workflow ID 帶入下一個命令。
 
@@ -85,6 +87,94 @@ node Clients/WorkflowBoard.Cli/main.mjs context --project <product-id> --workflo
 stdio 主機可用 `node` 執行 `Clients/WorkflowBoard.Mcp/main.mjs`，工作目錄設為 `src/`，以 `BOARD_PROJECT_ID` 選產品、`BOARD_ENDPOINT` 指定 YARP 根網址。CLI 及 stdio 接受程序環境的 `WORKFLOW_BOARD_TOKEN`。伺服器依 token 綁定的操作者與能力決定可用命令。[協作契約與身分設定](BC-Contracts/Collaboration/README.md) · [工作紀錄 CLI 與 MCP](WorkRecords/README.md)
 
 固定來源目錄可用 `Board__SourceCatalog` 指定目錄。根目錄的 `active.json` 提供 40 碼的 dataset 識別及 `sha256:` 開頭的 manifest_hash，對應 `datasets/<dataset>/catalog.json` 的原始檔案位元組。原檔放在 `datasets/<dataset>/blobs/<sha256-hex>`。未提供資料集時，畫面顯示來源不可用。產品中的「來源觀察」可另外載入一份已有的 PBI 觀察。[固定來源讀取規格](../.dev/specs/source-catalog/queries/catalog.spec.md)
+
+## Rust 對照版
+
+下列命令均在 `src/` 執行。入口為 [Cargo Workspace](Cargo.toml)，使用 [Rust 1.101.0](rust-toolchain.toml)、Edition 2024 及已提交的 Cargo.lock。rustup 會選擇指定工具鏈。第一次還原從 crates.io 取得相依套件。SQLite 由 rusqlite 內建，編譯需要 C 工具鏈。建置與執行 Rust 產品不需 .NET、npm、Node.js 或 SQLite CLI。
+
+| 平台 | 準備 | 驗證界線 |
+| --- | --- | --- |
+| Windows x64 | rustup，MSVC 工具鏈，Visual Studio Build Tools 的 C++ 桌面工作負載與 Windows SDK。於 x64 Native Tools 命令列執行。 | 目標 `x86_64-pc-windows-msvc`。Linux 另以 GNU 交叉建置，兩者不可互代。 |
+| macOS Apple Silicon | Xcode Command Line Tools、rustup，於原生 ARM64 終端機建置。 | 目標 `aarch64-apple-darwin`。Finder 測試包為獨立 .app。 |
+| Debian 13／Ubuntu | 核心與 API 可用 build-essential、pkg-config 和 rustup。GUI 另備 X11 或 Wayland、libxkbcommon、OpenGL 驅動與繁中字型。 | X11 驗收套件清單見 [Rust CI](../.github/workflows/rust.yml)，含 Xvfb、xauth、xdotool 和 fonts-noto-cjk。檔案選擇可用 XDG Desktop Portal，也能直接輸入路徑。 |
+
+### 分開編譯與驗證
+
+```sh
+cargo build --locked -p product-planning -p external-sources -p delivery -p collaboration -p work-records
+cargo build --locked -p sqlite-support -p planning-sqlite -p sources-sqlite -p archive-files -p delivery-sqlite -p collaboration-sqlite -p records-sqlite
+cargo test --locked --workspace --no-default-features
+cargo build --locked --release -p board-api
+cargo build --locked --release -p board-desktop
+```
+
+前兩個命令各自建置業務模組與儲存實作。無預設功能的測試涵蓋五組領域、真實 SQLite、組裝、API 和桌面工作區，無須建置 GUI。預設測試另含 egui 表單和互動，仍可在沒有顯示器的環境執行。
+
+```sh
+cargo fmt --all -- --check
+cargo check --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --workspace --release
+node Tooling/Architecture/rust.mjs
+```
+
+最後一個指令另需 Node.js。它檢查正式 crate 的依賴及四組 Cargo 相依樹。共用 PR、SI 測試可單獨重跑。
+
+```sh
+cargo test --locked -p planning-tests --test registry
+cargo test --locked -p board-desktop --no-default-features --lib pr_01_to_03
+cargo test --locked -p collaboration-tests --test selection
+cargo test --locked -p desktop-tests --test selection
+cargo test --locked -p desktop-tests --test interruption
+```
+
+### Rust Web API
+
+直接啟動使用本機環回位址，預設 `127.0.0.1:5181`。下例用系統的 OpenSSL 產生一次性金鑰。也可由安全設定工具提供 64 位十六進位字串。測試埠 `0` 會由作業系統分配，等待 `BOARD_TEST_URL=http://127.0.0.1:<port>`。程序收到 Ctrl+C 後停止。
+
+```sh
+export Board__GatewayKey="$(openssl rand -hex 32)"
+export Board__Access=Planner
+./target/release/board-api --urls http://127.0.0.1:0
+```
+
+Windows 使用 `target\release\board-api.exe --urls http://127.0.0.1:0`，事先在目前終端機設定相同的環境變數。用戶端需帶 `X-Board-Gateway-Key`，未帶或錯誤回 403。只把這個服務間金鑰交給可信任的本機呼叫端，不要傳給 React、寫入版本庫或一般日誌。權限可將 `Board__Access` 改為 `ReadOnly` 再重啟，原成功請求也不能重送寫入。固定目錄、協作及工作紀錄綁定見[存取與資料](#存取與資料)。
+
+直接執行時預設使用目前目錄的 `App_Data/workflow-board-rust.sqlite`。用 `Board__Database` 指定另一個完整檔案路徑時先建立父目錄。請選本人專用的本機磁碟。不可使用 .NET、D1 或桌面資料檔。
+
+若要用現有 React 和 YARP，依[網站建置說明](#web-本機啟動)完成 npm 與 .NET 準備後，在 `src` 執行下列命令。不必另啟 API 或設定服務間金鑰。工具會啟動三個程序，按 Ctrl+C 一起關閉。未指定後端的 `npm start` 沿用 .NET。
+
+```sh
+node Tooling/Local/run.mjs --api ./target/release/board-api --database ./App_Data/workflow-board-rust.sqlite
+```
+
+Windows 將執行檔加 `.exe`。預設入口為 <http://127.0.0.1:5180>，可加 `--port 0` 取得動態埠。確認 `API target` 是指定執行檔。`--api` 及 `--database` 須成對指定。切換實作時請指定另一個資料檔。
+
+### Rust 原生桌面
+
+```sh
+cargo run --locked --release -p board-desktop
+```
+
+可另執行 `./target/release/board-desktop --data-dir "<全新或已建立的 Rust 桌面工作區>"`。Windows 執行 `target\release\board-desktop.exe`。桌面使用原生視窗和 Rust 自繪控制項，直接使用同程序業務核心，不開啟 Web 服務。首次可選「建立範例產品」體驗 7 張卡和 1 期 Sprint。以 Ctrl／⌘ + N 建立產品，Ctrl／⌘ + Enter 儲存名稱，Ctrl／⌘ + F 尋找名稱或識別碼，Ctrl／⌘ + Shift + N 另開視窗，F5 更新。競爭改名會保留輸入與新修訂。「核對操作」先查回條，無結果才重送原請求。
+
+預設資料夾為 Windows 的 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`、macOS 的 `~/Library/Application Support/WorkflowBoard/RustDesktop`、Linux 的 `$XDG_DATA_HOME/WorkflowBoard/RustDesktop`（預設 `~/.local/share/WorkflowBoard/RustDesktop`）。工作區由 `workflow-rust.lock` 排他開啟，`desktop-rust.sqlite` 同時保存業務狀態、回條及待確認操作。關閉全部視窗並等待程序退出後再備份整個目錄。不要搬動使用中的檔案、刪除鎖定檔或讓同步軟體合併兩份資料。
+
+以下兩項需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。
+
+```sh
+cargo run --locked --release -p board-desktop --example window_check
+cargo run --locked --release -p board-desktop --example registry_check
+```
+
+另可用 Node 24 建立主機的未簽章測試 ZIP。請用新輸出目錄，避免覆蓋前次產物。
+
+```sh
+node Tooling/Desktop/rust-package.mjs --output target/packages
+```
+
+Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。Windows ZIP 包含 `board-desktop.exe`，macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、依賴授權審查和 Windows／macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
 
 ## 驗證
 
@@ -130,6 +220,27 @@ node Tests/Acceptance/run.mjs --api "/path/to/board-api"
 ```
 
 省略 `--api` 時，前三支腳本依序對應 `npm run test:conformance`、`npm run test:registry:web`、`npm run test:integration` 的 .NET Debug 基準。[整批入口](Tests/Acceptance/run.mjs)預設執行 15 支，指定執行檔時執行其中 13 支。[驗收對照](../.dev/specs/tests/internal-mvp.md#後端替換範圍)列出差異。比較兩種後端時，兩邊都傳 `--api`，核對輸出的 `API target`、各段 PASS、腳本數及退出碼。請直接用 `node` 傳參數，避免 npm 吸收 `--api`。選定執行檔後啟動失敗會終止測試。`npm test` 仍驗證整套 .NET 專案。啟動介面及開發順序見 [Rust 開發交接](../.dev/guides/rust-development.md)。
+
+### 兩個資料庫各自驗證
+
+`Tests/Acceptance/Board/mcp-http.mjs` 和 `Tests/Acceptance/WorkRecords/gateway.mjs` 仍只對 .NET 執行。Rust 對應入口重用其 HTTP、CLI、MCP 與瀏覽器斷言，由另一套 SQLite 測試程式製造中斷並核對資料。兩支都必須明示 `--api`，不計入前述 13 支。
+
+```sh
+node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs --api ./target/release/board-api
+node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs --api ./target/release/board-api
+```
+
+要對照 HTTP 邊界，或驗證單一 namespace 的可攜資料交換，另建置參考主機及桌面測試入口。指令使用 Unix 路徑，Windows 三個執行檔都要加 `.exe`。
+
+```sh
+dotnet build Board/Presentation/WorkflowBoard.WebApi -c Release
+cargo build --release --locked -p desktop-tests --example desktop-transfer
+ref=./Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi
+node Tests/Conformance/Board/http-boundaries.mjs --api ./target/release/board-api --reference "$ref"
+node Tests/Conformance/LocalRecords/run.mjs --api ./target/release/board-api --reference "$ref" --desktop ./target/release/examples/desktop-transfer
+```
+
+兩個主機使用獨立的暫存資料檔。[DT-09](../.dev/design/rust-board.md#dt-09-單一-namespace-交換) 的範例工具只在驗收中操作本機 Workspace。正式桌面程式沒有搬移整庫的命令。
 
 ## 本機效能量測
 
