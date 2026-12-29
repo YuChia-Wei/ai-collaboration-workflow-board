@@ -455,6 +455,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -517,6 +523,7 @@ name = "board-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "board-composition",
  "board-wire",
  "chrono",
@@ -543,11 +550,13 @@ dependencies = [
  "external-sources",
  "planning-sqlite",
  "product-planning",
+ "records-sqlite",
  "rusqlite",
  "serde_json",
  "sources-sqlite",
  "sqlite-support",
  "uuid",
+ "work-records",
 ]
 
 [[package]]
@@ -2875,6 +2884,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
+name = "records-sqlite"
+version = "0.1.0"
+dependencies = [
+ "board-wire",
+ "rusqlite",
+ "serde_json",
+ "sqlite-support",
+ "work-records",
+]
+
+[[package]]
+name = "records-tests"
+version = "0.1.0"
+dependencies = [
+ "board-composition",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4371,6 +4402,16 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "work-records"
+version = "0.1.0"
+dependencies = [
+ "board-wire",
+ "serde_json",
+ "url",
+ "uuid",
+]
 
 [[package]]
 name = "writeable"

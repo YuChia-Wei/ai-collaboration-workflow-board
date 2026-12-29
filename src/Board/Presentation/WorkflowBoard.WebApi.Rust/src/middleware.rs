@@ -15,20 +15,31 @@ use subtle::ConstantTimeEq;
 
 type Binding = BTreeMap<String, String>;
 #[derive(Default)]
-pub(super) struct Bindings(Vec<Binding>);
+pub(super) struct Bindings(pub(super) Vec<Binding>);
 impl Bindings {
+    pub fn records() -> Self {
+        Self::environment("board__workrecordbindings__")
+    }
     pub fn read() -> Self {
-        Self::from_pairs(
+        Self::environment("board__collaboration__bindings__")
+    }
+    fn environment(prefix: &str) -> Self {
+        Self::collect(
+            prefix,
             std::env::vars_os()
                 .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
         )
     }
+    #[cfg(test)]
     fn from_pairs(pairs: impl Iterator<Item = (String, String)>) -> Self {
+        Self::collect("board__collaboration__bindings__", pairs)
+    }
+    fn collect(prefix: &str, pairs: impl Iterator<Item = (String, String)>) -> Self {
         let mut all = BTreeMap::<String, Binding>::new();
         for (key, value) in pairs {
             let key = key.to_ascii_lowercase();
             if let Some((id, field)) = key
-                .strip_prefix("board__collaboration__bindings__")
+                .strip_prefix(prefix)
                 .and_then(|key| key.split_once("__"))
             {
                 all.entry(id.to_string())

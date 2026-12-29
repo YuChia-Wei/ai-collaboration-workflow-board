@@ -16,7 +16,10 @@ members = [
     "Tests/Delivery/Delivery.Tests.Rust",
     "Tests/ExternalSources/ExternalSources.Tests.Rust",
     "Tests/ProductPlanning/ProductPlanning.Tests.Rust",
+    "Tests/WorkRecords/WorkRecords.Tests.Rust",
     "Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust",
+    "WorkRecords/DomainCore/WorkRecords.Rust",
+    "WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust",
     "WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust",
     "WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust"
 ]
@@ -25,6 +28,10 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+work-records = { path = "WorkRecords/DomainCore/WorkRecords.Rust" }
+records-sqlite = { path = "WorkRecords/Infrastructure/WorkRecords.Sqlite.Rust" }
+base64 = "0.22"
+url = "2"
 collaboration = { path = "WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust" }
 collaboration-sqlite = { path = "WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust" }
 board-wire = { path = "BuildingBlocks/BoardWire.Rust" }

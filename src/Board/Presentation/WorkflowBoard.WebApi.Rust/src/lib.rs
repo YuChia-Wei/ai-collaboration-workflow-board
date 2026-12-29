@@ -5,6 +5,7 @@ mod configuration;
 mod delivery;
 mod mcp;
 mod middleware;
+mod records;
 mod registry;
 
 use axum::{
@@ -24,6 +25,7 @@ struct App {
     key: Arc<str>,
     planner: bool,
     bindings: Arc<middleware::Bindings>,
+    record_bindings: Arc<middleware::Bindings>,
 }
 
 pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
@@ -32,6 +34,7 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         key: config.gateway_key.into(),
         planner: config.planner,
         bindings: Arc::new(middleware::Bindings::read()),
+        record_bindings: Arc::new(middleware::Bindings::records()),
     };
     Ok(Router::new()
         .route("/api/local/access", get(middleware::access))
@@ -46,6 +49,7 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         .route("/api/local/products/", get(registry::list))
         .merge(collaboration::routes())
         .merge(mcp::routes())
+        .merge(records::routes())
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             middleware::authorize,

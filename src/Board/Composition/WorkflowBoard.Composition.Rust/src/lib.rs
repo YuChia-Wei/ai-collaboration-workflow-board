@@ -3,6 +3,7 @@ mod workflows;
 pub use collaboration;
 pub mod desktop;
 pub use delivery;
+pub use work_records;
 pub fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
@@ -27,6 +28,7 @@ use uuid::Uuid;
 #[derive(Clone, Debug)]
 pub struct Board {
     database: Database,
+    desktop: bool,
 }
 impl Board {
     pub fn web(path: &Path) -> Result<Self, OpenError> {
@@ -41,9 +43,25 @@ impl Board {
         steps.push(catalog::migrate);
         steps.push(delivery_sqlite::migrate);
         steps.push(collaboration_sqlite::migrate);
+        steps.push(records_sqlite::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
+            desktop: matches!(space, Space::Desktop),
         })
+    }
+    pub fn records<'a>(&'a self, access: &'a work_records::Access) -> records_sqlite::Records<'a> {
+        records_sqlite::Records {
+            database: &self.database,
+            access,
+            desktop: self.desktop,
+        }
+    }
+    pub fn record(
+        &self,
+        access: &work_records::Access,
+        request: &serde_json::Value,
+    ) -> Result<serde_json::Value, OpenError> {
+        self.records(access).execute(request, &now())
     }
     pub fn catalog(&self, id: Uuid) -> Result<source_observation::Catalog, OpenError> {
         self.database.read(|tx| catalog::CATALOG.load(tx, id))

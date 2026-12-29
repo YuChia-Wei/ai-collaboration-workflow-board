@@ -1,0 +1,11 @@
+[package]
+name = "work-records"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+uuid.workspace = true
+board-wire.workspace = true
+url.workspace = true
