@@ -2,6 +2,8 @@
 
 [離線圖解](board-journeys.html) · [系統架構](board-architecture.md) · [驗收索引](../specs/tests/internal-mvp.md)
 
+桌面版請另看[多視窗、草稿與回條核對](desktop-baseline.md)及[離線時序圖](desktop-baseline.html#N02)。下列 Web、CLI、MCP 路徑不代表桌面 UI 已涵蓋全部動作。
+
 用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
 
 產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。

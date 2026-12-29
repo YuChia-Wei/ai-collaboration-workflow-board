@@ -1,0 +1,51 @@
+# .NET 桌面版的本機封裝與驗收
+
+[建置及啟動](../../src/README.md) · [封裝程式](../../src/Tooling/Desktop/publish.mjs) · [效能量測](desktop-performance.md)
+
+每個作業系統和 CPU 架構各建一份 **Release 自含式資料夾與 ZIP**。直接開啟桌面程式就能使用 SQLite，不必由使用者啟動 Node.js、Web API、Gateway、瀏覽器或資料庫服務。這裡的「自含式」指封裝所需的 .NET runtime，仍需相容的作業系統、字型與圖形環境。未使用裁剪、單檔解壓或 Native AOT。詳見 [.NET 發行說明](https://learn.microsoft.com/en-us/dotnet/core/deploying/)。
+
+## 2026-12-29 本機測試包
+
+來源為 `feature/dotnet-desktop-baseline`，Git 的 `src` 目錄樹為 `ad6808d5d56af4d9ba1e747a2346635d58b72749`，可用 `git rev-parse HEAD:src` 比對。建置機為 Windows x64，SDK 11.0.101，自含 .NET 10.0.16 和 Avalonia 12.2.2。以下雜湊只識別本次 ZIP，重新建置時仍須另行記錄。
+
+| WorkflowBoard 測試包 | 檔案數 | ZIP 位元組 | SHA-256 |
+| --- | ---: | ---: | --- |
+| `WorkflowBoard-win-x64.zip` | 248 | 50,510,059 | `bab2bbd256158cf551b8c5e200ed551f14467b0ebd30b696254c0ea44e245e99` |
+| `WorkflowBoard-osx-arm64.zip` | 248 | 47,973,870 | `22c4fbd103e8086d277a580c4d254e1817455c6dc1813f30763b3d91a29076ef` |
+| `WorkflowBoard-osx-x64.zip` | 248 | 50,319,229 | `348683e90383ad90211431bb833c098e0a6d03720625fe203f2d136e07f33062` |
+| `WorkflowBoard-linux-x64.zip` | 247 | 48,083,395 | `0d2a0de083f06ba6b3be6b2758dd09f3a6f1738a909a80d69fdfc95a92333e74` |
+
+四個 ZIP 的每個檔案都解壓讀取並以 SHA-256 與發行目錄逐一核對，另驗證主程式執行權限、SQLite 原生函式庫以及兩份 Mac 套件的 Info.plist 位置。發行目錄可能含原生套件帶來的 PDB，ZIP 會略過這些除錯符號。Windows 套件以同一份發行目錄重新打包，排除 SkiaSharp 及 HarfBuzzSharp 的 PDB 後由 77,171,776 降為 50,510,059 位元組。
+
+Windows 從最終 ZIP 解開測試。將測試程序的 PATH 移除 .NET 路徑，DOTNET_ROOT 指向沒有安裝 runtime 的位置。空工作區開啟一次，另以同一份 12 產品、96 張卡片的合成資料開啟兩次。這三次視窗都能回應，後兩次標題正確顯示「診所 01」。確認 coreclr 及 e_sqlite3 均從解壓資料夾載入，檢查時未發現該程序的 TCP 監聽埠，三次正常關閉並回傳 0。機器本身裝有開發工具，這項檢查不涵蓋乾淨作業系統安裝或完整網路活動。macOS 和 Linux 尚待對應機器實測。
+
+## 在建置機產生測試包
+
+從 `src/` 執行。使用能還原本專案的 .NET SDK、Node.js 22.13 以上和對應 RID 的執行階段套件。替換 `<output>` 為指定的輸出父目錄。先核對建置來源、暫存、工具快取、建置中間檔和輸出目錄。這個命令會執行 `dotnet publish`，也會用到專案的 `obj/` 與 `bin/`。本專案的 Windows 大量寫入與驗證使用已確認的 RAM disk 副本。
+
+```text
+node Tooling/Desktop/publish.mjs --rid win-x64 --output <output>
+node Tooling/Desktop/publish.mjs --rid osx-arm64 --output <output>
+node Tooling/Desktop/publish.mjs --rid linux-x64 --output <output>
+```
+
+`--rid` 另接受 `win-arm64`、`osx-x64` 和 `linux-arm64`。可傳入 RID 不代表該平台所有原生相依項都能還原，或已經在該平台驗收。預設執行還原，若同一份來源和建置路徑已完成相符 RID 的自含式還原，可附加 `--no-restore`。
+
+同一輸出父目錄可以放不同 RID。同名資料夾或 ZIP 已存在時程式會停止，重試請使用新目錄。只封裝到新建的資料夾，不讀取桌面使用者資料。成功時最後一行輸出 JSON，含 RID、主程式、ZIP、檔案數、ZIP 位元組數與 SHA-256。交付測試包時記下來源版本、建置環境與各檔案雜湊。完整解開 ZIP 再啟動，勿只取出主程式。
+
+| 目標範例 | ZIP 解開後的入口 | 驗證重點 |
+| --- | --- | --- |
+| Windows x64 | `WorkflowBoard-win-x64/WorkflowBoard.Desktop.exe` | 檔案總管啟動，無額外執行環境提示，名稱、輸入法及縮放正常 |
+| Apple Silicon | `Workflow Board.app` | 使用保留 Unix 權限的解壓工具，核對 `Contents/Info.plist` 與 `Contents/MacOS/WorkflowBoard.Desktop`，從 Finder 開啟 |
+| Linux x64 | `WorkflowBoard-linux-x64/WorkflowBoard.Desktop` | 使用相容的 glibc 桌面，核對執行權限、X11 或 XWayland、系統字型與中文輸入 |
+
+ZIP 中主程式採 `0755`，一般資料採 `0644`。Windows 交叉建置時請帶走 ZIP，直接複製 NTFS 中的資料夾可能遺失 Unix 執行權限。macOS 使用 [Avalonia 的應用程式包配置](https://docs.avaloniaui.net/docs/deployment/macos/)，這一版以 `io.github.yuchia-wei.workflowboard.desktop` 為測試識別，版本讀自本次發行的相依資訊。Linux 平台條件見 [Avalonia 桌面指引](https://docs.avaloniaui.net/docs/platform-specific-guides/linux)。實際最低版本仍需依 [.NET 與系統相容條件](https://learn.microsoft.com/en-us/dotnet/core/install/)及[控制項支援範圍](https://docs.avaloniaui.net/docs/supported-platforms)在目標裝置確認。
+
+## 收到套件後如何判斷可用
+
+1. 核對 ZIP 雜湊、位元數與目標平台。跨平台建置成功只代表產物可生成。
+2. 在乾淨裝置解開至新目錄，斷網後開啟。以獨立資料空間建立產品、加入需求、關閉程式，再開啟同一份空間核對名稱、卡片與修訂。保留執行紀錄。
+3. 兩窗開啟同一份產品，確認先改名的一窗成功，另一窗的過期修訂遭拒，原本輸入可找回。測試資料與正式工作目錄分開。
+4. 分平台記下作業系統、架構、初次啟動、文字輸入、鍵盤可操作性、錯誤與任何缺少的原生函式庫。通過基本動作後再跑[桌面效能量測](desktop-performance.md)。
+
+封裝工具沒有新增 Windows 程式碼簽章、macOS Developer ID 簽章、公證、安裝器或自動更新。對外分發前須處理相應平台的信任與簽署流程，參考 [Apple 公證說明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。不得用關閉安全檢查來替代驗收。

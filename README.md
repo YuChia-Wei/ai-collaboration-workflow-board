@@ -8,6 +8,18 @@
 
 ## 本機啟動
 
+### .NET 桌面版
+
+使用 .NET 10 SDK 或能建置 net10.0 的新版 SDK 與 .NET 10 執行環境。在專案根目錄執行以下命令。
+
+```sh
+dotnet run --project src/Board/Presentation/WorkflowBoard.Desktop
+```
+
+第一次可建立產品或選用「建立範例產品」。桌面程式使用獨立 SQLite 工作區，無需啟動 Web 服務。請勿將既有 Web 版資料夾指定給桌面版。[使用方式與資料位置](src/README.md#桌面工作區) · [自含式封裝](.dev/design/desktop-publishing.md) · [效能基準](.dev/design/desktop-performance.md)
+
+### Web 版
+
 需要 .NET 10 SDK、ASP.NET Core 10 runtime 及 Node.js 22.13 以上。從儲存庫根目錄執行：
 
 ```powershell

@@ -9,7 +9,13 @@ namespace WorkRecords.Sqlite;
 
 public sealed partial class SqliteWorkRecords : SqliteRepository, IWorkRecords
 {
-    public SqliteWorkRecords(BoardDatabase database) : base(database) { }
+    private readonly string _humanSource;
+
+    public SqliteWorkRecords(BoardDatabase database) : this(database, "local gateway owner") { }
+
+    public static SqliteWorkRecords ForDesktop(BoardDatabase database) => new(database, "local desktop owner");
+
+    private SqliteWorkRecords(BoardDatabase database, string humanSource) : base(database) => _humanSource = humanSource;
 
     public static void Initialize(BoardDatabase database)
     {
@@ -162,7 +168,7 @@ public sealed partial class SqliteWorkRecords : SqliteRepository, IWorkRecords
             var seq = NextEventSequence(tx, scope);
             var evt = new JsonObject { ["workflow_id"]=wid, ["namespace"]=scope.Namespace, ["operation_id"]=oid, ["principal"]=principal,
                 ["client"]=command.OptionalText("client") ?? "unknown", ["session"]=command.OptionalText("session") ?? "unknown",
-                ["identity_source"]=scope.Human ? "local gateway owner" : "local synthetic bearer binding; client/session self-declared",
+                ["identity_source"]=scope.Human ? _humanSource : "local synthetic bearer binding; client/session self-declared",
                 ["before_revision"]=next.Version-1, ["after_revision"]=next.Version, ["at"]=at, ["command"]=command.DeepClone(), ["seq"]=seq };
             var receipt = PortableRecords.Receipt(oid,wid,principal,digest,seq,next.Version);
             if (scope.Human)

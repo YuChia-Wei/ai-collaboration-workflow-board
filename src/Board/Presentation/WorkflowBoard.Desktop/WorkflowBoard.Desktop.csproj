@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WorkflowBoard.Desktop.Tests" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="../../Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
+    <ProjectReference Include="../../../ProductPlanning/DomainCore/ProductPlanning.Applications/ProductPlanning.Applications.csproj" />
+    <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
+    <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
+    <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
+  </ItemGroup>
+</Project>

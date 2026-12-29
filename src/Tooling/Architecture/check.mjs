@@ -87,7 +87,7 @@ for (const path of projects) {
       .map(item => normalize(resolve(root, folder, item.Include.replaceAll("\\", "/"))));
     assert.deepEqual(declared.sort(), refs.sort(), project + ": update restore or check imported references");
     dependencies(project, refs.map(name));
-    if (project === "WorkflowBoard.WebApi") webApiStorage(assets.targets[framework]);
+    if (project === "WorkflowBoard.WebApi" || project === "WorkflowBoard.Desktop") webApiStorage(assets.targets[framework], project);
     const dependenciesById = assets.project.frameworks[framework].dependencies;
     assert(dependenciesById["ArchPrecept.Analyzers.Core"], project + ": missing ArchPrecept analyzer");
     for (const [id, dependency] of Object.entries(dependenciesById)) {

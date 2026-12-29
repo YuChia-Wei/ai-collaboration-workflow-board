@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="../../../Board/Presentation/WorkflowBoard.Desktop/WorkflowBoard.Desktop.csproj" />
+  </ItemGroup>
+</Project>

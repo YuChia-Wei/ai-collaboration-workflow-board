@@ -27,6 +27,16 @@ function thenRejected(result, reason) {
   assert.match(result.error.message, reason);
 }
 
+test("The desktop uses composed services without loading the HTTP host or a SQLite adapter", () => {
+  const desktop = givenProject("WorkflowBoard.Desktop", "WorkflowBoard.Composition", "ProductPlanning.Applications");
+  const benchmark = givenProject("Board.Desktop.Performance", "WorkflowBoard.Desktop");
+  thenAllowed(whenCheckingDependencies(desktop));
+  thenAllowed(whenCheckingDependencies(benchmark));
+  for (const reference of ["ProductPlanning.Sqlite", "WorkflowBoard.WebApi", "WorkflowBoard.Gateway", "Board.Desktop.Performance"]) {
+    thenRejected(whenCheckingDependencies(givenProject(desktop.name, reference)), /must not reference/);
+  }
+});
+
 test("Performance tests use composed applications and stay out of the service dependency graph", () => {
   const probe = givenProject("Board.Performance", "WorkflowBoard.Composition", "ProductPlanning.Applications");
   const shortcut = givenProject("Board.Performance", "ProductPlanning.Sqlite");

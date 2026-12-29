@@ -1,0 +1,89 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="WorkflowBoard.Desktop.App"
+             RequestedThemeVariant="Light">
+  <Application.Styles>
+    <FluentTheme/>
+    <Style Selector="Window">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Foreground" Value="#1C3441"/>
+      <Setter Property="Background" Value="#F4F6F8"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="13,8"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="BorderBrush" Value="#D3DFE4"/>
+      <Setter Property="Foreground" Value="#1C3441"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#096D66"/>
+      <Setter Property="BorderBrush" Value="#096D66"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#075953"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="#096D66"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.tab">
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="BorderThickness" Value="0,0,0,3"/>
+      <Setter Property="Padding" Value="11,10"/>
+      <Setter Property="Foreground" Value="#526873"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.tab.current">
+      <Setter Property="BorderBrush" Value="#096D66"/>
+      <Setter Property="Foreground" Value="#096D66"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="Button.rail">
+      <Setter Property="Background" Value="#204553"/>
+      <Setter Property="BorderBrush" Value="#385E69"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="Button.rail:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#325F6D"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderBrush" Value="#CFDCE1"/>
+      <Setter Property="MinHeight" Value="36"/>
+    </Style>
+    <Style Selector="ListBox.directory, ListBox.backlog">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="AutoScrollToSelectedItem" Value="True"/>
+    </Style>
+    <Style Selector="ListBox.directory ListBoxItem, ListBox.backlog ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0,1"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="ListBox.directory ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#1E4351"/>
+    </Style>
+    <Style Selector="ListBox.directory ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#225762"/>
+    </Style>
+    <Style Selector="ListBox.backlog ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E3F3EF"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_SelectedPipe">
+      <Setter Property="Background" Value="#0A847A"/>
+    </Style>
+  </Application.Styles>
+</Application>

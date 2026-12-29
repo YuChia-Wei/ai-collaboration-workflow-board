@@ -3,6 +3,7 @@
     <Project Path="Board/Composition/WorkflowBoard.Composition/WorkflowBoard.Composition.csproj" />
   </Folder>
   <Folder Name="/Board/Presentation/">
+    <Project Path="Board/Presentation/WorkflowBoard.Desktop/WorkflowBoard.Desktop.csproj" />
     <Project Path="Board/Presentation/WorkflowBoard.WebApi/WorkflowBoard.WebApi.csproj" />
   </Folder>
   <Folder Name="/BuildingBlocks/">
@@ -79,7 +80,11 @@
   <Folder Name="/Tests/ExternalSources/Web/">
     <File Path="Tests/ExternalSources/Web/source-replica-client.test.mjs" />
   </Folder>
+  <Folder Name="/Tests/Board/">
+    <Project Path="Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj" />
+  </Folder>
   <Folder Name="/Tests/Performance/">
+    <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
     <Project Path="Tests/Performance/Board.Performance/Board.Performance.csproj" />
     <File Path="Tests/Performance/fixture.mjs" />
     <File Path="Tests/Performance/managed.mjs" />

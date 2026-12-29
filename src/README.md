@@ -1,5 +1,27 @@
 # 本機開發與執行
 
+## 桌面工作區
+
+在 `src/` 執行。開發環境需可建置 net10.0 的 SDK 及 .NET 10 執行環境。使用封裝後的自含式版本時，直接啟動應用程式。
+
+```sh
+dotnet run --project Board/Presentation/WorkflowBoard.Desktop
+dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj
+```
+
+桌面使用每位使用者的 `LocalApplicationData/WorkflowBoard/Desktop`。Windows 一般在 `%LOCALAPPDATA%\WorkflowBoard\Desktop`。要使用另一個獨立工作區，可在啟動命令末尾加 `-- --data-dir "<新空目錄或既有桌面資料夾>"`。封裝後的主程式直接接 `--data-dir` 即可。初次使用請選本機磁碟上可長期保存、只有自己能存取的位置。不要放在安裝目錄、暫存磁碟或會自動同步檔案的資料夾。
+
+一個程序持有工作區。使用「另開視窗」分開瀏覽不同產品，或核對同產品的變更。先確認產品名稱及短識別碼。F5 重讀資料。Ctrl／Command + N 建立產品，Ctrl／Command + F 搜尋，編輯對話框支援 Ctrl／Command + Enter 送出。改名遇到舊修訂時保留輸入，重讀名稱後再決定。若先前操作結果不明，開啟「核對操作」，確認原回條或在查無時選擇重送原請求。
+
+1. 首次進入可直接建立產品，或選擇建立含七張卡片的「預約服務」範例。編輯和排序都會寫入本機庫。搜尋只篩選目前畫面。
+2. 「需求待辦」從 Epic 開始建立，依序加入 Feature、User Story、Task。Bug 可以獨立建立，另填預期、實際行為與關聯 Story。「變更階段」顯示該狀態允許的目標。「狀態看板」選取卡片可回到待辦詳情。
+3. 在「Sprint」安排週期，在待辦編輯視窗指定 Sprint。建立工作流、追蹤交付或記下人工工作時，先切換到對應產品及頁籤。
+4. 停止所有視窗後才備份**整份工作區**，包括資料庫、識別檔及待核對資料夾。待確認內容可能含原始輸入。不要只替換單一檔案。這版不會連線到 Web 服務，不接管 Web SQLite 或 D1，也不會將個人資料同步到遠端。
+
+[桌面設計與驗證範圍](../.dev/design/desktop-baseline.md) · [封裝](../.dev/design/desktop-publishing.md) · [量測](../.dev/design/desktop-performance.md)
+
+## Web 本機啟動
+
 在儲存庫的 `src/` 執行以下命令。需要 .NET 10 SDK 或可建置 net10.0 的較新 SDK、ASP.NET Core 10 runtime、Node.js 22.13 以上，以及 npm。
 
 ```powershell

@@ -1,5 +1,7 @@
 # Board 設計決策與取捨
 
+已建置的 [.NET 桌面基礎版](../desktop-baseline.md)採用 Avalonia 和獨立 SQLite 工作區。請由[桌面架構與時序圖](../desktop-baseline.html)、[量測樣本](../desktop-performance.md)和[測試包紀錄](../desktop-publishing.md)查閱其驗證範圍。
+
 **開發順序更新**　先以跨平台 .NET 桌面與 SQLite 建立可用基準，再以相同情境比較 Rust 等方案。完整圖面見[離線圖集](desktop-atlas.html)，含[歷次架構補圖](desktop-supplement.md)。
 
 [Rust 原生桌面版可行性評估](rust-desktop.md)比較 Windows 與 macOS 的程序、原生控制項、資料邊界與封裝。此為開發提案，現行可執行版本仍為 .NET。

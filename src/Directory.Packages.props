@@ -4,6 +4,9 @@
     <ArchPreceptVersion>0.3.0</ArchPreceptVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
     <PackageVersion Include="ArchPrecept.Analyzers.Core" Version="[$(ArchPreceptVersion)]" />
     <PackageVersion Include="ArchPrecept.Contracts.Domain" Version="[$(ArchPreceptVersion)]" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />

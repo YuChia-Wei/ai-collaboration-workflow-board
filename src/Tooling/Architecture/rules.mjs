@@ -12,6 +12,8 @@ export const groups = {
 const applications = Object.keys(groups).map(group => group + ".Applications");
 const persistence = Object.keys(groups).map(group => group + ".Sqlite");
 const adapters = {
+  "Board.Desktop.Performance": ["WorkflowBoard.Desktop"],
+  "WorkflowBoard.Desktop": [...applications, "WorkflowBoard.Composition"],
   "Board.Performance": ["WorkflowBoard.Composition", "ProductPlanning.Applications", "WorkflowCollaboration.Applications"],
   SqliteSupport: [],
   "WorkflowBoard.Composition": ["SqliteSupport", ...persistence],
@@ -65,12 +67,12 @@ export function dependencies(project, references) {
 }
 
 // Inspect the restored assets so private compile dependencies still ship with the host.
-export function webApiStorage(target) {
+export function webApiStorage(target, host = "Web API") {
   const libraries = Object.values(target);
   for (const name of [...persistence, "SqliteSupport", "Microsoft.Data.Sqlite"]) {
     const contains = files => Object.keys(files ?? {}).some(path => basename(path) === name + ".dll");
-    assert(!libraries.some(library => contains(library.compile)), "Web API must not compile against " + name);
-    assert(libraries.some(library => contains(library.runtime)), "Web API missing runtime assembly " + name);
+    assert(!libraries.some(library => contains(library.compile)), host + " must not compile against " + name);
+    assert(libraries.some(library => contains(library.runtime)), host + " missing runtime assembly " + name);
   }
 }
 
