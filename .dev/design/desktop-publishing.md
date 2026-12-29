@@ -4,6 +4,22 @@
 
 每個作業系統和 CPU 架構各建一份 **Release 自含式資料夾與 ZIP**。直接開啟桌面程式就能使用 SQLite，不必由使用者啟動 Node.js、Web API、Gateway、瀏覽器或資料庫服務。這裡的「自含式」指封裝所需的 .NET runtime，仍需相容的作業系統、字型與圖形環境。未使用裁剪、單檔解壓或 Native AOT。詳見 [.NET 發行說明](https://learn.microsoft.com/en-us/dotnet/core/deploying/)。
 
+## 從 GitHub Actions 下載測試包
+
+登入 GitHub 後，開啟 [Desktop test builds](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/actions/workflows/desktop.yml)。選擇要測試的提交，在該次執行的摘要按平台下載 ZIP。每個平台單獨執行桌面測試、封裝及解壓檢查。摘要提供提交識別及 ZIP 的 SHA-256，可在 Mac 用 `shasum -a 256 WorkflowBoard-osx-arm64.zip` 核對。請使用對應該次建置的雜湊。
+
+| 主機 | 要選的檔案 |
+| --- | --- |
+| Mac，關於這台 Mac 顯示 Apple 晶片 | `WorkflowBoard-osx-arm64.zip` |
+| Mac，關於這台 Mac 顯示 Intel 處理器 | `WorkflowBoard-osx-x64.zip` |
+| Windows，Intel 或 AMD | `WorkflowBoard-win-x64.zip` |
+| Windows，Arm64 | `WorkflowBoard-win-arm64.zip` |
+| Linux，x86_64 或 aarch64 | `WorkflowBoard-linux-x64.zip` 或 `WorkflowBoard-linux-arm64.zip` |
+
+完整解壓縮一次。Mac 從 Finder 開啟 `Workflow Board.app`，Windows 執行 `WorkflowBoard.Desktop.exe`，Linux 執行 `./WorkflowBoard.Desktop`。Mac 測試包未經 Developer ID 簽章或 Apple 公證，系統可能攔截。先核對來源與雜湊，保留系統保護設定。首次可用「建立範例產品」驗證，再關閉並重開檢查資料。
+
+[建置流程](../../.github/workflows/desktop.yml)使用手動觸發，產物預設保留 30 天。有寫入權限的人可選 **Run workflow** 和 `main` 重新建置。每次建置的下載連結都不同。[GitHub 下載說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
 ## 2026-12-29 本機測試包
 
 來源為 `feature/dotnet-desktop-baseline`，Git 的 `src` 目錄樹為 `ad6808d5d56af4d9ba1e747a2346635d58b72749`，可用 `git rev-parse HEAD:src` 比對。建置機為 Windows x64，SDK 11.0.101，自含 .NET 10.0.16 和 Avalonia 12.2.2。以下雜湊只識別本次 ZIP，重新建置時仍須另行記錄。

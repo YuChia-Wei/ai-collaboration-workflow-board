@@ -10,6 +10,8 @@
 
 ### .NET 桌面版
 
+可直接從 [GitHub Actions 的 Desktop test builds](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/actions/workflows/desktop.yml) 選擇執行紀錄，下載 Windows、macOS 或 Linux 的自含式 ZIP。詳見[平台選擇與啟動說明](.dev/design/desktop-publishing.md#從-github-actions-下載測試包)。
+
 使用 .NET 10 SDK 或能建置 net10.0 的新版 SDK 與 .NET 10 執行環境。在專案根目錄執行以下命令。
 
 ```sh

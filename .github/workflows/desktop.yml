@@ -1,0 +1,93 @@
+name: Desktop test builds
+run-name: Desktop test builds · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: osx-arm64, runner: macos-15 }
+          - { rid: osx-x64, runner: macos-15-intel }
+          - { rid: win-x64, runner: windows-2025 }
+          - { rid: win-arm64, runner: windows-11-arm }
+          - { rid: linux-x64, runner: ubuntu-24.04 }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm }
+    env:
+      RID: ${{ matrix.rid }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test desktop workspace, headless UI and ZIP writer
+        working-directory: src
+        run: |
+          node --test Tooling/Desktop/zip.test.mjs
+          dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj --configuration Release
+        shell: bash
+      - name: Publish self-contained desktop
+        run: node src/Tooling/Desktop/publish.mjs --rid ${{ matrix.rid }} --output packages
+      - name: Check Windows ZIP contents
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "WorkflowBoard-$env:RID"
+          Expand-Archive -LiteralPath "packages/$name.zip" -DestinationPath check
+          foreach ($file in 'WorkflowBoard.Desktop.exe', 'coreclr.dll', 'e_sqlite3.dll') {
+            if ((Get-Item -LiteralPath "check/$name/$file").Length -eq 0) { throw "Empty $file" }
+          }
+      - name: Check bundle, architecture and executable permissions
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          unzip -q "packages/WorkflowBoard-$RID.zip" -d check
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            app="check/Workflow Board.app/Contents"
+            plutil -lint "$app/Info.plist"
+            bin="$app/MacOS"
+            arch=$(uname -m)
+            for file in WorkflowBoard.Desktop libcoreclr.dylib libe_sqlite3.dylib; do
+              lipo "$bin/$file" -verify_arch "$arch"
+            done
+          else
+            bin="check/WorkflowBoard-$RID"
+            for file in WorkflowBoard.Desktop libcoreclr.so libe_sqlite3.so; do
+              readelf -h "$bin/$file" | grep 'Machine:'
+            done
+          fi
+          test -x "$bin/WorkflowBoard.Desktop"
+      - name: Upload the original ZIP
+        id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: packages/WorkflowBoard-${{ matrix.rid }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Add download link and SHA-256
+        shell: bash
+        env:
+          DOWNLOAD_URL: ${{ steps.package.outputs.artifact-url }}
+        run: |
+          file="WorkflowBoard-$RID.zip"
+          echo "### [$file]($DOWNLOAD_URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const fs = require("node:fs"), crypto = require("node:crypto"); console.log("SHA-256 `" + crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex") + "`")' "packages/$file" >> "$GITHUB_STEP_SUMMARY"
