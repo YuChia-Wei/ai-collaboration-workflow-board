@@ -264,6 +264,16 @@ node Tests/Acceptance/run.mjs --api "/path/to/board-api"
 
 省略 `--api` 時，前三支腳本依序對應 `npm run test:conformance`、`npm run test:registry:web`、`npm run test:integration` 的 .NET Debug 基準。[整批入口](Tests/Acceptance/run.mjs)預設執行 15 支，指定執行檔時執行其中 13 支。[驗收對照](../.dev/specs/tests/internal-mvp.md#後端替換範圍)列出差異。比較兩種後端時，兩邊都傳 `--api`，核對輸出的 `API target`、各段 PASS、腳本數及退出碼。請直接用 `node` 傳參數，避免 npm 吸收 `--api`。選定執行檔後啟動失敗會終止測試。`npm test` 仍驗證整套 .NET 專案。啟動介面及開發順序見 [Rust 開發交接](../.dev/guides/rust-development.md)。
 
+### 完整交付後的未關單提醒
+
+[共用資料](Tests/Conformance/Delivery/closure-reminders.json)依序操作待辦與交付，涵蓋先讀回後簽收、重試、復原、其他收件人的新嘗試及自訂階段關單與重開。HTTP 入口用既有 Web 的判定函式讀取指定後端，另以 Rust 測試檢查桌面使用的查詢。兩者都重送每筆操作，再從同一檔案重開。HTTP 測試不需 YARP 或瀏覽器。
+
+```sh
+node Tests/Conformance/Delivery/run.mjs --api "/path/to/board-api"
+node Tests/Conformance/Delivery/run.mjs --api "/path/to/WorkflowBoard.WebApi"
+cargo test --locked -p delivery-tests --test reminders
+```
+
 ### 兩個資料庫各自驗證
 
 `Tests/Acceptance/Board/mcp-http.mjs` 和 `Tests/Acceptance/WorkRecords/gateway.mjs` 仍只對 .NET 執行。Rust 對應入口重用其 HTTP、CLI、MCP 與瀏覽器斷言，由另一套 SQLite 測試程式製造中斷並核對資料。兩支都必須明示 `--api`，不計入前述 13 支。

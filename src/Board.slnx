@@ -85,6 +85,10 @@
     <File Path="Tests/Conformance/Board/route-values.mjs" />
     <File Path="Tests/Conformance/Board/sqlite.mjs" />
   </Folder>
+  <Folder Name="/Tests/Conformance/Delivery/">
+    <File Path="Tests/Conformance/Delivery/closure-reminders.json" />
+    <File Path="Tests/Conformance/Delivery/run.mjs" />
+  </Folder>
   <Folder Name="/Tests/Conformance/LocalRecords/">
     <File Path="Tests/Conformance/LocalRecords/commands.mjs" />
     <File Path="Tests/Conformance/LocalRecords/endpoints.mjs" />

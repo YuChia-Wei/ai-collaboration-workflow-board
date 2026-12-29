@@ -95,6 +95,7 @@ impl Pane {
                 }
             }
         });
+        self.lanes.actions(ui, item.id);
         ui.collapsing("階段歷程", |ui| {
             for h in &item.history {
                 let from = h.from.as_ref().map_or("建立", |s| s.label.as_str());
@@ -145,7 +146,13 @@ impl Pane {
             });
     }
 
-    pub(super) fn board(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
+    pub(super) fn board(
+        &mut self,
+        ui: &mut Ui,
+        plan: &Plan,
+        worker: &super::Worker,
+        id: Uuid,
+    ) -> Option<Change> {
         ui.horizontal_wrapped(|ui| {
             kind_picker(ui, &mut self.kind);
             if ui.button("設定階段").clicked()
@@ -219,6 +226,7 @@ impl Pane {
                     }
                 });
             });
+        self.lanes.show(ui, worker, id, b, &self.kind);
         if let Some(item) = b
             .items
             .iter()

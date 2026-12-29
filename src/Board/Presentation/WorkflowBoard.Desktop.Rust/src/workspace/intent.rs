@@ -302,6 +302,9 @@ pub(super) fn finished_without_receipt(error: &OpenError) -> bool {
 }
 
 impl Workspace {
+    pub fn delivery_board(&self, id: Uuid) -> Result<board_composition::DeliveryBoard> {
+        Ok(self.session.board().delivery_board(id, &authority())?)
+    }
     pub fn snapshot(&self, id: Uuid) -> Result<PlanningSnapshot> {
         Ok(self.session.board().snapshot(id, &authority())?)
     }

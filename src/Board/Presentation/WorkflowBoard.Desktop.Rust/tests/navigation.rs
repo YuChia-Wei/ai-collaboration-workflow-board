@@ -461,6 +461,389 @@ fn delivery_requires_a_readback_in_the_selected_environment_and_links_back_to_th
     drop(ui);
     drop(worker);
     usage::check_delivery(dir.path(), id);
+
+    // No explicit choice after a restart. The default environment is visible
+    // and selected by ID even when the names or purposes are the same.
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("交付追蹤");
+    for (name, artifact) in [
+        ("正式站（prod）", "clinic:2.3.3"),
+        ("驗收站（qa）", "clinic:2.3.4"),
+    ] {
+        if name.starts_with("驗收站") {
+            ui.button(name);
+        }
+        ui.sees(&format!("最後讀回 · {artifact}"));
+        let selected = ui
+            .nodes()
+            .iter()
+            .find(|(_, n)| n.role() == Role::Button && Screen::name(n) == name)
+            .unwrap();
+        assert_eq!(selected.1.is_selected(), Some(true), "{name}");
+    }
+}
+
+#[test]
+fn delivery_reminders_target_the_feature_and_keep_the_deferral_on_both_snapshots() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    for label in ["查詢時段", "匯出清單"] {
+        ui.button("排班");
+        ui.click("新增 Feature");
+        ui.input("標題", label);
+        ui.click("儲存卡片");
+        ui.sees(label);
+        ui.sees("編輯");
+    }
+    ui.click("交付追蹤");
+    for key in ["prod", "qa"] {
+        ui.click("新增環境");
+        ui.input("環境識別碼", key);
+        ui.input("環境名稱", "門診");
+        ui.click("確認環境設定");
+        ui.sees(&format!("門診（{key}）"));
+    }
+    ui.click("建立交付草案");
+    ui.input("產物與固定版本", "clinic:3");
+    ui.input("收件人", "第一分院");
+    ui.click("Feature · 查詢時段");
+    ui.input("成果說明 · 查詢時段", "可查詢");
+    ui.click("完整範圍 · 查詢時段");
+    ui.click("Feature · 匯出清單");
+    ui.input("成果說明 · 匯出清單", "匯出清單");
+    ui.click("排除 · 匯出清單");
+    ui.input("延期原因 · 匯出清單", "匯出格式待驗收");
+    ui.click("納入 · 匯出清單");
+    let outcome = ui.field("成果說明 · 匯出清單");
+    assert_eq!(
+        ui.nodes()
+            .iter()
+            .find(|(id, _)| *id == outcome)
+            .unwrap()
+            .1
+            .value(),
+        Some("匯出清單")
+    );
+    ui.click("排除 · 匯出清單");
+    ui.click("核對交付範圍");
+    ui.sees("完整 · 可查詢");
+    ui.sees("排除 · 匯出格式待驗收");
+    ui.click("確認交付草案");
+    ui.click("登錄交付");
+    ui.input("證據或原始紀錄位置", "院方已收件");
+    ui.click("確認交付紀錄");
+    ui.sees("已交付 · clinic:3");
+    ui.click("依此範圍登錄部署");
+    ui.click("嘗試成功");
+    ui.input("證據或原始紀錄位置", "安裝日誌");
+    ui.click("核對交付範圍");
+    ui.sees("排除 · 匯出格式待驗收");
+    ui.click("確認部署紀錄");
+    ui.sees("尚待環境讀回");
+    ui.click("記錄環境讀回");
+    ui.input("實際讀回", "clinic:3");
+    ui.input("證據或原始紀錄位置", "驗收站版本");
+    ui.click("確認環境讀回");
+    ui.sees("Feature · New");
+    ui.sees("門診 · clinic:3（qa）");
+    assert!(!ui.nodes().iter().any(
+        |(_, node)| Screen::name(node).starts_with("查看需求 · 匯出")
+            || Screen::name(node).starts_with("查看需求 · 排班")
+    ));
+    ui.click("門診（prod）");
+    ui.sees("核對部署 0 項");
+    ui.sees("交付未關單提醒");
+    ui.search("按收件人篩選", "第二分院");
+    ui.sees("沒有符合此收件人的交付紀錄");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("未關單提醒"))
+    );
+    ui.click("清除收件人");
+    ui.click("查看需求 · 查詢時段");
+    ui.sees("編輯");
+    ui.sees("新增 User Story");
+    let saved = worker
+        .schedule(move |w| w.snapshot(id).unwrap())
+        .recv()
+        .unwrap();
+    let target = saved
+        .plan
+        .backlog
+        .items
+        .iter()
+        .find(|i| i.title == "查詢時段")
+        .unwrap();
+    ui.sees(&target.id.to_string());
+    ui.click("狀態看板");
+    ui.locate("Feature", |n| n.role() == Role::ComboBox);
+    ui.click("交付與部署狀態");
+    ui.sees("已交付 · 1");
+    ui.sees("已部署 · 0");
+    ui.click("門診（qa）");
+    ui.sees("已部署 · 1");
+    ui.sees("尚未關閉 · 查詢時段");
+    ui.search("篩選交付對象", "第二分院");
+    ui.sees("已交付 · 0");
+    ui.sees("已部署 · 1");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("尚未關閉"))
+    );
+    ui.click("全部對象");
+    ui.sees("尚未關閉 · 查詢時段");
+    ui.click("已部署 · 尚未關閉 · 查詢時段");
+    ui.sees("最後讀回 · clinic:3");
+    ui.sees("已核對部署");
+    ui.click("返回需求卡");
+    ui.sees(&target.id.to_string());
+    drop(ui);
+    drop(worker);
+    let after = Workspace::open(dir.path()).unwrap().snapshot(id).unwrap();
+    assert_eq!(after, saved);
+    assert_eq!(after.plan.backlog.revision, 3);
+    assert_eq!(after.delivery.revision, 6);
+    assert_eq!(
+        after.delivery.handoffs[0].scope,
+        after.delivery.attempts[0].scope
+    );
+    let delayed = &after.delivery.handoffs[0].scope[1];
+    assert!(!delayed.included);
+    assert_eq!(delayed.title, "匯出清單");
+    assert_eq!(delayed.outcome, "匯出格式待驗收");
+    assert_eq!(
+        after
+            .closure_reminders(None, None)
+            .into_keys()
+            .collect::<Vec<_>>(),
+        [target.id]
+    );
+}
+
+#[test]
+fn delivery_board_rechecks_reminders_after_closing_and_reopening_the_card() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    usage::delivery(&mut ui);
+    let before = worker
+        .schedule(move |work| work.snapshot(id).unwrap())
+        .recv()
+        .unwrap();
+    ui.click("狀態看板");
+    ui.click("交付與部署狀態");
+    ui.click("驗收站（qa）");
+    ui.sees("尚未關閉 · 排班");
+    for (target, revision) in [("Active", 2), ("Done", 3), ("Active", 4)] {
+        ui.button(target);
+        ui.input("轉換原因", "依實際驗收結果更新");
+        ui.click("確認轉換");
+        ui.sees(&format!("待辦 {revision}"));
+        ui.sees("已部署 · 1");
+        ui.sees("已交付 · 1");
+        let button = ui.locate("已部署 · ", |n| {
+            n.role() == Role::Button && Screen::name(n).ends_with("排班")
+        });
+        let label = Screen::name(&ui.nodes().iter().find(|(id, _)| *id == button).unwrap().1);
+        assert_eq!(label.contains("尚未關閉"), target != "Done");
+    }
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let after = work.snapshot(id).unwrap();
+    assert_eq!(after.delivery, before.delivery);
+    assert_eq!(after.plan.backlog.revision, 4);
+    assert_eq!(after.plan.backlog.items[0].status, "open");
+    assert!(work.planning_pending(id).unwrap().is_empty());
+    assert_eq!(after.closure_reminders(None, Some("qa")).len(), 1);
+}
+
+#[test]
+fn delivery_board_refuses_to_join_a_new_snapshot_to_an_older_card_list() {
+    let (_dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("狀態看板");
+    ui.sees("待辦 1");
+    worker
+        .schedule(move |w| {
+            let op = backlog::Operation {
+                product_id: id,
+                operation_id: Uuid::new_v4(),
+                actor: "local-owner".into(),
+                request: backlog::Request {
+                    expected_revision: 1,
+                    change: backlog::Change::Create(backlog::Create {
+                        item_id: Uuid::new_v4(),
+                        title: "另一個視窗".into(),
+                        kind: "Epic".into(),
+                        ..Default::default()
+                    }),
+                },
+            };
+            let saved = w.submit_plan(&op).unwrap();
+            assert!(saved.accepted);
+            w.confirm_plan(&op, &saved).unwrap();
+        })
+        .recv()
+        .unwrap();
+    ui.click("交付與部署狀態");
+    ui.sees("另一個視窗已更新待辦");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).starts_with("已部署 · "))
+    );
+    ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
+    ui.sees("待辦 2");
+    ui.sees("已部署 · 0");
+    ui.sees("已交付 · 0");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).starts_with("另一個視窗已更新待辦"))
+    );
+}
+
+#[test]
+fn delivery_drops_open_reviewable_forms_but_never_publish_or_move_the_card() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("狀態看板");
+    ui.click("交付與部署狀態");
+    let draft = ui.center("已交付 · 0", Role::Label);
+    let card = ui.center("排班", Role::Label);
+    ui.drag(card, draft);
+    ui.sees("交付草案");
+    ui.sees("成果說明 · 排班");
+    ui.input("成果說明 · 排班", "可檢視班表");
+    ui.click("完整範圍 · 排班");
+    ui.click("核對交付範圍");
+    ui.sees("完整 · 可檢視班表");
+    ui.click("取消編輯");
+    ui.sees("尚無交付草案");
+    ui.click("需求規劃");
+    ui.sees("已交付 · 0");
+    let deploy = ui.center("已部署 · 0", Role::Label);
+    let card = ui.center("排班", Role::Label);
+    ui.drag(card, deploy);
+    ui.sees("尚未建立可用的環境");
+    ui.input("環境識別碼", "qa");
+    ui.input("環境名稱", "門診");
+    ui.click("確認環境設定");
+    ui.sees("部署紀錄");
+    ui.sees("成果說明 · 排班");
+    ui.sees("qa · 部署");
+    ui.click("取消編輯");
+    ui.sees("核對部署 0 項");
+    ui.click("返回需求卡");
+    ui.click("草擬交付");
+    ui.sees("成果說明 · 排班");
+    ui.click("取消編輯");
+    ui.click("返回需求卡");
+    ui.click("記錄此卡部署");
+    ui.sees("qa · 部署");
+    ui.click("取消編輯");
+    ui.click("設為不適用部署");
+    ui.click("確認部署適用性");
+    ui.sees("允許部署");
+    ui.click("返回需求卡");
+    ui.click("記錄此卡部署");
+    ui.sees("這張需求已設定為不需要部署");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n) == "嘗試成功")
+    );
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let data = work.snapshot(id).unwrap();
+    assert_eq!(data.plan.backlog.revision, 1);
+    assert_eq!(data.plan.backlog.items[0].state_id, "new");
+    assert_eq!(data.delivery.revision, 2);
+    assert_eq!(data.delivery.environments.len(), 1);
+    assert!(data.delivery.handoffs.is_empty());
+    assert!(data.delivery.attempts.is_empty());
+    assert!(!data.delivery.deployable(data.plan.backlog.items[0].id));
+    assert!(work.intents(id).unwrap().is_empty());
+}
+
+#[test]
+fn delivery_adding_an_environment_resumes_the_exact_draft_before_its_confirmation() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("新增卡片");
+    ui.input("標題", "候診提醒");
+    ui.click("儲存卡片");
+    ui.sees("待辦 2");
+    ui.click("交付追蹤");
+    ui.click("建立交付草案");
+    ui.input("產物與固定版本", "clinic:4");
+    ui.input("收件人", "林口");
+    ui.click("Epic · 排班");
+    ui.input("成果說明 · 排班", "可檢視班表");
+    ui.click("完整範圍 · 排班");
+    ui.click("Epic · 候診提醒");
+    ui.click("排除 · 候診提醒");
+    ui.input("延期原因 · 候診提醒", "院方尚未驗收");
+    ui.click("核對交付範圍");
+    ui.sees("完整 · 可檢視班表");
+    ui.sees("排除 · 院方尚未驗收");
+    ui.click("確認交付草案");
+    ui.click("依此範圍登錄部署");
+    ui.sees("尚未建立可用的環境");
+    ui.input("環境識別碼", "qa");
+    ui.input("環境名稱", "驗收");
+    ui.click("確認環境設定");
+    ui.sees("沿用交付版本 · clinic:4");
+    ui.sees("延期 · 候診提醒 · 院方尚未驗收");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).starts_with("納入 · 候診提醒") && !n.is_disabled())
+    );
+    ui.click("嘗試成功");
+    ui.input("證據或原始紀錄位置", "測試紀錄");
+    ui.click("核對交付範圍");
+    ui.sees("排除 · 院方尚未驗收");
+    ui.click("確認部署紀錄");
+    ui.click("記錄環境讀回");
+    ui.input("實際讀回", "clinic:4");
+    ui.input("證據或原始紀錄位置", "機台標籤");
+    ui.click("確認環境讀回");
+    ui.sees("完整交付 0 項　核對部署 1 項");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("未關單提醒"))
+    );
+    ui.click("登錄交付");
+    ui.sees("此草案已有部署紀錄，版本已鎖定");
+    ui.input("證據或原始紀錄位置", "窗口確認");
+    ui.click("確認交付紀錄");
+    ui.sees("查看需求 · 排班");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let data = work.snapshot(id).unwrap();
+    assert_eq!(data.plan.backlog.revision, 2);
+    assert_eq!(data.delivery.revision, 5);
+    assert_eq!(data.delivery.handoffs.len(), 1);
+    let h = &data.delivery.handoffs[0];
+    let a = &data.delivery.attempts[0];
+    assert_eq!(a.handoff_id.as_ref(), Some(&h.handoff_id));
+    assert_eq!(a.scope, h.scope);
+    assert_eq!(a.artifact, h.artifact);
+    assert_eq!(h.scope[1].outcome, "院方尚未驗收");
+    assert!(!h.scope[1].included);
+    assert_eq!(data.closure_reminders(None, None).len(), 1);
 }
 
 fn given_record(ui: &mut Screen<'_>, portable: bool) {

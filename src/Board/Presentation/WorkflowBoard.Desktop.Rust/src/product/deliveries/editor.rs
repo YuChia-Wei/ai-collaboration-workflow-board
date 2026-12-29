@@ -1,9 +1,10 @@
 use super::*;
+use scope::{Basis, Outline};
 pub(super) struct Editor {
     revision: i32,
     pub change: Change,
     pub stale: bool,
-    search: String,
+    outline: Outline,
     review: bool,
     modifying: bool,
 }
@@ -15,66 +16,17 @@ fn proof(ui: &mut Ui, evidence: &mut String, at: &mut String) -> bool {
     }
     !evidence.trim().is_empty() && !at.is_empty()
 }
-fn outline(
-    ui: &mut Ui,
-    snapshot: &PlanningSnapshot,
-    scope: &mut Vec<Option<Selection>>,
-    filter: &mut String,
-) -> bool {
-    ui.label("選取要記錄的成果（含明確排除，最多 30 項）");
-    search(ui, filter, "尋找需求", 200.);
-    let search = filter.trim().to_lowercase();
-    ScrollArea::vertical()
-        .id_salt("scope")
-        .max_height(230.)
-        .show(ui, |ui| {
-            for item in &snapshot.plan.backlog.items {
-                if !item.title.to_lowercase().contains(&search) {
-                    continue;
-                }
-                ui.push_id(item.id, |ui| {
-                    let mut active = scope.iter().flatten().any(|s| s.item_id == item.id);
-                    let label = format!(
-                        "{} · {} · 版本 {}",
-                        item.kind, item.title, item.source_version
-                    );
-                    if ui.checkbox(&mut active, label).changed() {
-                        if active {
-                            scope.push(Some(Selection {
-                                item_id: item.id,
-                                outcome: String::new(),
-                                coverage: "partial".into(),
-                                included: true,
-                            }));
-                        } else {
-                            scope.retain(|row| row.as_ref().is_some_and(|s| s.item_id != item.id))
-                        }
-                    }
-                    if let Some(row) = scope.iter_mut().flatten().find(|s| s.item_id == item.id) {
-                        field(ui, &format!("成果說明 · {}", item.title), &mut row.outcome);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.selectable_value(&mut row.included, true, "納入");
-                            ui.selectable_value(&mut row.included, false, "排除");
-                            pick(
-                                ui,
-                                &mut row.coverage,
-                                &[("partial", "部分範圍"), ("full", "完整範圍")],
-                            );
-                        });
-                    }
-                });
-            }
-        });
-    validate_scope(scope).is_ok()
-}
 impl Editor {
-    pub fn new(revision: i32, change: Change) -> Self {
+    pub fn new(d: &Delivery, mut change: Change) -> Self {
+        let revision = d.revision;
+        let mut outline = Outline::default();
+        outline.prepare(&mut change, d);
         let modifying = matches!(&change,Change::Environment(e) if !e.environment_id.is_empty());
         Self {
             revision,
             change,
             stale: false,
-            search: String::new(),
+            outline,
             review: false,
             modifying,
         }
@@ -183,7 +135,7 @@ impl Editor {
                             ui.selectable_value(
                                 &mut p.primary_environment_id,
                                 Some(env.environment_id.clone()),
-                                &env.name,
+                                format!("{}（{}）", env.name, env.environment_id),
                             );
                         }
                     });
@@ -213,7 +165,7 @@ impl Editor {
                 } => {
                     field(ui, "產物與固定版本（可稍後補上）", artifact);
                     field(ui, "收件人", recipient);
-                    outline(ui, data, scope, &mut self.search)
+                    self.outline.show(ui, data, scope, Basis::Draft)
                 }
                 Change::Record {
                     artifact,
@@ -221,11 +173,30 @@ impl Editor {
                     evidence_kind,
                     evidence,
                     occurred_at,
-                    ..
+                    handoff_id,
                 } => {
-                    field(ui, "產物與固定版本", artifact);
-                    field(ui, "收件人", recipient);
-                    field(ui, "證據類型", evidence_kind);
+                    if d.version_locked(handoff_id) {
+                        tag(ui, "此草案已有部署紀錄，版本已鎖定");
+                        ui.strong(artifact.as_str());
+                    } else {
+                        field(ui, "產物與固定版本", artifact);
+                    }
+                    if d.policy.recipient.is_empty() {
+                        field(ui, "收件人", recipient);
+                    } else {
+                        if let Some(original) =
+                            d.handoffs.iter().find(|h| h.handoff_id == *handoff_id)
+                            && !original.recipient.is_empty()
+                            && original.recipient != d.policy.recipient
+                        {
+                            tag(
+                                ui,
+                                &format!("草案原列 {}，請核對實際收件人。", original.recipient),
+                            );
+                        }
+                        recipient.clone_from(&d.policy.recipient);
+                    }
+                    evidence_kind.clone_from(&d.policy.evidence_kind);
                     tag(
                         ui,
                         &format!(
@@ -247,14 +218,28 @@ impl Editor {
                     if let Some(p) = &a.previous_id {
                         tag(ui, &format!("前次嘗試 {p}"))
                     }
-                    field(ui, "產物與固定版本", &mut a.artifact);
+                    let basis = if a.mode == "retry" {
+                        ui.strong(format!("重試沿用前次版本與範圍 · {}", a.artifact));
+                        Basis::Retry
+                    } else if let Some(h) = a
+                        .handoff_id
+                        .as_ref()
+                        .and_then(|id| d.handoffs.iter().find(|h| h.handoff_id == *id))
+                    {
+                        ui.strong(format!("沿用交付版本 · {}", a.artifact));
+                        tag(ui, &format!("交付 {} · {}", h.handoff_id, h.recipient));
+                        Basis::Linked(h)
+                    } else {
+                        field(ui, "產物與固定版本", &mut a.artifact);
+                        Basis::Deploy
+                    };
                     pick(
                         ui,
                         &mut a.result,
                         &[("succeeded", "嘗試成功"), ("failed", "嘗試失敗")],
                     );
                     let has_proof = proof(ui, &mut a.evidence, &mut a.occurred_at);
-                    outline(ui, data, &mut a.scope, &mut self.search)
+                    self.outline.show(ui, data, &mut a.scope, basis)
                         && !a.artifact.trim().is_empty()
                         && !a.result.is_empty()
                         && has_proof

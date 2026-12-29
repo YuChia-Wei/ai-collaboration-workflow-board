@@ -24,7 +24,43 @@ fn from_plan(plan: &crate::product_backlog::Plan) -> Items {
         })
         .collect()
 }
+fn open_cards(plan: &crate::product_backlog::Plan) -> impl Iterator<Item = Uuid> {
+    plan.backlog
+        .items
+        .iter()
+        .filter(|i| i.status == "open")
+        .map(|i| i.id)
+}
+
+/// The status board already has the card list. Preserve the revision to reject
+/// a stale list, without retaining a second copy of every item and its history.
+pub struct DeliveryBoard {
+    pub backlog_revision: i32,
+    pub delivery: Delivery,
+    open: Vec<Uuid>,
+}
+
+impl DeliveryBoard {
+    pub fn closure_reminders(
+        &self,
+        recipient: Option<&str>,
+        environment: Option<&str>,
+    ) -> delivery::ClosureReminders<'_> {
+        self.delivery
+            .closure_reminders(self.open.iter().copied(), recipient, environment)
+    }
+}
+
 impl crate::PlanningSnapshot {
+    /// Both the current card category and the delivery evidence come from one read transaction.
+    pub fn closure_reminders(
+        &self,
+        recipient: Option<&str>,
+        environment: Option<&str>,
+    ) -> delivery::ClosureReminders<'_> {
+        self.delivery
+            .closure_reminders(open_cards(&self.plan), recipient, environment)
+    }
     pub fn item_delivery(
         &self,
         item: Uuid,
@@ -37,6 +73,22 @@ impl crate::PlanningSnapshot {
     }
 }
 impl Board {
+    pub fn delivery_board(
+        &self,
+        id: Uuid,
+        access: &collaboration::Access,
+    ) -> Result<DeliveryBoard, OpenError> {
+        access.require("read")?;
+        self.database.read(|tx| {
+            let plan =
+                planning_sqlite::product_backlog::read(tx, id).map_err(crate::planning_error)?;
+            Ok(DeliveryBoard {
+                backlog_revision: plan.backlog.revision,
+                open: open_cards(&plan).collect(),
+                delivery: DELIVERIES.load(tx, id)?,
+            })
+        })
+    }
     pub fn delivery(&self, id: Uuid) -> Result<Delivery, OpenError> {
         self.database.read(|tx| DELIVERIES.load(tx, id))
     }

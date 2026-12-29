@@ -1,4 +1,5 @@
 mod deliveries;
+pub use deliveries::DeliveryBoard;
 mod replicas;
 pub use external_sources::source_archive;
 pub use replicas::prepare_publication;

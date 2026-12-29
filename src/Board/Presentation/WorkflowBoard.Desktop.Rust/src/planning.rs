@@ -102,14 +102,15 @@ pub struct Pane {
     jump: bool,
     folded: std::collections::HashSet<Uuid>,
     agenda: agenda::Period,
+    pub(crate) lanes: crate::product::Lanes,
 }
 
 impl Pane {
-    pub(crate) fn go_to(&mut self, product: Uuid, card: Uuid) {
+    pub(crate) fn go_to(&mut self, product: Uuid, card: &board_composition::product_backlog::Item) {
         *self = Self {
             product: Some(product),
-            selected: Some(card),
-            kind: "Epic".into(),
+            selected: Some(card.id),
+            kind: card.kind.clone(),
             refresh: true,
             jump: true,
             ..Default::default()
@@ -206,6 +207,7 @@ impl Pane {
             })));
             return;
         }
+        self.lanes.invalidate();
         self.pending = snapshot.pending;
         self.loaded = Some(snapshot.plan);
     }
@@ -297,7 +299,7 @@ impl Pane {
                 .show(ui, |ui| {
                     command = match self.tab {
                         Tab::Backlog => self.tree(ui, &plan),
-                        Tab::Board => self.board(ui, &plan),
+                        Tab::Board => self.board(ui, &plan, worker, id),
                         Tab::Calendar => self.sprints(ui, &plan),
                     };
                 });

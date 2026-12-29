@@ -69,6 +69,12 @@ pub trait Controls {
         });
         self.act(target, Action::Click)
     }
+    fn button(&mut self, label: &str) {
+        let target = self.locate(label, |n| {
+            n.role() == Role::Button && Self::name(n) == label && !n.is_disabled()
+        });
+        self.act(target, Action::Click)
+    }
     fn field(&mut self, label: &str) -> NodeId {
         self.locate(label, |n| {
             n.role() == Role::Label && Self::name(n).starts_with(label)
@@ -248,12 +254,14 @@ pub fn delivery<C: Controls>(ui: &mut C) {
     ui.click("確認交付紀錄");
     ui.sees("已交付 · clinic:2.3.4");
     ui.click("依此範圍登錄部署");
+    ui.sees("沿用交付版本 · clinic:2.3.4");
     ui.click("嘗試失敗");
     ui.input("證據或原始紀錄位置", "連線失敗");
     ui.click("核對交付範圍");
     ui.click("確認部署紀錄");
     ui.sees("部署失敗");
     ui.click("登錄重試");
+    ui.sees("重試沿用前次版本與範圍 · clinic:2.3.4");
     ui.click("嘗試成功");
     ui.input("證據或原始紀錄位置", "完成");
     ui.click("核對交付範圍");
@@ -265,6 +273,10 @@ pub fn delivery<C: Controls>(ui: &mut C) {
     ui.input("證據或原始紀錄位置", "現場版本");
     ui.click("確認環境讀回");
     ui.sees("核對部署 1 項");
+    ui.sees("本環境未關單提醒");
+    ui.sees("交付未關單提醒");
+    ui.sees("驗收站 · clinic:2.3.4");
+    ui.sees("Epic · New");
     ui.click("正式站");
     ui.sees("核對部署 0 項");
     ui.sees("此環境尚無讀回證據");
@@ -276,10 +288,38 @@ pub fn delivery<C: Controls>(ui: &mut C) {
     ui.sees("部署成功 · clinic:2.3.4");
     ui.sees("尚待環境讀回");
     ui.sees("核對部署 0 項");
-    ui.click("排班");
+    ui.button("排班");
     ui.sees("已完整交付");
     ui.sees("未確認部署");
+    ui.click("記錄環境讀回");
+    ui.input("實際讀回", "clinic:2.3.3");
+    ui.input("證據或原始紀錄位置", "正式站仍是前版");
+    ui.click("確認環境讀回");
+    ui.sees("最後讀回 · clinic:2.3.3");
+    ui.sees("尚未核對到產物");
+    ui.sees("核對部署 0 項");
+    ui.sees("交付未關單提醒");
+    ui.sees("驗收站 · clinic:2.3.4");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| C::name(n).contains("本環境未關單提醒"))
+    );
     ui.click("返回需求卡");
+    ui.sees("編輯");
+    ui.click("交付追蹤");
+    ui.click("查看需求 · 排班");
+    ui.sees("編輯");
+    ui.click("交付追蹤");
+    ui.click("驗收站");
+    ui.sees("本環境未關單提醒");
+    ui.sees("已核對部署");
+    let prompt = ui.locate("查看需求 · 排班", |n| {
+        n.role() == Role::Button
+            && n.description()
+                .is_some_and(|d| d.starts_with("本環境未關單提醒"))
+    });
+    ui.act(prompt, Action::Click);
     ui.sees("編輯");
 }
 
@@ -304,6 +344,18 @@ pub fn check_delivery(path: &Path, id: Uuid) {
         Some(&board.delivery.attempts[0].attempt_id)
     );
     assert_eq!(board.plan.backlog.revision, 1);
+    assert_eq!(board.delivery.revision, 10);
+    let prod = board.item_delivery(item, None, Some("prod")).unwrap();
+    assert!(!prod.awaiting_observation);
+    assert_eq!(
+        prod.last_observation.unwrap().event.artifact,
+        "clinic:2.3.3"
+    );
+    let reminders = board.closure_reminders(Some("院方"), None);
+    assert_eq!(reminders.len(), 1);
+    assert_eq!(reminders[&item].len(), 1);
+    assert_eq!(reminders[&item]["qa"].event.artifact, "clinic:2.3.4");
+    assert!(work.intents(id).unwrap().is_empty());
 }
 
 pub fn sources(ui: &mut impl Controls) {

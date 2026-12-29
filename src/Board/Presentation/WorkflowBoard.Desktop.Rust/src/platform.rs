@@ -78,6 +78,7 @@ pub(crate) fn set_contrast(ctx: &egui::Context, high: bool) {
         w.inactive.bg_stroke = outline;
         w.inactive.weak_bg_fill = Color32::WHITE;
     } else {
+        v.hyperlink_color = Color32::from_rgb(0, 83, 152);
         v.panel_fill = Color32::from_rgb(244, 247, 249);
         v.widgets.inactive.weak_bg_fill = Color32::from_rgb(231, 237, 242);
         v.selection.bg_fill = Color32::from_rgb(175, 226, 218);
@@ -222,12 +223,27 @@ impl eframe::App for Desktop {
 mod tests {
     use super::*;
 
+    fn luminance(color: Color32) -> f32 {
+        let rgb = egui::Rgba::from(color);
+        rgb.r() * 0.2126 + rgb.g() * 0.7152 + rgb.b() * 0.0722
+    }
+
+    #[test]
+    fn card_links_are_readable_on_both_the_canvas_and_white_panels() {
+        let ctx = egui::Context::default();
+        for high in [false, true] {
+            set_contrast(&ctx, high);
+            let visuals = &ctx.style().visuals;
+            for background in [Color32::WHITE, visuals.panel_fill] {
+                let contrast =
+                    (luminance(background) + 0.05) / (luminance(visuals.hyperlink_color) + 0.05);
+                assert!(contrast >= 4.5, "contrast {contrast}, high={high}");
+            }
+        }
+    }
+
     #[test]
     fn blank_fields_have_visible_edges_and_a_stronger_keyboard_focus_indicator() {
-        fn luminance(color: Color32) -> f32 {
-            let rgb = egui::Rgba::from(color);
-            rgb.r() * 0.2126 + rgb.g() * 0.7152 + rgb.b() * 0.0722
-        }
         for high in [false, true] {
             let ctx = egui::Context::default();
             ctx.set_theme(egui::Theme::Light);

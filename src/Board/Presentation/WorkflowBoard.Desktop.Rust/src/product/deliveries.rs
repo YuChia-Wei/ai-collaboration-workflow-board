@@ -1,4 +1,8 @@
 mod editor;
+mod entry;
+mod history;
+pub(super) mod lanes;
+mod scope;
 use super::*;
 use board_composition::{Operation, delivery::*, now};
 use editor::Editor;
@@ -20,6 +24,9 @@ pub(super) struct Tracker {
     item: Option<Uuid>,
     search: String,
     form: Option<Editor>,
+    request: Option<entry::Start>,
+    prompt: Option<&'static str>,
+    focus_item: bool,
     pub open: Option<Uuid>,
     detail: Read<Filter, ItemDelivery>,
 }
@@ -93,7 +100,98 @@ fn show_scope(ui: &mut Ui, scope: &[Outcome], open: &mut Option<Uuid>) {
     }
 }
 
+fn show_reminders(
+    ui: &mut Ui,
+    data: &PlanningSnapshot,
+    reminders: &ClosureReminders<'_>,
+    environment: Option<&str>,
+    open: &mut Option<Uuid>,
+) {
+    let visible = |id: &Uuid| {
+        reminders
+            .get(id)
+            .filter(|checks| environment.is_none_or(|env| checks.contains_key(env)))
+    };
+    if !reminders.keys().any(|id| visible(id).is_some()) {
+        return;
+    }
+    let backlog = &data.plan.backlog;
+    let title = if environment.is_some() {
+        "本環境未關單提醒"
+    } else {
+        "交付未關單提醒"
+    };
+    ui.strong(title);
+    for card in &backlog.items {
+        let Some(checks) = visible(&card.id) else {
+            continue;
+        };
+        ui.push_id((title, card.id), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let stage = backlog
+                    .flows
+                    .get(&card.kind)
+                    .and_then(|flow| flow.state(&card.state_id).ok())
+                    .map_or(&card.state_id, |state| &state.label);
+                let response = ui
+                    .add(Button::new(format!("查看需求 · {}", card.title)).wrap())
+                    .on_hover_text(card.id.to_string());
+                ui.ctx().accesskit_node_builder(response.id, |node| {
+                    node.set_description(format!("{title} · {} · {stage} · {}", card.kind, card.id))
+                });
+                if response.clicked() {
+                    *open = Some(card.id);
+                }
+                tag(ui, &format!("{} · {stage}", card.kind));
+                for (id, check) in checks {
+                    if environment.is_none_or(|env| env == *id) {
+                        ui.colored_label(
+                            TEAL,
+                            format!(
+                                "{} · {}（{id}）",
+                                check.environment_name, check.event.artifact
+                            ),
+                        );
+                    }
+                }
+            });
+        });
+    }
+}
+
+fn environment_button(ui: &mut Ui, env: &Environment, policy: &Policy, selected: bool) -> bool {
+    let id = &env.environment_id;
+    let suffix = if env.retired {
+        " · 停用"
+    } else if policy.primary_environment_id.as_ref() == Some(id) {
+        " · 主要"
+    } else {
+        ""
+    };
+    let response = ui.selectable_label(selected, format!("{}（{id}）{suffix}", env.name));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_selected(selected);
+        node.set_description(env.purpose.clone());
+    });
+    if !env.purpose.is_empty() {
+        response.on_hover_text(&env.purpose).clicked()
+    } else {
+        response.clicked()
+    }
+}
+
 impl Tracker {
+    pub fn follow(target: lanes::Target) -> Self {
+        Self {
+            item: Some(target.item),
+            request: Some(entry::Start::Card(target.item, target.action)),
+            focus_item: true,
+            recipient: target.recipient,
+            environment: target.environment,
+            ..Default::default()
+        }
+    }
+
     pub fn editing(&self) -> bool {
         self.form.is_some()
     }
@@ -124,12 +222,7 @@ impl Tracker {
             ui.heading("交付追蹤");
             tag(ui, &format!("修訂 {}", d.revision));
             if ui.button("新增環境").clicked() {
-                edit = Some(Change::Environment(Environment {
-                    environment_id: String::new(),
-                    name: String::new(),
-                    purpose: String::new(),
-                    retired: false,
-                }))
+                edit = Some(entry::new_environment())
             }
             if ui.button("交付政策").clicked() {
                 edit = Some(Change::Policy(d.policy.clone()))
@@ -145,42 +238,57 @@ impl Tracker {
         });
         tag(ui, "只登錄已發生的事實，不會對環境執行部署。");
         ui.horizontal_wrapped(|ui| {
+            ui.label("交付對象");
+            search(ui, &mut self.recipient, "按收件人篩選", 180.);
+            tag(ui, "輸入完整收件人");
+            if !self.recipient.is_empty() && ui.button("清除收件人").clicked() {
+                self.recipient.clear();
+            }
+        });
+
+        let who = (!self.recipient.is_empty()).then_some(self.recipient.as_str());
+        let reminders = data.closure_reminders(who, None);
+        show_reminders(ui, data, &reminders, None, &mut self.open);
+        let mut env = self
+            .environment
+            .as_ref()
+            .or(d.policy.primary_environment_id.as_ref())
+            .and_then(|key| d.environments.iter().find(|e| &e.environment_id == key))
+            .or_else(|| d.environments.first());
+        ui.horizontal_wrapped(|ui| {
             ui.label("環境");
             if d.environments.is_empty() {
                 tag(ui, "先新增驗收或正式環境，再記錄嘗試和讀回。");
             }
-            for env in &d.environments {
-                let suffix = if env.retired {
-                    " · 停用"
-                } else if d.policy.primary_environment_id.as_ref() == Some(&env.environment_id) {
-                    " · 主要"
-                } else {
-                    ""
-                };
-                ui.selectable_value(
-                    &mut self.environment,
-                    Some(env.environment_id.clone()),
-                    format!("{}{}", env.name, suffix),
-                );
+            for candidate in &d.environments {
+                if environment_button(ui, candidate, &d.policy, env == Some(candidate)) {
+                    self.environment = Some(candidate.environment_id.clone());
+                    env = Some(candidate);
+                }
             }
         });
-        let selected = self
-            .environment
-            .as_ref()
-            .or(d.policy.primary_environment_id.as_ref());
-        let env = d
-            .environments
-            .iter()
-            .find(|e| Some(&e.environment_id) == selected)
-            .or_else(|| d.environments.first());
         let eid = env.map(|e| e.environment_id.as_str());
-        let who = (!self.recipient.is_empty()).then_some(self.recipient.as_str());
         let counts = d.milestones(who, eid);
+        if let Some(request) = self.open_form(data, env) {
+            edit = Some(request);
+        }
+        if let Some(message) = self.prompt {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(RED, message);
+                if ui.button("關閉提示").clicked() {
+                    self.prompt = None;
+                }
+            });
+        }
         if let Some(env) = env {
             let env_id = &env.environment_id;
             ui.horizontal_wrapped(|ui| {
                 ui.strong(&env.name);
-                tag(ui, &format!("{} · {}", env_id, env.purpose));
+                if env.purpose.is_empty() {
+                    tag(ui, env_id)
+                } else {
+                    tag(ui, &format!("{} · {}", env_id, env.purpose));
+                }
                 if ui.button("編輯環境").clicked() {
                     edit = Some(Change::Environment(env.clone()))
                 }
@@ -218,72 +326,11 @@ impl Tracker {
                         tag(ui, "此環境尚無讀回證據")
                     }
                 });
-                for a in d
-                    .attempts
-                    .iter()
-                    .rev()
-                    .filter(|a| a.environment_id == *env_id)
-                {
-                    let mode = match a.mode.as_str() {
-                        "rollback" => "復原",
-                        "retry" => "重試",
-                        _ => "部署",
-                    };
-                    let failed = a.result == "failed";
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(
-                            if failed { RED } else { TEAL },
-                            format!(
-                                "{mode}{} · {}",
-                                if failed { "失敗" } else { "成功" },
-                                a.artifact
-                            ),
-                        );
-                        tag(ui, &a.occurred_at);
-                        if ui
-                            .add_enabled(
-                                !env.retired,
-                                Button::new(if failed {
-                                    "登錄重試"
-                                } else {
-                                    "登錄復原"
-                                }),
-                            )
-                            .clicked()
-                        {
-                            edit = Some(attempt(env_id, None, Some(a)))
-                        }
-                    });
-                    ui.push_id(&a.attempt_id, |ui| {
-                        ui.collapsing("嘗試證據與範圍", |ui| {
-                            ui.monospace(&a.attempt_id);
-                            ui.label(&a.evidence);
-                            if let Some(prior) = &a.previous_id {
-                                tag(ui, &format!("依據 {prior}"))
-                            }
-                            show_scope(ui, &a.scope, &mut self.open);
-                        });
-                    });
-                }
-                for o in d
-                    .observations
-                    .iter()
-                    .rev()
-                    .filter(|o| o.event.environment_id == *env_id)
-                {
-                    ui.label(format!("讀回 {} · {}", o.event.artifact, o.event.evidence));
-                    tag(ui, &o.event.occurred_at);
-                }
+                show_reminders(ui, data, &reminders, eid, &mut self.open);
+                history::show(ui, d, env, &mut self.open, &mut edit);
             });
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("交付範圍");
-            search(ui, &mut self.recipient, "按收件人篩選", 180.);
-            tag(ui, "輸入完整收件人");
-            if !self.recipient.is_empty() && ui.button("清除收件人").clicked() {
-                self.recipient.clear();
-            }
-        });
+        ui.heading("交付範圍");
         let mut handoffs = d
             .handoffs
             .iter()
@@ -318,12 +365,9 @@ impl Tracker {
                             occurred_at: now(),
                         })
                     }
-                    if let Some(env) = env
-                        && !env.retired
-                        && !h.artifact.is_empty()
-                        && ui.button("依此範圍登錄部署").clicked()
-                    {
-                        edit = Some(attempt(&env.environment_id, Some(h), None))
+                    if !h.artifact.is_empty() && ui.button("依此範圍登錄部署").clicked() {
+                        self.request = Some(entry::Start::Handoff(h.handoff_id.clone()));
+                        ui.ctx().request_repaint();
                     }
                 });
                 tag(
@@ -349,12 +393,18 @@ impl Tracker {
             edit = Some(action)
         }
         if let Some(change) = edit {
-            self.form = Some(Editor::new(d.revision, change))
+            self.form = Some(Editor::new(d, change))
         }
         let mut result = None;
         if let Some(form) = &mut self.form {
-            let closed = sheet(ui.ctx(), message, |ui| result = form.show(ui, data));
+            let closed = sheet(ui.ctx(), message, |ui| {
+                if self.request.is_some() {
+                    ui.label("尚未建立可用的環境。確認後會接續開啟原部署表單。");
+                }
+                result = form.show(ui, data)
+            });
             if closed {
+                self.request = None;
                 self.form = None
             }
         }
@@ -386,6 +436,10 @@ impl Tracker {
                 });
             });
         let item = self.item?;
+        if let Some(card) = backlog.items.iter().find(|i| i.id == item) {
+            ui.strong(format!("核對 {} · {}", card.kind, card.title));
+            tag(ui, &format!("版本 {} · {}", card.source_version, card.id));
+        }
         let product = data.product.id;
         let recipient = self.recipient.clone();
         let env = env.map(str::to_owned);
@@ -401,6 +455,9 @@ impl Tracker {
         let detail = self.detail.get(ui, worker, key, move |_| {
             Ok(snapshot.item_delivery(item, Some(&recipient), env.as_deref())?)
         })?;
+        if std::mem::take(&mut self.focus_item) {
+            ui.scroll_to_cursor(Some(egui::Align::Center));
+        }
         let mut change = None;
         ui.horizontal_wrapped(|ui| {
             ui.label(if detail.delivered {

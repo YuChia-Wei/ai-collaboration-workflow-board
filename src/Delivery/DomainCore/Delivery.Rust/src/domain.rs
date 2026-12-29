@@ -194,6 +194,11 @@ impl Delivery {
             .find(|e| e.environment_id == name)
             .ok_or(Missing("environment_not_found"))
     }
+    pub fn version_locked(&self, handoff_id: &str) -> bool {
+        self.attempts
+            .iter()
+            .any(|a| a.handoff_id.as_deref() == Some(handoff_id))
+    }
     pub fn deployable(&self, item: Uuid) -> bool {
         self.applicability.get(&item).copied().unwrap_or(true)
     }
@@ -281,6 +286,7 @@ impl Delivery {
                 text(recipient, 160, false)?;
                 text(evidence_kind, 160, false)?;
                 proof(evidence, occurred_at)?;
+                let locked = self.version_locked(handoff_id);
                 let h = self
                     .handoffs
                     .iter_mut()
@@ -289,12 +295,7 @@ impl Delivery {
                 if h.status != "draft" {
                     return Err(Conflict("handoff_already_recorded"));
                 }
-                if h.artifact != *artifact
-                    && self
-                        .attempts
-                        .iter()
-                        .any(|a| a.handoff_id.as_ref() == Some(handoff_id))
-                {
+                if h.artifact != *artifact && locked {
                     return Err(Conflict("handoff_artifact_mismatch"));
                 }
                 if (!self.policy.recipient.is_empty() && self.policy.recipient != *recipient)

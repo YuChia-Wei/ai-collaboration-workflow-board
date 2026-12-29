@@ -156,6 +156,8 @@ jobs:
           api="$PWD/target/release/board-api"
           reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Debug/net10.0/WorkflowBoard.WebApi"
           node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs --api "$api" --reference "$reference"
+          node Tests/Conformance/Delivery/run.mjs --api "$reference"
+          node Tests/Conformance/Delivery/run.mjs --api "$api"
           node Tests/Conformance/Board/http-boundaries.mjs --api "$api" --reference "$reference"
           node Tests/Conformance/LocalRecords/run.mjs --api "$api" --reference "$reference" --desktop "$PWD/target/release/examples/desktop-transfer"
           node Tests/Acceptance/run.mjs --api "$api"

@@ -258,3 +258,25 @@ Web 第 10 版與桌面第 12 版對協作事件建立產品與操作識別的�
 ### 已取得回條但尚未讀回
 
 [導覽測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)以暫存庫的觸發器另外留存有效排程，讓成功回條後的第一次查詢無法解碼，再讓第二次查詢只讀到初始修訂。原先畫面僅能重讀待辦，遺失「排程已儲存」的狀態。現在視窗保留操作及回條，顯示已接受的行事曆修訂和重新讀取按鈕，兩次均不重送也不清除意圖。回復原排程後再讀取，確認只存在同一筆操作、同一份回條，重開維持修訂 1，已無待確認。該測試使用 `rusqlite` 開發相依，產品視窗仍只透過組裝與工作區讀寫資料。
+
+## DT-11 核對交付後未關閉的需求
+
+[共用案例](../../src/Tests/Conformance/Delivery/closure-reminders.json)從空庫建立 4 張需求，9 次待辦操作與 31 次交付操作各原樣重送一次。依[交付規格](../specs/portfolio/backlog/lifecycle-and-delivery.spec.md#完整交付後提醒未關閉的需求)核對 25 個檢查點及重開後的完整狀態。Web 入口對兩個實際後端執行同一個 React 產品使用的純函式。Rust 入口用讀取權限取得一致的待辦與交付快照，交由 [Delivery 投影](../../src/Delivery/DomainCore/Delivery.Rust/src/projection.rs)判定。最新讀回必須涵蓋該環境所有部署嘗試，包括收件人篩選所隱藏的失敗。只採用明確連回已簽收交付的成功安裝，依需求與環境識別去重。檢查含補登、延期、部分成果、獨立部署、重試、回復與自訂流程關單及重開，不會寫入需求或改變修訂。
+
+Linux Release [HTTP 測試](../../src/Tests/Conformance/Delivery/run.mjs)對 .NET 與 Rust 均通過，另有 [Rust 測試](../../src/Tests/Delivery/Delivery.Tests.Rust/tests/reminders.rs)及既有 Web 4 項通過。最初的測試資料跳過 Feature 驗收步驟，.NET 依預期拒絕 409，修正輸入後用自訂「驗收中」與「已簽核」驗證分類。工作樹外將「正式站有成功紀錄，但仍讀到舊版」的預期環境從 qa 換成 prod，兩個 HTTP 程序測試均失敗退出 1，Rust 測試退出 101。原始資料未套用這項改動。[重跑方法](../../src/README.md#完整交付後的未關單提醒)。
+
+[桌面控制項驗收](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)先取得 QA 的 clinic:2.3.4 讀回，再記正式站的成功嘗試和 clinic:2.3.3 讀回。正式站不再等讀回，仍不能列為已部署。分別從本環境及跨環境的交付提醒回到原卡，關閉後待辦修訂 1、交付修訂 10，無待確認操作。另一案例以兩個同名環境和兩張 Feature 操作，確認延期原因和原交付範圍一致，導覽後逐一核對卡片識別與資料庫快照。
+
+第一輪沒有提醒，新增後測試曾誤點同名的收合鈕和另一張卡的「排除」。現在核對按鈕全名，範圍選項另帶需求名稱、來源版本及識別。Linux Release 兩案連跑十輪均通過，Xvfb 三輪與 Weston 一輪也完成 `usage_check delivery`。
+
+### 從狀態看板核對交付
+
+打開「交付與部署狀態」後，工作執行緒取得[交付與待辦修訂](../../src/Board/Composition/WorkflowBoard.Composition.Rust/src/deliveries.rs)，只保留開啟中的需求識別與交付資料。與當前看板修訂不符就提示重讀，保留各視窗自己的環境及對象選擇。按 F5 會一併重讀。收件人只限制交付欄，已部署欄依環境，未關單提示必須同時滿足兩項。跨環境提醒優先出現在交付追蹤的歷程之前，重開也要標出實際採用的環境。讀回與部署嘗試依發生時間排序，較早的證據可展開。
+
+[導覽測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs)涵蓋其他視窗更新、同名環境、延期另一張卡、切換收件人及返回 Feature。另手動推進 Epic 至 Active、Done、Active，查核提醒的出現、消失與恢復，重開後比對完整交付紀錄。共用的 25 個檢查點會將看板使用的簡化查詢與完整快照逐筆核對。
+
+### DT-11 沿用交付範圍
+
+可將狀態卡拖到交付欄或使用鍵盤開啟相同表單，先核對再送出。從交付草案登錄部署時若尚無環境，新增環境後續填原草案。勾選與排除各自保留涵蓋程度、版本和延期原因，既有交付或重試沿用原範圍。是否可改交付版本由 Delivery 判斷，已部署的版本不能在簽收時變更。新登錄部署預設略過不能部署的項目。
+
+檢查 Linux Xvfb 的拖曳與預填版本。無視窗測試新增先部署再簽收、建立環境後續填和保留排除原因。第一次測試在切換排除後找不到延期原因，修正後六個交付操作案例均通過。Release 桌面 72 項、交付 5 項、X11 `usage_check` 兩輪均通過。原有 React 四項與 .NET、Rust 兩個後端各 25 項判定及重啟檢查一致。

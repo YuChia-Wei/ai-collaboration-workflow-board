@@ -1,6 +1,7 @@
 mod archive;
 mod chooser;
 mod deliveries;
+pub(crate) use deliveries::lanes::Lanes;
 pub(crate) mod participant;
 mod read;
 mod records;
@@ -414,6 +415,13 @@ impl Pane {
         }
         if self.page == Page::Planning {
             planning.show(ui, id, worker);
+            if let Some(target) = planning.lanes.target.take() {
+                self.page = Page::Delivery;
+                self.delivery = deliveries::Tracker::follow(target);
+                self.message = None;
+                self.refresh = true;
+                ui.ctx().request_repaint();
+            }
             return;
         }
         if self.refresh && self.reply.is_none() {
@@ -478,7 +486,15 @@ impl Pane {
                 self.message = None;
                 ui.ctx().request_repaint();
             }
-            if let Some(card) = self.delivery.open.take() {
+            if let Some(key) = self.delivery.open.take()
+                && let Some(card) = data
+                    .board
+                    .plan
+                    .backlog
+                    .items
+                    .iter()
+                    .find(|item| item.id == key)
+            {
                 self.page = Page::Planning;
                 planning.go_to(id, card);
                 ui.ctx().request_repaint();
