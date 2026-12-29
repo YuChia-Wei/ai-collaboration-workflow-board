@@ -3,6 +3,7 @@ mod catalog;
 mod collaboration;
 mod configuration;
 mod delivery;
+mod mcp;
 mod middleware;
 mod registry;
 
@@ -44,6 +45,7 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         )
         .route("/api/local/products/", get(registry::list))
         .merge(collaboration::routes())
+        .merge(mcp::routes())
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             middleware::authorize,
@@ -94,7 +96,7 @@ impl From<board_composition::OpenError> for Failure {
             Invalid(msg) => Self::message(StatusCode::BAD_REQUEST, msg),
             Missing(msg) => Self::message(StatusCode::NOT_FOUND, msg),
             Conflict(msg) => Self::message(StatusCode::CONFLICT, msg),
-            _ => Self::message(StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable"),
+            _ => Self::from(board_wire::Fault::new("storage_unavailable", "unavailable")),
         }
     }
 }
