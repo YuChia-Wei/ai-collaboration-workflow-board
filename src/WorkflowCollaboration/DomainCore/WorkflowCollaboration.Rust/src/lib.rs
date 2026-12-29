@@ -7,6 +7,7 @@ mod decision;
 mod domain;
 mod links;
 mod queries;
+mod support;
 pub use access::*;
 pub use activity::{ActiveWorkflow, Activity};
 pub use application::*;
@@ -16,6 +17,7 @@ pub use domain::{Change, summary};
 pub use queries::*;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
+pub use support::{CardWork, CurrentLinks, SupportingWork};
 use uuid::Uuid;
 
 pub const PROFILE: &str = "workflow-board/collaboration/2";

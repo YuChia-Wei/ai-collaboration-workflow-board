@@ -274,6 +274,12 @@ impl Intent {
             received,
         })
     }
+    // Use the exact journal representation, including scope, operation and
+    // payload. The editor should not retain a second copy of a large import.
+    #[cfg(feature = "gui")]
+    pub(crate) fn journal_fingerprint(&self) -> Result<String> {
+        self.serialize().map(board_wire::digest)
+    }
     pub(super) fn serialize(&self) -> Result<String> {
         serde_json::to_string(self).map_err(|_| Error::Mismatch)
     }
@@ -302,6 +308,9 @@ pub(super) fn finished_without_receipt(error: &OpenError) -> bool {
 }
 
 impl Workspace {
+    pub fn supporting_work(&self, id: Uuid) -> Result<board_composition::collaboration::CardWork> {
+        Ok(self.session.board().supporting_work(id, &authority())?)
+    }
     pub fn delivery_board(&self, id: Uuid) -> Result<board_composition::DeliveryBoard> {
         Ok(self.session.board().delivery_board(id, &authority())?)
     }

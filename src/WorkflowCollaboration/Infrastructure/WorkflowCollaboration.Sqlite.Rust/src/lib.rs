@@ -50,33 +50,45 @@ fn current(db: &Connection, id: Uuid, workflow: &str) -> Result<Option<Value>> {
 fn visit_states(
     db: &Connection,
     id: Uuid,
-    mut visit: impl FnMut(&str) -> Result<()>,
+    mut visit: impl FnMut(&str, &str) -> Result<()>,
 ) -> Result<()> {
     ensure(db, id)?;
     let mut stmt = db.prepare(
-        "SELECT state FROM collaboration_workflows WHERE product_id=? ORDER BY workflow_id",
+        "SELECT workflow_id,state FROM collaboration_workflows WHERE product_id=? ORDER BY workflow_id",
     )?;
     let mut rows = stmt.query([id.to_string()])?;
     while let Some(row) = rows.next()? {
         // The activity projection skips many fields. Validate their UTF-8 too.
-        visit(row.get_ref(0)?.as_str().map_err(|_| Error::Incomplete)?)?;
+        let field = |i| row.get_ref(i)?.as_str().map_err(|_| Error::Incomplete);
+        visit(field(0)?, field(1)?)?;
     }
     Ok(())
 }
 
 pub fn overview(db: &Connection, id: Uuid) -> Result<Vec<Value>> {
     let mut workflows = Vec::new();
-    visit_states(db, id, |raw| {
+    visit_states(db, id, |_, raw| {
         workflows.push(summary(decode(raw)?));
         Ok(())
     })?;
     Ok(workflows)
 }
 
+pub fn supporting_work(db: &Connection, id: Uuid) -> Result<collaboration::CardWork> {
+    let mut index = collaboration::CardWork::new();
+    visit_states(db, id, |workflow, raw| {
+        let current: collaboration::CurrentLinks = decode(raw)?;
+        current
+            .project(id, workflow, &mut index)
+            .ok_or(Error::Incomplete)
+    })?;
+    Ok(index)
+}
+
 pub fn activity(db: &Connection, id: Uuid) -> Result<(usize, Vec<collaboration::ActiveWorkflow>)> {
     let mut count = 0;
     let mut active = Vec::new();
-    visit_states(db, id, |raw| {
+    visit_states(db, id, |_, raw| {
         let workflow: collaboration::Activity = decode(raw)?;
         count += 1;
         active.extend(workflow.active());

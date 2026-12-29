@@ -21,6 +21,7 @@ use std::{
     time::Duration,
 };
 use uuid::Uuid;
+pub(crate) use workflow::support::Support;
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 enum Page {
@@ -40,7 +41,15 @@ struct Data {
 
 enum Answer {
     Read(Box<Data>),
-    Decision(Box<Intent>, Option<Value>, bool),
+    Interrupted {
+        fingerprint: Option<String>,
+        message: String,
+    },
+    Decision {
+        intent: Box<Intent>,
+        receipt: Option<Value>,
+        apply_to_form: bool,
+    },
 }
 
 #[derive(Default)]
@@ -54,6 +63,7 @@ pub struct Pane {
     reply: Option<InFlight<Result<Answer>>>,
     data: Option<Box<Data>>,
     retry: Option<Intent>,
+    interrupted: Option<String>,
     pub refresh: bool,
     message: Option<(bool, String)>,
 }
@@ -293,6 +303,10 @@ impl Pane {
     }
     fn submit(&mut self, worker: &Worker, intent: Intent, recovery: bool, retry: bool) {
         self.message = None;
+        if !recovery {
+            self.interrupted = None;
+        }
+        let interrupted = self.interrupted.clone();
         self.reply = Some(InFlight::Settling(worker.schedule(move |workspace| {
             let mut intent = intent;
             if !recovery {
@@ -304,11 +318,30 @@ impl Pane {
                 None
             };
             let r = if saved.is_none() && (!recovery || retry) {
-                Some(workspace.submit(&intent)?)
+                match workspace.submit(&intent) {
+                    Ok(receipt) => Some(receipt),
+                    Err(error) if !recovery => {
+                        return Ok(Answer::Interrupted {
+                            fingerprint: intent.journal_fingerprint().ok(),
+                            message: detail(&error.to_string()),
+                        });
+                    }
+                    Err(error) => return Err(error),
+                }
             } else {
                 saved
             };
-            Ok(Answer::Decision(Box::new(intent), r, recovery))
+            // A different window can also have an unacknowledged operation in
+            // this product. Recover it without discarding the current editor.
+            let apply_to_form = !recovery
+                || interrupted.is_some_and(|saved| {
+                    intent.journal_fingerprint().is_ok_and(|key| key == saved)
+                });
+            Ok(Answer::Decision {
+                intent: Box::new(intent),
+                receipt: r,
+                apply_to_form,
+            })
         })));
     }
     fn poll(&mut self, worker: &Worker, id: Uuid) {
@@ -331,17 +364,37 @@ impl Pane {
                 // leave a pending request, which must be reconciled first.
                 self.refresh |= settling;
             }
+            Ok(Answer::Interrupted {
+                fingerprint,
+                message,
+            }) => {
+                self.message = Some((false, message));
+                self.data = None;
+                self.interrupted = fingerprint;
+                self.refresh = true;
+            }
             Ok(Answer::Read(data)) if data.board.product.id == id => {
+                if data.pending.is_empty() {
+                    self.interrupted = None;
+                }
                 self.records.refresh();
                 self.archive.refresh();
                 self.data = Some(data)
             }
             Ok(Answer::Read(_)) => self.message = Some((false, "產品已切換，請重新整理。".into())),
-            Ok(Answer::Decision(intent, None, _)) => {
+            Ok(Answer::Decision {
+                intent,
+                receipt: None,
+                ..
+            }) => {
                 self.message = Some((false, "查無回條，請核對內容再重試。".into()));
                 self.retry = Some(*intent);
             }
-            Ok(Answer::Decision(intent, Some(r), recovery)) => {
+            Ok(Answer::Decision {
+                intent,
+                receipt: Some(r),
+                apply_to_form,
+            }) => {
                 self.retry = None;
                 let accepted = r["accepted"] == true;
                 let code = r["failure"]["error"]
@@ -360,7 +413,8 @@ impl Pane {
                         detail(code)
                     },
                 ));
-                if !recovery {
+                if apply_to_form {
+                    self.interrupted = None;
                     match &*intent {
                         Intent::Publish(_) => self.archive.decision(accepted),
                         Intent::Deliver(_) => self.delivery.decision(accepted, code),
@@ -418,6 +472,13 @@ impl Pane {
             if let Some(target) = planning.lanes.target.take() {
                 self.page = Page::Delivery;
                 self.delivery = deliveries::Tracker::follow(target);
+                self.message = None;
+                self.refresh = true;
+                ui.ctx().request_repaint();
+            }
+            if let Some(target) = planning.support.target.take() {
+                self.page = Page::Workflow;
+                self.workflow = workflow::Flow::follow(target);
                 self.message = None;
                 self.refresh = true;
                 ui.ctx().request_repaint();
@@ -486,7 +547,11 @@ impl Pane {
                 self.message = None;
                 ui.ctx().request_repaint();
             }
-            if let Some(key) = self.delivery.open.take()
+            if let Some(key) = self
+                .delivery
+                .open
+                .take()
+                .or_else(|| self.workflow.open.take())
                 && let Some(card) = data
                     .board
                     .plan

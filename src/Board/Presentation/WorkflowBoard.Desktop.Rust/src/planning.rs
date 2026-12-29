@@ -109,6 +109,7 @@ pub struct Pane {
     jump: bool,
     folded: std::collections::HashSet<Uuid>,
     agenda: agenda::Period,
+    pub(crate) support: crate::product::Support,
     pub(crate) lanes: crate::product::Lanes,
 }
 
@@ -215,6 +216,7 @@ impl Pane {
             return;
         }
         self.lanes.invalidate();
+        self.support = Default::default();
         self.pending = snapshot.pending;
         self.names = snapshot.names;
         self.loaded = Some(snapshot.plan);
@@ -306,7 +308,7 @@ impl Pane {
                 .id_salt(("planning", id))
                 .show(ui, |ui| {
                     command = match self.tab {
-                        Tab::Backlog => self.tree(ui, &plan),
+                        Tab::Backlog => self.tree(ui, &plan, worker),
                         Tab::Board => self.board(ui, &plan, worker, id),
                         Tab::Calendar => self.sprints(ui, &plan),
                     };

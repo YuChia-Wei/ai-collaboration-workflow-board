@@ -154,7 +154,12 @@ struct Table<'a> {
     height: f32,
 }
 impl Pane {
-    pub(super) fn tree(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
+    pub(super) fn tree(
+        &mut self,
+        ui: &mut Ui,
+        plan: &Plan,
+        worker: &super::Worker,
+    ) -> Option<Change> {
         let b = &plan.backlog;
         let mut command = None;
         ui.horizontal_wrapped(|ui| {
@@ -252,7 +257,7 @@ impl Pane {
             panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong(self.names.label(row.item));
-                if let Some(c) = self.details(ui, plan, row.item) {
+                if let Some(c) = self.details(ui, plan, row.item, worker) {
                     command = Some(c)
                 }
             });

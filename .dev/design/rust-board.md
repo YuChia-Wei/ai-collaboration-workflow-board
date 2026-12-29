@@ -322,3 +322,17 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 [拖曳反例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/tree.rs)把 Task 放到 Feature 前面，原先畫面拒絕但 SQLite 有 12 筆操作而非 11 筆。把中間隔有子項的 Story 放在下一個同層 Story 前面也白白推進到修訂 11。現在[規劃核心的排序預覽](../../src/ProductPlanning/DomainCore/ProductPlanning.Rust/src/product_backlog/domain.rs)與正式提交使用同一父項檢查，無效或原地放下不送出，篩選後向右鍵不跳到旁邊的 Story。另驗全部收合、展開及由父項直接新增並定位子項。[直接提出命令](../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/planning.rs)仍按契約決定，包含跨父項、找不到目標、自己、往前、往後與末尾八筆，重開後核對決定及原始順序。
 
 待辦空白時可直接新增 Epic、Bug 或連同上層建立 User Story。[狀態看板](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/planning/creation.rs)依目前流程的起始階段顯示新增入口。缺 Epic 或 User Story 時先提供建立該父項的選擇。僅有一張適用卡時預選，多張時需先指明父項才可儲存。Linux 由空產品經看板依序建立四種卡並關閉重開，另驗兩張 Epic 選第二張，工作修訂與父項皆相符。桌面仍會請使用者在拖曳後確認轉換，與 Web 一般階段放下即送出的操作步數不同。
+
+### 從需求查看工作
+
+[反查](../../src/WorkflowCollaboration/DomainCore/WorkflowCollaboration.Rust/src/support.rs)由協作讀取目前關聯，依原生卡識別索引。工作標題不當作識別，歷次選取和原始引用不增加計數。查詢限單一產品且需要讀取權，在一次 SQLite 讀取內略過任務、完整證據與舊選取的反序列化，沒有第二份要維護的持久化關聯。
+
+[整合案例](../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust/tests/selection.rs)使用第二批共用資料，驗兩個同名工作、一個無關聯工作與另一產品。卡片修改不改已存選取，解除後只有另一筆，重新補連才出現來源 2 和工作修訂 3。另驗資料列與內部產品或工作識別矛盾、重複選取時不可顯示部分清單。
+
+[桌面卡片詳情](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/product/workflow/support.rs)於選取後才發起查詢。同一份待辦檢視內沿用該產品的讀取結果，重讀或切換產品時丟棄舊通道。同名工作可分別選取。從清單點進工作流會讀取當下的摘要、詳細狀態和已保存版本。若另一個視窗在點擊前已解除，會說明變化，仍可回到原需求。工作流摘要也能到目前卡片，已固定的舊標題和版本仍然可查。[走查](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)核對兩份同名工作與重讀後的關聯數。
+
+從卡片建立工作流時，自動勾選畫面原本的識別及版本。表單讀取前版本已更新，會顯示先前選取並要求重新核對同一需求。之後才改變，提交時仍由原命令核對。在卡片入口不能清除原選取後誤建無關聯工作。建立結果只顯示工作名稱和關聯數，展開技術資訊可查產品、工作及操作識別。一般工作流入口仍可自行指定工作識別或先建無關聯工作。
+
+先驗證[從卡片出發的案例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)原先沒有按鈕。修正後 Linux Release 桌面 84 項與 Clippy 通過。新增 [usage_check links](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs) 驗返回原卡、重開後僅有一筆工作及原選取，X11 六個情境各兩輪。Wayland 另核對 45 扇頂層視窗，包含六個情境和 32 次開關次窗。
+
+[中斷測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)在第一次寫入工作流前讓 SQLite 中止交易，原意圖仍在，回條不存在。原先重送成功後，同時顯示「已確認」和「確認建立工作流」。如今同一視窗只在提交出錯時留下所送意圖序列化內容的 SHA-256，背景處理原回條或重送時用來辨認待結束的表單。這只是介面關聯，資料庫仍要比對完整意圖和原決定。測試另安排同產品、同名稱但不同操作先被核對，不能結束當前表單。Linux Release 桌面及工作區 126 項與含、無 GUI 的 Clippy 通過。

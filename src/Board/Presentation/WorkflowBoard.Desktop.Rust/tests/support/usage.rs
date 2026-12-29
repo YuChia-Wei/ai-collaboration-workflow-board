@@ -606,3 +606,46 @@ pub fn traverse(ui: &mut impl Controls) {
     ui.button("相關 Bug · 跨月時顯示前一日");
     ui.sees("Bug · 版本");
 }
+
+pub fn quick<C: Controls>(ui: &mut C) {
+    ui.button("排班");
+    ui.sees("支援這張卡的工作流 0 筆");
+    ui.button("從此卡建立工作流");
+    ui.sees("已選 1 / 30");
+    ui.input("工作名稱", "確認週日排班");
+    ui.input("目的", "核實負責人和時段");
+    ui.button("核對所選版本");
+    ui.sees("核對選取的 1 項");
+    ui.sees("排班  ·  本機");
+    ui.button("確認建立工作流");
+    ui.sees("已建立工作流並關聯 1 項需求");
+    assert!(!ui.nodes().iter().any(|(_, n)| C::name(n).contains("work-")));
+    ui.click("技術資訊");
+    ui.sees("工作流 work-");
+    ui.sees("操作識別");
+    ui.button("開啟工作流 · 確認週日排班");
+    ui.sees("已固定 1 項");
+    ui.sees("核實負責人和時段");
+    ui.button("返回需求 · 排班");
+    ui.sees("支援這張卡的工作流 1 筆");
+    ui.button("開啟工作流 · 確認週日排班");
+    ui.sees("核實負責人和時段");
+}
+
+pub fn check_quick(dir: &Path, id: Uuid) {
+    let work = Workspace::open(dir).unwrap();
+    let snap = work.snapshot(id).unwrap();
+    assert_eq!(snap.plan.backlog.revision, 1);
+    assert_eq!(snap.workflows.len(), 1);
+    let flow = &snap.workflows[0];
+    assert_eq!(flow["title"], "確認週日排班");
+    assert_eq!(flow["goal"], "核實負責人和時段");
+    assert_eq!(flow["revision"], 1);
+    assert_eq!(
+        flow["pbis"][0]["item_id"],
+        snap.plan.backlog.items[0].id.to_string()
+    );
+    assert_eq!(flow["pbis"][0]["source_version"], "1");
+    assert_eq!(flow["pbis"], flow["history"][0]["pbis"]);
+    assert!(work.intents(id).unwrap().is_empty());
+}

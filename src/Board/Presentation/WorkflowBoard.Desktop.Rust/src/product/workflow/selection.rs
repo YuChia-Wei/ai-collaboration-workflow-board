@@ -8,6 +8,33 @@ pub(super) struct Pinned {
     origin: String,
 }
 impl Pinned {
+    pub(super) fn card(card: &board_composition::product_backlog::Item) -> Self {
+        Self::native(&card.id.to_string(), &card.title, &card.source_version)
+    }
+    fn same_source(&self, other: &Self) -> bool {
+        ["source", "item_id", "repository_id", "issue_id"]
+            .iter()
+            .all(|key| self.key[*key] == other.key[*key])
+    }
+    fn current(&self, data: &PlanningSnapshot) -> bool {
+        if self.key["source"] == "native" {
+            let Ok(id) = text(&self.key["item_id"]).parse::<Uuid>() else {
+                return false;
+            };
+            data.plan.backlog.items.iter().any(|card| {
+                card.id == id
+                    && card.source_version == self.key["source_version"]
+                    && card.title == self.title
+            })
+        } else {
+            data.catalog.observation.pbis.iter().any(|p| {
+                self.key["repository_id"] == p.repository_id
+                    && self.key["issue_id"] == p.issue_id
+                    && self.key["source_version"] == p.source_version
+                    && self.title == p.title
+            })
+        }
+    }
     fn native(id: &str, title: &str, version: &str) -> Self {
         Self {
             key: json!({"source":"native","item_id":id,"source_version":version}),
@@ -62,6 +89,7 @@ pub(super) struct Links {
     goal: String,
     filter: String,
     selected: Vec<Pinned>,
+    anchor: Option<Box<Pinned>>,
     stale: bool,
     review: bool,
 }
@@ -75,9 +103,21 @@ impl Links {
             goal: String::new(),
             filter: String::new(),
             selected: vec![],
+            anchor: None,
             stale: false,
             review: false,
         }
+    }
+    pub(super) fn anchored(pin: Pinned) -> Self {
+        Self {
+            anchor: Some(Box::new(pin.clone())),
+            selected: vec![pin],
+            workflow: format!("work-{}", Uuid::new_v4().simple()),
+            ..Self::new()
+        }
+    }
+    pub(super) fn anchored_creation(&self) -> bool {
+        self.anchor.is_some()
     }
     pub(super) fn change(work: &Value, remove: bool) -> Self {
         Self {
@@ -155,17 +195,28 @@ impl Links {
             .workflows
             .iter()
             .find(|w| w["workflow_id"] == self.workflow);
+        if !self.stale && !remove && self.selected.iter().any(|p| !p.current(data)) {
+            self.stale = true;
+            self.review = false;
+        }
         ui.heading(action);
         if create && !self.review {
             field(ui, "工作名稱", &mut self.title);
             area(ui, "目的", &mut self.goal);
-            field(ui, "識別碼（英數開頭，可加 . _ -）", &mut self.workflow);
+            if self.anchor.is_none() {
+                field(ui, "識別碼（英數開頭，可加 . _ -）", &mut self.workflow);
+            }
         } else {
             ui.strong(&self.title);
             ui.label(&self.goal);
-            tag(ui, &format!("{} · 修訂 {}", self.workflow, self.revision));
+            if self.anchor.is_none() {
+                tag(ui, &format!("{} · 修訂 {}", self.workflow, self.revision));
+            }
         }
         if self.stale {
+            if self.anchor.is_some() {
+                ui.label("原先選取的需求已變更，請重新核對後再選取。");
+            }
             ui.label("先前選取");
             for item in &self.selected {
                 item.show(ui)
@@ -215,10 +266,7 @@ impl Links {
                     }
                 } else {
                     for item in &data.plan.backlog.items {
-                        self.option(
-                            ui,
-                            Pinned::native(&item.id.to_string(), &item.title, &item.source_version),
-                        );
+                        self.option(ui, Pinned::card(item));
                     }
                     for p in &data.catalog.observation.pbis {
                         self.option(
@@ -239,6 +287,16 @@ impl Links {
                     }
                 }
             });
+        let included = self
+            .anchor
+            .as_ref()
+            .is_none_or(|pin| self.selected.iter().any(|p| pin.same_source(p)));
+        if !included {
+            tag(
+                ui,
+                "請選取原需求的目前版本，或取消後從工作流清單建立其他工作。",
+            );
+        }
         let ready = if create {
             !self.title.trim().is_empty()
                 && !self.goal.trim().is_empty()
@@ -247,7 +305,10 @@ impl Links {
             !self.selected.is_empty()
         };
         if ui
-            .add_enabled(ready && self.selected.len() <= 30, primary("核對所選版本"))
+            .add_enabled(
+                included && ready && self.selected.len() <= 30,
+                primary("核對所選版本"),
+            )
             .clicked()
         {
             self.review = true

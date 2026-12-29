@@ -1,5 +1,6 @@
 mod execution;
 mod observation;
+pub(crate) mod support;
 pub(super) use execution::Execution;
 pub(super) use execution::prepare;
 mod selection;
@@ -16,6 +17,9 @@ enum Form {
 pub(super) struct Flow {
     pub(super) selected: Option<String>,
     pub(super) refresh: bool,
+    pub(super) open: Option<Uuid>,
+    origin: Option<Uuid>,
+    created: Option<support::Created>,
     form: Option<Form>,
     search: String,
     execution: Execution,
@@ -28,7 +32,21 @@ impl Flow {
     pub(super) fn decision(&mut self, intent: &Intent, accepted: bool, reason: &str) {
         self.execution.decision(accepted, reason);
         if accepted {
-            if let Intent::Link { workflow, .. } = intent {
+            if let Intent::Link {
+                workflow,
+                operation,
+                payload,
+                ..
+            } = intent
+            {
+                if matches!(&self.form,Some(Form::Link(form)) if form.anchored_creation()) {
+                    self.created = Some(support::Created {
+                        workflow: workflow.clone(),
+                        operation: operation.clone(),
+                        title: text(&payload["title"]).into(),
+                        count: rows(&payload["pbis"]).len(),
+                    });
+                }
                 self.selected = Some(workflow.clone());
                 self.search.clear();
             }
@@ -51,6 +69,47 @@ impl Flow {
         worker: &Worker,
     ) -> Option<Intent> {
         let mut intent = None;
+        if let Some(id) = self.origin {
+            self.back(ui, data, id);
+        } else {
+            self.directory(ui, data);
+        }
+        if let Some(created) = &self.created {
+            if created.show(ui, data.product.id) {
+                self.created = None;
+                self.refresh = true;
+            }
+            return None;
+        }
+        if self.refresh {
+            return None;
+        }
+        if let Some(row) = data
+            .workflows
+            .iter()
+            .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
+        {
+            let view = review?;
+            self.summary(ui, row, data);
+            intent = self.execution.show(ui, worker, view, message, None);
+        }
+        if let Some(form) = &mut self.form {
+            let closed = sheet(ui.ctx(), message, |ui| {
+                intent = match form {
+                    Form::Observe(form) => form.show(ui, data),
+                    Form::Link(form) => form.show(ui, data),
+                };
+            });
+            if closed {
+                if matches!(form,Form::Link(f) if f.anchored_creation()) {
+                    self.open = self.origin;
+                }
+                self.form = None
+            }
+        }
+        intent
+    }
+    fn directory(&mut self, ui: &mut Ui, data: &PlanningSnapshot) {
         ui.horizontal_wrapped(|ui| {
             ui.heading("工作流");
             tag(ui, &format!("{} 筆", data.workflows.len()));
@@ -93,47 +152,28 @@ impl Flow {
                     }
                 }
             });
-            if self.refresh {
-                return None;
-            }
-            if let Some(row) = data
-                .workflows
-                .iter()
-                .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
-            {
-                let view = review?;
-                self.summary(ui, row);
-                intent = self.execution.show(ui, worker, view, message, None);
-            }
         }
-        if let Some(form) = &mut self.form {
-            let closed = sheet(ui.ctx(), message, |ui| {
-                intent = match form {
-                    Form::Observe(form) => form.show(ui, data),
-                    Form::Link(form) => form.show(ui, data),
-                };
-            });
-            if closed {
-                self.form = None
-            }
-        }
-        intent
     }
-    fn summary(&mut self, ui: &mut Ui, row: &Value) {
+
+    fn summary(&mut self, ui: &mut Ui, row: &Value, data: &PlanningSnapshot) {
         let pbis = rows(&row["pbis"]);
         panel(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.heading(text(&row["title"]));
-                tag(
-                    ui,
-                    &format!(
-                        "{} · 修訂 {} · {}",
-                        text(&row["workflow_id"]),
-                        row["revision"],
-                        execution::state_name(text(&row["status"]))
-                    ),
+                let stage = format!(
+                    "修訂 {} · {}",
+                    row["revision"],
+                    execution::state_name(text(&row["status"]))
                 );
+                if self.origin.is_some() {
+                    tag(ui, &stage);
+                    ui.collapsing("工作流技術資訊", |ui| {
+                        ui.monospace(text(&row["workflow_id"]));
+                    });
+                } else {
+                    tag(ui, &format!("{} · {stage}", text(&row["workflow_id"])));
+                }
             });
             ui.label(text(&row["goal"]));
             ui.horizontal_wrapped(|ui| {
@@ -148,8 +188,27 @@ impl Flow {
                     self.form = Some(Form::Link(Links::change(row, true)))
                 }
             });
+            let mut linked = false;
             for item in pbis {
-                Pinned::saved(item).show(ui)
+                Pinned::saved(item).show(ui);
+                if item["source"] == "native"
+                    && let Ok(id) = text(&item["item_id"]).parse::<Uuid>()
+                {
+                    if self.origin == Some(id) {
+                        linked = true;
+                    } else if !self.editing()
+                        && let Some(card) = data.plan.backlog.items.iter().find(|i| i.id == id)
+                        && ui
+                            .push_id(id, |ui| ui.button(format!("開啟需求 · {}", card.title)))
+                            .inner
+                            .clicked()
+                    {
+                        self.open = Some(id);
+                    }
+                }
+            }
+            if self.origin.is_some() && !linked {
+                ui.label("這份工作已不再關聯原需求。");
             }
             ui.collapsing("歷次選取", |ui| {
                 for e in rows(&row["history"]).iter().rev() {

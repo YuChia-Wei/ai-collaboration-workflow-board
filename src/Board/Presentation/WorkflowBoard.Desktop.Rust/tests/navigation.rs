@@ -2303,3 +2303,6 @@ fn direct_children_keep_distinct_progress_and_related_bugs_never_count_as_tasks(
 
 #[path = "support/tree.rs"]
 mod hierarchy;
+
+#[path = "support/work.rs"]
+mod work;

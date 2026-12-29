@@ -16,7 +16,13 @@ pub(super) fn kind_picker(ui: &mut Ui, kind: &mut String) {
 }
 
 impl Pane {
-    pub(super) fn details(&mut self, ui: &mut Ui, plan: &Plan, item: &Item) -> Option<Change> {
+    pub(super) fn details(
+        &mut self,
+        ui: &mut Ui,
+        plan: &Plan,
+        item: &Item,
+        worker: &super::Worker,
+    ) -> Option<Change> {
         let mut command = None;
         tag(
             ui,
@@ -83,6 +89,9 @@ impl Pane {
         });
         self.lanes.actions(ui, item.id);
         self.relations(ui, plan, item);
+        if let Some(product) = self.product {
+            self.support.show(ui, worker, product, item);
+        }
         ui.collapsing("階段歷程", |ui| {
             for h in &item.history {
                 let from = h.from.as_ref().map_or("建立", |s| s.label.as_str());
@@ -230,7 +239,7 @@ impl Pane {
             .find(|i| Some(i.id) == self.selected && i.kind == self.kind)
         {
             ui.strong(self.names.label(item));
-            self.details(ui, plan, item)
+            self.details(ui, plan, item, worker)
         } else {
             None
         }

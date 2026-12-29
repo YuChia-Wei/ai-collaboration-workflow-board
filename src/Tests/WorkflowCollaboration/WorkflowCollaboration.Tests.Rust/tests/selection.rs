@@ -239,3 +239,117 @@ fn reviewing_while_links_change_never_mixes_overview_and_task_revisions() {
     });
     assert_eq!(read(), 17);
 }
+
+#[test]
+fn current_work_is_scoped_to_the_card_and_product_even_after_relinking() {
+    let (dir, board, data, product, peer) = setup();
+    let owner = Access::local(true);
+    let reader = Access::local(false);
+    let item: Uuid = serde_json::from_value(data["native"]["item_id"].clone()).unwrap();
+    let name = "門診調整";
+    let linked =
+        |version: &str| json!([{"source":"native","item_id":item,"source_version":version}]);
+    let create = |pbis: Value| json!({"type":"workflow.create","expectedRevision":0,"title":name,"goal":data["goal"],"pbis":pbis});
+    publish(&board, product, &data["observation"], 0);
+    let choices = selection(&board.planning(product, &reader).unwrap());
+    for (p, key, pbis) in [
+        (product, "first", choices.clone()),
+        (product, "second", linked("1")),
+        (product, "solo", json!([])),
+        (peer, "first", json!([])),
+    ] {
+        let command = create(pbis);
+        let receipt = board.link(p, key, key, command.clone(), &owner).unwrap();
+        assert_eq!(receipt["accepted"], true, "{receipt}");
+        assert_eq!(board.link(p, key, key, command, &owner).unwrap(), receipt);
+    }
+    let listing = |board: &Board, id| board.supporting_work(id, &reader).unwrap();
+    let support = listing(&board, product);
+    assert_eq!(support.len(), 1);
+    assert_eq!(
+        support[&item]
+            .iter()
+            .map(|w| (&*w.workflow_id, &*w.title, &*w.source_version, w.revision))
+            .collect::<Vec<_>>(),
+        [("first", name, "1", 1), ("second", name, "1", 1)]
+    );
+    assert!(listing(&board, peer).is_empty());
+    assert!(board.supporting_work(Uuid::new_v4(), &reader).is_err());
+    let mut no_read = reader.clone();
+    no_read.rights.clear();
+    assert!(board.supporting_work(product, &no_read).is_err());
+    let rename=product_backlog::Operation{product_id:product,operation_id:Uuid::new_v4(),actor:"local-owner".into(),
+        request:serde_json::from_value(json!({"type":"edit","expectedRevision":1,"data":{"itemId":item,"title":"掛號","description":"","relatedStoryId":null,"expectedBehavior":"","actualBehavior":""}})).unwrap()};
+    assert!(board.plan(&rename).unwrap().accepted);
+    assert_eq!(listing(&board, product), support);
+    let unlink = json!({"type":"workflow.unlink","expectedRevision":1,"pbis":linked("1")});
+    assert_eq!(
+        board
+            .link(product, "first", "remove", unlink, &owner)
+            .unwrap()["accepted"],
+        true
+    );
+    assert_eq!(listing(&board, product)[&item], support[&item][1..]);
+    let link = json!({"type":"workflow.link","expectedRevision":2,"pbis":linked("2")});
+    assert_eq!(
+        board.link(product, "first", "again", link, &owner).unwrap()["accepted"],
+        true
+    );
+    drop(board);
+    let board = Board::web(&dir.path().join("db")).unwrap();
+    let next = listing(&board, product);
+    assert_eq!(next[&item].len(), 2);
+    assert_eq!(next[&item][1], support[&item][1]);
+    assert_eq!(next[&item][0].revision, 3);
+    assert_eq!(next[&item][0].source_version, "2");
+    assert_eq!(next[&item][0].workflow_id, "first");
+    assert!(listing(&board, peer).is_empty());
+}
+
+#[test]
+fn a_contradictory_reference_cannot_leak_into_a_card_listing() {
+    let (dir, board, data, product, peer) = setup();
+    let owner = Access::local(true);
+    let card = &data["native"]["item_id"];
+    let create = json!({"type":"workflow.create","expectedRevision":0,"title":"排班","goal":"安排輪班",
+        "pbis":[{"source":"native","item_id":card,"source_version":"1"}]});
+    assert_eq!(
+        board
+            .link(product, "first", "begin", create, &owner)
+            .unwrap()["accepted"],
+        true
+    );
+    let db = rusqlite::Connection::open(dir.path().join("db")).unwrap();
+    let saved: String = db
+        .query_row("SELECT state FROM collaboration_workflows", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    for path in ["project", "name", "duplicate"] {
+        let mut state: Value = serde_json::from_str(&saved).unwrap();
+        match path {
+            "project" => state["workflow_ref"]["project_id"] = json!(peer),
+            "name" => state["workflow_ref"]["workflow_id"] = "second".into(),
+            _ => {
+                let first = state["pbis"][0].clone();
+                state["pbis"].as_array_mut().unwrap().push(first);
+            }
+        }
+        assert_eq!(
+            db.execute(
+                "UPDATE collaboration_workflows SET state=?",
+                [state.to_string()]
+            )
+            .unwrap(),
+            1
+        );
+        assert!(matches!(
+            board.supporting_work(product, &owner),
+            Err(board_composition::OpenError::Incomplete)
+        ));
+        assert!(board.supporting_work(peer, &owner).unwrap().is_empty());
+    }
+    db.execute("UPDATE collaboration_workflows SET state=?", [saved])
+        .unwrap();
+    assert_eq!(board.supporting_work(product, &owner).unwrap().len(), 1);
+}

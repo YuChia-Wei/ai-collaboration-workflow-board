@@ -174,6 +174,12 @@ impl Board {
         self.database
             .read(|tx| collaboration_sqlite::review(tx, id, workflow, None, access))
     }
+    /// Read only the current native links, independent of product backlog size.
+    pub fn supporting_work(&self, id: Uuid, access: &Access) -> Result<collaboration::CardWork> {
+        access.require("read")?;
+        self.database
+            .read(|tx| collaboration_sqlite::supporting_work(tx, id))
+    }
     pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
         self.database.read(|tx| overview(tx, id))
     }
