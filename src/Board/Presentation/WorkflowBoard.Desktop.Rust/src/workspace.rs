@@ -1,3 +1,4 @@
+use board_composition::product_backlog::{Operation, Plan, Receipt as PlanReceipt};
 use board_composition::{
     OpenError,
     desktop::Session,
@@ -33,6 +34,57 @@ impl Workspace {
         })
     }
 
+    pub fn plan(&self, id: Uuid) -> Result<Plan> {
+        Ok(self.session.board().backlog().get(id)?)
+    }
+    pub fn planning_pending(&self, id: Uuid) -> Result<Vec<Operation>> {
+        let scope = format!("local-owner/planning/v1/{id}");
+        self.session
+            .pending()?
+            .into_iter()
+            .filter(|(key, _, _)| *key == scope)
+            .map(|(_, op, payload)| {
+                let change: Operation =
+                    serde_json::from_str(&payload).map_err(|_| Error::Mismatch)?;
+                if change.product_id != id
+                    || change.operation_id.to_string() != op
+                    || change.actor != "local-owner"
+                {
+                    return Err(Error::Mismatch);
+                }
+                Ok(change)
+            })
+            .collect()
+    }
+    pub fn submit_plan(&self, op: &Operation) -> Result<PlanReceipt> {
+        op.validate()?;
+        if op.actor != "local-owner" {
+            return Err(Error::Mismatch);
+        }
+        let scope = format!("local-owner/planning/v1/{}", op.product_id);
+        if !self.session.remember(
+            &scope,
+            &op.operation_id.to_string(),
+            &serde_json::to_string(op).map_err(|_| Error::Mismatch)?,
+        )? {
+            return Err(RegistryError::PayloadConflict.into());
+        }
+        Ok(self.session.board().plan(op)?)
+    }
+    pub fn check_plan(&self, op: &Operation) -> Result<Option<PlanReceipt>> {
+        Ok(self.session.board().planning_receipt(op)?)
+    }
+    pub fn confirm_plan(&self, op: &Operation) -> Result<()> {
+        if self.check_plan(op)?.is_none() {
+            return Err(Error::Mismatch);
+        }
+        self.session.forget(
+            &format!("local-owner/planning/v1/{}", op.product_id),
+            &op.operation_id.to_string(),
+            &serde_json::to_string(op).map_err(|_| Error::Mismatch)?,
+        )?;
+        Ok(())
+    }
     pub fn products(&self) -> Result<Vec<Product>> {
         let registry = self.session.board().registry();
         let mut products = vec![];
@@ -55,6 +107,7 @@ impl Workspace {
         self.session
             .pending()?
             .into_iter()
+            .filter(|(key, _, _)| key.starts_with("local-owner/registry/v1/"))
             .map(|(key, op, json)| {
                 let change: Change = serde_json::from_str(&json).map_err(|_| Error::Mismatch)?;
                 if scope(&change) != key || change.request.operation_id.to_string() != op {
@@ -309,5 +362,94 @@ mod tests {
         );
         drop(work);
         assert!(Workspace::open(dir.path()).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod planning_tests {
+    use super::*;
+    use board_composition::{
+        product_backlog::{self as backlog, Operation},
+        product_registry::{Action, Request},
+    };
+
+    fn given_product(work: &Workspace) -> Uuid {
+        let id = Uuid::new_v4();
+        work.change(&Change {
+            action: Action::Create,
+            product_id: id,
+            request: Request {
+                operation_id: Uuid::new_v4(),
+                expected_revision: 0,
+                name: "預約".into(),
+            },
+        })
+        .unwrap();
+        id
+    }
+
+    #[test]
+    fn planning_and_rename_keep_independent_history_and_recover_in_the_right_product() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = Workspace::open(dir.path()).unwrap();
+        let id = given_product(&work);
+        let other = given_product(&work);
+        let rename = Change {
+            action: Action::Rename,
+            product_id: id,
+            request: Request {
+                operation_id: Uuid::new_v4(),
+                expected_revision: 1,
+                name: "門診".into(),
+            },
+        };
+        let op = Operation {
+            product_id: id,
+            operation_id: rename.request.operation_id,
+            actor: "local-owner".into(),
+            request: backlog::Request {
+                expected_revision: 0,
+                change: backlog::Change::Create(backlog::Create {
+                    kind: "Epic".into(),
+                    item_id: Uuid::new_v4(),
+                    title: "新時段".into(),
+                    ..Default::default()
+                }),
+            },
+        };
+        let receipt = work.submit_plan(&op).unwrap();
+        assert!(receipt.accepted);
+        let calendar = Operation {
+            operation_id: Uuid::new_v4(),
+            request: backlog::Request {
+                expected_revision: 0,
+                change: backlog::Change::CreateSprint(backlog::Schedule {
+                    sprint_id: Uuid::new_v4(),
+                    name: "第一期".into(),
+                    start_date: "2027-01-04".parse().unwrap(),
+                    duration_weeks: None,
+                    start_weekday: None,
+                    save_as_default: false,
+                    following: vec![],
+                }),
+            },
+            ..op.clone()
+        };
+        assert!(work.submit_plan(&calendar).unwrap().accepted);
+        work.confirm_plan(&calendar).unwrap();
+        let before = work.plan(id).unwrap();
+        assert_eq!(work.change(&rename).unwrap().revision, 2);
+        drop(work);
+        let work = Workspace::open(dir.path()).unwrap();
+        assert_eq!(work.plan(id).unwrap(), before);
+        assert_eq!(work.plan(other).unwrap(), Plan::default());
+        assert!(work.planning_pending(other).unwrap().is_empty());
+        assert_eq!(
+            work.planning_pending(id).unwrap(),
+            std::slice::from_ref(&op)
+        );
+        assert_eq!(work.check_plan(&op).unwrap(), Some(receipt));
+        work.confirm_plan(&op).unwrap();
+        assert!(work.planning_pending(id).unwrap().is_empty());
     }
 }

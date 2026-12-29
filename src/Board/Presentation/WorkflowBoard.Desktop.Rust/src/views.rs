@@ -10,7 +10,7 @@ const TEAL: Color32 = Color32::from_rgb(0, 106, 98);
 const MUTED: Color32 = Color32::from_rgb(78, 98, 117);
 const RED: Color32 = Color32::from_rgb(164, 43, 34);
 
-fn primary(text: &str) -> Button<'static> {
+pub(crate) fn primary(text: &str) -> Button<'static> {
     Button::new(
         RichText::new(text.to_owned())
             .color(Color32::WHITE)
@@ -18,10 +18,10 @@ fn primary(text: &str) -> Button<'static> {
     )
     .fill(TEAL)
 }
-fn tag(ui: &mut Ui, text: &str) {
+pub(crate) fn tag(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).color(MUTED).size(13.));
 }
-fn panel() -> Frame {
+pub(crate) fn panel() -> Frame {
     Frame::new()
         .inner_margin(20)
         .fill(Color32::WHITE)
@@ -32,7 +32,7 @@ fn panel() -> Frame {
 pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
     state.poll(worker);
     let mut new_window = false;
-    let modal = state.editor.is_some() || state.recovery;
+    let modal = state.editor.is_some() || state.recovery || state.planning.editing();
     let enabled = !state.busy() && !modal;
     let writable = enabled && state.loaded && state.data.pending.is_empty();
     if enabled {
@@ -159,11 +159,18 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                 return;
             }
             if let Some(p) = state.current().cloned() {
-                tag(ui, "產品設定    /    產品識別");
                 ui.add_space(6.);
                 panel().show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(&p.name).strong().size(26.));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&p.name).strong().size(23.));
+                        if ui
+                            .add_enabled(writable, Button::new("變更產品名稱"))
+                            .clicked()
+                        {
+                            state.edit(Some(p.clone()));
+                        }
+                    });
                     ui.horizontal_wrapped(|ui| {
                         tag(ui, &format!("登錄修訂  {}", p.revision));
                         ui.separator();
@@ -172,11 +179,11 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                             ctx.copy_text(p.id.to_string())
                         }
                     });
-                    ui.add_space(8.);
-                    if ui.add_enabled(writable, primary("變更產品名稱")).clicked() {
-                        state.edit(Some(p.clone()));
-                    }
                 });
+                ui.add_enabled_ui(
+                    !state.busy() && !state.recovery && state.editor.is_none(),
+                    |ui| state.planning.show(ui, p.id, worker),
+                );
             } else {
                 ui.vertical_centered(|ui| {
                     ui.add_space(88.);

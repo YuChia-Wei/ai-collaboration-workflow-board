@@ -1,4 +1,6 @@
 #[cfg(feature = "gui")]
+pub mod planning;
+#[cfg(feature = "gui")]
 pub mod platform;
 #[cfg(feature = "gui")]
 pub mod views;

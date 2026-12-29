@@ -14,7 +14,7 @@ pub fn migrate(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 
 pub struct SqliteRegistry<'a>(pub &'a Database);
 
-fn storage(error: impl Into<sqlite_support::Error>) -> Error {
+pub(crate) fn storage(error: impl Into<sqlite_support::Error>) -> Error {
     match error.into() {
         sqlite_support::Error::Busy => Error::Busy,
         _ => Error::Storage,

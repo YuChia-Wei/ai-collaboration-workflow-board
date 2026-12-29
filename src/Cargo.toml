@@ -16,6 +16,7 @@ edition = "2024"
 [workspace.dependencies]
 eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
 directories = "6"
+chrono = { version = "0.4", features = ["serde"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
 subtle = "2"

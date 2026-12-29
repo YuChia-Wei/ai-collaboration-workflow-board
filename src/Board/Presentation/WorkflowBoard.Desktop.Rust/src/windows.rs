@@ -55,10 +55,7 @@ impl Workspace {
     }
 }
 
-struct Call {
-    task: Task,
-    reply: Sender<Report>,
-}
+type Call = Box<dyn FnOnce(&Workspace) + Send>;
 
 pub struct Worker {
     queue: Option<Sender<Call>>,
@@ -69,7 +66,7 @@ impl Worker {
         let (queue, calls) = mpsc::channel::<Call>();
         let handle = thread::spawn(move || {
             for call in calls {
-                let _ = call.reply.send(work.perform(call.task));
+                call(&work);
             }
         });
         Self {
@@ -78,9 +75,17 @@ impl Worker {
         }
     }
     fn run(&self, task: Task) -> Receiver<Report> {
+        self.schedule(move |workspace| workspace.perform(task))
+    }
+    pub fn schedule<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Workspace) -> T + Send + 'static,
+    ) -> Receiver<T> {
         let (reply, receiver) = mpsc::channel();
         if let Some(queue) = &self.queue {
-            let _ = queue.send(Call { task, reply });
+            let _ = queue.send(Box::new(move |work| {
+                let _ = reply.send(job(work));
+            }));
         }
         receiver
     }
@@ -121,6 +126,8 @@ impl Editor {
 
 #[derive(Default)]
 pub struct Window {
+    #[cfg(feature = "gui")]
+    pub planning: crate::planning::Pane,
     pub data: Snapshot,
     pub selected: Option<Uuid>,
     pub search: String,
@@ -177,6 +184,10 @@ impl Window {
         }
         if let Task::Submit(change) = &task {
             self.submitted = Some(change.clone())
+        }
+        #[cfg(feature = "gui")]
+        if matches!(task, Task::Refresh) {
+            self.planning.refresh = true;
         }
         self.response = Some(worker.run(task));
     }

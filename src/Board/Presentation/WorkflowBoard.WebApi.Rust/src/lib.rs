@@ -1,3 +1,4 @@
+mod backlog;
 mod configuration;
 mod middleware;
 mod registry;
@@ -28,7 +29,10 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
     };
     Ok(Router::new()
         .route("/api/local/access", get(middleware::access))
-        .nest("/api/local/products", registry::routes())
+        .nest(
+            "/api/local/products",
+            registry::routes().merge(backlog::routes()),
+        )
         .route("/api/local/products/", get(registry::list))
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),

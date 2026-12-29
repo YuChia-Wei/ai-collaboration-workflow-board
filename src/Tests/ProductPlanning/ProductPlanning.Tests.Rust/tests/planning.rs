@@ -1,0 +1,131 @@
+use board_composition::{
+    Board,
+    product_backlog::{Operation, Plan, Receipt},
+    product_registry::{Action, Change, Request},
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+fn given_product(board: &Board) -> Uuid {
+    let id = Uuid::new_v4();
+    let request = Request {
+        operation_id: Uuid::new_v4(),
+        expected_revision: 0,
+        name: "同名產品".into(),
+    };
+    assert!(
+        board
+            .registry()
+            .change(&Change {
+                product_id: id,
+                action: Action::Create,
+                request
+            })
+            .unwrap()
+            .accepted
+    );
+    id
+}
+fn operation(id: Uuid, expected: i32, kind: &str, payload: Value) -> Operation {
+    Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        request: serde_json::from_value(
+            json!({"expectedRevision":expected,"type":kind,"data":payload}),
+        )
+        .unwrap(),
+    }
+}
+fn then_replay(board: &Board, op: &Operation, expected: &Receipt, snapshot: &Plan) {
+    assert_eq!(
+        board
+            .backlog()
+            .receipt(op.product_id, op.operation_id)
+            .unwrap()
+            .as_ref(),
+        Some(expected)
+    );
+    assert_eq!(&board.plan(op).unwrap(), expected);
+    assert_eq!(&board.backlog().get(op.product_id).unwrap(), snapshot);
+}
+
+#[test]
+fn missing_sprint_rolls_back_new_parents_and_survives_scheduling() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("db");
+    let b = Board::web(&file).unwrap();
+    let id = given_product(&b);
+    let peer = given_product(&b);
+    let sprint = Uuid::new_v4();
+    let schedule = operation(
+        peer,
+        0,
+        "createSprint",
+        json!({"sprintId":sprint,"name":"第一期","startDate":"2027-01-04"}),
+    );
+    assert!(b.plan(&schedule).unwrap().accepted);
+    let story = operation(
+        id,
+        0,
+        "createStoryWithParents",
+        json!({"itemId":Uuid::new_v4(),"title":"週末","featureId":Uuid::new_v4(),
+        "featureTitle":"時段","epicId":Uuid::new_v4(),"epicTitle":"門診","sprintId":sprint}),
+    );
+    let denied = b.plan(&story).unwrap();
+    assert_eq!(
+        (denied.accepted, denied.status, denied.revision),
+        (false, 404, 0)
+    );
+    assert_eq!(b.backlog().get(id).unwrap(), Plan::default());
+    assert!(
+        b.plan(&Operation {
+            product_id: id,
+            ..schedule
+        })
+        .unwrap()
+        .accepted
+    );
+    let new = Operation {
+        operation_id: Uuid::new_v4(),
+        ..story.clone()
+    };
+    let accepted = b.plan(&new).unwrap();
+    assert!(accepted.accepted);
+    let plan = b.backlog().get(id).unwrap();
+    assert_eq!(
+        (plan.backlog.revision, plan.calendar.calendar_revision),
+        (1, 1)
+    );
+    assert_eq!(
+        plan.backlog
+            .items
+            .iter()
+            .map(|i| i.sprint_id)
+            .collect::<Vec<_>>(),
+        vec![None, None, Some(sprint)]
+    );
+    assert!(b.backlog().get(peer).unwrap().backlog.items.is_empty());
+    drop(b);
+    let b = Board::web(&file).unwrap();
+    then_replay(&b, &story, &denied, &plan);
+    then_replay(&b, &new, &accepted, &plan);
+}
+
+#[test]
+fn invalid_following_sprint_leaves_defaults_and_all_periods_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let b = Board::web(&dir.path().join("db")).unwrap();
+    let product = given_product(&b);
+    let id = Uuid::new_v4();
+    let batch = operation(
+        product,
+        0,
+        "createSprint",
+        json!({"sprintId":id,"name":"第一期","startDate":"2027-01-04",
+        "durationWeeks":1,"startWeekday":1,"saveAsDefault":true,"following":[{"sprintId":id,"name":"重複"}]}),
+    );
+    let result = b.plan(&batch).unwrap();
+    assert_eq!(result.status, 409);
+    then_replay(&b, &batch, &result, &Plan::default());
+}

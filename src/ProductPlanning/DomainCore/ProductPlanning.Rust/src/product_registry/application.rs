@@ -35,21 +35,7 @@ pub struct Page {
     pub next_cursor: Option<Uuid>,
 }
 
-#[derive(thiserror::Error, Debug)]
-pub enum Error {
-    #[error("{0}")]
-    Invalid(&'static str),
-    #[error("找不到產品。")]
-    NotFound,
-    #[error("operation_payload_conflict")]
-    PayloadConflict,
-    #[error("storage_busy")]
-    Busy,
-    #[error("storage_unavailable")]
-    Storage,
-}
-
-pub type Result<T> = std::result::Result<T, Error>;
+pub use crate::{Error, Result};
 
 /// Serialize the decision with the current snapshot and persist it atomically.
 /// Return a prior matching decision before invoking the callback.
