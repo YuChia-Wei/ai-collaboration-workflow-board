@@ -47,43 +47,77 @@ fn footprint() -> Value {
     json!({"workingSetBytes":bytes("VmRSS:"),"processPeakBytes":bytes("VmHWM:")})
 }
 
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Mode {
+    Workspace,
+    Window,
+    LargeWindow,
+    Board,
+}
+
+impl Mode {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace",
+            Self::Window => "window",
+            Self::LargeWindow => "large-window",
+            Self::Board => "board",
+        }
+    }
+
+    fn size(self) -> fixture::Size {
+        match self {
+            Self::Workspace | Self::Window => fixture::STANDARD,
+            Self::LargeWindow | Self::Board => fixture::LARGE,
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     #[cfg(feature = "window")]
-    if args.len() == 2 && (args[0] == "--window-worker" || args[0] == "--large-window-worker") {
-        return window::run_child(Path::new(&args[1]), args[0] == "--large-window-worker");
+    if let [worker, root] = args.as_slice()
+        && let Some(mode) = [Mode::Window, Mode::LargeWindow, Mode::Board]
+            .into_iter()
+            .find(|mode| {
+                worker
+                    .to_str()
+                    .is_some_and(|flag| flag == format!("--{}-worker", mode.name()))
+            })
+    {
+        return window::run_child(Path::new(root), mode);
     }
-    let large = args.len() == 3 && args[2] == "--large-window";
-    let window = large || (args.len() == 3 && args[2] == "--window");
-    let size = if large {
-        fixture::LARGE
-    } else {
-        fixture::STANDARD
+    const USAGE: &str = concat!(
+        "Usage: desktop-performance --data-root <existing scratch directory> ",
+        "[--window|--large-window|--board]"
+    );
+    let [key, root, flags @ ..] = args.as_slice() else {
+        return Err(USAGE.into());
     };
-    if (args.len() != 2 && !window) || args[0] != "--data-root" || !Path::new(&args[1]).is_dir() {
-        return Err(
-            "Usage: desktop-performance --data-root <existing scratch directory> [--window|--large-window]".into(),
-        );
+    if key != "--data-root" || !Path::new(root).is_dir() {
+        return Err(USAGE.into());
     }
-    let root = Path::new(&args[1])
+    let mode = match flags {
+        [] => Mode::Workspace,
+        [flag] if flag == "--window" => Mode::Window,
+        [flag] if flag == "--large-window" => Mode::LargeWindow,
+        [flag] if flag == "--board" => Mode::Board,
+        _ => return Err(USAGE.into()),
+    };
+    let size = mode.size();
+    let root = Path::new(root)
         .canonicalize()?
         .join(format!("board-desktop-rust-{}", Uuid::new_v4().simple()));
     fs::create_dir(&root)?;
-    let result = if window {
+    let result = if mode != Mode::Workspace {
         #[cfg(not(feature = "window"))]
         return Err("Build desktop-performance with --features window".into());
         #[cfg(feature = "window")]
-        window::launch(&root, large)?
+        window::launch(&root, mode)?
     } else {
         workspace::run(&root)?
     };
-    let mode = if large {
-        "large-window"
-    } else if window {
-        "window"
-    } else {
-        "workspace"
-    };
+    let mode = mode.name();
     println!(
         "{}",
         json!({

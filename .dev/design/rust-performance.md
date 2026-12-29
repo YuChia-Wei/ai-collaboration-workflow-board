@@ -85,6 +85,18 @@
 - 桌面在 Linux Xvfb 1440×960、24 位元、軟體 OpenGL 下開原生視窗。父程序量新程序到首個產品可互動的通知。兩版都確認產品、卡片、可操作控制項。[Avalonia](../../src/Tests/Performance/Board.Desktop.Performance/WindowSample.cs)觀察視窗和動畫影格，[egui](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window.rs)由量測驅動程式要求重繪，檢查 AccessKit 輸出並提供下次事件。這段不保證實體螢幕已完成掃描。兩者介面密度、重繪節奏、測試驅動方式不同，仍需實機走查。
 - 後續將大量卡片載入、跨欄拖曳、從點選到輸入法可以打字的時間分開記。使用同樣的 1,000 張卡及流程，紀錄拖曳開始、放開、確認送出、顯示新狀態及重開後的修訂。若一方只有選單命令，僅比較命令後半段。另在相同的 Chromium、YARP 及 React 下以頁面可操作狀態量整條 Web 路徑，保持首訪與暖快取獨立。此次未用瀏覽器驗收總耗時代替這些指標。
 
+### 跨欄拖曳的獨立樣本
+
+以桌面產品 `021453d` 及本次加入的[量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window/drag.rs)在同一 Linux Xvfb 跑一輪。兩個產品各 1,000 張 Epic，從第一個產品的第一張開始。每次按下標題、逐影格移動六次到另一欄、放開，取得相符的標題和目標階段再按「確認轉換」。五次暖身後記錄 50 次，以[完整樣本](rust-samples/drag.json)重算。按下到確認框含放開到確認框，兩段不相加。
+
+| 時段 | P50 / P95 / P99，毫秒 |
+| --- | ---: |
+| 按下至確認框 | 59.50 / 79.09 / 121.10 |
+| 放開至確認框 | 7.28 / 11.29 / 11.72 |
+| 確認至原卡出現在目標欄且修訂可見 | 60.27 / 80.14 / 88.12 |
+
+重開後核對待辦修訂 1,055、行事曆 0，第一張依序在 Active、Done 之間轉換，結束於 Active。其餘 999 張、第二個產品、待確認清單均未異動。這是注入 egui 事件到觀察 AccessKit 輸出的時間，不包含裝置、人工反應或螢幕掃描。[Avalonia 狀態看板](../../src/Board/Presentation/WorkflowBoard.Desktop/Planning.cs)由按鈕開啟待辦，無同樣的跨欄拖曳，不能作為語言比較。完成下節建置後，在同一個 `dir` 下另跑 `xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' "$desktop" --data-root "$dir" --board`。這項保留新建的資料目錄以便複核，單方結果不用成對統計工具。
+
 ## 直接重跑
 
 先在 `src` 依[建置與驗收說明](../../src/README.md)備好客戶端、前端與 .NET。以下為 Linux Bash，使用同一個可寫目錄。在一般桌面可省略 `xvfb-run`。若只測 Rust 直接 HTTP，僅需 Node 與 API 執行檔，去掉 `--reference`。單邊原始報告不可交給成對統計程式。

@@ -28,22 +28,13 @@ use std::{
 const READY: &str = "board-desktop-ready";
 const LIMIT: Duration = Duration::from_secs(120);
 
-pub(super) fn launch(root: &Path, large: bool) -> Result<Value> {
-    fixture::seed(
-        &Workspace::open(root)?,
-        if large {
-            fixture::LARGE
-        } else {
-            fixture::STANDARD
-        },
-    );
+mod drag;
+
+pub(super) fn launch(root: &Path, mode: crate::Mode) -> Result<Value> {
+    fixture::seed(&Workspace::open(root)?, mode.size());
     let mut command = Command::new(env::current_exe()?);
     command
-        .arg(if large {
-            "--large-window-worker"
-        } else {
-            "--window-worker"
-        })
+        .arg(format!("--{}-worker", mode.name()))
         .arg(root)
         .stdout(Stdio::piped());
     let began = Instant::now();
@@ -73,6 +64,9 @@ pub(super) fn launch(root: &Path, large: bool) -> Result<Value> {
         if !child.wait()?.success() {
             return Err("window process failed".into());
         }
+        if mode == crate::Mode::Board {
+            drag::check_reopened(&Workspace::open(root)?);
+        }
         Ok(json!({"startupMs":startup_ms,"interaction":interaction}))
     })();
     if result.is_err() {
@@ -98,7 +92,7 @@ impl eframe::App for Window {
     }
 }
 
-pub(super) fn run_child(root: &Path, large: bool) -> Result<()> {
+pub(super) fn run_child(root: &Path, mode: crate::Mode) -> Result<()> {
     if !root.is_absolute()
         || !root.is_dir()
         || root
@@ -122,17 +116,21 @@ pub(super) fn run_child(root: &Path, large: bool) -> Result<()> {
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
             cc.egui_ctx.enable_accesskit();
-            cc.egui_ctx.add_plugin(Driver {
-                step: Step::Open,
-                started: Instant::now(),
-                queue: vec![],
-                selected: 1,
-                large,
-                initial: Value::Null,
-                switches: vec![],
-                filters: vec![],
-                done: finished.clone(),
-            });
+            if mode == crate::Mode::Board {
+                cc.egui_ctx.add_plugin(drag::Driver::new(finished.clone()));
+            } else {
+                cc.egui_ctx.add_plugin(Driver {
+                    step: Step::Open,
+                    started: Instant::now(),
+                    queue: vec![],
+                    selected: 1,
+                    large: mode == crate::Mode::LargeWindow,
+                    initial: Value::Null,
+                    switches: vec![],
+                    filters: vec![],
+                    done: finished.clone(),
+                });
+            }
             Ok(Box::new(Window {
                 app: Desktop::new(work),
                 done: finished,
