@@ -88,6 +88,7 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/window_check
           xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/registry_check
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_lifetime --workspace 32
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/*.zip
           node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop
       - name: Check macOS app layout and Mach-O architecture

@@ -30,7 +30,7 @@ Cargo 將同一組 Domain、Application 分成模組，兩者都不參考 SQLite
 
 工作區以 OS 檔案鎖限制單程序，使用者私有目錄內的 SQLite 同時保存業務狀態與待確認意圖，三次提交依序為意圖、業務與回條、確認後清理。每窗獨立持有選取與表單，單一背景執行緒依序執行，單次回覆通道隨視窗釋放。視窗關閉仍會完成已排入的工作，沒有收到結果時可查回。請關閉全部視窗再備份整個資料夾。
 
-Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改為 Early，主窗以舊修訂送 Late，保留輸入及最新名稱，取消後重啟仍為 Early 修訂 2。另跑 window_check，兩個原生視窗讀到空工作區，單次 236 ms（程序內起算，非 Release 效能基準）。X11 工具只辨識視窗，讀屏和繁中輸入法未驗。未執行 Windows 或 macOS 實機。
+Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改為 Early，主窗以舊修訂送 Late，保留輸入及最新名稱，取消後重啟仍為 Early 修訂 2。另跑 window_check，兩個原生視窗讀到空工作區，單次 236 ms（程序內起算，非 Release 效能基準）。這次 Debug 走查只辨識 X11 視窗。後續 Release 輸入法驗證見 DT-05。未執行 Windows 或 macOS 實機。
 
 ## 同一產品內的桌面動線
 
@@ -67,7 +67,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-03 | [registry_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) 在真實雙窗連續跑六次。先建立第三個同名產品，兩窗以修訂 1 送出早診及晚診。晚診衝突時保有輸入並顯示早診。關窗重開維持修訂 2，待辦及行事曆均為 0。另驗第二程序退出碼 1。 | UI 先後送出，並行競爭見 PR-02。Xvfb 使用軟體繪圖。 |
 | DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
 | DT-05 | [interaction.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/interaction.rs) 注入跨畫面的注音組字、確認和取消。階層可用方向鍵，重排另有按鈕。另驗 [Linux 桌面輸入及無障礙介面](#dt-05-桌面輸入及無障礙介面)。 | 尚待實際讀屏與各目標平台的繁中輸入法、對比、縮放及焦點走查。 |
-| DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。未跑平台記憶體診斷。 |
+| DT-06 | 關窗丟棄接收端，回覆留在本機待核對。刻意使待辦回條指向別的操作時，不能清除原意圖。 | 沒有另行維護的 C ABI 或跨語言釋放呼叫。[Linux 原生記憶體診斷](#dt-06-資源診斷)仍有非零結果。 |
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | 由桌面工作區呼叫，不經 HTTP。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面以測試用授權注入兩個執行者，再由本機擁有者讀取。產品只信任一個本機身分，不支援兩人獨立登入和互審。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗 GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
@@ -83,6 +83,33 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 Debian 13、Xvfb、Fcitx 5.1.12、新酷音 5.1.7、libchewing 0.9.1。英文和注音各三輪通過。以 Ctrl + Space 切換，在 XIM 輸入「ㄋㄧˇ ㄏㄠˇ」後先 Esc 取消再重打，以 Enter 確定組字，兩步都沒有觸發表單儲存。Ctrl + Enter 後讀回「你好」。另試在無障礙按鈕觸發驗證後、第一個實體按鍵前，直接用 `fcitx5-remote` 切換，輸入法有時尚未取得 XIM 焦點，無法據此保證遠端切換。測試採用工作區內的使用者快捷鍵。沒有執行 Orca、Narrator、VoiceOver 或 Wayland 測試。
 
 可在應用程式內切換標準或高對比，所有視窗共用當次設定。高對比以黑框、黃底選取和藍色焦點框區別狀態，既有狀態文字和鍵盤操作保留。未自動套用作業系統高對比設定。於 760 × 510 視窗連續放大五次後，AT-SPI 量到改名按鈕寬高均超過原先的 1.2 倍，切換模式後仍可操作。150% 時原先 Sprint 篩選遭裁掉，測試量到可用寬 506 點、控制項右緣 581 點。改以目前列剩餘空間換行後，506、545、580、633、760 點都可看見完整控制項並選擇 Sprint。表單中以快捷鍵切換對比仍可在同一焦點繼續輸入，取消後沒有寫入。
+
+## DT-06 資源診斷
+
+[生命週期測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/lifetime.rs)暫停工作執行緒，讓 32 個視窗分別提交後立刻關閉，每窗另送一次不同內容的輸入。等待佇列排空，重開工作區只看到原始 32 筆寫入、32 筆待確認意圖，各有自己的回條。第二次查詢仍是同一決定，確認後重開無待處理項目。另以[原生視窗程序](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/viewport_lifetime.rs)在 Linux Xvfb 每次等到系統回報副視窗已消失才開下一窗。各 32 次的 `/proc/self/fd` 數量在空白對照固定 11、實際工作區固定 12（含讀目錄的描述符）。退出圖形事件迴圈後重開工作區成功。此處驗證資源生命週期，不量啟動時間。
+
+以下為 Valgrind 3.24.0 Memcheck 的獨立診斷。為避免更動主機，使用 Debian 套件解開的 glibc 2.41-12+deb13u5 載入器、程式庫及配對除錯符號。兩個圖形程序使用相同 Xvfb 與 Mesa softpipe，各開關副視窗兩次，原始命令未套用專案抑制規則。
+
+| 觀察 | 確定遺失 bytes | 間接遺失 bytes | 可能遺失 bytes | 結束仍開啟的描述符，扣掉標準輸入輸出 | 退出碼 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 無 GUI 的 5 個 lifetime 測試 | 0 | 0 | 64 | 0 | 0 |
+| eframe 空白對照 | 1,052 | 107,072 | 638,545 | 2 | 31 |
+| eframe 載入工作區 | 1,412 | 107,072 | 638,545 | 2 | 31 |
+
+兩個視窗程序均完成兩輪開關。兩份報告都保留 X11 連線與 winit 的 calloop ping，三處確定遺失的配置堆疊經過 `libGLX_mesa`。工作區另有 168、192 bytes 顯示為動態載入器 `_dl_map_object_deps` 與 `resize_scopes`。沒有看到無效讀寫。仍有非零診斷，尚未定位全部原因或證明資源完全釋放。這三次使用不同的檢查範圍，不能把差額直接算成每個視窗的耗用。Windows 及 macOS 記憶體診斷未執行。
+
+在安裝匹配的 Valgrind、libc6-dbg 和 Xvfb 的 Linux x86_64 可從 `src` 重跑。旗標將確定遺失、無效存取或描述符錯誤回報為非零。請分別保存退出碼。
+
+```bash
+cargo build --release --locked -p board-desktop --example viewport_lifetime
+opts="--track-fds=yes --error-exitcode=31 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite"
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="valgrind $opts" cargo test --locked -p desktop-tests --no-default-features --test lifetime -- --test-threads=1
+export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe
+for mode in control workspace; do
+  xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' valgrind $opts target/release/examples/viewport_lifetime "--$mode" 2
+  echo "$mode status=$?"
+done
+```
 
 ## DT-10 資料空間與升級
 
