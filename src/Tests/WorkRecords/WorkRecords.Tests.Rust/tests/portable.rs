@@ -335,3 +335,79 @@ fn portable_directory_uses_literal_links_and_full_records_but_never_another_name
             .is_err()
     );
 }
+
+#[test]
+fn approval_preview_and_transaction_apply_the_same_workflow_wide_authorship_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let board = Board::web(&dir.path().join("review.sqlite")).unwrap();
+    let id = product(&board);
+    let planner = local(id, "planner");
+    let writer = local(id, "writer");
+    let reviewer = local(id, "reviewer");
+    board.record(&planner, &create()).unwrap();
+    board
+        .record(
+            &planner,
+            &command(
+                1,
+                "document",
+                json!({"action":"create","id":"plan","content":"保留草稿","final":false}),
+            ),
+        )
+        .unwrap();
+    board
+        .record(
+            &writer,
+            &command(
+                2,
+                "document",
+                json!({"action":"create","id":"result","content":"定稿","final":true}),
+            ),
+        )
+        .unwrap();
+    let approve = command(3, "approve", json!({"document_id":"result"}));
+    for access in [&planner, &writer] {
+        let review = board.records(access).document_review("audit").unwrap();
+        assert_eq!(review["documents"]["result"]["can_approve"], false);
+        assert_eq!(
+            board.record(access, &approve).unwrap_err().to_string(),
+            "independent_approval_required"
+        );
+    }
+    for role in ["read", "approve"] {
+        let mut incomplete = reviewer.clone();
+        incomplete.roles.retain(|r| r != role);
+        assert!(board.records(&incomplete).document_review("audit").is_err());
+    }
+    let records = board.records(&reviewer);
+    let preview = records.document_review("audit").unwrap();
+    assert_eq!(
+        preview["document_authors"],
+        Record::from(json!(["planner", "writer"]))
+    );
+    assert_eq!(preview["documents"]["plan"]["can_approve"], false);
+    assert_eq!(preview["documents"]["result"]["can_approve"], true);
+    let context = records.context("audit").unwrap();
+    let events = context["events"].as_array().unwrap();
+    assert!(
+        board_composition::work_records::document_review(
+            &reviewer,
+            context["workflow"].clone(),
+            &events[1..]
+        )
+        .is_err()
+    );
+    let mut damaged = context["workflow"].clone();
+    damaged["documents"]["result"]["revisions"][0]["content"] = "未經核對".into();
+    assert!(board_composition::work_records::document_review(&reviewer, damaged, events).is_err());
+    board.record(&reviewer, &approve).unwrap();
+    board.record(&writer,&command(4,"document",json!({"action":"revise","id":"result","relation":"successor","content":"增補","final":false}))).unwrap();
+    let reviewed = records.document_review("audit").unwrap();
+    assert_eq!(reviewed["approvals"][0]["revision"], 1);
+    assert_eq!(reviewed["documents"]["result"]["can_approve"], false);
+    assert!(
+        records.context("audit").unwrap()["workflow"]
+            .get("document_authors")
+            .is_none()
+    );
+}

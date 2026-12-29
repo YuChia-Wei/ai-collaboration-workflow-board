@@ -135,7 +135,7 @@ impl Board {
                 .map(|row| {
                     let name = row["workflow_id"].as_str().ok_or(OpenError::Incomplete)?;
                     let revision = row["revision"].as_i64().ok_or(OpenError::Incomplete)?;
-                    collaboration_sqlite::review(tx, id, name, revision, access)
+                    collaboration_sqlite::review(tx, id, name, Some(revision), access)
                 })
                 .transpose()?;
             Ok((snapshot, review))
@@ -149,7 +149,12 @@ impl Board {
         access: &Access,
     ) -> Result<Value> {
         self.database
-            .read(|tx| collaboration_sqlite::review(tx, id, workflow, revision, access))
+            .read(|tx| collaboration_sqlite::review(tx, id, workflow, Some(revision), access))
+    }
+    /// A scoped reader needs only this workflow, never the full product snapshot.
+    pub fn current_review(&self, id: Uuid, workflow: &str, access: &Access) -> Result<Value> {
+        self.database
+            .read(|tx| collaboration_sqlite::review(tx, id, workflow, None, access))
     }
     pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
         self.database.read(|tx| overview(tx, id))

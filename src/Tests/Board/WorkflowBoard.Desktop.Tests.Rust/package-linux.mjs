@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, readFileSync, readlinkSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { xdo, until, visible, thenStandalone } from "./x11-linux.mjs";
 import { offlineX11 } from "../../../Tooling/Architecture/isolation-linux.mjs";
 
 const { positionals: [zip, worker, ...extra], values: { offline } } = parseArgs({
@@ -24,49 +25,6 @@ if (!worker) {
   assert.equal(worker, "xvfb");
   assert.match(process.env.XAUTHORITY, /xvfb-run\./, "keyboard driver requires an isolated Xvfb display");
   await journey();
-}
-
-function xdo(...args) {
-  return execFileSync("xdotool", args, { encoding: "utf8", timeout: 4000 }).trim();
-}
-
-async function until(label, predicate, timeout = 8000) {
-  const start = performance.now();
-  do {
-    const value = predicate();
-    if (value) return value;
-    await wait(25);
-  } while (performance.now() - start < timeout);
-  throw new Error("Timed out waiting for " + label);
-}
-
-function visible(pid) {
-  try { return xdo("search", "--onlyvisible", "--pid", String(pid)).split("\n"); }
-  catch (e) { if (e.status !== 1) throw e; }
-  return [];
-}
-
-function thenStandalone(pid) {
-  if (offline) {
-    assert.notEqual(readlinkSync("/proc/self/ns/net"), readlinkSync("/proc/" + pid + "/ns/net"));
-    assert.notEqual(readlinkSync("/proc/self/ns/pid"), readlinkSync("/proc/" + pid + "/ns/pid"));
-    const network = readFileSync("/proc/" + pid + "/net/dev", "utf8");
-    assert.deepEqual(network.trim().split("\n").slice(2).map(row => row.split(":")[0].trim()), ["lo"]);
-  }
-  const status = readFileSync("/proc/" + pid + "/maps", "utf8");
-  assert.doesNotMatch(status, /lib(coreclr|hostfxr|hostpolicy|node)\./i);
-  const handles = new Set();
-  const dir = "/proc/" + pid + "/fd";
-  for (const file of readdirSync(dir)) {
-    try { handles.add(readlinkSync(join(dir, file))); }
-    catch (err) { if (err.code !== "ENOENT") throw err; }
-  }
-  for (const proto of ["tcp", "tcp6", "udp", "udp6"]) {
-    for (const line of readFileSync("/proc/" + pid + "/net/" + proto, "utf8").trim().split("\n").slice(1)) {
-      const columns = line.trim().split(/\s+/);
-      assert.equal(handles.has("socket:[" + columns[9] + "]"), false, "unexpected IP socket in desktop process");
-    }
-  }
 }
 
 function thenStored(path, count) {
@@ -127,7 +85,7 @@ async function journey() {
       });
       xdo("windowfocus", "--sync", id);
       await wait(350);
-      thenStandalone(pid);
+      thenStandalone(pid, offline);
       return { child, end, id, pid };
     };
     async function close({ child, end, id }, failed) {
@@ -152,7 +110,7 @@ async function journey() {
           return db.prepare("SELECT (SELECT count(*) FROM products)=? AND NOT EXISTS(SELECT 1 FROM desktop_intents) AS ready").get(count).ready;
         } finally { db.close(); }
       });
-      thenStandalone(app.pid);
+      thenStandalone(app.pid, offline);
       if (!original) {
         original = thenStored(path, 1);
         const blocked = await launch();

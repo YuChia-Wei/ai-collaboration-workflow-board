@@ -173,14 +173,7 @@ pub(super) fn apply(
         "approve" => {
             let id = text(&p["document_id"]);
             let doc = &w["documents"][id];
-            check(doc.is_object(), "document_not_found")?;
-            let last = rows(&doc["revisions"])
-                .last()
-                .filter(|r| r["final"] == true)
-                .ok_or(Fault::invalid("not_final"))?;
-            if authored {
-                return Err(Fault::forbidden("independent_approval_required"));
-            }
+            let last = approval_target(doc, authored)?;
             let entry = record!({"document_id":id,"revision":&last["revision"],"principal":&c.access.principal,"at":at});
             default(&mut w, "approvals", record!([]));
             push(&mut w["approvals"], entry)?;
@@ -191,6 +184,54 @@ pub(super) fn apply(
     validate::workflow(&w)?;
     Ok(w)
 }
+fn approval_target(doc: &Value, authored: bool) -> Result<&Value> {
+    check(doc.is_object(), "document_not_found")?;
+    let last = rows(&doc["revisions"])
+        .last()
+        .filter(|r| r["final"] == true)
+        .ok_or(Fault::invalid("not_final"))?;
+    if authored {
+        return Err(Fault::forbidden("independent_approval_required"));
+    }
+    Ok(last)
+}
+
+/// Workflow-wide authorship applies even when a different person wrote the
+/// selected revision. Compute eligibility from one consistent history. The
+/// writer checks it again inside the transaction that stores the decision.
+pub fn document_review(access: &Access, mut workflow: Value, history: &[Value]) -> Result<Value> {
+    access.require("read")?;
+    access.require("approve")?;
+    if access.human || workflow["namespace"] != access.namespace {
+        return Err(Fault::forbidden("forbidden"));
+    }
+    validate::workflow(&workflow)?;
+    check(workflow["revision"] == history.len(), "event_revision_gap")?;
+    let mut authors = std::collections::BTreeSet::new();
+    for (index, event) in history.iter().enumerate() {
+        check(
+            event["workflow_id"] == workflow["id"]
+                && event["namespace"] == access.namespace
+                && event["before_revision"] == index
+                && event["after_revision"] == index + 1,
+            "event_revision_gap",
+        )?;
+        if require(&event["command"]["type"])? == "document" {
+            authors.insert(require(&event["principal"])?);
+        }
+    }
+    let authored = authors.contains(access.principal.as_str());
+    for doc in workflow["documents"]
+        .as_object_mut()
+        .ok_or(Fault::invalid("invalid_document"))?
+        .values_mut()
+    {
+        doc["can_approve"] = approval_target(doc, authored).is_ok().into();
+    }
+    workflow["document_authors"] = authors.into_iter().collect::<Vec<_>>().into();
+    Ok(workflow)
+}
+
 fn document(w: &mut Value, p: &Value, at: &str) -> Result<()> {
     let id = text(&p["id"]);
     check(!id.is_empty(), "missing_document_id")?;

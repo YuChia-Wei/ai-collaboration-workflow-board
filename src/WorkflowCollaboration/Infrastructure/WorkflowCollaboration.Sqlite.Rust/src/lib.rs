@@ -185,17 +185,17 @@ pub fn document(db: &Connection, id: Uuid, workflow: &str, wanted: &Value) -> Re
     Ok(doc)
 }
 
-/// Return a projection belonging to the exact revision selected in the overview.
+/// An overview pins a revision. A direct single-workflow read can request the latest.
 pub fn review(
     tx: &Transaction<'_>,
     id: Uuid,
     workflow: &str,
-    revision: i64,
+    revision: Option<i64>,
     access: &collaboration::Access,
 ) -> Result<Value> {
     access.require("read")?;
     let state = current(tx, id, workflow)?.ok_or(Fault::missing("workflow_not_found"))?;
-    if state["revision"] != revision {
+    if revision.is_some_and(|expected| state["revision"] != expected) {
         return Err(Fault::conflict("revision_conflict").into());
     }
     let mut result = collaboration::review(&state, access)?;

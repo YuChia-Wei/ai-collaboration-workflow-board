@@ -15,7 +15,7 @@ impl Transition<'_> {
         if provided["definition_revision"] != task["definition_revision"] {
             return Err(Fault::conflict("definition_conflict"));
         }
-        if !self.access.holds(a) && !(manager && self.access.can("manage")) {
+        if !self.access.can_act_on(a, manager) {
             return Err(Fault::forbidden("assignment_actor_mismatch"));
         }
         Ok(())

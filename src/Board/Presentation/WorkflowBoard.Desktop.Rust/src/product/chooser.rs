@@ -16,7 +16,22 @@ impl Chooser {
         self.field.is_empty()
     }
     pub fn show(&mut self, ui: &mut Ui, label: &str, mode: Mode<'_>) -> Option<PathBuf> {
-        if field(ui, label, &mut self.field).changed() {
+        let caption = ui.label(label);
+        let response = ui
+            .scope(|ui| {
+                if !crate::platform::high_contrast(ui.ctx()) {
+                    ui.visuals_mut().widgets.inactive.bg_stroke =
+                        egui::Stroke::new(1_f32, crate::views::MUTED);
+                }
+                ui.add(
+                    TextEdit::singleline(&mut self.field)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("輸入或貼上絕對路徑"),
+                )
+            })
+            .inner
+            .labelled_by(caption.id);
+        if response.changed() {
             self.chosen = None
         }
         let save = matches!(mode, Mode::Save(_));

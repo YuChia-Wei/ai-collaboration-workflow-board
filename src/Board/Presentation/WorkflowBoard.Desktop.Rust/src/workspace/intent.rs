@@ -108,7 +108,7 @@ impl Intent {
             Self::Restore { .. } => "可攜套件還原",
         }
     }
-    fn command<'a>(&self, access: &'a Access) -> Result<collaboration::Command<'a>> {
+    pub(super) fn command<'a>(&self, access: &'a Access) -> Result<collaboration::Command<'a>> {
         let cmd = match self {
             Self::Link {
                 product,
@@ -230,7 +230,7 @@ impl Intent {
     }
     // Record and restore journals carry exact numeric tokens. Decode those
     // variants with the same reader used for persisted events and packages.
-    fn read_saved(group: &str, text: &str) -> Result<Self> {
+    pub(super) fn read_saved(group: &str, text: &str) -> Result<Self> {
         let is_record = group.starts_with("records/");
         if !is_record && !group.starts_with("restore/") {
             return serde_json::from_str(text).map_err(|_| Error::Mismatch);
@@ -263,8 +263,30 @@ impl Intent {
             })
         }
     }
-    fn serialize(&self) -> Result<String> {
+    pub(super) fn serialize(&self) -> Result<String> {
         serde_json::to_string(self).map_err(|_| Error::Mismatch)
+    }
+}
+
+// Some commands fail before creating any receipt. A storage fault or an
+// authorization change is never proof of rejection. The independent review
+// rule is a definitive business refusal for this exact author and workflow.
+pub(super) fn finished_without_receipt(error: &OpenError) -> bool {
+    match error {
+        OpenError::Invalid(_) | OpenError::Missing(_) | OpenError::Conflict(_) => true,
+        OpenError::Refused(f) => {
+            f.error == "independent_approval_required"
+                || matches!(
+                    f.category,
+                    "bad_request"
+                        | "invalid"
+                        | "not_found"
+                        | "conflict"
+                        | "limit_exceeded"
+                        | "unsupported"
+                )
+        }
+        _ => false,
     }
 }
 
@@ -476,26 +498,8 @@ impl Workspace {
                 .record(&set.access(*product, self.session.principal())?, body)
                 .map(work_records::Record::into_display),
         };
-        // Some protocols reject before creating any receipt. A storage fault or an
-        // authorization change is never proof of rejection.
-        match &result {
-            Err(OpenError::Invalid(_) | OpenError::Missing(_) | OpenError::Conflict(_)) => {
-                self.forget_intent(intent)?
-            }
-            Err(OpenError::Refused(f))
-                if matches!(
-                    f.category,
-                    "bad_request"
-                        | "invalid"
-                        | "not_found"
-                        | "conflict"
-                        | "limit_exceeded"
-                        | "unsupported"
-                ) =>
-            {
-                self.forget_intent(intent)?
-            }
-            _ => (),
+        if result.as_ref().is_err_and(finished_without_receipt) {
+            self.forget_intent(intent)?
         }
         Ok(result?)
     }

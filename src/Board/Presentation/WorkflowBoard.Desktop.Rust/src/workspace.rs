@@ -1,5 +1,7 @@
 pub mod files;
 mod intent;
+mod participant;
+pub use participant::Participant;
 mod sample;
 use board_composition::product_backlog::{Operation, Plan, Receipt as PlanReceipt};
 use board_composition::{
@@ -24,6 +26,8 @@ pub enum Error {
     Protocol(#[from] board_wire::Fault),
     #[error("無法核對操作內容，已保留原始資料。")]
     Mismatch,
+    #[error("無法驗證受託身分。請核對工作區、系統授權、憑證及到期時間。")]
+    Access,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

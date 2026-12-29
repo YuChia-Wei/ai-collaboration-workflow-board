@@ -6,6 +6,7 @@ pub use data::Record;
 mod application;
 mod human;
 mod local;
+pub use local::document_review;
 pub mod portable;
 pub use application::{Change, Command, Listing, Page, Search, context, summary};
 use board_wire::{Fault, Result, digest};

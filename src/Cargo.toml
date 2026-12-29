@@ -33,6 +33,8 @@ edition = "2024"
 [workspace.dependencies]
 ab_glyph = "0.2.33"
 winapi-util = "0.1.11"
+windows-registry = "0.6"
+zeroize = "1"
 rfd = "0.15"
 board-desktop = { path = "Board/Presentation/WorkflowBoard.Desktop.Rust", default-features = false }
 rustix = { version = "1", features = ["process"] }

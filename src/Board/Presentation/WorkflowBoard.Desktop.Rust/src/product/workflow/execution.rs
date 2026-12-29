@@ -7,7 +7,7 @@ pub(crate) use plan::prepare;
 use serde_json::json;
 
 #[derive(Default)]
-pub(super) struct Execution {
+pub(in crate::product) struct Execution {
     document: Read<Value, Value>,
     opened: Option<Value>,
     draft: Option<Draft>,
@@ -55,7 +55,8 @@ fn doc_label(reference: &Value) -> String {
         reference["revision"]
     )
 }
-fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
+fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>, rights: Option<&[&str]>) {
+    let allowed = |name: &str| rights.is_none_or(|list| list.contains(&name));
     let status = text(&view["status"]);
     let plan = &view["plan"];
     ui.horizontal_wrapped(|ui| {
@@ -94,7 +95,7 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
     }
     let terminal = matches!(status, "completed" | "cancelled");
     let mut button = |ui: &mut Ui, label: &str, name: &'static str| {
-        if ui.button(label).clicked() {
+        if allowed(name) && ui.button(label).clicked() {
             *draft = Some(Draft::new(name, view, None))
         }
     };
@@ -216,7 +217,7 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                 }
                 ui.horizontal_wrapped(|ui| {
                     let mut action = |label: &str, kind: &'static str| {
-                        if ui.button(label).clicked() {
+                        if allowed(kind) && ui.button(label).clicked() {
                             *draft = Some(Draft::new(kind, view, Some(task)))
                         }
                     };
@@ -228,8 +229,10 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                             action("回報進度", "task.progress");
                             action("完成任務", "task.complete");
                         }
-                        action("交回任務", "task.release");
-                        action("標示受阻", "task.block");
+                        if task["can_release"] == true {
+                            action("交回任務", "task.release");
+                            action("標示受阻", "task.block");
+                        }
                     } else if task["status"] == "blocked" {
                         action("解除阻礙", "task.unblock")
                     }
@@ -247,7 +250,10 @@ fn actions(ui: &mut Ui, view: &Value, draft: &mut Option<Draft>) {
                     text(&decision["question"])
                 ));
                 tag(ui, state_name(text(&decision["status"])));
-                if decision["status"] == "pending" && !terminal && ui.button("作成決策").clicked()
+                if decision["status"] == "pending"
+                    && !terminal
+                    && allowed("decision.resolve")
+                    && ui.button("作成決策").clicked()
                 {
                     *draft = Some(Draft::new("decision.resolve", view, Some(decision)))
                 }
@@ -349,8 +355,10 @@ impl Execution {
         worker: &Worker,
         state: &Value,
         message: &Option<(bool, String)>,
+        participant: Option<&crate::workspace::Participant>,
     ) -> Option<Intent> {
-        actions(ui, state, &mut self.draft);
+        let rights = participant.map(crate::workspace::Participant::commands);
+        actions(ui, state, &mut self.draft, rights.as_deref());
         if !rows(&state["documents"]).is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.strong("文件原文");
@@ -365,11 +373,17 @@ impl Execution {
         history(ui, state);
         if let Some(r) = self.opened.clone() {
             let mut close = false;
-            egui::Modal::new("original".into()).show(ui.ctx(),|ui|{
+            egui::Modal::new("original".into()).show(ui.ctx(), |ui| {
                 ui.set_width(550.);
                 ui.heading(doc_label(&r));
                 let request=json!({"service_contract_version":PROFILE,"schema_version":"2.0","query":"document.read","payload":{"workflow_ref":state["workflow_ref"],"document_ref":r}});
-                if let Some(doc)=self.document.get(ui,worker,request.clone(),move|w|w.query(&request)){
+                let member=participant.cloned();
+                if let Some(doc) = self.document.get(ui,worker,request.clone(),move |w| {
+                    match member {
+                        None => w.query(&request),
+                        Some(p)=> p.task_document(w,&request["payload"]["document_ref"])
+                    }
+                }) {
                     tag(ui,text(&r["content_hash"]));
                     if ui.button("複製原文").clicked(){ui.ctx().copy_text(text(&doc["content"]).into())}
                     ScrollArea::vertical().max_height(ui.ctx().content_rect().height()-220.).show(ui,|ui|{ui.monospace(text(&doc["content"]));});

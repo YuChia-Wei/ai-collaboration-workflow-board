@@ -353,7 +353,12 @@ pub fn review(state: &Value, access: &Access) -> Result<Value> {
         .flat_map(|m| m.values())
     {
         let mut entry = task(state, row)?;
-        entry["can_report"] = (access.can("execute") && access.holds(&row["assignment"])).into();
+        entry["can_report"] =
+            (access.can("execute") && access.can_act_on(&row["assignment"], false)).into();
+        entry["can_release"] = (!row["assignment"].is_null()
+            && access.command("task.release").is_ok()
+            && access.can_act_on(&row["assignment"], true))
+        .into();
         for key in [
             "definition",
             "progress",

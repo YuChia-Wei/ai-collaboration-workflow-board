@@ -57,14 +57,33 @@ impl eframe::App for Blocked {
 }
 
 fn run() -> eframe::Result<ExitCode> {
-    let work = platform::data_dir()
+    let options = platform::launch();
+    let participant = options.as_ref().is_ok_and(|o| o.participant);
+    let work = options
+        .map(|o| o.directory)
         .map_err(|help| Blocked {
             heading: "找不到指定的工作區",
             help,
             directory: None,
         })
-        .and_then(Blocked::open);
+        .and_then(|dir| {
+            if participant
+                && !(dir.join("workflow-rust.lock").is_file()
+                    && dir.join("desktop-rust.sqlite").is_file())
+            {
+                return Err(Blocked {
+                    heading: "尚未建立工作區",
+                    help: "受託操作需要現有的 Rust 工作區。請核對所選資料夾。",
+                    directory: Some(dir),
+                });
+            }
+            Blocked::open(dir)
+        });
     let (viewport, status) = match &work {
+        Ok(_) if participant => (
+            platform::viewport().with_title("Workflow Board · 受託操作"),
+            ExitCode::SUCCESS,
+        ),
         Ok(_) => (platform::viewport(), ExitCode::SUCCESS),
         Err(error) => {
             eprintln!("{}。{}", error.heading, error.help);
@@ -86,6 +105,7 @@ fn run() -> eframe::Result<ExitCode> {
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
             match work {
+                Ok(work) if participant => Ok(Box::new(platform::ParticipantDesktop::new(work))),
                 Ok(work) => Ok(Box::new(Desktop::new(work))),
                 Err(error) => Ok(Box::new(error)),
             }

@@ -1,6 +1,6 @@
 mod execution;
 mod observation;
-use execution::Execution;
+pub(super) use execution::Execution;
 pub(super) use execution::prepare;
 mod selection;
 use super::*;
@@ -107,7 +107,7 @@ impl Flow {
             {
                 let view = review?;
                 self.summary(ui, row);
-                intent = self.execution.show(ui, worker, view, message);
+                intent = self.execution.show(ui, worker, view, message, None);
             }
         }
         if let Some(form) = &mut self.form {

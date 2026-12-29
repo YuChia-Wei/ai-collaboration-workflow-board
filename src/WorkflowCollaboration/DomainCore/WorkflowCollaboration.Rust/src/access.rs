@@ -44,6 +44,9 @@ impl Access {
     pub(crate) fn holds(&self, assignment: &Value) -> bool {
         !assignment.is_null() && assignment["actor"] == self.actor
     }
+    pub(crate) fn can_act_on(&self, assignment: &Value, management_allowed: bool) -> bool {
+        self.holds(assignment) || management_allowed && self.can("manage")
+    }
     pub fn command(&self, name: &str) -> Result<()> {
         self.require("read")?;
         self.require(match name {

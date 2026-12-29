@@ -40,7 +40,7 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
     show_window(ctx, state, worker, 0)
 }
 
-fn announce(ui: &mut Ui, message: &str, error: bool) {
+pub(crate) fn announce(ui: &mut Ui, message: &str, error: bool) {
     use egui::accesskit::{Live, Role};
     let response = ui.colored_label(if error { RED } else { TEAL }, message);
     ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -59,23 +59,23 @@ fn feedback(ui: &mut Ui, state: &Window) {
     }
 }
 
-fn handle_ime(ctx: &Context, state: &mut Window) {
+pub(crate) fn handle_ime(ctx: &Context, composing: &mut bool) {
     ctx.input_mut(|input| {
-        let mut guarded = state.composing;
+        let mut guarded = *composing;
         for event in &input.events {
             match event {
                 egui::Event::Ime(egui::ImeEvent::Preedit(value)) => {
-                    state.composing = !value.is_empty();
-                    guarded |= state.composing;
+                    *composing = !value.is_empty();
+                    guarded |= *composing;
                 }
                 egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
                     guarded = true;
-                    state.composing = false;
+                    *composing = false;
                 }
                 // Leaving an idle field can emit Disabled in the same
                 // frame as Enter on the newly focused control.
-                egui::Event::Ime(egui::ImeEvent::Disabled) => state.composing = false,
-                egui::Event::WindowFocused(false) => state.composing = false,
+                egui::Event::Ime(egui::ImeEvent::Disabled) => *composing = false,
+                egui::Event::WindowFocused(false) => *composing = false,
                 _ => (),
             }
         }
@@ -95,21 +95,24 @@ fn handle_ime(ctx: &Context, state: &mut Window) {
     })
 }
 
+pub(crate) fn contrast_shortcut(ctx: &Context, composing: bool) {
+    if !composing && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::H))
+    {
+        platform::set_contrast(ctx, !platform::high_contrast(ctx));
+    }
+}
+
 pub(crate) fn show_window(
     ctx: &Context,
     state: &mut Window,
     worker: &Worker,
     peers: usize,
 ) -> bool {
-    handle_ime(ctx, state);
+    handle_ime(ctx, &mut state.composing);
     if state.close_approved {
         return false;
     }
-    if !state.composing
-        && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::H))
-    {
-        platform::set_contrast(ctx, !platform::high_contrast(ctx));
-    }
+    contrast_shortcut(ctx, state.composing);
     let close = ctx.input(|i| i.viewport().close_requested());
     let shortcut = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
     if close || shortcut {

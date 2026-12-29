@@ -164,7 +164,9 @@ impl<'a> Command<'a> {
         if expected != revision {
             return Err(Fault::conflict("revision_conflict"));
         }
-        let identity = if desktop {
+        let identity = if desktop && !human && self.kind == "approve" {
+            "local desktop reviewer binding"
+        } else if desktop {
             "local desktop owner"
         } else if human {
             "local gateway owner"

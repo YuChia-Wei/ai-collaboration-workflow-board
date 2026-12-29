@@ -1,3 +1,4 @@
+pub use crate::product::participant::ParticipantDesktop;
 use crate::{
     views,
     windows::{Task, Window, Worker},
@@ -8,19 +9,32 @@ use eframe::egui::{
 };
 use std::{env, path::PathBuf};
 
-pub fn data_dir() -> Result<PathBuf, &'static str> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
-    match args.as_slice() {
+pub struct Launch {
+    pub directory: PathBuf,
+    pub participant: bool,
+}
+
+pub fn launch() -> Result<Launch, &'static str> {
+    parse(&env::args_os().skip(1).collect::<Vec<_>>())
+}
+
+fn parse(args: &[std::ffi::OsString]) -> Result<Launch, &'static str> {
+    let participant = args.first().is_some_and(|s| s == "--participant");
+    let directory = match &args[usize::from(participant)..] {
         [] => directories::BaseDirs::new()
             .map(|base| {
                 base.data_local_dir()
                     .join("WorkflowBoard")
                     .join("RustDesktop")
             })
-            .ok_or("找不到本機資料目錄"),
-        [option, path] if option == "--data-dir" && !path.is_empty() => Ok(path.into()),
-        _ => Err("請使用 --data-dir <工作區目錄>"),
-    }
+            .ok_or("找不到本機資料目錄")?,
+        [option, path] if option == "--data-dir" && !path.is_empty() => path.into(),
+        _ => return Err("請使用 [--participant] [--data-dir <工作區目錄>]"),
+    };
+    Ok(Launch {
+        directory,
+        participant,
+    })
 }
 
 pub fn viewport() -> ViewportBuilder {
@@ -205,6 +219,23 @@ impl eframe::App for Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn delegated_launch_accepts_a_workspace_but_no_subject_role_or_secret() {
+        let args = |s: &str| parse(&s.split_whitespace().map(Into::into).collect::<Vec<_>>());
+        let normal = args("--data-dir my-dir").unwrap();
+        assert!(!normal.participant);
+        let guest = args("--participant --data-dir my-dir").unwrap();
+        assert!(guest.participant);
+        assert_eq!(guest.directory, normal.directory);
+        for option in [
+            "--subject A",
+            "--role approve",
+            "--token example",
+            "--participant",
+        ] {
+            assert!(args(&format!("--participant {option}")).is_err());
+        }
+    }
     #[test]
     fn a_broken_system_face_is_skipped_and_the_fallback_keeps_lower_priority() {
         let dir = tempfile::tempdir().unwrap();

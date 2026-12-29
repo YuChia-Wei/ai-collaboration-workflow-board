@@ -1,6 +1,7 @@
 mod archive;
 mod chooser;
 mod deliveries;
+pub(crate) mod participant;
 mod read;
 mod records;
 mod workflow;
@@ -58,6 +59,9 @@ pub struct Pane {
 
 fn detail(code: &str) -> String {
     match code {
+        "independent_approval_required" => "這份工作有您寫過的文件，需要由其他審閱者核准。".into(),
+        "not_final" => "只能核准當前的定稿版本。".into(),
+        "assignment_actor_mismatch" => "這項任務屬於其他承接者，請先核對最新工作狀態。".into(),
         "task_not_ready" | "no_ready_task" => "至少需要一項有計畫依據、未受阻擋的待辦任務。".into(),
         "incomplete_tasks" => "請先完成任務並結束所有承接。".into(),
         "incomplete_requirements" => "請核對計畫的完成要求，尚有工作未結案。".into(),

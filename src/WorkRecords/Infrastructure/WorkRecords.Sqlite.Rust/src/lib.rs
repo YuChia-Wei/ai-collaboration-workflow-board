@@ -142,6 +142,20 @@ impl Records<'_> {
             ))
         })
     }
+    pub fn document_review(&self, id: &str) -> Result<Value> {
+        self.access.require("approve")?;
+        self.read(|tx, scope| {
+            let w = workflow(tx, scope, id)?.ok_or(Fault::missing("workflow_not_found"))?;
+            if w["id"] != id {
+                return Err(Error::Incomplete);
+            }
+            Ok(work_records::document_review(
+                self.access,
+                w,
+                &events(tx, scope, 0, Some(id))?,
+            )?)
+        })
+    }
     pub fn events(&self, after: i64) -> Result<Vec<Value>> {
         self.read(|tx, scope| events(tx, scope, after, None))
     }
