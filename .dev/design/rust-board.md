@@ -110,14 +110,18 @@ Debian 13、Xvfb、Fcitx 5.1.12、新酷音 5.1.7、libchewing 0.9.1。英文和
 
 兩個視窗程序均完成兩輪開關。兩份報告都保留 X11 連線與 winit 的 calloop ping，三處確定遺失的配置堆疊經過 `libGLX_mesa`。工作區另有 168、192 bytes 顯示為動態載入器 `_dl_map_object_deps` 與 `resize_scopes`。沒有看到無效讀寫。仍有非零診斷，尚未定位全部原因或證明資源完全釋放。這三次使用不同的檢查範圍，不能把差額直接算成每個視窗的耗用。Windows 及 macOS 記憶體診斷未執行。
 
+後續以 42 層堆疊重跑三輪開關，確認上面的 360 bytes 都發生於 X11 初始化，分別經過 XkbCommonX11、Xcursor、Xlib 及 XInput2。檢查發現最早的量測在建立視窗前已啟動 Worker，而正式產品是在 eframe 初始化後才啟動。現保留最初的啟動順序為 `--early-worker`，`--workspace` 採用正式順序。這項修正只改量測程式。
+
+用 `dc80c1b` 產品搭配修正版，在相同 Linux Xvfb、softpipe、Memcheck 3.24.0 下，每種模式 2 輪開關。正式順序與空白對照各有 1,052 bytes 確定遺失，提前啟動組仍為 1,412 bytes。三組間接遺失均為 107,072 bytes，可能遺失 638,545 bytes，皆有兩個額外描述符，皆回 31。共同的三筆配置由 GLX 初始化進入 Mesa。原本的差額隨執行緒啟動順序而變動，沒有證據把它算成每次打開工作區的資料遺失。另在不掛 Memcheck 時三組分別完成 32 輪，結束後工作區均能重開。沒有增加忽略規則。仍須在目標作業系統及實體顯示卡量測。
+
 在安裝匹配的 Valgrind、libc6-dbg 和 Xvfb 的 Linux x86_64 可從 `src` 重跑。旗標將確定遺失、無效存取或描述符錯誤回報為非零。請分別保存退出碼。
 
 ```bash
 cargo build --release --locked -p board-desktop --example viewport_lifetime
-opts="--track-fds=yes --error-exitcode=31 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite"
+opts="--num-callers=42 --track-fds=yes --error-exitcode=31 --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite"
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="valgrind $opts" cargo test --locked -p desktop-tests --no-default-features --test lifetime -- --test-threads=1
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe
-for mode in control workspace; do
+for mode in control workspace early-worker; do
   xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' valgrind $opts target/release/examples/viewport_lifetime "--$mode" 2
   echo "$mode status=$?"
 done

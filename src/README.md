@@ -184,7 +184,7 @@ cargo run --locked --release -p board-desktop --example window_check
 cargo run --locked --release -p board-desktop --example registry_check
 ```
 
-另以 `cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32` 連續開關副視窗，退出事件迴圈後測試重開工作區。改用 `--control 32` 只開相同圖形環境的空白視窗。參閱[原生資源檢查與非零結果](../.dev/design/rust-board.md#dt-06-資源診斷)。
+另以 `cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32` 連續開關副視窗，退出事件迴圈後測試重開工作區。改用 `--control 32` 只開相同圖形環境的空白視窗。`--early-worker 32` 保留早期測試在視窗初始化前啟動工作執行緒的順序。參閱[原生資源檢查與非零結果](../.dev/design/rust-board.md#dt-06-資源診斷)。
 
 Linux 可另用 Node 24、Xvfb、xauth、xdotool、dbus-run-session、busctl、at-spi2-core 與繁中字型，透過獨立顯示器與工作階段檢查原生無障礙介面。第二行另需 Fcitx 5、新酷音（Debian 的 `fcitx5`、`fcitx5-chewing`）及 XIM 模組。兩項都使用新建的暫存工作區。
 

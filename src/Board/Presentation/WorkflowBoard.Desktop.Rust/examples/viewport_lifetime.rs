@@ -1,5 +1,6 @@
 //! DT-06 diagnostic. Compare the same native open/close sequence with and
 //! without loading the workspace, keeping the renderer and fonts unchanged.
+//! --early-worker reproduces the original diagnostic’s earlier thread start.
 use board_desktop::{
     platform, views,
     windows::{Task, Window, Worker},
@@ -90,22 +91,21 @@ impl eframe::App for Life {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let [mode, n] = args.as_slice() else {
-        return Err("expected --control or --workspace and a positive cycle count".into());
+        return Err(
+            "expected --control, --workspace or --early-worker and a positive cycle count".into(),
+        );
     };
     let cycles = n.parse::<usize>()?;
     if cycles == 0 {
         return Err("expected a positive cycle count".into());
     }
     let dir = tempfile::tempdir()?;
-    let worker = match mode.as_str() {
-        "--control" => None,
-        "--workspace" => Some(Worker::start(Workspace::open(dir.path())?)),
-        _ => return Err("expected --control or --workspace".into()),
+    let (workspace, early_worker) = match mode.as_str() {
+        "--control" => (None, None),
+        "--workspace" => (Some(Workspace::open(dir.path())?), None),
+        "--early-worker" => (None, Some(Worker::start(Workspace::open(dir.path())?))),
+        _ => return Err("expected --control, --workspace or --early-worker".into()),
     };
-    let mut main = Window::default();
-    if let Some(worker) = &worker {
-        main.send(worker, Task::Refresh);
-    }
     let completed = Arc::new(AtomicUsize::new(0));
     let count = completed.clone();
     eframe::run_native(
@@ -116,6 +116,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         Box::new(move |cc| {
             platform::style(&cc.egui_ctx);
+            // Match the entry point. Open the database before creating a window,
+            // but only start the worker after the graphics backend is ready.
+            let worker = early_worker.or_else(|| workspace.map(Worker::start));
+            let mut main = Window::default();
+            if let Some(worker) = &worker {
+                main.send(worker, Task::Refresh);
+            }
             Ok(Box::new(Life {
                 worker,
                 main,
@@ -128,7 +135,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
     )?;
     assert_eq!(completed.load(Ordering::SeqCst), cycles);
-    if mode == "--workspace" {
+    if mode != "--control" {
         let reopened = Workspace::open(dir.path())?;
         assert!(reopened.pending()?.is_empty());
         assert!(reopened.products()?.is_empty());
