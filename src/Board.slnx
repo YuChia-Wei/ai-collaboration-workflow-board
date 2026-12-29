@@ -126,6 +126,7 @@
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/handoff-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-upgrade.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/quota-linux.mjs" />
     <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs" />

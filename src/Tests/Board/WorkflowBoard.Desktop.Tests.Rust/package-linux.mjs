@@ -10,21 +10,24 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { xdo, until, visible, thenStandalone } from "./x11-linux.mjs";
+import { exerciseUpgrade } from "./package-upgrade.mjs";
 import { offlineX11 } from "../../../Tooling/Architecture/isolation-linux.mjs";
 
-const { positionals: [zip, worker, ...extra], values: { offline } } = parseArgs({
-  allowPositionals: true, options: { offline: { type: "boolean" } }
+const { positionals: [zip, worker, ...extra], values: { offline, "upgrade-from": previous } } = parseArgs({
+  allowPositionals: true, options: { offline: { type: "boolean" }, "upgrade-from": { type: "string" } }
 });
 if (process.platform !== "linux" || !zip || extra.length || (offline && process.arch !== "x64")) {
-  throw new Error("Usage: node package-linux.mjs <local Rust desktop ZIP> [--offline (Debian x64)]");
+  throw new Error("Usage: node package-linux.mjs <local Rust desktop ZIP> [--offline (Debian x64)] [--upgrade-from <earlier ZIP>]");
 }
 if (!worker) {
   execFileSync("xvfb-run", ["-a", "-s", "-screen 0 1440x960x24 -nolisten tcp",
-    process.execPath, import.meta.filename, resolve(zip), "xvfb", ...(offline ? ["--offline"] : [])], { stdio: "inherit", timeout: 75000 });
+    process.execPath, import.meta.filename, resolve(zip), "xvfb", ...(offline ? ["--offline"] : []),
+    ...(previous ? ["--upgrade-from", resolve(previous)] : [])], { stdio: "inherit", timeout: previous ? 150000 : 75000 });
 } else {
   assert.equal(worker, "xvfb");
   assert.match(process.env.XAUTHORITY, /xvfb-run\./, "keyboard driver requires an isolated Xvfb display");
   await journey();
+  if (previous) await journey(previous);
 }
 
 function thenStored(path, count) {
@@ -42,7 +45,7 @@ function thenStored(path, count) {
   } finally { db.close(); }
 }
 
-async function journey() {
+async function journey(older) {
   const home = mkdtempSync(join(tmpdir(), "board-desktop-zip-"));
   const empty = join(home, "empty-path");
   const data = join(home, "data");
@@ -51,24 +54,28 @@ async function journey() {
   try {
     mkdirSync(empty);
     const root = join(home, "package");
-    execFileSync("unzip", ["-q", zip, "-d", root]);
-    const [name] = readdirSync(root);
-    assert.match(name, /^WorkflowBoard-Rust-(x86_64|aarch64)-unknown-linux-gnu$/);
-    const binary = join(root, name, "board-desktop");
+    function install(archive) {
+      execFileSync("unzip", ["-q", archive, "-d", root]);
+      const names = readdirSync(root);
+      assert.equal(names.length, 1);
+      assert.match(names[0], /^WorkflowBoard-Rust-(x86_64|aarch64)-unknown-linux-gnu$/);
+      return join(root, names[0], "board-desktop");
+    }
+    const binary = install(older ?? zip);
     if (offline) mkdirSync(data);
-    const launch = async () => {
+    const launch = async (storage = data) => {
       // Each offline launch is PID 1 in a fresh namespace. The X server is
       // shared by the scenario, so search only for newly visible windows.
       const previous = offline ? new Set(visible(1)) : new Set();
       const [command, ...args] = offline ? offlineX11(binary, [
-        "--bind", data, "/data", "--setenv", "XDG_DATA_HOME", "/data",
+        "--bind", storage, "/data", "--setenv", "XDG_DATA_HOME", "/data",
         "--as-pid-1", "--info-fd", "3",
       ]) : [binary];
       const child = offline
         ? spawn(command, args, { cwd: home, stdio: ["ignore", "ignore", "inherit", "pipe"] })
         : spawn(command, args, { cwd: home, stdio: ["ignore", "ignore", "inherit"], env: {
           DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, HOME: home,
-          PATH: empty, LANG: "C.UTF-8", XDG_DATA_HOME: data, XDG_RUNTIME_DIR: home, LIBGL_ALWAYS_SOFTWARE: "1",
+          PATH: empty, LANG: "C.UTF-8", XDG_DATA_HOME: storage, XDG_RUNTIME_DIR: home, LIBGL_ALWAYS_SOFTWARE: "1",
         } });
       children.add(child);
       const end = once(child, "exit");
@@ -94,6 +101,11 @@ async function journey() {
       await until("application exit", () => child.exitCode !== null);
       assert.deepEqual(await end, [failed ? 1 : 0, null]);
       children.delete(child);
+    }
+    if (older) {
+      await exerciseUpgrade({ home, data, path, offline, launch, close, install,
+        previous: older, current: zip });
+      return;
     }
     let original;
     for (let count = 1; count <= 2; count++) {

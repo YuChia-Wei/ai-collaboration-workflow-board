@@ -111,7 +111,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-07 | [雙來源驗收](#dt-07-雙來源驗收)使用 SI 原始資料，另在 UI 重現競爭後重新選取。 | Linux X11、Wayland 另有兩個程序先後開窗查回及解除的驗證。 |
 | DT-08 | 使用[共用交接資料](../../src/Tests/Conformance/WorkflowCollaboration/handoff.json)核對兩個 API 的 MCP 以及[桌面重啟讀回](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/authorship.rs)。A 的進度時間與 E1 不會轉到 B 名下，B 的成果與判定獨立保留。原生 UI 顯示兩位作者，不提供代報。 | A、B 在 MCP 各有測試憑證。桌面另有[受託模式](../guides/desktop-participants.md)，管理者分發不同身分，需輪流開啟。未提供 OS 帳號間的隔離或可信電子簽章。 |
 | DT-09 | [四方向交換](#dt-09-單一-namespace-交換)，另驗原生審閱結果交給兩個 API、GUI 匯出、預檢、取消、還原及附件另存。 | 驗證範圍為單一 namespace。 |
-| DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | Linux 另驗[限額檔案系統](#dt-10-限額檔案系統)。未驗簽章安裝器、更新、解除安裝及實體磁碟故障。 |
+| DT-10 | [升版與離線備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)從第二版桌面格式復原未確認意圖及回條。另驗使用中、路徑連結、遺失、截斷、空間不足、遷移中斷、降版及 [.NET 測試檔與日誌](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)原樣保留。 | Linux 另驗[限額檔案系統](#dt-10-限額檔案系統)及 [ZIP 更新與移除](#dt-10-linux-安裝升級與移除)。未驗簽章安裝器、Windows 與 macOS 更新及移除、實體磁碟故障。 |
 | DT-11 | [共用 UI 情境](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)另由 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 開七次原生視窗，包含快速建立工作流、跨產品總覽及狀態分組。Bug 移入與移出後重開比對另六張卡和整份行事曆，另從空產品核對[整批排程](#dt-11-排程預覽與改排)。驗收站失敗後重試及讀回，正式站僅有成功嘗試，分別回查部署。部分觀察縮減後核對[兩個同名同號議題](#dt-11-不同儲存庫的同號議題)，移除來源目錄後取回 v1 的完整 CRLF 位元組。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check`、`registry_check`、`selection_window` 與 `usage_check` 建立。後三項以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
@@ -368,3 +368,21 @@ HTTP 和 MCP 清單仍以頁長及上一頁的末筆 ID 對應隨機游標。首
 [產品清單](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/views/products.rs)顯示可視範圍及上下各一屏，保留鍵盤移動時下一筆的節點。可用 Home、End 和 Page Up、Page Down 導覽。另以 125 個產品在 760 × 510 點驗證連續向下 27 次、首尾、搜尋換行與 160 字長名稱，最後回到搜尋欄。
 
 排程及工作流選取共用分頁控制項，每頁各 10 項。選取使用原生識別、倉庫及議題識別、版本標記。每份讀取內的頁面位置只用於顯示，確認前仍列出所有勾選，達 30 項先取消才可另選。解除時列出的仍是工作流上保存的版本。[分頁與搜尋](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/choices.rs)先重現缺少換頁動作。後續驗證跨四頁選取後重開，取消表單沒有業務操作，從排程搜尋並查看另一張卡不改待辦或行事曆修訂。Linux Release 桌面 95 項與 Clippy 通過。另有[排版量測](rust-performance.md#大量產品與表單的排版診斷)。
+
+## DT-10 Linux 安裝升級與移除
+
+從 `src` 執行。只使用自己從相同平台建置、可信的兩份 ZIP。兩個輸出目錄都要是新位置。若沒有本分支的歷史提交，可指定使用舊版資料結構且有本機意圖表及相同登錄格式的已審查版本。
+
+```bash
+set -eo pipefail
+old=af9b9e7b1344953993e3ce8fba5e639dff8b18fc
+scratch=$(mktemp -d)
+git -C .. archive "$old" src LICENSE | tar -x -C "$scratch"
+(cd "$scratch/src" && node Tooling/Desktop/rust-package.mjs --output "$scratch/earlier")
+node Tooling/Desktop/rust-package.mjs --output "$scratch/newer"
+node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs "$scratch"/newer/*.zip --upgrade-from "$scratch"/earlier/*.zip --offline
+```
+
+[隔離啟動器](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs)仍執行原本的兩個同名產品和排他驗收。[更新案例](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-upgrade.mjs)另開暫存 HOME，用舊版 UI 建立產品。在測試庫攔下清除意圖的交易，待出現核對畫面後終止舊程序，移除測試觸發器才離線複製整個資料目錄。先移除舊程式檔案，解壓新版到原處並由預設位置重開。比對各資料表的列、帳號綁定、檔案權限、原意圖和回條。按 Tab、Enter 核對時只清除該筆意圖。換回舊安裝檔會以退出碼 1 拒絕開啟，資料檔和鎖檔的 SHA-256 均不改變。把舊備份復原到另一個空白目錄，可在原版核對同一操作。最後重裝新版再移除程式，使用者資料和備份都留在程式目錄之外，測試結束才由啟動器清理。
+
+Debian x86_64 以 `af9b9e7`（桌面 11）與 `8d63a0b`（桌面 12）驗證 30 張表，普通 Xvfb、隔離網路和程序的 Xvfb 各通過一次。兩個 ZIP 分別 12,103,570 和 12,363,722 bytes。另一次以開發中留存的桌面 10 測試包重跑兩種環境也通過。這裡的移除指刪除解壓出的程式目錄。沒有安裝系統套件，未驗 Windows 安裝程式、macOS 簽章或系統自動更新。
