@@ -82,7 +82,7 @@ pub struct Schedule {
     #[serde(default)]
     pub save_as_default: bool,
     #[serde(default)]
-    pub following: Vec<Following>,
+    pub following: Vec<Option<Following>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -125,10 +125,14 @@ impl Calendar {
         if c.following.len() > 51 {
             return Err(Invalid("一次最多建立 52 期 Sprint。"));
         }
-        let entries = std::iter::once((c.sprint_id, &c.name))
-            .chain(c.following.iter().map(|s| (s.sprint_id, &s.name)));
+        let entries = std::iter::once(Some((c.sprint_id, &c.name))).chain(
+            c.following
+                .iter()
+                .map(|row| row.as_ref().map(|s| (s.sprint_id, &s.name))),
+        );
         let mut start_date = c.start_date;
-        for (index, (id, name)) in entries.enumerate() {
+        for (index, entry) in entries.enumerate() {
+            let (id, name) = entry.ok_or(Invalid("後續 Sprint 需要識別碼與名稱。"))?;
             if index > 0 {
                 start_date = self.sprints.last().unwrap().next()?
             }

@@ -1,4 +1,4 @@
-use super::{Calendar, Flow, Reschedule, Schedule, Settings, State};
+use super::{Calendar, Flow, FlowInput, Reschedule, Schedule, Settings, State};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -144,7 +144,7 @@ pub enum Change {
     RescheduleSprint(Reschedule),
     ConfigureFlow {
         kind: String,
-        flow: Flow,
+        flow: FlowInput,
     },
     Transition {
         item_id: Uuid,
@@ -477,8 +477,7 @@ impl Plan {
                 if !b.flows.contains_key(kind) {
                     return Err(Invalid("請指定有效的工作類型與流程。"));
                 }
-                flow.validate(kind, &b.items)?;
-                b.flows.insert(kind.clone(), flow.clone());
+                b.flows.insert(kind.clone(), flow.build(kind, &b.items)?);
             }
         }
         Ok(self)

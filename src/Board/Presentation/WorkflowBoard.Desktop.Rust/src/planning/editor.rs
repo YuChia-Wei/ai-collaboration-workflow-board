@@ -297,9 +297,11 @@ impl Form {
                         following: following
                             .split([',', '，'])
                             .filter(|s| !s.trim().is_empty())
-                            .map(|name| Following {
-                                sprint_id: Uuid::new_v4(),
-                                name: name.trim().into(),
+                            .map(|name| {
+                                Some(Following {
+                                    sprint_id: Uuid::new_v4(),
+                                    name: name.trim().into(),
+                                })
                             })
                             .collect(),
                     }),

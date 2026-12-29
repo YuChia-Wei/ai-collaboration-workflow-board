@@ -121,13 +121,74 @@ impl Flow {
         }
     }
 
-    pub fn validate(&self, kind: &str, items: &[Item]) -> Decision<()> {
+    fn validate_graph(&self, kind: &str, items: &[Item]) -> Decision<()> {
+        if !self.connected(false) || !self.connected(true) {
+            return Err(Fault::Invalid(
+                "每個階段都必須能從初始階段抵達並可走到結束階段。",
+            ));
+        }
+        for state in &self.states {
+            if state.category == "closed"
+                && !self
+                    .targets(&state.id)
+                    .any(|edge| self.state(&edge.to).is_ok_and(|s| s.category == "open"))
+            {
+                return Err(Fault::Invalid(
+                    "每個結束階段都需要直接重開至 open 階段的轉換。",
+                ));
+            }
+        }
+        if items.iter().any(|i| {
+            i.kind == kind
+                && !self
+                    .state(&i.state_id)
+                    .is_ok_and(|s| s.category == i.status)
+        }) {
+            return Err(Fault::Conflict("使用中的階段必須保留原識別碼及分類。"));
+        }
+        Ok(())
+    }
+}
+
+/// A missing row is a business decision and belongs in the original operation.
+/// Only complete, validated states and transitions can reach the backlog.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FlowInput {
+    pub initial: String,
+    pub states: Vec<Option<State>>,
+    pub transitions: Vec<Option<Edge>>,
+}
+
+impl From<Flow> for FlowInput {
+    fn from(flow: Flow) -> Self {
+        Self {
+            initial: flow.initial,
+            states: flow.states.into_iter().map(Some).collect(),
+            transitions: flow.transitions.into_iter().map(Some).collect(),
+        }
+    }
+}
+
+impl FlowInput {
+    pub fn build(&self, kind: &str, items: &[Item]) -> Decision<Flow> {
         use Fault::Invalid;
         if !(2..=32).contains(&self.states.len()) || self.transitions.len() > 256 {
             return Err(Invalid("流程需要 2–32 個階段及至多 256 個轉換。"));
         }
+        let bad_state = Invalid("流程階段的識別碼、顯示名稱或分類無效。");
+        let mut flow = Flow {
+            initial: self.initial.clone(),
+            states: self
+                .states
+                .iter()
+                .cloned()
+                .collect::<Option<Vec<_>>>()
+                .ok_or(bad_state)?,
+            transitions: Vec::with_capacity(self.transitions.len()),
+        };
         let mut ids = HashSet::new();
-        for state in &self.states {
+        for state in &flow.states {
             let id = state.id.as_str();
             if id.len() > 64
                 || !id.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
@@ -140,57 +201,41 @@ impl Flow {
                 || state.label.encode_utf16().count() > 100
                 || !matches!(state.category.as_str(), "open" | "closed")
             {
-                return Err(Invalid("流程階段的識別碼、顯示名稱或分類無效。"));
+                return Err(bad_state);
             }
         }
-        if !self
+        if !flow
             .states
             .iter()
             .any(|s| s.id == self.initial && s.category == "open")
-            || !self.states.iter().any(|s| s.category == "closed")
+            || !flow.states.iter().any(|s| s.category == "closed")
         {
             return Err(Invalid(
                 "初始階段須為 open，且流程至少需要一個 closed 階段。",
             ));
         }
         let mut seen = HashSet::new();
-        for e in &self.transitions {
+        let bad_edge = Invalid("流程包含無效或重複的轉換。");
+        for entry in &self.transitions {
+            let e = entry.as_ref().ok_or(bad_edge)?;
             if e.from == e.to
                 || !seen.insert((&e.from, &e.to))
                 || !ids.contains(e.from.as_str())
                 || !ids.contains(e.to.as_str())
             {
-                return Err(Invalid("流程包含無效或重複的轉換。"));
+                return Err(bad_edge);
             }
             if e.mode != "normal"
                 && !(kind == "Bug"
                     && e.mode == "bug_resolution"
-                    && self.state(&e.from)?.category == "open"
-                    && self.state(&e.to)?.category == "closed")
+                    && flow.state(&e.from)?.category == "open"
+                    && flow.state(&e.to)?.category == "closed")
             {
                 return Err(Invalid("此轉換的處置方式無效。"));
             }
+            flow.transitions.push(e.clone());
         }
-        if !self.connected(false) || !self.connected(true) {
-            return Err(Invalid("每個階段都必須能從初始階段抵達並可走到結束階段。"));
-        }
-        for state in &self.states {
-            if state.category == "closed"
-                && !self
-                    .targets(&state.id)
-                    .any(|edge| self.state(&edge.to).is_ok_and(|s| s.category == "open"))
-            {
-                return Err(Invalid("每個結束階段都需要直接重開至 open 階段的轉換。"));
-            }
-        }
-        if items.iter().any(|i| {
-            i.kind == kind
-                && !self
-                    .state(&i.state_id)
-                    .is_ok_and(|s| s.category == i.status)
-        }) {
-            return Err(Fault::Conflict("使用中的階段必須保留原識別碼及分類。"));
-        }
-        Ok(())
+        flow.validate_graph(kind, items)?;
+        Ok(flow)
     }
 }

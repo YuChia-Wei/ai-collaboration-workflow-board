@@ -121,5 +121,21 @@ export async function operationShapes(send) {
   }
   const [route, observation] = catalog(pbi);
   await exercise(route, JSON.stringify(observation).replace('"number":1', '"number":-0'), "observed number -0");
+  const configure = changes => backlog("configureFlow", { kind: "Epic", flow: { ...flow, ...changes } });
+  // Null entries are distinct from a null list. Check validation order, including
+  // a partially scheduled batch and a bad transition before the absent one.
+  for (const [endpoint, body] of [
+    backlog("createSprint", { ...sprint, following: [null] }),
+    backlog("createSprint", { ...sprint, following: [{ sprintId: randomUUID(), name: "下一期" }, null] }),
+    backlog("createSprint", { ...sprint, name: "", following: [null] }),
+    backlog("createSprint", { ...sprint, following: null }),
+    configure({ states: [null] }),
+    configure({ states: [states[0], null] }),
+    configure({ states: null }),
+    configure({ transitions: null }),
+    configure({ transitions: [null] }),
+    configure({ transitions: [{ ...transitions[0], mode: "wrong" }, null] }),
+    configure({ initial: "done", transitions: [null] }),
+  ]) await exercise(endpoint, body, body.type + " null row " + cases);
   return cases;
 }

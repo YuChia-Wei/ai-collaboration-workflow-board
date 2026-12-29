@@ -129,3 +129,40 @@ fn invalid_following_sprint_leaves_defaults_and_all_periods_intact() {
     assert_eq!(result.status, 409);
     then_replay(&b, &batch, &result, &Plan::default());
 }
+
+#[test]
+fn rejected_batch_preserves_the_missing_row_across_reopen_and_other_writes() {
+    use board_composition::product_registry::Error;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let board = Board::web(&path).unwrap();
+    let product = given_product(&board);
+    let mut request = json!({
+        "sprintId":Uuid::new_v4(), "name":"一", "startDate":"2027-01-04",
+        "following":[{"sprintId":Uuid::new_v4(),"name":"二"}, null]
+    });
+    let batch = operation(product, 0, "createSprint", request.clone());
+    let denied = board.plan(&batch).unwrap();
+    assert_eq!(denied.status, 400);
+    assert_eq!(
+        denied.error.as_deref(),
+        Some("後續 Sprint 需要識別碼與名稱。")
+    );
+    assert_eq!(board.backlog().get(product).unwrap(), Plan::default());
+    request["following"].as_array_mut().unwrap().pop();
+    let shorter = operation(product, 0, "createSprint", request);
+    assert!(board.plan(&shorter).unwrap().accepted);
+    let plan = board.backlog().get(product).unwrap();
+    assert_eq!(plan.calendar.sprints.len(), 2);
+    drop(board);
+
+    let reopened = Board::web(&path).unwrap();
+    assert!(matches!(
+        reopened.plan(&Operation {
+            operation_id: batch.operation_id,
+            ..shorter
+        }),
+        Err(Error::PayloadConflict)
+    ));
+    then_replay(&reopened, &batch, &denied, &plan);
+}

@@ -1,6 +1,6 @@
 use super::editor::text;
 use crate::views::{RED, primary, tag};
-use board_composition::product_backlog::{Change, Edge, Fault, Flow, Plan, State};
+use board_composition::product_backlog::{Change, Edge, Fault, Flow, FlowInput, Plan, State};
 use eframe::egui::{Button, Ui};
 
 pub(super) struct Editor {
@@ -121,7 +121,8 @@ impl Editor {
                 }
             });
         }
-        let valid = self.flow.validate(&self.kind, &plan.backlog.items);
+        let proposal = FlowInput::from(self.flow.clone());
+        let valid = proposal.build(&self.kind, &plan.backlog.items);
         if let Err(Fault::Invalid(error) | Fault::Missing(error) | Fault::Conflict(error)) = valid {
             ui.colored_label(RED, error);
         }
@@ -135,7 +136,7 @@ impl Editor {
             .clicked()
             .then(|| Change::ConfigureFlow {
                 kind: self.kind.clone(),
-                flow: self.flow.clone(),
+                flow: proposal,
             })
     }
 }
