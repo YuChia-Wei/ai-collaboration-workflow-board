@@ -124,6 +124,8 @@
     <File Path="Tests/Performance/managed.mjs" />
     <File Path="Tests/Performance/measurements.mjs" />
     <File Path="Tests/Performance/measurements.test.mjs" />
+    <File Path="Tests/Performance/pairs.mjs" />
+    <File Path="Tests/Performance/pairs.test.mjs" />
     <File Path="Tests/Performance/process.mjs" />
     <File Path="Tests/Performance/run.mjs" />
     <File Path="Tests/Performance/workloads.mjs" />

@@ -43,7 +43,7 @@ jobs:
           rustc -vV
           cargo fmt --all -- --check
           node Tooling/Architecture/rust.mjs
-          node --test Tooling/Architecture/footprint.test.mjs Tooling/Architecture/rust.test.mjs Tooling/Local/run.test.mjs Tooling/Desktop/rust-package.test.mjs Tooling/Desktop/zip.test.mjs
+          node --test Tests/Performance/pairs.test.mjs Tooling/Architecture/footprint.test.mjs Tooling/Architecture/rust.test.mjs Tooling/Local/run.test.mjs Tooling/Desktop/rust-package.test.mjs Tooling/Desktop/zip.test.mjs
       - name: Test without desktop GUI or .NET setup
         run: |
           cargo test --workspace --no-default-features --locked
