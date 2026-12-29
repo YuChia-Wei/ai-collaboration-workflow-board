@@ -14,6 +14,8 @@ pub enum Space {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Refused(#[from] board_operations::Fault),
     #[error("{0}")]
     Invalid(&'static str),
     #[error("{0}")]

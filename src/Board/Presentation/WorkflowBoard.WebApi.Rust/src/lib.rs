@@ -62,10 +62,30 @@ impl IntoResponse for Failure {
         (self.0, Json(self.1)).into_response()
     }
 }
+impl From<board_wire::Fault> for Failure {
+    fn from(fault: board_wire::Fault) -> Self {
+        let status = category_status(fault.category);
+        Self(status, json!(fault))
+    }
+}
+
+fn category_status(category: &str) -> StatusCode {
+    match category {
+        "invalid" => StatusCode::UNPROCESSABLE_ENTITY,
+        "unauthenticated" => StatusCode::UNAUTHORIZED,
+        "forbidden" => StatusCode::FORBIDDEN,
+        "not_found" => StatusCode::NOT_FOUND,
+        "conflict" => StatusCode::CONFLICT,
+        "limit_exceeded" => StatusCode::PAYLOAD_TOO_LARGE,
+        "unsupported" => StatusCode::NOT_IMPLEMENTED,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
 impl From<board_composition::OpenError> for Failure {
     fn from(error: board_composition::OpenError) -> Self {
         use board_composition::OpenError::*;
         match error {
+            Refused(fault) => Self::from(fault),
             Invalid(msg) => Self::message(StatusCode::BAD_REQUEST, msg),
             Missing(msg) => Self::message(StatusCode::NOT_FOUND, msg),
             Conflict(msg) => Self::message(StatusCode::CONFLICT, msg),

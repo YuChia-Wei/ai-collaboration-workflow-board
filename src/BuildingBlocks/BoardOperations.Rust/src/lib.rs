@@ -1,5 +1,7 @@
 //! Small value types for the product-scoped snake_case operation contracts.
+mod fault;
 use chrono::{DateTime, Datelike, SecondsFormat};
+pub use fault::Fault;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

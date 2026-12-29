@@ -5,6 +5,7 @@ members = [
     "Board/Presentation/WorkflowBoard.Desktop.Rust",
     "Board/Presentation/WorkflowBoard.WebApi.Rust",
     "BuildingBlocks/BoardOperations.Rust",
+    "BuildingBlocks/BoardWire.Rust",
     "BuildingBlocks/SqliteSupport.Rust",
     "Delivery/DomainCore/Delivery.Rust",
     "Delivery/Infrastructure/Delivery.Sqlite.Rust",
@@ -21,6 +22,9 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+board-wire = { path = "BuildingBlocks/BoardWire.Rust" }
+sha2 = "0.10"
+jsonschema = { version = "0.37", default-features = false }
 delivery = { path = "Delivery/DomainCore/Delivery.Rust" }
 delivery-sqlite = { path = "Delivery/Infrastructure/Delivery.Sqlite.Rust" }
 

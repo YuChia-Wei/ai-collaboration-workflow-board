@@ -10,7 +10,7 @@ use board_composition::{
     delivery::{Change, Delivery, ItemDelivery, Milestones},
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use uuid::Uuid;
 
 pub(super) fn routes() -> Router<App> {
@@ -76,7 +76,7 @@ async fn receipt(
 struct Request {
     expected_revision: i32,
     command: String,
-    payload: Value,
+    payload: board_wire::Strict,
 }
 
 async fn execute(
@@ -86,16 +86,15 @@ async fn execute(
 ) -> ApiResult<(StatusCode, Json<Receipt>)> {
     let invalid = || Failure::message(StatusCode::BAD_REQUEST, "invalid_delivery_command");
     let Json(input) = body.map_err(|_| invalid())?;
-    let change: Change = serde_json::from_value(
-        json!({"command":input.command,"payload":input.payload}),
-    )
-    .map_err(|e| {
-        if e.to_string().starts_with("unknown variant") {
-            Failure::message(StatusCode::BAD_REQUEST, "unsupported_delivery_command")
-        } else {
-            invalid()
-        }
-    })?;
+    let change: Change =
+        serde_json::from_value(json!({"command":input.command,"payload":input.payload.0}))
+            .map_err(|e| {
+                if e.to_string().starts_with("unknown variant") {
+                    Failure::message(StatusCode::BAD_REQUEST, "unsupported_delivery_command")
+                } else {
+                    invalid()
+                }
+            })?;
     blocking(move || {
         let receipt = app.board.deliver(&Operation {
             product_id,

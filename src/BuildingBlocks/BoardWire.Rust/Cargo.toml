@@ -1,0 +1,13 @@
+[package]
+name = "board-wire"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+board-operations.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+jsonschema.workspace = true
