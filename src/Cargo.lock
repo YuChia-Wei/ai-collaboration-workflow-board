@@ -1012,10 +1012,12 @@ dependencies = [
  "board-composition",
  "board-desktop",
  "eframe",
+ "libc",
  "rusqlite",
  "serde_json",
  "stats_alloc",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

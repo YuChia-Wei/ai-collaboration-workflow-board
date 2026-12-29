@@ -136,7 +136,7 @@ test("keeps per-runtime allocation means, native peaks and unobserved counters d
   assert.equal(reference.measurements.replay.sqlitePeakBlocks, undefined);
   assert.equal(reference.checkpoints.at(-1).handles, null);
   assert.deepEqual(desktop.checkpoints.at(-1), { reads: 2000, liveRustBytes: 1010, liveRustBlocks: 8,
-    sqliteBytes: 0, sqliteBlocks: 0, fileDescriptors: 5, workingSetBytes: 2048, processPeakBytes: 4096 });
+    sqliteBytes: 0, sqliteBlocks: 0, fileDescriptors: 5, handles: null, workingSetBytes: 2048, processPeakBytes: 4096 });
 });
 
 test("refuses partial, inconsistent or uncalibrated allocation reports", () => {
@@ -158,5 +158,40 @@ test("refuses partial, inconsistent or uncalibrated allocation reports", () => {
     const runs = [allocationRun(1, "reference", 100), allocationRun(1, "desktop", 300)];
     mutate(...runs.map(r => r.report.result));
     assert.throws(() => summarizePairs({ mode: "allocations", runs }), String(mutate));
+  }
+});
+
+test("a platform that reports no peak never contributes an invented zero", () => {
+  const a = run(1, "reference", 7);
+  const b = run(1, "desktop", 4);
+  const summarize = () => summarizePairs({ mode: "window", runs: [a, b] });
+  a.report.result.interaction.after.processPeakBytes = null;
+  assert.equal(summarize().reference.peakMiB, null);
+  assert.equal(summarize().desktop.peakMiB, 2);
+  a.report.result.interaction.after.processPeakBytes = 0;
+  assert.throws(summarize);
+  delete a.report.result.interaction.after.processPeakBytes;
+  assert.throws(summarize);
+  a.report.result.interaction.after.processPeakBytes = null;
+  b.report.result.interaction.initial.workingSetBytes = 0;
+  assert.throws(summarize);
+});
+
+test("preserves Windows handles and Darwin process memory with no Linux file descriptors", () => {
+  for (const platform of ["windows", "macos"]) {
+    const a = allocationRun(1, "reference", 700);
+    const b = allocationRun(1, "desktop", 400);
+    b.report.platform = platform;
+    for (const point of b.report.result.retention) {
+      point.fileDescriptors = null;
+      point.handles = platform === "windows" ? 71 : null;
+    }
+    const summarize = () => summarizePairs({ mode: "allocations", runs: [a, b] });
+    const { desktop } = summarize();
+    assert.equal(desktop.checkpoints[0].handles, platform === "windows" ? 71 : null);
+    assert.equal(desktop.checkpoints[0].fileDescriptors, null);
+    assert.equal(desktop.checkpoints[0].workingSetBytes, 2048);
+    b.report.result.retention[9].handles = 0;
+    assert.throws(summarize);
   }
 });

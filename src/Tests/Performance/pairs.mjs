@@ -12,7 +12,18 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-const mib = bytes => bytes / (1024 * 1024);
+function mib(bytes) {
+  assert.ok(positive(bytes), "Missing or invalid process memory reading");
+  return bytes / (1024 * 1024);
+}
+
+// Some systems have no peak counter. Do not feed null to arithmetic
+// or compute a median using only the rounds that happened to have it.
+function peakMiB(runs, select) {
+  const peaks = runs.map(select);
+  assert.ok(peaks.every(n => n === null || positive(n)), "Invalid process peak");
+  return peaks.includes(null) ? null : summarize(peaks, mib);
+}
 const summarize = (runs, select) => Number(median(runs.map(select)).toFixed(2));
 
 function times(runs, select) {
@@ -117,13 +128,15 @@ export function verifyAllocations(report, rust) {
       assert.ok(natural(point.sqliteBytes) && natural(point.sqliteBlocks));
       if (report.platform === "linux") assert.ok(positive(point.fileDescriptors));
       else assert.equal(point.fileDescriptors, null);
+      if (report.platform === "windows") assert.ok(point.handles === null || positive(point.handles));
+      else assert.ok(point.handles === undefined || point.handles === null);
     } else {
       assert.ok(positive(point.liveManagedBytes));
       assert.ok(point.handles === null || positive(point.handles));
     }
-    if (!rust || report.platform === "linux") {
+    if (!rust || ["linux", "windows", "macos"].includes(report.platform)) {
       assert.ok(positive(point.workingSetBytes));
-      if (rust) assert.ok(positive(point.processPeakBytes));
+      if (rust && report.platform === "linux") assert.ok(positive(point.processPeakBytes));
       else assert.ok(point.processPeakBytes === null || positive(point.processPeakBytes));
     } else {
       assert.equal(point.workingSetBytes, null);
@@ -162,7 +175,7 @@ function allocationReport(runs) {
     const all = reports.map(r => r.retention[i]);
     const point = { reads: i * 200 };
     const fields = rust
-      ? ["liveRustBytes", "liveRustBlocks", "sqliteBytes", "sqliteBlocks", "fileDescriptors"]
+      ? ["liveRustBytes", "liveRustBlocks", "sqliteBytes", "sqliteBlocks", "fileDescriptors", "handles"]
       : ["liveManagedBytes", "handles"];
     for (const key of [...fields, "workingSetBytes", "processPeakBytes"]) {
       point[key] = all.every(row => natural(row[key])) ? summarize(all, row => row[key]) : null;
@@ -180,7 +193,7 @@ function desktop(runs, mode) {
       startupMs: summarize(results, r => r.startupMs),
       initialMiB: summarize(results, r => mib(r.interaction.initial.workingSetBytes)),
       afterMiB: summarize(results, r => mib(r.interaction.after.workingSetBytes)),
-      peakMiB: summarize(results, r => mib(r.interaction.after.processPeakBytes)),
+      peakMiB: peakMiB(results, r => r.interaction.after.processPeakBytes),
       selectProduct: times(results, r => r.interaction.selectProduct),
       filterItems: times(results, r => r.interaction.filterItems),
     };
@@ -190,7 +203,7 @@ function desktop(runs, mode) {
     openMs: summarize(results, r => r.latency.openMs),
     readStartMiB: summarize(results, r => mib(r.retention[0].workingSetBytes)),
     readEndMiB: summarize(results, r => mib(r.retention.at(-1).workingSetBytes)),
-    peakMiB: summarize(results, r => mib(r.retention.at(-1).processPeakBytes)),
+    peakMiB: peakMiB(results, r => r.retention.at(-1).processPeakBytes),
     databaseBytes: summarize(runs, r => r.databases.latency.bytes),
     ...Object.fromEntries(operations.map(name => [name, times(results, r => r.latency[name])])),
   };

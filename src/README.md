@@ -287,7 +287,7 @@ node Tests/Conformance/LocalRecords/run.mjs --api ./target/release/board-api --r
 
 ## 本機效能量測
 
-對照兩個 Release 實作時，依[配對重跑與實際樣本](../.dev/design/rust-performance.md)分開執行直接 HTTP、YARP、Chromium 操作、桌面工作區和原生視窗。`node Tests/Performance/compare.mjs --reference "$ref" --api ./target/release/board-api --rounds 4 --browser` 啟動相同 React 與 YARP，驗證實際首頁、搜尋和改名操作。用 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-http.json` 核對已保存的直接 HTTP 樣本。下方為原有 .NET 探針量測。
+對照兩個 Release 實作時，依[配對重跑與實際樣本](../.dev/design/rust-performance.md)分開執行直接 HTTP、YARP、Chromium 操作、桌面工作區和原生視窗。`node Tests/Performance/compare.mjs --reference "$ref" --api ./target/release/board-api --rounds 4 --browser` 啟動相同 React 與 YARP，驗證實際首頁、搜尋和改名操作。用 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-http.json` 核對已保存的直接 HTTP 樣本。另以 `cargo build --locked --release -p desktop-performance --example desktop-allocations` 建置桌面配置量測程式。搭配 `compare-desktop.mjs --allocations` 量各自的配置與留存，詳見[適用範圍和結果](../.dev/design/rust-performance.md#桌面工作區的配置與留存)。下方為原有 .NET 探針量測。
 
 完成 `npm run build` 與 `npm test` 後，在 `src/` 選一個模式執行。npm 先建置 Release，再以獨立的服務與空白資料庫各跑一次計時與記憶體量測，最後另開程序檢查裝箱、名稱驗證及兩種清單查詢。結束後停止服務並移除測試資料。可用 `BOARD_TEST_SCRATCH` 指定暫存根目錄，省略時依序使用 `BOARD_BROWSER_SCRATCH` 與系統暫存目錄。
 

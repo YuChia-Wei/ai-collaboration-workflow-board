@@ -3,10 +3,10 @@ pub mod fixture;
 pub mod workspace;
 
 use serde_json::{Value, json};
-use std::{
-    fs,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
+
+mod process;
+pub use process::footprint;
 
 pub const WARMUP: i32 = 5;
 pub const SAMPLES: i32 = 50;
@@ -25,23 +25,6 @@ pub fn latency(values: &[f64]) -> Value {
     sorted.sort_by(f64::total_cmp);
     let rank = |p: usize| sorted[(p * sorted.len()).div_ceil(100) - 1];
     json!({"p50Ms":rank(50),"p95Ms":rank(95),"p99Ms":rank(99),"maxMs":rank(100),"samplesMs":values})
-}
-
-pub fn footprint() -> Value {
-    if !cfg!(target_os = "linux") {
-        return Value::Null;
-    }
-    let status = fs::read_to_string("/proc/self/status").expect("Linux process status");
-    let bytes = |field| {
-        status
-            .lines()
-            .find_map(|line| line.strip_prefix(field))
-            .and_then(|line| line.split_whitespace().next())
-            .and_then(|kb| kb.parse::<u64>().ok())
-            .expect("process memory")
-            * 1024
-    };
-    json!({"workingSetBytes":bytes("VmRSS:"),"processPeakBytes":bytes("VmHWM:")})
 }
 
 #[cfg(test)]

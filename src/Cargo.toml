@@ -79,6 +79,8 @@ thiserror = "2"
 rusqlite = { version = "0.44", features = ["bundled"] }
 tempfile = "3"
 stats_alloc = "0.1.10"
+libc = "0.2"
+windows-sys = "0.61"
 
 [profile.dev]
 debug = 1

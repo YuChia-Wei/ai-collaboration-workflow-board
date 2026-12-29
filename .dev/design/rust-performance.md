@@ -85,6 +85,31 @@
 - 桌面在 Linux Xvfb 1440×960、24 位元、軟體 OpenGL 下開原生視窗。父程序量新程序到首個產品可互動的通知。兩版都確認產品、卡片、可操作控制項。[Avalonia](../../src/Tests/Performance/Board.Desktop.Performance/WindowSample.cs)觀察視窗和動畫影格，[egui](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window.rs)由量測驅動程式要求重繪，檢查 AccessKit 輸出並提供下次事件。這段不保證實體螢幕已完成掃描。兩者介面密度、重繪節奏、測試驅動方式不同，仍需實機走查。
 - 後續將大量卡片載入、跨欄拖曳、從點選到輸入法可以打字的時間分開記。使用同樣的 1,000 張卡及流程，紀錄拖曳開始、放開、確認送出、顯示新狀態及重開後的修訂。若一方只有選單命令，僅比較命令後半段。另在相同的 Chromium、YARP 及 React 下以頁面可操作狀態量整條 Web 路徑，保持首訪與暖快取獨立。此次未用瀏覽器驗收總耗時代替這些指標。
 
+### 桌面工作區的配置與留存
+
+以 `dfea6f0` 的[獨立量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/examples/desktop-allocations.rs)再跑[四輪配對](rust-samples/desktop-allocations.json)。同一 Linux 主機與磁碟，AB、BA、AB、BA，12 個產品各 8 張卡。兩邊都先跑一次完整流程，再用新目錄量配置，第三個目錄量留存。服務和 GUI 均未啟動。24 份工作區資料庫通過唯讀核對和 `quick_check`，全部沒有待確認操作。每次重開核對 110 個改名結果、修訂、標題與卡片數。
+
+在工作排入前開啟計數區間，取回結果後就停止，之後才驗證業務結果。操作完成後仍持有的回傳物件可能在區間外釋放。每項暖身 5 次，50 個正式樣本，合計 2,000 個樣本。表中每操作值是四輪平均值的中位數。SQLite 欄取全部區間內同時持有的最大值。
+
+| 工作區操作 | .NET 受控 B/op | Rust 配置 B/op | Rust 新配置／重配次數 | Rust 版 SQLite 峰值 bytes／區塊 |
+| --- | ---: | ---: | ---: | ---: |
+| 產品目錄 | 4,936 | 4,289.04 | 42.02 / 15 | 176,808 / 487 |
+| 讀一份產品 | 45,508.48 | 30,852.08 | 281.04 / 31 | 181,816 / 490 |
+| 修改待辦 | 78,024 | 41,985.08 | 330.04 / 73 | 192,656 / 496 |
+| 原樣重送 | 13,416 | 10,315.08 | 77.04 / 60 | 180,216 / 489 |
+| 排入兩份競爭改名 | 29,529.44 | 15,090.12 | 114.06 / 90 | 189,552 / 494 |
+
+- .NET 沿用 `GC.GetTotalAllocatedBytes(true)`，只涵蓋受控物件。各輪 50 組改名區間的 Gen0、Gen1、Gen2 次數中位數分別為 1、1、0，GC 暫停時間合計的中位數為 9.4 ms。世代次數可能重疊。
+- Rust 測試程式以 `stats_alloc` 觀察全程序的 System 配置要求，包含擴充時的增加量，縮小量計在釋放端。不含配置器預留空間、原生函式庫自行配置的記憶體。每輪先驗一次 8,192 bytes 配置、擴充到 16,384、全數釋放。10,000 個空白區間沒有 Rust 配置，平均每區間耗時的四輪中位數為 56 ns，包含計數器讀取和核對，沒有扣除。
+- Rust 測試另以 `sqlite3_status64` 在每次操作前只重設高水位，保留已用量，分開讀取目前與峰值。控制庫寫入 65,536 bytes，四輪峰值均為 158,880 bytes。這些峰值不能與每操作累計配置相加。未在 .NET SQLite 函式庫裝入相同計數器。兩邊的配置值無法代表相同範圍的總用量，也無法由配置量預測操作延遲。正式產品、一般計時與配置量測分開建置。
+- 每方每輪再以相同工作區重複查詢目錄與快照，記錄基準與十個檢查點，共 2,000 次讀取。四輪起、終點的中位數分別為 .NET 強制回收後 1,250,564 → 1,275,356 bytes，Rust 配置減去釋放 175,915 → 176,059 bytes。Rust 四輪後十個檢查點介於 175,963 與 176,059 bytes，44 個檢查點都讀到 4 個檔案描述符及零 SQLite 使用量。存活量包含測試本身和工作執行緒，這個結果只代表固定讀取，另見[原生視窗診斷](rust-board.md#dt-06-資源診斷)。
+
+### 平台程序讀值
+
+[桌面量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/process.rs)只讀自己的程序。Linux 讀 `VmRSS` 與 `VmHWM`，從 KiB 轉 bytes。Windows 用 `GetProcessMemoryInfo`、`GetProcessHandleCount`。macOS 用 `PROC_PIDTASKINFO` 和 `getrusage`，Darwin 的 `ru_maxrss` 單位是 bytes。無峰值或控制代碼計數時保留 `null`。每輪都必須有有效的目前用量。原摘要在 JavaScript 中把 `null` 除以 1,048,576 得到 0，已由反例捕捉並修正。舊版 Linux 樣本重算數字不變。
+
+Linux 原生通過。Windows GNU x64 在隔離的 Wine 10 中完成配置、2,000 次讀取與 110 次視窗互動。工作集及峰值有讀值，控制代碼數無有效讀值。該輪同時建置其他目標，僅驗證計數介面。macOS arm64 通過交叉檢查，未在該平台執行。各 OS 的記憶體統計與共享頁計價方式不同，應在同一實機、同一作業系統成對比較。
+
 ### 跨欄拖曳的獨立樣本
 
 以桌面產品 `021453d` 及本次加入的[量測程式](../../src/Tests/Performance/Board.Desktop.Performance.Rust/src/window/drag.rs)在同一 Linux Xvfb 跑一輪。兩個產品各 1,000 張 Epic，從第一個產品的第一張開始。每次按下標題、逐影格移動六次到另一欄、放開，取得相符的標題和目標階段再按「確認轉換」。五次暖身後記錄 50 次，以[完整樣本](rust-samples/drag.json)重算。按下到確認框含放開到確認框，兩段不相加。
@@ -126,6 +151,7 @@
 set -euo pipefail
 dotnet build Board.slnx -c Release
 cargo build --release --locked --workspace --features desktop-performance/window
+cargo build --release --locked -p desktop-performance --example desktop-allocations
 api="$PWD/target/release/board-api"
 reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi"
 desktop="$PWD/target/release/desktop-performance"
@@ -136,6 +162,7 @@ node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${opti
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --gateway > "$dir/gateway-http.json"
 # 與 Web 驗收使用同一個 BOARD_BROWSER_PATH 或預設 Chromium 通道
 node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${options[@]}" --browser > "$dir/browser.json"
+node Tests/Performance/compare-desktop.mjs --allocations --desktop "$PWD/target/release/examples/desktop-allocations" --reference "$avalonia" "${options[@]}" > "$dir/desktop-allocations.json"
 export LIBGL_ALWAYS_SOFTWARE=1
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" > "$dir/workspace.json"
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" --window > "$dir/window.json"

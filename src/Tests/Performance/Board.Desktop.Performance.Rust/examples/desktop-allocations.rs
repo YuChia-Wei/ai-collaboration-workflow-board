@@ -126,6 +126,7 @@ struct Checkpoint {
     working_set: Option<u64>,
     process_peak: Option<u64>,
     descriptors: Option<usize>,
+    handles: Option<u64>,
 }
 impl Checkpoint {
     fn take() -> Self {
@@ -152,6 +153,7 @@ impl Checkpoint {
             working_set: process["workingSetBytes"].as_u64(),
             process_peak: process["processPeakBytes"].as_u64(),
             descriptors,
+            handles: process["handles"].as_u64(),
         }
     }
     fn report(self, reads: usize) -> Value {
@@ -159,7 +161,7 @@ impl Checkpoint {
             "reads":reads,"liveRustBytes":self.live_bytes,"liveRustBlocks":self.live_blocks,
             "sqliteBytes":self.sqlite_bytes, "sqliteBlocks":self.sqlite_blocks,
             "workingSetBytes":self.working_set, "processPeakBytes":self.process_peak,
-            "fileDescriptors":self.descriptors,
+            "fileDescriptors":self.descriptors, "handles":self.handles,
         })
     }
 }
