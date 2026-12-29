@@ -1,0 +1,131 @@
+// Build a local test bundle. Nothing is uploaded, signed or installed by this command.
+import { execFileSync } from "node:child_process";
+import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { archive } from "./zip.mjs";
+
+const src = fileURLToPath(new URL("../../", import.meta.url));
+const app = "board-desktop";
+const macBundle = "Workflow Board Rust.app";
+const supported = /^(x86_64|aarch64)-(apple-darwin|unknown-linux-gnu|pc-windows-msvc)$|^x86_64-pc-windows-gnu$/;
+
+function run(program, args) {
+  return execFileSync(program, args, {
+    cwd: src, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024
+  });
+}
+
+export function verifyTarget(target, bytes) {
+  // Reject a stale host executable even if copied into the expected target folder.
+  const arm = target.startsWith("aarch64-");
+  if (supported.test(target) && bytes.length > 64) {
+    if (target.includes("windows")) {
+      const offset = bytes.readUInt32LE(60);
+      if (bytes.readUInt16LE(0) === 0x5a4d && offset + 6 <= bytes.length &&
+          bytes.readUInt32LE(offset) === 0x4550 && bytes.readUInt16LE(offset + 4) === (arm ? 0xaa64 : 0x8664)) return;
+    } else if (target.includes("darwin")) {
+      if (bytes.readUInt32LE(0) === 0xfeedfacf && bytes.readUInt32LE(4) === (arm ? 0x0100000c : 0x01000007)) return;
+    } else if (bytes.readUInt32BE(0) === 0x7f454c46 && bytes[4] === 2 && bytes[5] === 1 &&
+               bytes.readUInt16LE(18) === (arm ? 183 : 62)) return;
+  }
+  throw new Error("Unexpected executable for " + target);
+}
+
+export function plist(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Expected a numeric bundle version.");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>${app}</string>
+  <key>CFBundleName</key><string>Workflow Board Rust</string>
+  <key>CFBundleIdentifier</key><string>io.github.yuchia-wei.workflowboard.rust-desktop</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
+  <key>CFBundleVersion</key><string>${version}</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+`;
+}
+
+function notices(packages) {
+  const lines = ["Cargo build inventory (includes build tools and macros).",
+    "SQLite — public domain — https://sqlite.org/copyright.html", ""];
+  const texts = new Map();
+  const missing = [];
+  for (const source of packages.sort((a, b) => a.id.localeCompare(b.id, "en"))) {
+    const name = source.name + " " + source.version;
+    const location = "https://crates.io/crates/" + source.name + "/" + source.version;
+    lines.push([name, source.license, location, source.repository].filter(Boolean).join(" | "));
+    const dir = dirname(source.manifest_path);
+    const files = readdirSync(dir, { withFileTypes: true })
+      .filter(f => f.isFile() && /^(licen[cs]e|copyright|copying|notice)\b/i.test(f.name)).map(f => f.name).sort();
+    if (!files.length) missing.push(name);
+    if (source.name === "epaint_default_fonts") {
+      for (const file of readdirSync(join(dir, "fonts")).sort()) {
+        if (file.endsWith(".txt")) files.push(join("fonts", file));
+      }
+    }
+    for (const file of files) {
+      const text = readFileSync(join(dir, file), "utf8").trim();
+      if (!texts.has(text)) texts.set(text, new Set());
+      texts.get(text).add(name);
+    }
+  }
+  lines.push("", "Crates without a top-level license text in the build cache (review before redistribution)", ...missing);
+  for (const [text, names] of texts) lines.push("", [...names].join(", "), "", text);
+  return { text: lines.join("\n") + "\n", missing };
+}
+
+function packageDesktop() {
+  const { values } = parseArgs({ options: { output: { type: "string" }, target: { type: "string" } } });
+  const host = run("rustc", ["-vV"]).match(/^host: (\S+)$/m)?.[1];
+  const target = values.target ?? process.env.CARGO_BUILD_TARGET ?? host;
+  if (!values.output?.trim() || !supported.test(target)) {
+    throw new Error("Usage: node Tooling/Desktop/rust-package.mjs --output <new directory> [--target <Rust target>]");
+  }
+  const mac = target.includes("darwin");
+  const windows = target.includes("windows");
+  const output = resolve(values.output);
+  const release = join(output, "WorkflowBoard-Rust-" + target);
+  const zip = release + ".zip";
+  if (existsSync(release) || existsSync(zip)) throw new Error("Choose an unused package destination.");
+  const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--format-version", "1", "--filter-platform", target]));
+  const desktop = metadata.packages.find(p => p.name === app && metadata.workspace_members.includes(p.id));
+  const args = ["build", "--locked", "--release", "-p", app, "--bin", app, "--message-format=json-render-diagnostics"];
+  if (values.target) args.push("--target", target);
+  const artifacts = run("cargo", args).trim().split("\n").map(line => JSON.parse(line))
+    .filter(message => message.reason === "compiler-artifact");
+  const built = artifacts.find(a => a.package_id === desktop.id && a.target.name === app && a.executable);
+  if (!built) throw new Error("Missing the desktop binary.");
+  const bytes = readFileSync(built.executable);
+  verifyTarget(target, bytes);
+  const ids = new Set(artifacts.map(a => a.package_id));
+  const inventory = metadata.packages.filter(p => p.source && ids.has(p.id));
+  if (!inventory.length || ids.size !== inventory.length + metadata.workspace_members.filter(id => ids.has(id)).length) {
+    throw new Error("Incomplete dependency inventory.");
+  }
+  const licenses = notices(inventory);
+  mkdirSync(output, { recursive: true });
+  mkdirSync(release);
+  const root = mac ? join(release, macBundle) : release;
+  const folder = mac ? join(root, "Contents", "MacOS") : root;
+  const data = mac ? join(root, "Contents", "Resources") : root;
+  mkdirSync(folder, { recursive: true });
+  mkdirSync(data, { recursive: true });
+  const executable = join(folder, app + (windows ? ".exe" : ""));
+  copyFileSync(built.executable, executable, constants.COPYFILE_EXCL);
+  if (!windows && process.platform !== "win32") chmodSync(executable, 0o755);
+  copyFileSync(join(src, "..", "LICENSE"), join(data, "LICENSE"), constants.COPYFILE_EXCL);
+  writeFileSync(join(data, "THIRD-PARTY.txt"), licenses.text, { flag: "wx" });
+  if (mac) writeFileSync(join(root, "Contents", "Info.plist"), plist(desktop.version), { flag: "wx" });
+  const report = archive(root, zip, executable);
+  console.log(JSON.stringify({ target, version: desktop.version, executable, executableBytes: bytes.length,
+    zip, ...report, thirdPartyPackages: inventory.length, licenseReview: licenses.missing }));
+}
+
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) packageDesktop();

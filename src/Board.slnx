@@ -107,6 +107,9 @@
   <Folder Name="/Tests/Board/">
     <Project Path="Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj" />
   </Folder>
+  <Folder Name="/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/">
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs" />
+  </Folder>
   <Folder Name="/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/">
     <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs" />
     <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs" />
