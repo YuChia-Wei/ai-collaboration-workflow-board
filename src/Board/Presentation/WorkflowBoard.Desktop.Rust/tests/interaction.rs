@@ -63,3 +63,79 @@ fn keyboard_opens_edits_and_submits_a_real_form() {
     assert!(work.pending().unwrap().is_empty());
     assert_eq!(work.products().unwrap(), window.data.products);
 }
+
+#[test]
+fn input_method_preedit_blocks_the_submit_key_across_frames() {
+    use eframe::egui::ImeEvent;
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let mut window = Window::default();
+    window.send(&worker, Task::Refresh);
+    wait_for_reply(&ctx, &mut window, &worker);
+    render(&ctx, &mut window, &worker, vec![key(Key::N)]);
+    render(&ctx, &mut window, &worker, vec![Event::Text("門".into())]);
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![Event::Ime(ImeEvent::Preedit("ㄓㄣ".into()))],
+    );
+    render(&ctx, &mut window, &worker, vec![]);
+    render(&ctx, &mut window, &worker, vec![key(Key::Enter)]);
+    assert!(!window.busy(), "組字中不應送出");
+    assert!(
+        worker
+            .schedule(|w| w.products().unwrap())
+            .recv()
+            .unwrap()
+            .is_empty()
+    );
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![Event::Ime(ImeEvent::Commit("診".into()))],
+    );
+    render(&ctx, &mut window, &worker, vec![key(Key::Enter)]);
+    wait_for_reply(&ctx, &mut window, &worker);
+    assert_eq!(window.current().unwrap().name, "門診");
+}
+
+#[test]
+fn window_close_requires_a_decision_before_losing_an_unsent_draft() {
+    use eframe::egui::{ViewportCommand, ViewportEvent, ViewportId};
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let mut window = Window::default();
+    window.send(&worker, Task::Refresh);
+    wait_for_reply(&ctx, &mut window, &worker);
+    render(&ctx, &mut window, &worker, vec![key(Key::N)]);
+    render(&ctx, &mut window, &worker, vec![Event::Text("草稿".into())]);
+    let mut input = RawInput::default();
+    input
+        .viewports
+        .get_mut(&ViewportId::ROOT)
+        .unwrap()
+        .events
+        .push(ViewportEvent::Close);
+    let out = ctx.run(input, |ctx| {
+        views::show(ctx, &mut window, &worker);
+    });
+    assert!(
+        out.viewport_output[&ViewportId::ROOT]
+            .commands
+            .contains(&ViewportCommand::CancelClose)
+    );
+    let mut escape = key(Key::Escape);
+    if let Event::Key { modifiers, .. } = &mut escape {
+        *modifiers = Modifiers::NONE;
+    }
+    render(&ctx, &mut window, &worker, vec![escape]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "草稿");
+    drop(window);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.products().unwrap().is_empty() && work.pending().unwrap().is_empty());
+}

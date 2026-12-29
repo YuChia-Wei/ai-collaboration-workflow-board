@@ -89,6 +89,13 @@ impl Pane {
             ..Default::default()
         };
     }
+    pub fn pending_count(&self, id: Uuid) -> Option<usize> {
+        (self.product == Some(id) && self.loaded.is_some() && !self.refresh && self.queue.is_none())
+            .then_some(self.pending.len())
+    }
+    pub fn checking_work(&self) -> bool {
+        self.queue.is_none() && !self.pending.is_empty()
+    }
     pub fn editing(&self) -> bool {
         self.form.is_some() || !self.pending.is_empty() || self.queue.is_some()
     }
@@ -108,10 +115,11 @@ impl Pane {
             Err(e) => {
                 self.error = Some(e);
                 self.loaded = None;
-                self.form = None;
+                // Keep input while storage is unavailable. The next read checks
+                // the durable journal before allowing another submission.
             }
             Ok(mut loaded) => {
-                if let Some((op, answer)) = loaded.answer {
+                if let Some((op, answer)) = loaded.answer.take() {
                     if let Some(receipt) = answer {
                         self.retry = None;
                         if receipt.product_id != op.product_id
@@ -130,7 +138,11 @@ impl Pane {
                                 self.conflict = op.request.expected_revision
                                     != loaded.plan.revision_for(&op.request.change);
                             }
-                            drop(worker.schedule(move |work| work.confirm_plan(&op)));
+                            self.queue = Some(worker.schedule(move |work| {
+                                work.confirm_plan(&op)?;
+                                Ok(loaded)
+                            }));
+                            return;
                         }
                     } else {
                         self.retry = Some(op.operation_id);

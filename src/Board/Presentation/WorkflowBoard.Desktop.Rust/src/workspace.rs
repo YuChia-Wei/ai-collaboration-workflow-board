@@ -27,6 +27,16 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Default, Copy, Clone)]
+pub struct Unconfirmed {
+    pub planning: usize,
+    pub work: usize,
+}
+impl Unconfirmed {
+    pub fn count(self) -> usize {
+        self.planning + self.work
+    }
+}
 pub struct Workspace {
     session: Session,
 }
@@ -48,7 +58,7 @@ impl Workspace {
     pub fn planning_pending(&self, id: Uuid) -> Result<Vec<Operation>> {
         let scope = format!("local-owner/planning/v1/{id}");
         self.session
-            .pending()?
+            .pending_in(&scope)?
             .into_iter()
             .filter(|(key, _, _)| *key == scope)
             .map(|(_, op, payload)| {
@@ -77,7 +87,15 @@ impl Workspace {
         )? {
             return Err(RegistryError::PayloadConflict.into());
         }
-        Ok(self.session.board().plan(op)?)
+        let result = self.session.board().plan(op);
+        if matches!(result, Err(RegistryError::PayloadConflict)) {
+            self.session.forget(
+                &scope,
+                &op.operation_id.to_string(),
+                &serde_json::to_string(op).map_err(|_| Error::Mismatch)?,
+            )?;
+        }
+        Ok(result?)
     }
     pub fn check_plan(&self, op: &Operation) -> Result<Option<PlanReceipt>> {
         Ok(self.session.board().planning_receipt(op)?)
@@ -113,7 +131,7 @@ impl Workspace {
 
     pub fn pending(&self) -> Result<Vec<Change>> {
         self.session
-            .pending()?
+            .pending_in("local-owner/registry/v1/")?
             .into_iter()
             .filter(|(key, _, _)| key.starts_with("local-owner/registry/v1/"))
             .map(|(key, op, json)| {
@@ -166,9 +184,13 @@ impl Workspace {
         Ok(result?)
     }
 
+    pub(crate) fn lookup_change(&self, change: &Change) -> Result<Option<Receipt>> {
+        Ok(self.session.board().registry().matching_receipt(change)?)
+    }
+
     /// Query first. A missing receipt never implicitly starts a write.
     pub fn check(&self, change: &Change) -> Result<Option<Receipt>> {
-        let result = self.session.board().registry().matching_receipt(change)?;
+        let result = self.lookup_change(change)?;
         if result.is_some() {
             self.confirm(change)?;
         }

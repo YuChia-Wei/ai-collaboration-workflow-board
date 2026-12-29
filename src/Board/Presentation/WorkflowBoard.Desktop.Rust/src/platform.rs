@@ -100,11 +100,12 @@ impl Desktop {
 
 impl eframe::App for Desktop {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
-        let mut open = views::show(ctx, &mut self.root, &self.worker);
+        let mut open = views::show_window(ctx, &mut self.root, &self.worker, self.others.len());
         self.others.retain_mut(|(id, window)| {
             ctx.show_viewport_immediate(*id, viewport(), |ctx, _| {
                 open |= views::show(ctx, window, &self.worker);
-                !ctx.input(|i| i.viewport().close_requested())
+                !window.close_approved
+                    && (window.confirming_close || !ctx.input(|i| i.viewport().close_requested()))
             })
         });
         if open {

@@ -30,8 +30,112 @@ pub(crate) fn panel() -> Frame {
 }
 
 pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
+    show_window(ctx, state, worker, 0)
+}
+
+fn handle_ime(ctx: &Context, state: &mut Window) {
+    ctx.input_mut(|input| {
+        let mut guarded = state.composing;
+        for event in &input.events {
+            match event {
+                egui::Event::Ime(ime) => {
+                    guarded = true;
+                    match ime {
+                        egui::ImeEvent::Preedit(value) => state.composing = !value.is_empty(),
+                        egui::ImeEvent::Commit(_) | egui::ImeEvent::Disabled => {
+                            state.composing = false
+                        }
+                        egui::ImeEvent::Enabled => (),
+                    }
+                }
+                egui::Event::WindowFocused(false) => state.composing = false,
+                _ => (),
+            }
+        }
+        // The key can follow the last Preedit event in a later frame, or share
+        // the Commit frame. Only the input method may accept it in either case.
+        if guarded {
+            input.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::Key {
+                        key: Key::Enter | Key::Escape,
+                        ..
+                    }
+                )
+            });
+        }
+    })
+}
+
+pub(crate) fn show_window(
+    ctx: &Context,
+    state: &mut Window,
+    worker: &Worker,
+    peers: usize,
+) -> bool {
+    handle_ime(ctx, state);
+    if state.close_approved {
+        return false;
+    }
+    let close = ctx.input(|i| i.viewport().close_requested());
+    let shortcut = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
+    if close || shortcut {
+        if peers > 0
+            || state.busy()
+            || state.editor.is_some()
+            || state.product.editing()
+            || state.planning.editing()
+            || !state.data.pending.is_empty()
+            || !state.data.unfinished.is_empty()
+            || state.confirming_close
+        {
+            if close {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose)
+            }
+            state.confirming_close = true
+        } else {
+            state.close_approved = true;
+            if shortcut {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close)
+            }
+            return false;
+        }
+    }
+    if state.confirming_close {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(72.);
+                ui.heading(if peers > 0 {
+                    "要關閉所有視窗嗎？"
+                } else {
+                    "要關閉這個視窗嗎？"
+                });
+                if peers > 0 {
+                    ui.label(format!("關閉主視窗會一併關閉另外 {peers} 個視窗。"));
+                }
+                ui.label("未送出的草稿將捨棄。已送出的操作仍可能生效，重開後可核對回條。");
+                if ui.add(primary("返回工作區繼續編輯")).clicked()
+                    || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+                {
+                    state.confirming_close = false;
+                    if let Some(editor) = &mut state.editor {
+                        editor.focus = true
+                    }
+                    ctx.request_repaint()
+                }
+                if ui.button("捨棄草稿並關閉").clicked() {
+                    state.close_approved = true;
+                    state.confirming_close = false;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close)
+                }
+            })
+        });
+        return false;
+    }
     state.poll(worker);
-    let mut new_window = false;
+    let mut new_window =
+        ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::N));
     let modal = state.editor.is_some()
         || state.recovery
         || state.planning.editing()
@@ -49,7 +153,7 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
             state.edit(None)
         }
     }
-    egui::TopBottomPanel::top("tools")
+    egui::TopBottomPanel::top(egui::Id::new((ctx.viewport_id(), "tools")))
         .frame(Frame::new().inner_margin(14).fill(INK))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -68,7 +172,10 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                 ui.separator();
                 ui.label(RichText::new("本機工作區").color(Color32::LIGHT_GRAY));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    new_window = ui.button("另開視窗").clicked();
+                    new_window |= ui
+                        .button("另開視窗")
+                        .on_hover_text("Ctrl / ⌘ + Shift + N")
+                        .clicked();
                     if ui
                         .add_enabled(enabled, Button::new("重新整理  F5"))
                         .clicked()
@@ -77,8 +184,12 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                     }
                     if ui
                         .add_enabled(
-                            enabled,
-                            Button::new(format!("核對操作  {}", state.data.pending.len())),
+                            enabled
+                                || (!state.busy()
+                                    && !state.recovery
+                                    && (state.product.checking_work()
+                                        || state.planning.checking_work())),
+                            Button::new(format!("核對操作  {}", state.data.pending_count())),
                         )
                         .clicked()
                     {
@@ -91,7 +202,7 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                 });
             });
         });
-    egui::SidePanel::left("products")
+    egui::SidePanel::left(egui::Id::new((ctx.viewport_id(), "products")))
         .resizable(true)
         .width_range(235.0..=390.)
         .default_width(264.)
@@ -192,19 +303,32 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                 ui.add_enabled_ui(
                     !state.busy() && !state.recovery && state.editor.is_none(),
                     |ui| {
+                        if state.recovery {
+                            return;
+                        }
+                        let mut pending = state
+                            .data
+                            .unfinished
+                            .get(&p.id)
+                            .copied()
+                            .unwrap_or_default();
                         state.product.show(
                             ui,
                             p.id,
                             worker,
                             &mut state.planning,
-                            state.data.unfinished.contains_key(&p.id),
+                            pending.work > 0 && pending.planning == 0,
                         );
                         if let Some(n) = state.product.pending_count() {
-                            if n == 0 {
-                                state.data.unfinished.remove(&p.id);
-                            } else {
-                                state.data.unfinished.insert(p.id, n);
-                            }
+                            pending.work = n
+                        }
+                        if let Some(n) = state.planning.pending_count(p.id) {
+                            pending.planning = n
+                        }
+                        if pending.count() == 0 {
+                            state.data.unfinished.remove(&p.id);
+                        } else {
+                            state.data.unfinished.insert(p.id, pending);
                         }
                     },
                 );
@@ -277,7 +401,8 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
     if busy {
         return;
     }
-    let composing = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
+    let composing =
+        state.composing || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
     if cancel || (!composing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
         state.editor = None;
         state.error = None;
@@ -302,10 +427,32 @@ fn recovery(ctx: &Context, state: &mut Window, worker: &Worker) {
         ui.label(&state.notice);
         ui.add_enabled_ui(!state.busy(), |ui| {
             let mut task = None;
-            if state.data.pending.is_empty() {
+            let mut go_to = None;
+            if state.data.pending_count() == 0 {
                 ui.label("目前沒有待確認的操作。");
             }
             ScrollArea::vertical().max_height(320.).show(ui, |ui| {
+                for p in &state.data.products {
+                    let Some(bucket) = state.data.unfinished.get(&p.id) else {
+                        continue;
+                    };
+                    ui.separator();
+                    ui.strong(&p.name);
+                    ui.monospace(p.id.to_string());
+                    ui.add_enabled_ui(state.data.pending.is_empty(), |ui| {
+                        for (count, planning, label) in [
+                            (bucket.planning, true, "前往核對待辦"),
+                            (bucket.work, false, "前往核對工作"),
+                        ] {
+                            if count > 0 && ui.button(format!("{label} · {count} 筆")).clicked() {
+                                go_to = Some((p.id, planning))
+                            }
+                        }
+                    });
+                }
+                if !state.data.pending.is_empty() {
+                    tag(ui, "請先核對產品登錄，以確保後續操作的目標。");
+                }
                 for change in &state.data.pending {
                     ui.separator();
                     ui.label(format!(
@@ -323,6 +470,14 @@ fn recovery(ctx: &Context, state: &mut Window, worker: &Worker) {
                     }
                 }
             });
+            if let Some((id, planning)) = go_to {
+                state.selected = Some(id);
+                state.product = crate::product::Pane::recover(id, planning);
+                state.planning = crate::planning::Pane::default();
+                state.recovery = false;
+                state.search.clear();
+                ctx.request_repaint();
+            }
             if let Some(task) = task {
                 state.send(worker, task)
             }

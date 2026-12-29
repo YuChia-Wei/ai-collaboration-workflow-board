@@ -138,11 +138,18 @@ impl Session {
         Ok(n == 1)
     }
 
-    pub fn pending(&self) -> Result<Vec<(String, String, String)>, OpenError> {
+    pub fn pending_in(&self, prefix: &str) -> Result<Vec<(String, String, String)>, OpenError> {
+        let conn = self.board.database.connection()?;
+        Ok(conn.prepare("SELECT scope,operation,payload FROM desktop_intents WHERE substr(scope,1,length(?1))=?1 ORDER BY rowid")?
+            .query_map([prefix], |row|Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Counts must not deserialize every pending file or transfer just to display a badge.
+    pub fn pending_counts(&self) -> Result<Vec<(String, usize)>, OpenError> {
         let conn = self.board.database.connection()?;
         Ok(conn
-            .prepare("SELECT scope,operation,payload FROM desktop_intents ORDER BY rowid")?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .prepare("SELECT scope,count(*) FROM desktop_intents GROUP BY scope")?
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, u32>(1)? as usize)))?
             .collect::<rusqlite::Result<_>>()?)
     }
 

@@ -306,14 +306,23 @@ impl Workspace {
             .document(workflow, document, revision)?)
     }
 
-    pub fn unfinished(&self) -> Result<std::collections::HashMap<Uuid, usize>> {
-        let mut by_product = std::collections::HashMap::new();
-        for (scope, _, _) in self.session.pending()? {
-            if let Some(rest) = scope.strip_prefix("local-owner/work/v1/") {
-                let (id, _) = rest.split_once('/').ok_or(Error::Mismatch)?;
-                *by_product
-                    .entry(id.parse().map_err(|_| Error::Mismatch)?)
-                    .or_default() += 1;
+    pub fn unfinished(&self) -> Result<std::collections::HashMap<Uuid, super::Unconfirmed>> {
+        let mut by_product = std::collections::HashMap::<Uuid, super::Unconfirmed>::new();
+        for (scope, count) in self.session.pending_counts()? {
+            let (id, planning) = if let Some(rest) = scope.strip_prefix("local-owner/work/v1/") {
+                (rest.split_once('/').ok_or(Error::Mismatch)?.0, false)
+            } else if let Some(id) = scope.strip_prefix("local-owner/planning/v1/") {
+                (id, true)
+            } else {
+                continue;
+            };
+            let bucket = by_product
+                .entry(id.parse().map_err(|_| Error::Mismatch)?)
+                .or_default();
+            if planning {
+                bucket.planning += count
+            } else {
+                bucket.work += count
             }
         }
         Ok(by_product)
@@ -321,7 +330,7 @@ impl Workspace {
     pub fn intents(&self, id: Uuid) -> Result<Vec<Intent>> {
         let prefix = format!("local-owner/work/v1/{id}/");
         self.session
-            .pending()?
+            .pending_in(&prefix)?
             .into_iter()
             .filter(|(s, _, _)| s.starts_with(&prefix))
             .map(|(scope, operation, body)| {

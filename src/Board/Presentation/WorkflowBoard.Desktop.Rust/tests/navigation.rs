@@ -779,3 +779,98 @@ fn fixed_documents_are_read_only_and_reverified_before_saving() {
             .is_empty()
     );
 }
+
+#[test]
+fn close_shortcut_can_discard_a_draft_without_turning_it_into_a_command() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作流與觀察");
+    ui.click("建立工作流");
+    ui.input("工作名稱", "未提交");
+    let close = Event::Key {
+        key: egui::Key::W,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    ui.frame(vec![close.clone()]);
+    ui.click("返回工作區繼續編輯");
+    ui.sees("未提交");
+    ui.frame(vec![close]);
+    ui.click("捨棄草稿並關閉");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.intents(id).unwrap().is_empty());
+    assert_eq!(work.snapshot(id).unwrap().workflows.len(), 0);
+}
+
+#[test]
+fn recovery_summary_opens_the_correct_product_for_planning_and_external_work() {
+    let (dir, work, id) = fixture();
+    let other = Uuid::new_v4();
+    work.change(&Change {
+        action: ProductAction::Create,
+        product_id: other,
+        request: Request {
+            operation_id: Uuid::new_v4(),
+            expected_revision: 0,
+            name: "門診".into(),
+        },
+    })
+    .unwrap();
+    let card = backlog::Operation {
+        product_id: other,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        request: backlog::Request {
+            expected_revision: 0,
+            change: backlog::Change::Create(backlog::Create {
+                item_id: Uuid::new_v4(),
+                title: "未收到回條的 Epic".into(),
+                kind: "Epic".into(),
+                ..Default::default()
+            }),
+        },
+    };
+    work.submit_plan(&card).unwrap();
+    let intent = Intent::Observe(Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        expected_revision: 0,
+        change: Observation {
+            coverage: "partial".into(),
+            observed_at: Some(now()),
+            pbis: vec![],
+        },
+    });
+    let r = work.submit(&intent).unwrap();
+    assert!(r["accepted"].is_boolean());
+    drop(work);
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.sees("核對操作  2");
+    ui.click("核對操作");
+    ui.click("前往核對待辦");
+    ui.sees(&card.operation_id.to_string());
+    ui.click("查詢待辦回條");
+    ui.sees("未收到回條的 Epic");
+    assert_eq!(ui.window.selected, Some(other));
+    ui.click("核對操作  1");
+    ui.click("前往核對工作");
+    ui.click("查詢原回條");
+    ui.sees("核對操作  0");
+    assert_eq!(ui.window.selected, Some(id));
+    ui.click("核對操作");
+    ui.sees("目前沒有待確認的操作");
+    ui.click("返回工作區");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert!(work.unfinished().unwrap().is_empty());
+    assert!(work.planning_pending(other).unwrap().is_empty());
+    assert_eq!(work.plan(other).unwrap().backlog.revision, 1);
+}

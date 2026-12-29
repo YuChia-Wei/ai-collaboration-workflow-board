@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 pub enum Task {
     Refresh,
-    Acknowledge(Change),
     Submit(Change),
     Check(Change),
     Retry(Change),
@@ -18,7 +17,13 @@ pub enum Task {
 pub struct Snapshot {
     pub products: Vec<Product>,
     pub pending: Vec<Change>,
-    pub unfinished: std::collections::HashMap<Uuid, usize>,
+    pub unfinished: std::collections::HashMap<Uuid, crate::workspace::Unconfirmed>,
+}
+
+impl Snapshot {
+    pub fn pending_count(&self) -> usize {
+        self.pending.len() + self.unfinished.values().map(|p| p.count()).sum::<usize>()
+    }
 }
 
 pub struct Report {
@@ -32,12 +37,11 @@ impl Workspace {
         let checking = matches!(task, Task::Check(_) | Task::Retry(_));
         let decision = (|| match task {
             Task::Refresh => Ok(None),
-            Task::Acknowledge(c) => self.confirm(&c).map(|_| None),
             Task::Submit(c) => self.commit(&c).map(Some),
-            Task::Check(c) => self.check(&c),
-            Task::Retry(c) => match self.check(&c)? {
+            Task::Check(c) => self.lookup_change(&c),
+            Task::Retry(c) => match self.lookup_change(&c)? {
                 Some(r) => Ok(Some(r)),
-                None => self.change(&c).map(Some),
+                None => self.commit(&c).map(Some),
             },
         })()
         .map_err(|err| err.to_string());
@@ -131,6 +135,12 @@ pub struct Window {
     #[cfg(feature = "gui")]
     pub planning: crate::planning::Pane,
     #[cfg(feature = "gui")]
+    pub(crate) composing: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) confirming_close: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) close_approved: bool,
+    #[cfg(feature = "gui")]
     pub product: crate::product::Pane,
     pub data: Snapshot,
     pub selected: Option<Uuid>,
@@ -144,11 +154,12 @@ pub struct Window {
     pub retry: Option<Change>,
     response: Option<Receiver<Report>>,
     submitted: Option<Change>,
+    confirming: Option<(Change, Receiver<crate::workspace::Result<()>>)>,
 }
 
 impl Window {
     pub fn busy(&self) -> bool {
-        self.response.is_some()
+        self.response.is_some() || self.confirming.is_some()
     }
     pub fn current(&self) -> Option<&Product> {
         self.data
@@ -186,7 +197,7 @@ impl Window {
         if let Task::Check(change) = &task {
             self.retry = Some(change.clone())
         }
-        if let Task::Submit(change) = &task {
+        if let Task::Submit(change) | Task::Check(change) | Task::Retry(change) = &task {
             self.submitted = Some(change.clone())
         }
         #[cfg(feature = "gui")]
@@ -197,9 +208,23 @@ impl Window {
         self.response = Some(worker.run(task));
     }
     pub fn poll(&mut self, worker: &Worker) {
+        if let Some((change, reply)) = &self.confirming {
+            match reply.try_recv() {
+                Ok(Ok(())) => {
+                    self.data.pending.retain(|c| c != change);
+                    self.recovery = !self.data.pending.is_empty();
+                }
+                Err(TryRecvError::Empty) => return,
+                _ => {
+                    self.error = Some("回條已收到，待確認標記尚未清除。請再次核對。".into());
+                    self.recovery = true
+                }
+            }
+            self.confirming = None;
+        }
         if let Some(channel) = &self.response {
             match channel.try_recv() {
-                Ok(mut report) => {
+                Ok(report) => {
                     if let Some(change) = self.submitted.take()
                         && let Ok(Some(r)) = &report.decision
                         && r.operation_id == change.request.operation_id
@@ -207,10 +232,17 @@ impl Window {
                     {
                         // Only acknowledge a decision delivered to the originating window.
                         // A closed receiver leaves the durable intent available on restart.
-                        if let Ok(snapshot) = &mut report.snapshot {
-                            snapshot.pending.retain(|c| c != &change)
-                        }
-                        drop(worker.run(Task::Acknowledge(change)));
+                        let saved = change.clone();
+                        let receipt = r.clone();
+                        self.confirming = Some((
+                            change,
+                            worker.schedule(move |w| {
+                                if w.lookup_change(&saved)?.as_ref() != Some(&receipt) {
+                                    return Err(crate::workspace::Error::Mismatch);
+                                }
+                                w.confirm(&saved)
+                            }),
+                        ));
                     }
                     self.apply(report);
                 }
@@ -258,7 +290,7 @@ impl Window {
                     self.selected = self.data.products.first().map(|p| p.id)
                 }
                 self.loaded = true;
-                self.recovery = !self.data.pending.is_empty();
+                self.recovery |= !self.data.pending.is_empty();
                 if !self.recovery {
                     self.retry = None
                 }
@@ -330,5 +362,34 @@ mod lifecycle {
         assert!(work.check(&create).unwrap().unwrap().accepted);
         assert!(work.pending().unwrap().is_empty());
         assert_eq!(work.products().unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod recovery {
+    use super::*;
+    #[test]
+    fn a_lost_result_while_checking_or_retrying_a_saved_write_remains_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = Workspace::open(dir.path()).unwrap();
+        let command = Editor {
+            name: "早診".into(),
+            ..Editor::default()
+        }
+        .command();
+        let receipt = work.commit(&command).unwrap();
+        drop(work);
+        for task in [Task::Check(command.clone()), Task::Retry(command.clone())] {
+            let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+            drop(worker.run(task));
+            drop(worker);
+            let work = Workspace::open(dir.path()).unwrap();
+            assert_eq!(work.pending().unwrap(), std::slice::from_ref(&command));
+            assert_eq!(
+                work.receipt(command.product_id, command.request.operation_id)
+                    .unwrap(),
+                Some(receipt.clone())
+            );
+        }
     }
 }

@@ -163,7 +163,28 @@ fn sheet(
 
 impl Pane {
     pub fn pending_count(&self) -> Option<usize> {
+        if self.page == Page::Planning || self.refresh || self.reply.is_some() {
+            return None;
+        }
         self.data.as_ref().map(|data| data.pending.len())
+    }
+    pub fn checking_work(&self) -> bool {
+        self.data
+            .as_ref()
+            .is_some_and(|data| !data.pending.is_empty())
+            && self.reply.is_none()
+    }
+    pub fn recover(id: Uuid, planning: bool) -> Self {
+        Self {
+            product: Some(id),
+            page: if planning {
+                Page::Planning
+            } else {
+                Page::Workflow
+            },
+            refresh: true,
+            ..Default::default()
+        }
     }
     pub fn editing(&self) -> bool {
         self.workflow.editing()
