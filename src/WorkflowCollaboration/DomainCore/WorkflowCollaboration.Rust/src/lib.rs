@@ -28,6 +28,22 @@ static QUERY: LazyLock<Schema> = LazyLock::new(|| Schema::definition(SCHEMA, "qu
 pub fn reference(project: Uuid, workflow: &str) -> Value {
     json!({"store_id":"local","namespace":"personal","project_id":project,"record_kind":"collaboration","workflow_id":workflow})
 }
+/// A row reference must identify exactly the local collaboration record
+/// requested by the caller, including the enclosing product.
+pub fn matches_reference(stored: &Value, product: Uuid, workflow: &str) -> bool {
+    stored.as_object().is_some_and(|fields| fields.len() == 5)
+        && stored["store_id"] == "local"
+        && stored["namespace"] == "personal"
+        && stored["record_kind"] == "collaboration"
+        && stored["workflow_id"] == workflow
+        && stored["project_id"].as_str()
+            == Some(
+                product
+                    .hyphenated()
+                    .encode_lower(&mut Uuid::encode_buffer()),
+            )
+}
+
 pub fn validate(request: &Value, query: bool) -> Result<()> {
     if request["service_contract_version"] != PROFILE {
         return Err(Fault::new("unsupported_profile", "unsupported"));

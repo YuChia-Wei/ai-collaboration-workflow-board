@@ -36,6 +36,13 @@ fn ensure(db: &Connection, id: Uuid) -> Result<()> {
     }
     Ok(())
 }
+fn checked(raw: &str, id: Uuid, workflow: &str) -> Result<Value> {
+    let state: Value = decode(raw)?;
+    if !collaboration::matches_reference(&state["workflow_ref"], id, workflow) {
+        return Err(Error::Incomplete);
+    }
+    Ok(state)
+}
 fn current(db: &Connection, id: Uuid, workflow: &str) -> Result<Option<Value>> {
     db.query_row(
         "SELECT state FROM collaboration_workflows WHERE product_id=? AND workflow_id=?",
@@ -44,7 +51,7 @@ fn current(db: &Connection, id: Uuid, workflow: &str) -> Result<Option<Value>> {
     )
     .optional()?
     .as_deref()
-    .map(decode)
+    .map(|row| checked(row, id, workflow))
     .transpose()
 }
 fn visit_states(
@@ -67,8 +74,8 @@ fn visit_states(
 
 pub fn overview(db: &Connection, id: Uuid) -> Result<Vec<Value>> {
     let mut workflows = Vec::new();
-    visit_states(db, id, |_, raw| {
-        workflows.push(summary(decode(raw)?));
+    visit_states(db, id, |workflow, raw| {
+        workflows.push(summary(checked(raw, id, workflow)?));
         Ok(())
     })?;
     Ok(workflows)
@@ -88,8 +95,11 @@ pub fn supporting_work(db: &Connection, id: Uuid) -> Result<collaboration::CardW
 pub fn activity(db: &Connection, id: Uuid) -> Result<(usize, Vec<collaboration::ActiveWorkflow>)> {
     let mut count = 0;
     let mut active = Vec::new();
-    visit_states(db, id, |_, raw| {
+    visit_states(db, id, |key, raw| {
         let workflow: collaboration::Activity = decode(raw)?;
+        if !collaboration::matches_reference(workflow.reference(), id, key) {
+            return Err(Error::Incomplete);
+        }
         count += 1;
         active.extend(workflow.active());
         Ok(())

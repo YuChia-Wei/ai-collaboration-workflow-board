@@ -33,6 +33,9 @@ pub struct ActiveWorkflow {
 }
 
 impl Activity {
+    pub fn reference(&self) -> &Value {
+        &self.workflow_ref
+    }
     pub fn active(self) -> Option<ActiveWorkflow> {
         if self.status != "active" {
             return None;

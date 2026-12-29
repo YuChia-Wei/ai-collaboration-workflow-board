@@ -4,12 +4,12 @@ use super::*;
 use board_composition::{collaboration::SupportingWork, product_backlog::Item};
 use std::collections::HashMap;
 
-struct Row {
+pub(super) struct Row {
     label: String,
-    work: SupportingWork,
+    pub work: SupportingWork,
 }
 
-fn named(work: Vec<SupportingWork>) -> Vec<Row> {
+pub(super) fn named(work: Vec<SupportingWork>) -> Vec<Row> {
     let mut names = HashMap::<String, (usize, usize)>::new();
     for w in &work {
         names.entry(w.title.clone()).or_default().0 += 1;
@@ -72,37 +72,42 @@ impl Support {
             .show(ui, |ui| {
                 for row in records {
                     let w = &row.work;
-                    ui.push_id(&w.workflow_id, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.button(&row.label).clicked() {
-                                self.target = Some(Target {
-                                    card: card.id,
-                                    action: Action::Open(w.workflow_id.clone()),
-                                });
-                            }
-                            tag(
-                                ui,
-                                &format!(
-                                    "{} · 修訂 {}",
-                                    execution::state_name(&w.status),
-                                    w.revision
-                                ),
-                            );
-                            if w.source_version != card.source_version {
-                                tag(
-                                    ui,
-                                    &format!(
-                                        "固定版本 {} · 目前版本 {}",
-                                        w.source_version, card.source_version
-                                    ),
-                                );
-                            } else {
-                                tag(ui, &format!("固定版本 {}", w.source_version));
-                            }
+                    if row.show(ui, Some(&card.source_version)) {
+                        self.target = Some(Target {
+                            card: card.id,
+                            action: Action::Open(w.workflow_id.clone()),
                         });
-                    });
+                    }
                 }
             });
+    }
+}
+
+impl Row {
+    pub(super) fn show(&self, ui: &mut Ui, current: Option<&str>) -> bool {
+        let w = &self.work;
+        ui.push_id(&w.workflow_id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let open = ui.button(&self.label).clicked();
+                tag(
+                    ui,
+                    &format!("{} · 修訂 {}", execution::state_name(&w.status), w.revision),
+                );
+                if let Some(version) = current
+                    && version != w.source_version
+                {
+                    tag(
+                        ui,
+                        &format!("固定版本 {} · 目前版本 {version}", w.source_version),
+                    );
+                } else {
+                    tag(ui, &format!("固定版本 {}", w.source_version));
+                }
+                open
+            })
+            .inner
+        })
+        .inner
     }
 }
 
@@ -115,17 +120,40 @@ impl Flow {
         Self {
             selected,
             form,
-            origin: Some(target.card),
+            origin: Some(Origin::Card(target.card)),
             ..Self::default()
         }
     }
-    pub(super) fn back(&mut self, ui: &mut Ui, data: &PlanningSnapshot, id: Uuid) {
+    pub(super) fn return_to_source(&mut self) {
+        match self.origin.take() {
+            Some(Origin::Card(card)) => self.open = Some(card),
+            Some(Origin::External(key)) => {
+                self.browser.current = Some(key);
+                self.refresh = true;
+            }
+            None => (),
+        }
+        self.created = None;
+    }
+
+    pub(super) fn back(&mut self, ui: &mut Ui, data: &PlanningSnapshot, index: &Issues) {
+        let label = match self.origin.as_ref() {
+            Some(Origin::Card(id)) => data
+                .plan
+                .backlog
+                .items
+                .iter()
+                .find(|c| c.id == *id)
+                .map(|card| format!("返回需求 · {}", card.title)),
+            Some(Origin::External(key)) => Some(format!("返回外部需求 · {}", index.reference(key))),
+            None => None,
+        };
         ui.add_enabled_ui(!self.editing(), |ui| {
             ui.horizontal_wrapped(|ui| {
-                if let Some(card) = data.plan.backlog.items.iter().find(|c| c.id == id)
-                    && ui.button(format!("返回需求 · {}", card.title)).clicked()
+                if let Some(label) = label
+                    && ui.button(label).clicked()
                 {
-                    self.open = Some(id);
+                    self.return_to_source();
                 }
                 if ui.button("返回工作流").clicked() {
                     self.origin = None;

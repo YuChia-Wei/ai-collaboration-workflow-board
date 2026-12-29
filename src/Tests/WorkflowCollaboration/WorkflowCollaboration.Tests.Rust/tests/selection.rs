@@ -325,11 +325,14 @@ fn a_contradictory_reference_cannot_leak_into_a_card_listing() {
             row.get(0)
         })
         .unwrap();
-    for path in ["project", "name", "duplicate"] {
+    for path in ["project", "name", "namespace", "store", "kind", "duplicate"] {
         let mut state: Value = serde_json::from_str(&saved).unwrap();
         match path {
             "project" => state["workflow_ref"]["project_id"] = json!(peer),
             "name" => state["workflow_ref"]["workflow_id"] = "second".into(),
+            "namespace" => state["workflow_ref"]["namespace"] = "clinic".into(),
+            "store" => state["workflow_ref"]["store_id"] = "peer".into(),
+            "kind" => state["workflow_ref"]["record_kind"] = "human".into(),
             _ => {
                 let first = state["pbis"][0].clone();
                 state["pbis"].as_array_mut().unwrap().push(first);
@@ -348,6 +351,30 @@ fn a_contradictory_reference_cannot_leak_into_a_card_listing() {
             Err(board_composition::OpenError::Incomplete)
         ));
         assert!(board.supporting_work(peer, &owner).unwrap().is_empty());
+        if path != "duplicate" {
+            let query = json!({"service_contract_version":PROFILE,"schema_version":"2.0","query":"workflow.find",
+                "payload":{"store_id":"local","namespace":"personal","project_id":product,"q":"","limit":30,"cursor":null}});
+            let write = json!({"type":"workflow.unlink","expectedRevision":1,"pbis":[{"source":"native","item_id":card,"source_version":"1"}]});
+            let failed = |e: Option<board_composition::OpenError>| {
+                matches!(e, Some(board_composition::OpenError::Incomplete))
+            };
+            let stopped = [
+                failed(board.overview(product, &owner).err()),
+                failed(board.snapshot(product, &owner).err()),
+                failed(board.current_review(product, "first", &owner).err()),
+                failed(board.query(&query, &owner).err()),
+                failed(board.link(product, "first", "remove", write, &owner).err()),
+            ];
+            assert_eq!(stopped, [true; 5], "{path}");
+            assert_eq!(
+                db.query_row("SELECT count(*) FROM collaboration_operations", [], |row| {
+                    row.get::<_, i32>(0)
+                })
+                .unwrap(),
+                1
+            );
+            assert!(board.overview(peer, &owner).is_ok());
+        }
     }
     db.execute("UPDATE collaboration_workflows SET state=?", [saved])
         .unwrap();

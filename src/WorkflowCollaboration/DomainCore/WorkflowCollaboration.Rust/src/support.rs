@@ -36,7 +36,7 @@ struct Selection {
 impl CurrentLinks {
     /// Reject a mismatched record instead of routing to another project.
     pub fn project(self, product: Uuid, workflow: &str, index: &mut CardWork) -> Option<()> {
-        if self.workflow_ref != crate::reference(product, workflow) {
+        if !crate::matches_reference(&self.workflow_ref, product, workflow) {
             return None;
         }
         let mut seen = HashSet::new();

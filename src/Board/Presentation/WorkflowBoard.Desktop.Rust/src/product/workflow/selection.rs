@@ -42,6 +42,15 @@ impl Pinned {
             origin: format!("本機 · {}", id.chars().take(8).collect::<String>()),
         }
     }
+    pub(super) fn observed(p: &board_composition::source_observation::ObservedPbi) -> Self {
+        Self::external(
+            &p.repository_id,
+            &p.issue_id,
+            Some(p.number),
+            &p.title,
+            &p.source_version,
+        )
+    }
     fn external(repo: &str, id: &str, number: Option<i64>, title: &str, version: &str) -> Self {
         let mut origin = format!("觀察 · {repo} / {id}");
         if let Some(n) = number {
@@ -269,16 +278,7 @@ impl Links {
                         self.option(ui, Pinned::card(item));
                     }
                     for p in &data.catalog.observation.pbis {
-                        self.option(
-                            ui,
-                            Pinned::external(
-                                &p.repository_id,
-                                &p.issue_id,
-                                Some(p.number),
-                                &p.title,
-                                &p.source_version,
-                            ),
-                        );
+                        self.option(ui, Pinned::observed(p));
                     }
                     if data.plan.backlog.items.is_empty()
                         && data.catalog.observation.pbis.is_empty()

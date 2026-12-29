@@ -388,6 +388,13 @@ pub fn same_number_in_two_repositories<C: Controls>(ui: &mut C) {
     ui.sees("network / saturday #12 · 假日輪班 · v1 · closed");
     ui.click("確認替換清單");
     ui.sees("部分 · 2 筆可見，總數未確認");
+    ui.click("外部觀察 · 部分 · 2 筆");
+    ui.sees("Issue · open");
+    ui.sees("Issue · closed");
+    ui.button("查看外部需求 · hospital #12 · 假日輪班");
+    ui.sees("hospital / saturday #12");
+    ui.sees("支援這個議題的工作流 0 筆");
+    ui.button("返回工作流");
     ui.click("建立工作流");
     ui.input("工作名稱", "核對假日輪班");
     ui.input("目的", "比對兩份公告");
@@ -418,6 +425,12 @@ pub fn same_number_in_two_repositories<C: Controls>(ui: &mut C) {
         ui.sees("觀察 · hospital / saturday #12");
         ui.sees("觀察 · network / saturday #12");
     }
+    ui.button("開啟外部需求 · network #12");
+    ui.sees("目前觀察沒有此議題");
+    ui.sees("支援這個議題的工作流 1 筆");
+    ui.sees("觀察 · network / saturday #12  ·  版本 v1");
+    ui.button("開啟工作流 · 核對假日輪班");
+    ui.sees("已固定 2 項");
 }
 
 pub fn sources(ui: &mut impl Controls) {

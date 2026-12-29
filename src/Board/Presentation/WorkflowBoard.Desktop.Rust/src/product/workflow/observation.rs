@@ -18,20 +18,24 @@ fn coverage(c: &str) -> &str {
         .map_or("未知", |(_, s)| s)
 }
 
-pub(super) fn catalog(ui: &mut Ui, current: &Catalog) {
+pub(super) fn header(current: &Catalog) -> String {
     let data = &current.observation;
     let qualifier = if data.coverage == "complete" {
         "筆"
     } else {
         "筆可見，總數未確認"
     };
-    let header = format!(
+    format!(
         "外部觀察 · {} · {} {qualifier} · 修訂 {}",
         coverage(&data.coverage),
         data.pbis.len(),
         current.revision
-    );
-    ui.collapsing(header, |ui| {
+    )
+}
+
+fn catalog(ui: &mut Ui, current: &Catalog) {
+    let data = &current.observation;
+    ui.collapsing(header(current), |ui| {
         tag(
             ui,
             "手動記錄當時看見的資料。這不會變更來源、需求卡或工作流的已選版本。",

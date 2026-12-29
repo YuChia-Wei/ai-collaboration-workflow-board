@@ -37,6 +37,7 @@ struct Data {
     board: std::sync::Arc<PlanningSnapshot>,
     pending: Vec<Intent>,
     review: Option<Value>,
+    issues: workflow::Issues,
 }
 
 enum Answer {
@@ -295,6 +296,11 @@ impl Pane {
                 (workspace.snapshot(id)?, None)
             };
             Ok(Answer::Read(Box::new(Data {
+                issues: if workflow_page && pending.is_empty() {
+                    workflow::Issues::build(&snapshot)
+                } else {
+                    Default::default()
+                },
                 board: std::sync::Arc::new(snapshot),
                 pending,
                 review,
@@ -529,13 +535,7 @@ impl Pane {
             let intent = ScrollArea::vertical()
                 .id_salt(("product", id, self.page as u8))
                 .show(ui, |ui| match self.page {
-                    Page::Workflow => self.workflow.show(
-                        ui,
-                        &data.board,
-                        data.review.as_ref(),
-                        &self.message,
-                        worker,
-                    ),
+                    Page::Workflow => self.workflow.show(ui, &data, &self.message, worker),
                     Page::Delivery => self.delivery.show(ui, &data.board, &self.message, worker),
                     Page::Records => self.records.show(ui, &data.board, &self.message, worker),
                     Page::Archive => self.archive.show(ui, &data.board, &self.message, worker),

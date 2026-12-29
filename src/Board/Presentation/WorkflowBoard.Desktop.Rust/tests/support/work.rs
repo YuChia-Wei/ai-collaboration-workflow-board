@@ -230,3 +230,119 @@ fn interrupt(another: bool) {
         1 + usize::from(another)
     );
 }
+
+#[test]
+fn project_groups_keep_the_historical_version_after_replacement_and_unlink() {
+    let (dir, work, id) = fixture();
+    let at = now();
+    let observe = move |work: &Workspace, revision: i32, items: Vec<ObservedPbi>| {
+        let command = Intent::Observe(Operation {
+            product_id: id,
+            operation_id: Uuid::new_v4(),
+            expected_revision: revision,
+            actor: "local-owner".into(),
+            change: Observation {
+                coverage: "complete".into(),
+                observed_at: Some(now()),
+                pbis: items,
+            }
+            .into(),
+        });
+        let receipt = work.submit(&command).unwrap();
+        assert_eq!(receipt["accepted"], true);
+        work.acknowledge(&command, &receipt).unwrap();
+    };
+    let card = ObservedPbi {
+        repository_id: "site".into(),
+        issue_id: "sun".into(),
+        number: 7,
+        title: "門診輪班".into(),
+        issue_state: "open".into(),
+        project_status: Some("準備中".into()),
+        source_version: "v1".into(),
+        observed_at: at,
+    };
+    let peer = ObservedPbi {
+        repository_id: "mobile".into(),
+        project_status: None,
+        issue_state: "closed".into(),
+        ..card.clone()
+    };
+    observe(&work, 0, vec![peer, card.clone()]);
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.button("工作流與觀察");
+    ui.click("外部觀察 · 完整 · 2 筆");
+    ui.sees("Project · 準備中");
+    ui.sees("Issue · closed");
+    ui.button("查看外部需求 · site #7 · 門診輪班");
+    ui.sees("site / sun #7");
+    ui.sees("支援這個議題的工作流 0 筆");
+    ui.button("從此議題建立工作流");
+    ui.sees("已選 1 / 30");
+    ui.input("工作名稱", "更新診所公告");
+    ui.input("目的", "比對原班表");
+    ui.button("核對所選版本");
+    ui.sees("觀察 · site / sun #7");
+    ui.button("確認建立工作流");
+    ui.sees("已建立工作流並關聯 1 項需求");
+    ui.button("開啟工作流 · 更新診所公告");
+    ui.sees("已固定 1 項");
+    worker
+        .schedule(move |work| {
+            observe(
+                work,
+                1,
+                vec![ObservedPbi {
+                    title: "週日輪班".into(),
+                    source_version: "v2".into(),
+                    ..card
+                }],
+            );
+        })
+        .recv()
+        .unwrap();
+    ui.button("返回外部需求 · site #7");
+    ui.sees("週日輪班");
+    ui.sees("固定版本 v1 · 目前版本 v2");
+    ui.sees("支援這個議題的工作流 1 筆");
+    ui.button("開啟工作流 · 更新診所公告");
+    ui.button("解除關聯");
+    ui.click("觀察 · site / sun #7");
+    ui.button("核對所選版本");
+    ui.button("確認解除關聯");
+    ui.sees("已固定 0 項");
+    ui.sees("這份工作已不再關聯原需求");
+    worker
+        .schedule(move |work| observe(work, 2, vec![]))
+        .recv()
+        .unwrap();
+    ui.button("返回外部需求 · site #7");
+    ui.sees("目前觀察沒有此議題");
+    ui.sees("支援這個議題的工作流 0 筆");
+    ui.sees("建立 · 更新診所公告 · 修訂 1");
+    ui.sees("解除 · 更新診所公告 · 修訂 2");
+    ui.sees("門診輪班  ·  觀察 · site / sun #7  ·  版本 v1");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n) == "從此議題建立工作流")
+    );
+    ui.button("返回工作流");
+    ui.sees("完整 · 0 筆");
+    ui.sees("僅在歷史出現");
+    ui.button("查看外部需求 · site #7 · 門診輪班");
+    ui.sees("目前觀察沒有此議題");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let snap = work.snapshot(id).unwrap();
+    assert_eq!(snap.catalog.revision, 3);
+    assert!(snap.catalog.observation.pbis.is_empty());
+    assert_eq!(snap.workflows.len(), 1);
+    let h = &snap.workflows[0]["history"];
+    assert_eq!(h[0]["pbis"][0]["source_version"], "v1");
+    assert_eq!(h[0]["pbis"][0]["repository_id"], "site");
+    assert_eq!(h[1]["pbis"], h[0]["pbis"]);
+    assert!(work.unfinished().unwrap().is_empty());
+}

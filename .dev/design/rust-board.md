@@ -336,3 +336,11 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 先驗證[從卡片出發的案例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)原先沒有按鈕。修正後 Linux Release 桌面 84 項與 Clippy 通過。新增 [usage_check links](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs) 驗返回原卡、重開後僅有一筆工作及原選取，X11 六個情境各兩輪。Wayland 另核對 45 扇頂層視窗，包含六個情境和 32 次開關次窗。
 
 [中斷測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)在第一次寫入工作流前讓 SQLite 中止交易，原意圖仍在，回條不存在。原先重送成功後，同時顯示「已確認」和「確認建立工作流」。如今同一視窗只在提交出錯時留下所送意圖序列化內容的 SHA-256，背景處理原回條或重送時用來辨認待結束的表單。這只是介面關聯，資料庫仍要比對完整意圖和原決定。測試另安排同產品、同名稱但不同操作先被核對，不能結束當前表單。Linux Release 桌面及工作區 126 項與含、無 GUI 的 Clippy 通過。
+
+### 外部需求與歷史選取
+
+[工作流與觀察](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/product/workflow/issues.rs)在同一讀取結果內按倉庫與議題識別索引。Project 狀態存在時依狀態分組，無狀態者按 Issue 的開關分組。可從現行議題直接開啟或建立工作流。目前觀察沒有該項目時，另列歷史版本和來源時間，不提供從過去版本新增選取的按鈕。展開外部清單可搜尋，清單的涵蓋程度和筆數只計當前觀察。
+
+先重現缺少 Project 分組。Linux Release 桌面 87 項與 Clippy 通過，同號跨倉庫與原生卡各自建立工作。[版本測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/work.rs)確認來源已更新至 v2，原關聯與解除仍為 v1。重新開啟後當前觀察零項、歷史兩筆。X11 六個情境各兩輪，Wayland 45 扇視窗。
+
+跨產品統計之前，另將一筆工作流的內嵌產品識別換為另一產品。原本只有卡片反查回報儲存矛盾。現於[完整工作讀取](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/lib.rs)、[搜尋](../../src/WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite.Rust/src/query.rs)與輕量活動摘要，同步核對 store、namespace、產品、種類及工作識別。上述五個欄位各自矛盾時，總覽、規劃、指定工作、搜尋與再提交都拒絕，沒有產生另一張回條。另一產品讀取正常。這項檢查只比對已知識別欄位，無法偵測整份庫被一致改寫。

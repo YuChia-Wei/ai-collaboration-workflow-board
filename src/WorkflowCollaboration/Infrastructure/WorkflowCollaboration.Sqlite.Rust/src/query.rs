@@ -41,12 +41,17 @@ pub fn read(tx: &Transaction<'_>, id: Uuid, request: &Value, access: &Access) ->
     let states = match request["query"].as_str() {
         Some("capabilities") => vec![],
         Some("workflow.find") => {
-            let mut stmt=tx.prepare("SELECT json_object('workflow_ref',json_extract(state,'$.workflow_ref'),'title',json_extract(state,'$.title'),
+            let mut stmt=tx.prepare("SELECT workflow_id,json_object('workflow_ref',json_extract(state,'$.workflow_ref'),'title',json_extract(state,'$.title'),
                 'status',json_extract(state,'$.status'),'revision',json_extract(state,'$.revision'))
                 FROM collaboration_workflows WHERE product_id=? ORDER BY workflow_id")?;
-            stmt.query_map([id.to_string()], |row| row.get::<_, String>(0))?
-                .map(|s| decode(&s?))
-                .collect::<Result<Vec<_>>>()?
+            stmt.query_map([id.to_string()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .map(|row| {
+                let (key, raw) = row?;
+                checked(&raw, id, &key)
+            })
+            .collect::<Result<Vec<_>>>()?
         }
         _ => current(
             tx,

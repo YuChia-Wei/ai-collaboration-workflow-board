@@ -1,12 +1,29 @@
 mod execution;
+mod issues;
 mod observation;
+pub(super) use issues::Index as Issues;
 pub(crate) mod support;
 pub(super) use execution::Execution;
 pub(super) use execution::prepare;
 mod selection;
 use super::*;
-use observation::{ObservationForm, catalog};
+use observation::ObservationForm;
 use selection::{Links, Pinned};
+
+#[derive(PartialEq)]
+enum Origin {
+    Card(Uuid),
+    External(issues::IssueId),
+}
+
+fn action(name: &str) -> &str {
+    match name {
+        "created" => "建立",
+        "linked" => "補連",
+        "unlinked" => "解除",
+        other => other,
+    }
+}
 
 enum Form {
     Observe(ObservationForm),
@@ -18,7 +35,8 @@ pub(super) struct Flow {
     pub(super) selected: Option<String>,
     pub(super) refresh: bool,
     pub(super) open: Option<Uuid>,
-    origin: Option<Uuid>,
+    origin: Option<Origin>,
+    browser: issues::Browser,
     created: Option<support::Created>,
     form: Option<Form>,
     search: String,
@@ -63,16 +81,21 @@ impl Flow {
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
-        data: &PlanningSnapshot,
-        review: Option<&Value>,
+        loaded: &Data,
         message: &Option<(bool, String)>,
         worker: &Worker,
     ) -> Option<Intent> {
         let mut intent = None;
-        if let Some(id) = self.origin {
-            self.back(ui, data, id);
+        let data = &loaded.board;
+        let review = loaded.review.as_ref();
+        if let Some(issue) = self.browser.current.clone() {
+            self.issue(ui, data, &loaded.issues, &issue);
+            return None;
+        }
+        if self.origin.is_some() {
+            self.back(ui, data, &loaded.issues);
         } else {
-            self.directory(ui, data);
+            self.directory(ui, data, &loaded.issues);
         }
         if let Some(created) = &self.created {
             if created.show(ui, data.product.id) {
@@ -90,7 +113,7 @@ impl Flow {
             .find(|w| self.selected.as_deref() == w["workflow_id"].as_str())
         {
             let view = review?;
-            self.summary(ui, row, data);
+            self.summary(ui, row, data, &loaded.issues);
             intent = self.execution.show(ui, worker, view, message, None);
         }
         if let Some(form) = &mut self.form {
@@ -102,14 +125,14 @@ impl Flow {
             });
             if closed {
                 if matches!(form,Form::Link(f) if f.anchored_creation()) {
-                    self.open = self.origin;
+                    self.return_to_source();
                 }
                 self.form = None
             }
         }
         intent
     }
-    fn directory(&mut self, ui: &mut Ui, data: &PlanningSnapshot) {
+    fn directory(&mut self, ui: &mut Ui, data: &PlanningSnapshot, issues: &Issues) {
         ui.horizontal_wrapped(|ui| {
             ui.heading("工作流");
             tag(ui, &format!("{} 筆", data.workflows.len()));
@@ -120,7 +143,7 @@ impl Flow {
                 self.form = Some(Form::Observe(ObservationForm::new(&data.catalog)));
             }
         });
-        catalog(ui, &data.catalog);
+        self.browser.list(ui, data, issues);
         ui.separator();
         if data.workflows.is_empty() {
             panel(ui).show(ui, |ui| {
@@ -155,7 +178,7 @@ impl Flow {
         }
     }
 
-    fn summary(&mut self, ui: &mut Ui, row: &Value, data: &PlanningSnapshot) {
+    fn summary(&mut self, ui: &mut Ui, row: &Value, data: &PlanningSnapshot, issues: &Issues) {
         let pbis = rows(&row["pbis"]);
         panel(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -194,7 +217,7 @@ impl Flow {
                 if item["source"] == "native"
                     && let Ok(id) = text(&item["item_id"]).parse::<Uuid>()
                 {
-                    if self.origin == Some(id) {
+                    if self.origin == Some(Origin::Card(id)) {
                         linked = true;
                     } else if !self.editing()
                         && let Some(card) = data.plan.backlog.items.iter().find(|i| i.id == id)
@@ -205,6 +228,18 @@ impl Flow {
                     {
                         self.open = Some(id);
                     }
+                } else if let Some(key) = issues::IssueId::saved(item) {
+                    if matches!(&self.origin,Some(Origin::External(id)) if *id==key) {
+                        linked = true;
+                    } else if !self.editing()
+                        && ui
+                            .button(format!("開啟外部需求 · {}", issues.reference(&key)))
+                            .clicked()
+                    {
+                        self.browser.current = Some(key);
+                        self.origin = None;
+                        self.refresh = true;
+                    }
                 }
             }
             if self.origin.is_some() && !linked {
@@ -212,12 +247,7 @@ impl Flow {
             }
             ui.collapsing("歷次選取", |ui| {
                 for e in rows(&row["history"]).iter().rev() {
-                    let action = match text(&e["action"]) {
-                        "created" => "建立",
-                        "linked" => "補連",
-                        "unlinked" => "解除",
-                        s => s,
-                    };
+                    let action = action(text(&e["action"]));
                     ui.strong(format!(
                         "{} · 修訂 {} · {}",
                         action,
