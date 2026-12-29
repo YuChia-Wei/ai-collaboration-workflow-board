@@ -83,6 +83,8 @@ pub trait Store {
     fn get(&self, id: Uuid) -> Result<Option<Product>>;
     fn receipt(&self, id: Uuid, operation: Uuid) -> Result<Option<Receipt>>;
     fn matching_receipt(&self, change: &Change) -> Result<Option<Receipt>>;
+    /// One committed view of the local directory, without minting page tokens.
+    fn directory(&self) -> Result<Vec<Product>>;
     fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page>;
 }
 
@@ -111,6 +113,9 @@ impl<S: Store> Registry<S> {
     }
     pub fn matching_receipt(&self, change: &Change) -> Result<Option<Receipt>> {
         self.0.matching_receipt(change)
+    }
+    pub fn directory(&self) -> Result<Vec<Product>> {
+        self.0.directory()
     }
     pub fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
         if !(1..=100).contains(&limit) {

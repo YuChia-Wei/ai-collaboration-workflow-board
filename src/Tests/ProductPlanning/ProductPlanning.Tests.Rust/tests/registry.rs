@@ -279,3 +279,64 @@ fn refusals_for_a_missing_or_existing_product_keep_the_original_revision_and_rea
     assert_eq!(checked.receipt(id, op).unwrap(), Some(stale));
     assert_eq!(checked.get(id).unwrap(), accepted.product.unwrap());
 }
+
+#[test]
+fn concurrent_readers_share_a_cursor_and_can_reuse_it_without_another_write_lock() {
+    use product_planning::product_registry::Error;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pages");
+    let board = Board::web(&path).unwrap();
+    let h = given_history();
+    when_creating_namesakes(
+        &board,
+        &h,
+        serde_json::from_value(h["target"].clone()).unwrap(),
+    );
+    let all = board.registry().directory().unwrap();
+    assert!(all.len() >= 3);
+    let gate = Barrier::new(4);
+    let cursors = thread::scope(|scope| {
+        let jobs = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    gate.wait();
+                    let page = board.registry().list(1, None).unwrap();
+                    assert_eq!(page.items, &all[..1]);
+                    page.next_cursor.unwrap()
+                })
+            })
+            .collect::<Vec<_>>();
+        jobs.into_iter()
+            .map(|job| job.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    assert!(cursors.iter().all(|c| *c == cursors[0]));
+    let first = Some(cursors[0]);
+    let second = board.registry().list(1, first).unwrap().next_cursor;
+    assert!(second.is_some());
+    assert_ne!(first, second);
+    drop(board);
+    let board = Board::web(&path).unwrap();
+    let registry = board.registry();
+    let mut db = rusqlite::Connection::open(&path).unwrap();
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .unwrap();
+    for (input, expected, offset) in [(None, first, 0), (first, second, 1)] {
+        let page = registry.list(1, input).unwrap();
+        assert_eq!(page.next_cursor, expected);
+        assert_eq!(page.items, [all[offset].clone()]);
+    }
+    assert!(matches!(registry.list(2, first), Err(Error::Invalid(_))));
+    assert!(matches!(
+        registry.list(1, Some(Uuid::new_v4())),
+        Err(Error::Invalid(_))
+    ));
+    assert_eq!(
+        tx.query_row("SELECT count(*) FROM registry_pages", [], |r| r
+            .get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+    tx.rollback().unwrap();
+}

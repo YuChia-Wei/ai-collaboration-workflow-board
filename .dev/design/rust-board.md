@@ -356,3 +356,9 @@ Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試�
 [工作流清單](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/product/workflow/directory.rs)按執行中、草稿、暫停、已完成及已取消分組。每組一頁六筆，以識別碼區別同名工作。清單位置只屬於這次讀取，搜尋或重讀後重建。若換頁或篩選讓原選取離開畫面，連同原本的指令一起隱藏。選取其他工作後先重讀對應修訂，才能顯示執行操作。
 
 `cargo test --release -p board-desktop --test navigation work::workflow_lifecycle` 先觀察缺少執行中分組。[同名工作流](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/usage.rs)經由總覽進入五月，暫停後僅搜尋四月、取消，再清除篩選並恢復五月。重開後分別為已取消修訂 2 及執行中修訂 5。另有窄窗 17 筆草稿在第三頁重讀和換頁。Linux Release 桌面 91 項通過。原生 `usage_check` 現有七個情境，X11 各兩輪，[Wayland](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs) 共 46 扇頂層視窗（含 32 次開關次窗）。
+
+### 產品清單與並行讀取
+
+本機產品清單需取得完整目錄。原先向同一份庫逐頁請求，一旦超過 100 筆便須取得寫入鎖保存下一個游標。[205 筆測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/directory.rs)原本回傳 `Registry(Busy)`。如今在一次 deferred 讀取裡取得所有已提交的名稱與修訂，不讀取其他連線尚未提交的更新，也不建立游標。重開後與三次公開分頁的排序相同。
+
+HTTP 和 MCP 清單仍以頁長及上一頁的末筆 ID 對應隨機游標。首次建立該對應需要可寫入的空間，已保存者在讀取交易內取回。[四路並行](../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/registry.rs)先取得同一游標，再重開並由另一個連線取得寫入鎖。修正前重讀第一頁回傳 `Busy`，現在兩個已建立的游標都能重用，未知游標及不符的頁長仍遭拒絕。上述測試未要求不同頁面的名稱凍結在同一時間點。

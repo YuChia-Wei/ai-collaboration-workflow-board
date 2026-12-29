@@ -139,17 +139,7 @@ impl Workspace {
         )?)
     }
     pub fn products(&self) -> Result<Vec<Product>> {
-        let registry = self.session.board().registry();
-        let mut products = vec![];
-        let mut cursor = None;
-        loop {
-            let page = registry.list(100, cursor)?;
-            products.extend(page.items);
-            cursor = page.next_cursor;
-            if cursor.is_none() {
-                return Ok(products);
-            }
-        }
+        Ok(self.session.board().registry().directory()?)
     }
 
     pub fn receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>> {

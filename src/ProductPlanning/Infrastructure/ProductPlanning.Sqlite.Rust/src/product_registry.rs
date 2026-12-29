@@ -116,35 +116,78 @@ impl Store for SqliteRegistry<'_> {
             })
     }
 
+    fn directory(&self) -> Result<Vec<Product>> {
+        self.0
+            .transact(TransactionBehavior::Deferred, storage, |tx| {
+                tx.prepare("SELECT id,name,revision FROM products ORDER BY id")
+                    .map_err(storage)?
+                    .query_map([], read_product)
+                    .map_err(storage)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(storage)
+            })
+    }
+
     fn list(&self, limit: u32, cursor: Option<Uuid>) -> Result<Page> {
-        // Only persist an opaque cursor when another page exists. Never upgrade
-        // a concurrent reader to a writer; the last ID of the page is immutable.
-        let mut items = self
+        // Persist a boundary only once. Repeated reads need no write lock.
+        // Never upgrade a deferred transaction while another reader is active.
+        let (items, boundary) = self
             .0
             .transact(TransactionBehavior::Deferred, storage, |tx| {
-                read_page(tx, limit, cursor)
+                let mut items = read_page(tx, limit, cursor)?;
+                let mut boundary = None;
+                if items.len() > limit as usize {
+                    items.pop();
+                    let last = items.last().ok_or(Error::Storage)?.id.to_string();
+                    let token = page_token(tx, limit, &last)?;
+                    boundary = Some((last, token));
+                }
+                Ok((items, boundary))
             })?;
-        let next_cursor = if items.len() > limit as usize {
-            items.pop();
-            let last = items.last().ok_or(Error::Storage)?.id.to_string();
-            Some(
-                self.0
-                    .transact(TransactionBehavior::Immediate, storage, |tx| {
-                        let token: String = tx.query_row(
-                    "INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?)
-                     ON CONFLICT(page_size,after_id) DO UPDATE SET after_id=excluded.after_id
-                     RETURNING cursor",
-                     params![Uuid::new_v4().to_string(), limit, last], |r| r.get(0)
-                ).map_err(storage)?;
-                        token.parse().map_err(|_| Error::Storage)
-                    })?,
-            )
-        } else {
-            None
+        let next_cursor = match boundary {
+            None => None,
+            Some((_, Some(token))) => Some(token),
+            Some((last, None)) => Some(self.0.transact(
+                TransactionBehavior::Immediate,
+                storage,
+                |tx| create_page_token(tx, limit, &last),
+            )?),
         };
         Ok(Page { items, next_cursor })
     }
 }
+
+fn create_page_token(tx: &Transaction<'_>, limit: u32, after: &str) -> Result<Uuid> {
+    // Another first reader may have committed this immutable key.
+    let token = Uuid::new_v4();
+    let saved = tx
+        .execute(
+            "INSERT INTO registry_pages(cursor,page_size,after_id) VALUES(?,?,?) \
+         ON CONFLICT(page_size,after_id) DO NOTHING",
+            params![token.to_string(), limit, after],
+        )
+        .map_err(storage)?;
+    if saved == 1 {
+        Ok(token)
+    } else {
+        page_token(tx, limit, after)?.ok_or(Error::Storage)
+    }
+}
+
+fn page_token(db: &Connection, limit: u32, after: &str) -> Result<Option<Uuid>> {
+    let token: Option<String> = db
+        .query_row(
+            "SELECT cursor FROM registry_pages WHERE page_size=? AND after_id=?",
+            params![limit, after],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    token
+        .map(|s| s.parse().map_err(|_| Error::Storage))
+        .transpose()
+}
+
 fn read_page(db: &Connection, limit: u32, cursor: Option<Uuid>) -> Result<Vec<Product>> {
     let after: String = match cursor {
         None => String::new(),
