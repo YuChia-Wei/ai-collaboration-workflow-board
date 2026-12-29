@@ -5,7 +5,7 @@ import {randomBytes, createHash} from "node:crypto";
 import {mkdir,mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {startBoard} from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 import {createMcpServer} from "../../../Clients/WorkflowBoard.Mcp/main.mjs";
 import {createRemoteCollaborationClient} from "../../../Clients/WorkflowBoard.Cli/client.mjs";
 import examples from "../../../BC-Contracts/Collaboration/examples.json" with {type:"json"};

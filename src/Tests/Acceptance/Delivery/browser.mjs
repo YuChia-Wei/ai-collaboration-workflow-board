@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 
 const scratch = process.env.BOARD_BROWSER_SCRATCH || tmpdir();
 await mkdir(scratch, { recursive: true });

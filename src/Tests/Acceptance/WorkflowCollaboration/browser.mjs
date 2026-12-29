@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash, randomBytes} from "node:crypto";
 import {chromium} from "playwright-core";
-import {startBoard} from "../../../Tooling/Local/run.mjs";
+import { startBoard } from "../board.mjs";
 import {verifyPlanningLinks} from "./planning-browser.mjs";
 import {verifyTaskMoves} from "./task-moves-browser.mjs";
 

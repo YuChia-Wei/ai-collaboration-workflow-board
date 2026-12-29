@@ -35,6 +35,10 @@
   <Folder Name="/ProductPlanning/Infrastructure/">
     <Project Path="ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" />
   </Folder>
+  <Folder Name="/Tests/Acceptance/">
+    <File Path="Tests/Acceptance/board.mjs" />
+    <File Path="Tests/Acceptance/run.mjs" />
+  </Folder>
   <Folder Name="/Tests/Acceptance/Board/">
     <File Path="Tests/Acceptance/Board/clients.mjs" />
     <File Path="Tests/Acceptance/Board/core.mjs" />
@@ -66,6 +70,15 @@
     <File Path="Tests/Acceptance/WorkflowCollaboration/browser.mjs" />
     <File Path="Tests/Acceptance/WorkflowCollaboration/planning-browser.mjs" />
     <File Path="Tests/Acceptance/WorkflowCollaboration/task-moves-browser.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/">
+    <File Path="Tests/Conformance/api-target.mjs" />
+    <File Path="Tests/Conformance/api-target.test.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/ProductRegistry/">
+    <File Path="Tests/Conformance/ProductRegistry/http.mjs" />
+    <File Path="Tests/Conformance/ProductRegistry/rename-recovery.json" />
+    <File Path="Tests/Conformance/ProductRegistry/run.mjs" />
   </Folder>
   <Folder Name="/Tests/Delivery/">
     <Project Path="Tests/Delivery/Delivery.Tests/Delivery.Tests.csproj" />

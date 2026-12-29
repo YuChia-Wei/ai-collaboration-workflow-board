@@ -9,7 +9,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { startBoard } from "../../../Tooling/Local/run.mjs";
+import { startReferenceBoard as startBoard } from "../board.mjs";
 import { verifyRecordForms } from "./record-forms.mjs";
 
 const scratch = await mkdtemp(join(process.env.BOARD_TEST_SCRATCH || tmpdir(), "board-records-"));
