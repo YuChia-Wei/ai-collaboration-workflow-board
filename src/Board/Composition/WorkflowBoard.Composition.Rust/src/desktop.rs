@@ -137,14 +137,30 @@ impl Session {
     }
 
     pub fn pending_in(&self, prefix: &str) -> Result<Vec<(String, String, String)>, OpenError> {
+        self.pending_where(prefix, |_| true)
+    }
+
+    /// Check the scope suffix before reading payloads. A different binding's
+    /// attachment or obsolete command must not block an authorized recovery.
+    pub fn pending_where(
+        &self,
+        prefix: &str,
+        visible: impl Fn(&str) -> bool,
+    ) -> Result<Vec<(String, String, String)>, OpenError> {
         self.board.database.read(|tx| {
             let mut query = tx.prepare(
                 "SELECT scope,operation,payload FROM desktop_intents
                  WHERE substr(scope,1,length(?1))=?1 ORDER BY rowid",
             )?;
-            Ok(query
-                .query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-                .collect::<rusqlite::Result<_>>()?)
+            let mut rows = query.query([prefix])?;
+            let mut found = vec![];
+            while let Some(row) = rows.next()? {
+                let scope: String = row.get(0)?;
+                if scope.strip_prefix(prefix).is_some_and(&visible) {
+                    found.push((scope, row.get(1)?, row.get(2)?));
+                }
+            }
+            Ok(found)
         })
     }
 

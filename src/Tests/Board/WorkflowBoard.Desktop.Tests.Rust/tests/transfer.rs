@@ -274,3 +274,79 @@ fn interrupted_personal_receipt_rolls_back_the_event_and_leaves_an_exact_retry()
     assert_eq!(work.records(id, &RecordSet::Human).unwrap().len(), 1);
     assert!(work.unfinished().unwrap().is_empty());
 }
+
+#[test]
+fn pending_portable_operations_are_private_to_the_binding_that_staged_them() {
+    let raw = source();
+    let (dir, work, id) = create();
+    let transfer = work.preflight(id, "clinic", &raw).unwrap();
+    let first = transfer.principal.clone();
+    let restore = transfer.confirm().unwrap();
+    let receipt = work.submit(&restore).unwrap();
+    let note = command(id, "log", 3, json!({"text":"尚未送出的原作者附註"}));
+    work.stage(&note).unwrap();
+    let human = given_personal_record(id, "https://example.org/clinic");
+    work.stage(&human).unwrap();
+    assert_eq!(work.unfinished().unwrap()[&id].work, 3);
+    drop(work);
+
+    // Simulate an administrator replacing the binding between launches. The
+    // desktop has no command that accepts a new principal from a user.
+    let bind = |principal: &str| {
+        let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+        assert_eq!(
+            db.execute(
+                "UPDATE desktop_account SET principal=? WHERE singleton=1",
+                [principal]
+            )
+            .unwrap(),
+            1
+        );
+        drop(db);
+        Workspace::open(dir.path()).unwrap()
+    };
+    let second = format!("desktop-{}", Uuid::new_v4());
+    let work = bind(&second);
+    assert_eq!(work.unfinished().unwrap()[&id].work, 1);
+    assert_eq!(work.intents(id).unwrap(), std::slice::from_ref(&human));
+    assert!(work.acknowledge(&restore, &receipt).is_err());
+    let mine = command(id, "log", 3, json!({"text":"另一個人的附註"}));
+    work.stage(&mine).unwrap();
+    assert_eq!(work.unfinished().unwrap()[&id].work, 2);
+    drop(work);
+
+    let work = bind(&first);
+    assert_eq!(
+        work.intents(id).unwrap(),
+        [restore.clone(), note.clone(), human.clone()]
+    );
+    assert_eq!(work.lookup(&restore).unwrap().as_ref(), Some(&receipt));
+    work.acknowledge(&restore, &receipt).unwrap();
+    assert!(work.lookup(&note).unwrap().is_none());
+    let accepted = work.submit(&note).unwrap();
+    assert_eq!(accepted["principal"], first);
+    work.acknowledge(&note, &accepted).unwrap();
+    drop(work);
+    let work = bind(&second);
+    assert_eq!(work.intents(id).unwrap(), [human, mine]);
+}
+
+#[test]
+fn another_bindings_unreadable_payload_does_not_disable_local_recovery() {
+    let (dir, work, id) = create();
+    let human = given_personal_record(id, "https://example.org/clinic");
+    work.stage(&human).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    let other = format!(
+        "local-owner/work/v1/{id}/restore/desktop-{}/clinic",
+        Uuid::new_v4()
+    );
+    db.execute(
+        "INSERT INTO desktop_intents VALUES(?,'unknown',X'8081')",
+        [other],
+    )
+    .unwrap();
+    drop(db);
+    assert_eq!(work.intents(id).unwrap(), [human]);
+    assert_eq!(work.unfinished().unwrap()[&id].work, 1);
+}

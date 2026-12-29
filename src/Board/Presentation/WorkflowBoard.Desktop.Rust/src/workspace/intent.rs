@@ -371,11 +371,28 @@ impl Workspace {
             .into_display())
     }
 
+    fn visible(&self, group: &str) -> bool {
+        let Some((kind, path)) = group.split_once('/') else {
+            return true;
+        };
+        match kind {
+            "records" | "restore" => path.split_once('/').is_some_and(|(principal, _)| {
+                principal == self.session.principal()
+                    || kind == "records" && principal == "local-owner"
+            }),
+            _ => true,
+        }
+    }
+
     pub fn unfinished(&self) -> Result<std::collections::HashMap<Uuid, super::Unconfirmed>> {
         let mut by_product = std::collections::HashMap::<Uuid, super::Unconfirmed>::new();
         for (scope, count) in self.session.pending_counts()? {
             let (id, planning) = if let Some(rest) = scope.strip_prefix("local-owner/work/v1/") {
-                (rest.split_once('/').ok_or(Error::Mismatch)?.0, false)
+                let (id, group) = rest.split_once('/').ok_or(Error::Mismatch)?;
+                if !self.visible(group) {
+                    continue;
+                }
+                (id, false)
             } else if let Some(id) = scope.strip_prefix("local-owner/planning/v1/") {
                 (id, true)
             } else {
@@ -395,9 +412,8 @@ impl Workspace {
     pub fn intents(&self, id: Uuid) -> Result<Vec<Intent>> {
         let prefix = format!("local-owner/work/v1/{id}/");
         self.session
-            .pending_in(&prefix)?
+            .pending_where(&prefix, |group| self.visible(group))?
             .into_iter()
-            .filter(|(s, _, _)| s.starts_with(&prefix))
             .map(|(scope, operation, body)| {
                 let intent =
                     Intent::read_saved(scope.strip_prefix(&prefix).ok_or(Error::Mismatch)?, &body)?;
