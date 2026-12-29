@@ -942,15 +942,20 @@ fn create_a_story_with_parents_collapse_and_reveal_a_match() {
     ui.input("Story 標題", "發送通知");
     ui.click("一次建立階層");
     ui.sees("發送通知");
+    ui.sees("清單 4 / 4 張");
     ui.click("收合 回診");
+    ui.sees("清單 2 / 4 張");
     assert!(
         !ui.nodes
             .iter()
             .any(|(_, n)| Screen::name(n).contains("提醒功能"))
     );
     ui.input("篩選待辦", "發送");
+    ui.sees("清單 3 / 4 張");
     ui.sees("提醒功能");
     ui.sees("發送通知");
+    ui.click("清除");
+    ui.sees("清單 2 / 4 張");
     drop(ui);
     drop(worker);
     let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
@@ -1046,9 +1051,10 @@ impl Screen<'_> {
         }]);
     }
     fn point(&mut self, label: &str) -> egui::Pos2 {
-        let target = self.locate(label, |n| {
-            n.role() == Role::Button && Self::name(n) == label
-        });
+        self.center(label, Role::Button)
+    }
+    fn center(&mut self, label: &str, role: Role) -> egui::Pos2 {
+        let target = self.locate(label, |n| n.role() == role && Self::name(n) == label);
         let bounds = self
             .nodes
             .iter()
@@ -1075,6 +1081,9 @@ impl Screen<'_> {
                 .then(|| egui::pos2(((b.x0 + b.x1) / 2.) as f32, card.y))
             })
             .expect("drag handle on the same row");
+        self.drag(handle, target);
+    }
+    fn drag(&mut self, handle: egui::Pos2, target: egui::Pos2) {
         let mouse = |pos, pressed| Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
@@ -1273,4 +1282,81 @@ fn selecting_a_workflow_after_concurrent_unlink_renders_one_current_revision() {
     ui.click("門診 · first");
     ui.sees("first · 修訂 1");
     ui.sees("已固定 1 項");
+}
+
+#[test]
+fn a_tall_board_keeps_other_lanes_and_the_selected_card_reachable() {
+    let (dir, work, id) = fixture();
+    for index in 1..40 {
+        let card = backlog::Operation {
+            product_id: id,
+            operation_id: Uuid::new_v4(),
+            actor: "local-owner".into(),
+            request: backlog::Request {
+                expected_revision: index,
+                change: backlog::Change::Create(backlog::Create {
+                    item_id: Uuid::new_v4(),
+                    title: format!("未開始的工作 {index:02}"),
+                    kind: "Epic".into(),
+                    ..Default::default()
+                }),
+            },
+        };
+        assert!(work.submit_plan(&card).unwrap().accepted);
+        work.confirm_plan(&card).unwrap();
+    }
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("狀態看板");
+    ui.sees("40 張卡");
+    let rendered = ui
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Button && Screen::name(n) == "查看及移動")
+        .count();
+    assert!((2..20).contains(&rendered), "rendered {rendered} actions");
+    let card = ui.center("排班", Role::Label);
+    let wheel = |dy: f32| Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0., dy),
+        modifiers: egui::Modifiers::NONE,
+    };
+    ui.frame(vec![Event::PointerMoved(card), wheel(-4400.)]);
+    let last = ui.center("未開始的工作 39", Role::Label);
+    assert!(last.y < 1240.);
+    assert!(!ui.nodes.iter().any(|(_, n)| Screen::name(n) == "排班"));
+    ui.frame(vec![Event::PointerMoved(last), wheel(4400.)]);
+    let card = ui.center("排班", Role::Label);
+    let target = ui.center("Active", Role::Label);
+    ui.drag(card, target);
+    ui.sees("排班 → Active");
+    ui.click("確認轉換");
+    ui.sees("待辦 41");
+    ui.sees("39 張卡");
+    let moved = ui.center("排班", Role::Label);
+    assert!(moved.x > card.x);
+    let view = ui
+        .nodes
+        .iter()
+        .find(|(_, n)| {
+            n.role() == Role::Button
+                && Screen::name(n) == "查看及移動"
+                && n.bounds().unwrap().x0 > f64::from(card.x + 120.)
+        })
+        .expect("action in the active column")
+        .0;
+    ui.act(view, Action::Click);
+    ui.sees("Epic · 版本");
+    assert!(ui.point("編輯").y < 1240.);
+    ui.click("Done");
+    ui.sees("排班 → Done");
+    ui.click("確認轉換");
+    ui.sees("待辦 42");
+    drop(ui);
+    drop(worker);
+    let plan = Workspace::open(dir.path()).unwrap().plan(id).unwrap();
+    let item = &plan.backlog.items[0];
+    assert_eq!(item.state_id, "done");
+    assert_eq!(item.history.len(), 3);
+    assert!(plan.backlog.items[1..].iter().all(|i| i.history.len() == 1));
 }

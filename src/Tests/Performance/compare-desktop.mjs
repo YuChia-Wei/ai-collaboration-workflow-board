@@ -12,9 +12,13 @@ import { latency } from "./measurements.mjs";
 const { values } = parseArgs({ options: {
   desktop: { type: "string" }, reference: { type: "string" },
   rounds: { type: "string", default: "1" }, scratch: { type: "string", default: tmpdir() },
-  window: { type: "boolean" },
+  window: { type: "boolean" }, "large-window": { type: "boolean" },
 } });
-const mode = values.window ? "window" : "workspace";
+const large = values["large-window"];
+assert.ok(!(large && values.window), "Select only one window workload");
+const mode = large ? "large-window" : values.window ? "window" : "workspace";
+const window = mode !== "workspace";
+const dataset = large ? { products: 2, itemsPerProduct: 1000 } : { products: 12, itemsPerProduct: 8 };
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0);
 assert.ok(values.desktop?.trim() && values.reference?.trim(), "Supply --desktop and --reference performance executables");
@@ -28,14 +32,14 @@ function verify(report) {
   assert.equal(report.version, "board-desktop-v1");
   assert.equal(report.configuration, "Release");
   assert.equal(report.mode, mode);
-  assert.deepEqual(report.dataset, { products: 12, itemsPerProduct: 8 });
+  assert.deepEqual(report.dataset, dataset);
   assert.equal(report.warmup, 5);
   assert.equal(report.samples, 50);
   const result = report.result;
-  const section = values.window ? result.interaction : result.latency;
-  const operations = values.window ? ["selectProduct", "filterItems"] : ["directory", "read", "edit", "replay", "renamePair"];
-  if (!values.window) assert.equal(result.retention.length, 11);
-  const startup = values.window ? result.startupMs : section.openMs;
+  const section = window ? result.interaction : result.latency;
+  const operations = window ? ["selectProduct", "filterItems"] : ["directory", "read", "edit", "replay", "renamePair"];
+  if (!window) assert.equal(result.retention.length, 11);
+  const startup = window ? result.startupMs : section.openMs;
   assert.ok(Number.isFinite(startup) && startup > 0);
   for (const operation of operations) {
     const sample = section[operation];
@@ -52,9 +56,16 @@ async function inspect(directory, rust, written) {
   try {
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
     const count = table => db.prepare("SELECT count(*) AS n FROM " + table).get().n;
-    const observed = { products: count("products"), backlog: count(rust ? "planning_operations" : "backlog_operations"),
+    const backlog = rust ? "planning_operations" : "backlog_operations";
+    const observed = { products: count("products"), backlog: count(backlog),
       registry: count("registry_operations"), pending: rust ? count("desktop_intents") : (await readdir(join(directory, "pending"))).length };
-    assert.deepEqual(observed, { products: 12, backlog: written ? 151 : 96, registry: written ? 122 : 12, pending: 0 });
+    const { products, itemsPerProduct } = dataset;
+    assert.deepEqual(observed, { products, backlog: written ? 151 : products * itemsPerProduct,
+      registry: written ? 122 : products, pending: 0 });
+    if (!written) {
+      const perProduct = db.prepare(`SELECT count(*) AS n FROM ${backlog} GROUP BY product_id`).all();
+      assert.deepEqual(perProduct.map(group => group.n), Array(products).fill(itemsPerProduct));
+    }
     return { ...observed, bytes: (await stat(path)).size };
   } finally {
     db.close();
@@ -66,8 +77,8 @@ async function run(folder, [key, executable], round) {
   const path = join(folder, round + "-" + key);
   await mkdir(path);
   const args = ["--data-root", path];
-  if (values.window) args.push("--window");
-  const { stdout } = await promisify(execFile)(executable, args, { timeout: 210000, windowsHide: !values.window });
+  if (window) args.push("--" + mode);
+  const { stdout } = await promisify(execFile)(executable, args, { timeout: 210000, windowsHide: !window });
   const report = JSON.parse(stdout);
   verify(report);
   const roots = await readdir(path);
@@ -75,7 +86,7 @@ async function run(folder, [key, executable], round) {
   const data = join(path, roots[0]);
   const rust = key === "desktop";
   const databases = {};
-  if (values.window) {
+  if (window) {
     databases.window = await inspect(data, rust, false);
   } else {
     for (const name of ["latency", rust ? "repeat" : "allocations", "retention"]) {

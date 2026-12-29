@@ -8,7 +8,8 @@ function run(round, key, delay) {
   const operation = { samplesMs, ...latency(samplesMs) };
   const memory = { workingSetBytes: 1048576, processPeakBytes: 2097152 };
   const interaction = { initial: memory, after: memory, selectProduct: operation, filterItems: operation };
-  return { key, round, report: { mode: "window", configuration: "Release", result: { startupMs: delay, interaction } } };
+  return { key, round, report: { mode: "window", configuration: "Release",
+    dataset: { products: 12, itemsPerProduct: 8 }, result: { startupMs: delay, interaction } } };
 }
 
 test("uses medians of round statistics, preserving both implementations and units", () => {
@@ -54,4 +55,18 @@ test("keeps budget misses and reports the largest payload even if the median is 
   assert.deepEqual(report.api.operations.home.overBudget, [2]);
   assert.deepEqual(report.reference.operations.replay.overBudget, []);
   assert.equal(report.api.operations.search.largestBytes, 65000);
+});
+
+test("keeps the large virtual list and the small complete list in separate pairs", () => {
+  const runs = [run(1, "reference", 3), run(1, "desktop", 5)];
+  for (const { report } of runs) {
+    report.mode = "large-window";
+    report.dataset = { products: 2, itemsPerProduct: 1000 };
+  }
+  const summarize = () => summarizePairs({ mode: "large-window", runs });
+  assert.equal(summarize().desktop.filterItems.p95Ms, 5);
+  runs[0].report.dataset = { products: 12, itemsPerProduct: 8 };
+  assert.throws(summarize);
+  runs[0].report.mode = "window";
+  assert.throws(summarize);
 });

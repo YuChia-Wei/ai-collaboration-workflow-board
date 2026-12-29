@@ -70,15 +70,15 @@ fn pass(path: &Path) -> Result<Value> {
     let start = Instant::now();
     let work = Workspace::open(path)?;
     let open_ms = ms(start);
-    seed(&work);
+    seed(&work, STANDARD);
     let worker = Worker::start(work);
     let directory = measure(
         |_| call(&worker, |w| w.products().unwrap()),
-        |_, products| check_directory(&products),
+        |_, products| check_directory(&products, PRODUCTS),
     );
     let read_product = measure(
         |i| call(&worker, move |w| read(w, i % PRODUCTS + 1)),
-        |i, snapshot| check_snapshot(i % PRODUCTS + 1, snapshot),
+        |i, snapshot| check_snapshot(i % PRODUCTS + 1, snapshot, CARDS),
     );
 
     // Both passes include the intent, the SQLite transaction and the acknowledgement.
@@ -181,13 +181,13 @@ pub fn run(root: &Path) -> Result<Value> {
     // Match the reference's second population. No CLR allocation counters are claimed for Rust.
     let repeat = pass(&root.join("repeat"))?;
     let workspace = Workspace::open(&root.join("retention"))?;
-    seed(&workspace);
+    seed(&workspace, STANDARD);
     let worker = Worker::start(workspace);
     let mut retention = vec![footprint()];
     for _ in 0..10 {
         for _ in 0..100 {
-            check_directory(&call(&worker, |w| w.products().unwrap()));
-            check_snapshot(1, call(&worker, |w| read(w, 1)));
+            check_directory(&call(&worker, |w| w.products().unwrap()), PRODUCTS);
+            check_snapshot(1, call(&worker, |w| read(w, 1)), CARDS);
         }
         retention.push(footprint());
     }

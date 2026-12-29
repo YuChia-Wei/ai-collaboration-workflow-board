@@ -2,6 +2,7 @@ use super::{Form, Pane};
 use crate::views::{panel, tag};
 use board_composition::product_backlog::{Change, Item, Plan};
 use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub(super) fn kind_picker(ui: &mut Ui, kind: &mut String) {
@@ -112,6 +113,38 @@ impl Pane {
         });
         command
     }
+    fn lane(
+        &mut self,
+        ui: &mut Ui,
+        stage: &str,
+        items: &[&Item],
+        sprints: &HashMap<Uuid, &str>,
+        height: f32,
+    ) {
+        if items.is_empty() {
+            tag(ui, "目前沒有卡片。");
+            return;
+        }
+        let row = ui.spacing().interact_size.y.max(32.);
+        let frame = panel().inner_margin(10);
+        let card_height = row * 2. + CARD_GAP + frame.total_margin().sum().y;
+        ScrollArea::vertical()
+            .id_salt(("board", &self.kind, stage))
+            .max_height(height)
+            .auto_shrink([false, true])
+            .show_rows(ui, card_height, items.len(), |ui, range| {
+                for item in &items[range] {
+                    let sprint = item.sprint_id.and_then(|id| sprints.get(&id).copied());
+                    ui.push_id(item.id, |ui| {
+                        if board_card(ui, frame, item, row, sprint, self.selected == Some(item.id))
+                        {
+                            self.selected = Some(item.id);
+                        }
+                    });
+                }
+            });
+    }
+
     pub(super) fn board(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
         ui.horizontal_wrapped(|ui| {
             kind_picker(ui, &mut self.kind);
@@ -120,78 +153,70 @@ impl Pane {
             {
                 self.form = Some(Form::Flow(super::flow::Editor::new(&self.kind, flow)));
             }
-            tag(ui, "拖曳至下一階段，或按「查看及移動」。");
+            tag(ui, "拖曳至目標階段，或按「查看及移動」。");
         });
         let b = &plan.backlog;
         let flow = b.flows.get(&self.kind)?;
         let width = (ui.available_width() / flow.states.len() as f32 - 40.).clamp(170., 310.);
-        ScrollArea::horizontal().show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.visuals_mut().widgets.inactive.bg_fill = egui::Color32::from_rgb(228, 235, 241);
-                ui.visuals_mut().widgets.active.bg_fill = egui::Color32::from_rgb(194, 231, 223);
-                for stage in &flow.states {
-                    let response = ui.dnd_drop_zone::<Uuid, _>(panel().inner_margin(12), |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(width);
-                            ui.set_min_height(164.);
-                            let group: Vec<_> = b
-                                .items
-                                .iter()
-                                .filter(|item| item.kind == self.kind && item.state_id == stage.id)
-                                .collect();
-                            ui.horizontal_wrapped(|ui| {
-                                ui.strong(&stage.label);
-                                tag(ui, &format!("{} 張卡", group.len()));
-                            });
-                            if group.is_empty() {
-                                tag(ui, "目前沒有卡片。")
-                            }
-                            for item in group {
-                                panel().inner_margin(12).show(ui, |ui| {
-                                    ui.set_width(width - 26.);
-                                    ui.dnd_drag_source(ui.id().with(item.id), item.id, |ui| {
-                                        ui.add(
-                                            egui::Label::new(
-                                                egui::RichText::new(&item.title).strong(),
-                                            )
-                                            .wrap(),
-                                        );
+        let mut by_stage = HashMap::<&str, Vec<&Item>>::new();
+        for item in b.items.iter().filter(|i| i.kind == self.kind) {
+            by_stage.entry(&item.state_id).or_default().push(item);
+        }
+        let sprints = plan
+            .calendar
+            .sprints
+            .iter()
+            .map(|s| (s.id, s.name.as_str()))
+            .collect::<HashMap<_, _>>();
+        let opened = b
+            .items
+            .iter()
+            .any(|i| Some(i.id) == self.selected && i.kind == self.kind);
+        let height =
+            (ui.ctx().content_rect().height() - if opened { 640. } else { 360. }).clamp(150., 820.);
+        ScrollArea::horizontal()
+            .id_salt("board-lanes")
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.visuals_mut().widgets.inactive.bg_fill =
+                        egui::Color32::from_rgb(228, 235, 241);
+                    ui.visuals_mut().widgets.active.bg_fill =
+                        egui::Color32::from_rgb(194, 231, 223);
+                    for stage in &flow.states {
+                        let response =
+                            ui.dnd_drop_zone::<Uuid, _>(panel().inner_margin(12), |ui| {
+                                ui.vertical(|ui| {
+                                    ui.set_width(width);
+                                    ui.set_min_height(164.);
+                                    let group =
+                                        by_stage.remove(stage.id.as_str()).unwrap_or_default();
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.strong(&stage.label);
+                                        tag(ui, &format!("{} 張卡", group.len()));
                                     });
-                                    if let Some(s) = plan
-                                        .calendar
-                                        .sprints
-                                        .iter()
-                                        .find(|s| Some(s.id) == item.sprint_id)
-                                    {
-                                        tag(ui, &s.name);
-                                    }
-                                    if ui.button("查看及移動").clicked() {
-                                        self.selected = Some(item.id)
-                                    }
+                                    self.lane(ui, &stage.id, &group, &sprints, height);
                                 });
-                            }
-                        });
-                    });
-                    if let Some(id) = response.1
-                        && let Some(item) =
-                            b.items.iter().find(|i| i.id == *id && i.kind == self.kind)
-                    {
-                        if let Some(edge) = flow
-                            .targets(&item.state_id)
-                            .find(|edge| edge.to == stage.id)
+                            });
+                        if let Some(id) = response.1
+                            && let Some(item) =
+                                b.items.iter().find(|i| i.id == *id && i.kind == self.kind)
                         {
-                            self.form = Some(Form::step(
-                                item.id,
-                                stage.id.clone(),
-                                edge.mode == "bug_resolution",
-                            ));
-                        } else {
-                            self.error = Some("此階段沒有可用的轉換。".into())
+                            if let Some(edge) = flow
+                                .targets(&item.state_id)
+                                .find(|edge| edge.to == stage.id)
+                            {
+                                self.form = Some(Form::step(
+                                    item.id,
+                                    stage.id.clone(),
+                                    edge.mode == "bug_resolution",
+                                ));
+                            } else {
+                                self.error = Some("此階段沒有可用的轉換。".into())
+                            }
                         }
                     }
-                }
+                });
             });
-        });
         if let Some(item) = b
             .items
             .iter()
@@ -203,4 +228,49 @@ impl Pane {
             None
         }
     }
+}
+
+const CARD_GAP: f32 = 6.;
+
+// Keep every slot the same height while scrolling. The full title is also in the inspector.
+fn board_card(
+    ui: &mut Ui,
+    mut card: egui::Frame,
+    item: &Item,
+    row: f32,
+    sprint: Option<&str>,
+    selected: bool,
+) -> bool {
+    if selected {
+        card.stroke.color = crate::views::TEAL;
+    }
+    card.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = CARD_GAP;
+        let handle = ui.id().with("drag");
+        let title = ui.dnd_drag_source(handle, item.id, |ui| {
+            if ui.ctx().is_being_dragged(handle) {
+                ui.set_clip_rect(ui.ctx().content_rect());
+            }
+            ui.add_sized(
+                [ui.available_width(), row],
+                egui::Label::new(egui::RichText::new(&item.title).strong()).truncate(),
+            )
+        });
+        title.response.on_hover_text(&item.title);
+        ui.horizontal(|ui| {
+            ui.set_height(row);
+            ui.spacing_mut().item_spacing.x = 6.;
+            let view = ui
+                .selectable_label(selected, "查看及移動")
+                .labelled_by(title.inner.id);
+            if let Some(text) = sprint {
+                ui.add(egui::Label::new(egui::RichText::new(text).small()).truncate())
+                    .on_hover_text(text);
+            }
+            view.clicked()
+        })
+        .inner
+    })
+    .inner
 }

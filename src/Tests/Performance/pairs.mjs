@@ -71,7 +71,7 @@ function http(runs) {
 
 function desktop(runs, mode) {
   const results = runs.map(r => r.report.result);
-  if (mode === "window") {
+  if (mode === "window" || mode === "large-window") {
     return {
       startupMs: summarize(results, r => r.startupMs),
       initialMiB: summarize(results, r => mib(r.interaction.initial.workingSetBytes)),
@@ -93,7 +93,7 @@ function desktop(runs, mode) {
 }
 
 export function summarizePairs({ mode, runs }) {
-  assert.ok(["direct-http", "gateway-http", "workspace", "window"].includes(mode));
+  assert.ok(["direct-http", "gateway-http", "workspace", "window", "large-window"].includes(mode));
   assert.ok(runs.length && runs.length % 2 === 0, "Require complete paired rounds");
   const api = mode.endsWith("-http");
   const keys = ["reference", api ? "api" : "desktop"];
@@ -107,6 +107,8 @@ export function summarizePairs({ mode, runs }) {
     } else {
       assert.equal(run.report.mode, mode);
       assert.equal(run.report.configuration, "Release");
+      assert.deepEqual(run.report.dataset, mode === "large-window"
+        ? { products: 2, itemsPerProduct: 1000 } : { products: 12, itemsPerProduct: 8 });
     }
   }
   const report = { mode, rounds: runs.length / 2 };

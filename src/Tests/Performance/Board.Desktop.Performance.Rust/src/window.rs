@@ -28,11 +28,22 @@ use std::{
 const READY: &str = "board-desktop-ready";
 const LIMIT: Duration = Duration::from_secs(120);
 
-pub(super) fn launch(root: &Path) -> Result<Value> {
-    fixture::seed(&Workspace::open(root)?);
+pub(super) fn launch(root: &Path, large: bool) -> Result<Value> {
+    fixture::seed(
+        &Workspace::open(root)?,
+        if large {
+            fixture::LARGE
+        } else {
+            fixture::STANDARD
+        },
+    );
     let mut command = Command::new(env::current_exe()?);
     command
-        .arg("--window-worker")
+        .arg(if large {
+            "--large-window-worker"
+        } else {
+            "--window-worker"
+        })
         .arg(root)
         .stdout(Stdio::piped());
     let began = Instant::now();
@@ -87,7 +98,7 @@ impl eframe::App for Window {
     }
 }
 
-pub(super) fn run_child(root: &Path) -> Result<()> {
+pub(super) fn run_child(root: &Path, large: bool) -> Result<()> {
     if !root.is_absolute()
         || !root.is_dir()
         || root
@@ -116,6 +127,7 @@ pub(super) fn run_child(root: &Path) -> Result<()> {
                 started: Instant::now(),
                 queue: vec![],
                 selected: 1,
+                large,
                 initial: Value::Null,
                 switches: vec![],
                 filters: vec![],
@@ -155,6 +167,7 @@ struct Driver {
     started: Instant,
     queue: Vec<Event>,
     selected: i32,
+    large: bool,
     initial: Value,
     switches: Vec<f64>,
     filters: Vec<f64>,
@@ -183,14 +196,33 @@ impl Screen<'_> {
             .find(|(_, n)| !n.is_disabled() && n.labelled_by().contains(caption))
             .map(|(id, _)| *id)
     }
-    fn loaded(&self, product: i32, narrow: bool) -> bool {
-        let products = format!("{} 個", fixture::PRODUCTS);
+    fn loaded(&self, product: i32, narrow: bool, large: bool) -> bool {
+        let size = if large {
+            fixture::LARGE
+        } else {
+            fixture::STANDARD
+        };
+        let products = format!("{} 個", size.products);
+        let count = format!(
+            "清單 {} / {} 張",
+            if narrow { 1 } else { size.cards },
+            size.cards
+        );
         self.0.iter().any(|(_, n)| label(n) == products)
             && self.button("＋ 新增卡片").is_some()
             && self.filter().is_some()
             && self.button(&name(product)).is_some()
-            && (1..=fixture::CARDS)
-                .all(|card| self.button(&title(product, card)).is_some() == (!narrow || card == 2))
+            && self.0.iter().any(|(_, n)| label(n) == count)
+            && if large {
+                // The full list is virtualized. Require the correct first rows and the actual last row on search.
+                self.button(&title(product, 1)).is_some() != narrow
+                    && self.button(&title(product, 2)).is_some() != narrow
+                    && self.button(&title(product, size.cards)).is_some() == narrow
+            } else {
+                (1..=size.cards).all(|card| {
+                    self.button(&title(product, card)).is_some() == (!narrow || card == 2)
+                })
+            }
     }
 }
 
@@ -222,7 +254,7 @@ impl Plugin for Driver {
                 .collect::<Vec<_>>()
         );
         let narrow = matches!(self.step,Step::Filter(i) if i%2==0);
-        if !screen.loaded(self.selected, narrow) {
+        if !screen.loaded(self.selected, narrow, self.large) {
             return;
         }
         let elapsed = ms(self.started);
@@ -271,7 +303,10 @@ impl Plugin for Driver {
             Step::Filter(i) if i % 2 == 0 => {
                 self.queue
                     .push(action(screen.filter().unwrap(), Action::Focus));
-                self.queue.push(Event::Text(title(self.selected, 2)));
+                self.queue.push(Event::Text(title(
+                    self.selected,
+                    if self.large { fixture::LARGE.cards } else { 2 },
+                )));
             }
             Step::Filter(_) => self
                 .queue

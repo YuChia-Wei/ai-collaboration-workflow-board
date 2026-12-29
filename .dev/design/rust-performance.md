@@ -104,8 +104,13 @@ node Tests/Performance/compare.mjs --api "$api" --reference "$reference" "${opti
 export LIBGL_ALWAYS_SOFTWARE=1
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" > "$dir/workspace.json"
 xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" --window > "$dir/window.json"
+xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' node Tests/Performance/compare-desktop.mjs --desktop "$desktop" --reference "$avalonia" "${options[@]}" --large-window > "$dir/large-window.json"
 for file in "$dir"/*.json; do node Tests/Performance/pairs.mjs "$file"; done
 ```
+
+後續新增的 `large-window` 是另一組資料量，不能與本頁先前的 `window` 樣本混算。兩邊都用正式工作區逐張建立兩個產品、每產品 1,000 張 Epic。卡片及操作識別採相同公式，序號為產品序號乘以每產品 1,000 再加上卡片順序，避免跨產品選取連動。父程序核對順序、識別、標題、待辦修訂 1,000、行事曆修訂 0，確定持久化後另開量測程序。每次切換核對產品、第一列和清單總數，每次輸入最後一張完整標題或清除篩選後等到正確的 1 或 1,000 列。清除後 Avalonia 保留第 1,000 張選取。早期試跑要求首列仍可見，於第二次篩選逾時，可見的是第 992～1,000 張。現核對所選列號與實際顯示的末張標題。Rust 未自動選取，核對虛擬清單可見的首兩列和末列不會同時出現。程序關閉後，兩邊各產品都要有 1,000 筆待辦回條，登錄共 2 筆，沒有待確認。資料建置與事後查庫不計入啟動或互動。
+
+初次把每產品 8 張直接擴為 1,000 張仍採間距 100。第二次切回第一個產品時，Avalonia 在 5 秒內找不到首列。另一次記下已載入 1,000 張、選取索引 100、可見標題為第 93～101 張。可用兩個產品分別建立卡片 101～1,100 及 201～1,200 重現。從第二個產品的第 1 張選回第一個產品，[清單選取邏輯](../../src/Board/Presentation/WorkflowBoard.Desktop/Planning.cs)沿用了識別 201。這符合切換後選取第 101 張的觀察，未觀察到跨產品寫入。失敗試跑未計入統計，原 8 張案例未變更。
 
 以 `node Tests/Performance/pairs.mjs ../.dev/design/rust-samples/direct-http.json` 可重算已保存的一組。指令依序執行。每輪用新目錄，關閉程序後移除自建資料庫。建置、重跑、收集與摘要都需要檢查退出狀態。既有 `npm run test:performance` 保留為含受控探針的 .NET 測試。
 

@@ -71,27 +71,31 @@ impl Pane {
     pub(super) fn tree(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
         let b = &plan.backlog;
         let mut command = None;
-        ui.horizontal_wrapped(|ui| {
-            kind_picker(ui, &mut self.kind);
-            if ui.add(primary("＋ 新增卡片")).clicked() {
-                self.form = Some(Form::create(&self.kind, None))
-            }
-            if ui.button("連同上層新增 Story").clicked() {
-                self.form = Some(Form::hierarchy());
-            }
-            let label = ui.label("篩選待辦");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .desired_width(145.)
-                    .hint_text("標題、說明或類型"),
-            )
-            .labelled_by(label.id);
-            if !self.search.is_empty() && ui.small_button("清除").clicked() {
-                self.search.clear();
-            }
-        });
-        let filter = self.search.trim().to_lowercase();
-        let rows = visible(&b.items, &self.folded, &filter);
+        let rows = ui
+            .horizontal_wrapped(|ui| {
+                kind_picker(ui, &mut self.kind);
+                if ui.add(primary("＋ 新增卡片")).clicked() {
+                    self.form = Some(Form::create(&self.kind, None))
+                }
+                if ui.button("連同上層新增 Story").clicked() {
+                    self.form = Some(Form::hierarchy());
+                }
+                let label = ui.label("篩選待辦");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.search)
+                        .desired_width(145.)
+                        .hint_text("標題、說明或類型"),
+                )
+                .labelled_by(label.id);
+                if !self.search.is_empty() && ui.small_button("清除").clicked() {
+                    self.search.clear();
+                }
+                let filter = self.search.trim().to_lowercase();
+                let rows = visible(&b.items, &self.folded, &filter);
+                tag(ui, &format!("清單 {} / {} 張", rows.len(), b.items.len()));
+                rows
+            })
+            .inner;
         if rows.is_empty() {
             tag(
                 ui,
@@ -129,7 +133,7 @@ impl Pane {
             rows,
             plan,
             sprints,
-            filtered: !filter.is_empty(),
+            filtered: !self.search.trim().is_empty(),
             height,
         };
         list.show_rows(ui, height, table.rows.len(), |ui, range| {

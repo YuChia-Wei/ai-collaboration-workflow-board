@@ -50,13 +50,19 @@ fn footprint() -> Value {
 fn main() -> Result<()> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     #[cfg(feature = "window")]
-    if args.len() == 2 && args[0] == "--window-worker" {
-        return window::run_child(Path::new(&args[1]));
+    if args.len() == 2 && (args[0] == "--window-worker" || args[0] == "--large-window-worker") {
+        return window::run_child(Path::new(&args[1]), args[0] == "--large-window-worker");
     }
-    let window = args.len() == 3 && args[2] == "--window";
+    let large = args.len() == 3 && args[2] == "--large-window";
+    let window = large || (args.len() == 3 && args[2] == "--window");
+    let size = if large {
+        fixture::LARGE
+    } else {
+        fixture::STANDARD
+    };
     if (args.len() != 2 && !window) || args[0] != "--data-root" || !Path::new(&args[1]).is_dir() {
         return Err(
-            "Usage: desktop-performance --data-root <existing scratch directory> [--window]".into(),
+            "Usage: desktop-performance --data-root <existing scratch directory> [--window|--large-window]".into(),
         );
     }
     let root = Path::new(&args[1])
@@ -67,18 +73,24 @@ fn main() -> Result<()> {
         #[cfg(not(feature = "window"))]
         return Err("Build desktop-performance with --features window".into());
         #[cfg(feature = "window")]
-        window::launch(&root)?
+        window::launch(&root, large)?
     } else {
         workspace::run(&root)?
     };
-    let mode = if window { "window" } else { "workspace" };
+    let mode = if large {
+        "large-window"
+    } else if window {
+        "window"
+    } else {
+        "workspace"
+    };
     println!(
         "{}",
         json!({
             "version":"board-desktop-v1", "mode":mode,
             "platform":env::consts::OS,"architecture":env::consts::ARCH,
             "configuration":if cfg!(debug_assertions) {"Debug"} else {"Release"},
-            "dataset":{"products":fixture::PRODUCTS,"itemsPerProduct":fixture::CARDS},
+            "dataset":{"products":size.products,"itemsPerProduct":size.cards},
             "warmup":WARMUP,"samples":SAMPLES,"result":result
         })
     );
