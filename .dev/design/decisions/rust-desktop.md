@@ -1,8 +1,26 @@
 # Windows 與 macOS 原生桌面版可行性評估
 
-2026-12-28　架構評估與開發提案
+初稿 2026-12-28 · 架構評估與開發提案 · [離線圖集](desktop-atlas.html)
 
-**建議先把 .NET 本機版作為共同驗收基準。若啟動 Rust 開發，先驗證原生雙視窗、版本衝突和中斷復原，再決定是否擴大功能。** 初步判斷有可行的技術路徑。尚無 Rust 程式、桌面安裝包、跨平台量測或裝置實測。這份提案不變更現行 [.NET 架構](../board-architecture.md)。
+## 目前優先驗證的方向
+
+**2026-12-29 更新**　開發順序改為先完成跨平台 .NET 與 SQLite 桌面基礎版，取得可以重跑的效能基準，後續再評估 Rust 及共用領域。下列技術方案均保留供比較，並收錄[操作、跨語言與部署補圖](desktop-supplement.md)。
+
+**本機效能與記憶體效率優先。** 以 Rust 實作原生桌面、同程序業務核心與獨立本機庫，先評估 SQLite。桌面也評估連到遠端 .NET Web API，與 React 共用服務。斷網時本機資料仍可操作。遠端連線與雙向同步分開決策。自行維護的應用程式碼盡量限於 Rust、.NET 和 React 前端，macOS 先驗 Rust 直接呼叫 AppKit。原先的 Swift 適配方案保留作比較。
+
+**共用業務規則。** 優先評估同一份 Rust Domain 與純決策函式。本機直接使用，伺服器由 .NET Application 經 FFI 呼叫。遠端資料庫優先 PostgreSQL，桌面保留 SQLite。自管 Linux 站台先驗 Caddy，其他部署先用合適的現有入口，新部署避開 Nginx。
+
+| 要回答的問題 | 原稿與取捨 | 離線閱讀 |
+| --- | --- | --- |
+| 如何共用領域決策，如何選資料庫與 macOS 介面 | [Rust 規則與 FFI](shared-rust-domain.md) · [合成量測](ffi-probe.md) | [S01–S04](desktop-atlas.html#S01) |
+| 本機與遠端如何選擇，兩端如何操作與驗證 | [資料位置、UX、規則與復原](desktop-modes.md) | [D01–D04](desktop-atlas.html#D01) |
+| 不同部署環境是否需要同一個 Gateway | [現況、產品選擇與替換條件](gateway-deployment.md) | [G01–G02](desktop-atlas.html#G01) |
+| 前期比較了哪些技術和效能資料 | [桌面四案與 Rust Web API](desktop-options.md) | [A01–A04](desktop-atlas.html#A01) · [C01–C03](desktop-atlas.html#C01) |
+| 如何在單一程序沿用 .NET 核心 | [跨語言呼叫、交易與外部工具](desktop-interop.md) | [B01–B12](desktop-atlas.html#B01) |
+
+下文保留原始評估與交付順序。既有[桌面開發規格](../../specs/desktop/rust.spec.md)的 macOS Swift 介面仍是舊提案。若改採直接呼叫 AppKit，需在實作前對齊規格與平台驗收，保留主執行緒、資源釋放與過期回覆檢查。未核定新框架、遠端同步、資料庫或 Gateway。
+
+**建議先把 .NET 本機版作為共同驗收基準。若啟動 Rust 開發，先驗證原生雙視窗、版本衝突和中斷復原，再決定是否擴大功能。** 初步判斷有可行的技術路徑。尚無 Board 的 Rust 產品程式、桌面安裝包或跨平台實測。已有獨立的 .NET 與 Rust 呼叫成本量測。這份提案不變更現行 [.NET 架構](../board-architecture.md)。
 
 判斷依據是[既有原生版方向](../product-evolution/web-ui.md#留給本機原生版的設計)、[系統規格](../../specs/system.spec.md)與[使用情境](../../../Docs/scenarios.md)。使用者要從 Windows 或 macOS 開啟桌面程式，盡量免裝執行環境。介面採原生視窗、控制項與平台輸入方式，排除 WebView、Electron 及內嵌網頁。
 
@@ -22,7 +40,7 @@
 | 原生前端以 FFI 載入 .NET Native AOT 函式庫 | 架構相符的原生函式庫及相依檔 | 可能重用既有應用層 | 須逐一確認匯出、裁剪、序列化、SQLite、例外與資源生命週期。現有 .NET 測試未證明 AOT 相容。[Native AOT 函式庫](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/libraries) |
 | 獨立 Rust 服務，透過具名管線或 Unix domain socket | 同一安裝包內多一個受管理程序 | 讓多個桌面用戶端、CLI、MCP 同時存取同一權威 | 需處理對端權限、服務探索、版本協商、程序死亡、重連和清理。當跨程序並行操作成為首版需求時重評。 |
 
-程序內呼叫和 FFI 可同時存在。建議方案在 Windows 由 Rust 直接呼叫應用層，在 macOS 透過一層 C ABI 接通 Swift 與 Rust。兩端皆在同一程序，只有跨語言邊界需要管理緩衝區與錯誤轉換。若將來同時提供 CLI 與 MCP，它們也要呼叫同一個寫入者，不能各自直開桌面資料庫。
+程序內呼叫和 FFI 可同時存在。初稿在 Windows 由 Rust 直接呼叫應用層，在 macOS 透過一層 C ABI 接通 Swift 與 Rust。本輪先評估兩平台都由 Rust 直接呼叫應用層，並各自適配系統控制項。若將來同時提供 CLI 與 MCP，它們也要呼叫同一個寫入者，不能各自直開桌面資料庫。
 
 ## 平台方案與封裝
 
@@ -34,7 +52,9 @@
 
 ### macOS
 
-- 首選 Swift 與 AppKit，使用系統視窗、[階層清單](https://developer.apple.com/documentation/appkit/nsoutlineview)、工具列和檔案選擇器。由 Swift 呼叫同程序的 Rust 靜態函式庫。以版本化 C 標頭隔離 Rust 內部型別，明定記憶體歸屬與錯誤回傳。[Swift 匯入 C 函式](https://developer.apple.com/documentation/swift/using-imported-c-functions-in-swift) · [Rust FFI](https://doc.rust-lang.org/nomicon/ffi.html)
+本輪先比較 Rust 直接呼叫 [AppKit](https://docs.rs/objc2-app-kit/latest/objc2_app_kit/struct.NSOutlineView.html) 的可行性。下列首選為初稿的判斷，只有在原生控制項、中文輸入或可及性有具體缺口時才重評新增 Swift 的成本。
+
+- 初稿首選 Swift 與 AppKit，使用系統視窗、[階層清單](https://developer.apple.com/documentation/appkit/nsoutlineview)、工具列和檔案選擇器。由 Swift 呼叫同程序的 Rust 靜態函式庫。以版本化 C 標頭隔離 Rust 內部型別，明定記憶體歸屬與錯誤回傳。[Swift 匯入 C 函式](https://developer.apple.com/documentation/swift/using-imported-c-functions-in-swift) · [Rust FFI](https://doc.rust-lang.org/nomicon/ffi.html)
 - 建置機準備 macOS SDK、Xcode 及對應 Rust targets。先驗 `aarch64-apple-darwin`。若交付 Intel 支援，再建 `x86_64-apple-darwin` 並確認所有原生庫及最終程式都有對應架構。兩者實測後才標示 Universal。[Rust 的 macOS 目標](https://doc.rust-lang.org/rustc/platform-support/apple-darwin.html) · [Apple Universal binary](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary)
 - 建議直接散布的 `.app` 裝入 DMG。發布前處理 Developer ID 簽章、Hardened Runtime、公證並附上票證，再在乾淨裝置驗證離線首開。建置及公證需要的工具和網路不算作一般使用者的前置條件。[Apple 公證要求](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)
 

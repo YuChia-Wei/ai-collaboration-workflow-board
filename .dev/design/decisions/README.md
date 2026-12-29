@@ -1,6 +1,12 @@
 # Board 設計決策與取捨
 
+**開發順序更新**　先以跨平台 .NET 桌面與 SQLite 建立可用基準，再以相同情境比較 Rust 等方案。完整圖面見[離線圖集](desktop-atlas.html)，含[歷次架構補圖](desktop-supplement.md)。
+
 [Rust 原生桌面版可行性評估](rust-desktop.md)比較 Windows 與 macOS 的程序、原生控制項、資料邊界與封裝。此為開發提案，現行可執行版本仍為 .NET。
+
+- [共用 Rust 領域規則](shared-rust-domain.md)涵蓋 .NET FFI、PostgreSQL 與 macOS 介面。[呼叫成本量測](ffi-probe.md)記錄合成實驗和重現條件。
+- [桌面離線與遠端模式](desktop-modes.md)說明 Rust 和 React 操作同一產品時，如何查證相同結果和處理斷線。[Gateway 選型](gateway-deployment.md)依部署條件比較現成入口、YARP 和 Rust 自研。
+- [離線架構圖集](desktop-atlas.html)收錄目前提案及過往候選。歷史原稿見[桌面與 Web API](desktop-options.md)和[跨語言與交易](desktop-interop.md)。
 
 [ExternalSources 為什麼獨立，兩個上下文怎麼分](external-sources.md) 從五種工作、四領域替代方案和離線查閱需求，說明觀察、存檔與解讀的分野，以及何時重新評估。
 
