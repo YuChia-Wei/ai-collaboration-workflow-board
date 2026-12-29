@@ -93,8 +93,14 @@ internal sealed class EditDialog : Window
 
     public StackPanel AddField(string label, Control control, bool focus = false)
     {
-        var block = Column(5, Text(label, 13, Muted, true), control);
+        var block = FieldGroup(label, control, focus);
         Add(block);
+        return block;
+    }
+
+    public StackPanel FieldGroup(string label, Control control, bool focus = false)
+    {
+        var block = Column(5, Text(label, 13, Muted, true), control);
         if (focus || _focus == null) _focus = control;
         if (control is TextBox box)
         {

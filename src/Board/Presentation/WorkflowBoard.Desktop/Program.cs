@@ -3,13 +3,22 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using SprintSources.Http;
 
 namespace WorkflowBoard.Desktop;
 
 public static class Program
 {
     [STAThread]
-    public static int Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "WorkflowBoard.Sprints",
+            StringComparison.OrdinalIgnoreCase)) args = ["--sprints", .. args];
+        var builder = BuildAvaloniaApp();
+        if (OperatingSystem.IsWindows() && args is ["--sprints", ..])
+            builder.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] });
+        return builder.StartWithClassicDesktopLifetime(args);
+    }
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect();
 }
 
@@ -23,6 +32,21 @@ public sealed partial class App : Application
         {
             try
             {
+                if (lifetime.Args is ["--sprints", .. var sprintArgs])
+                {
+                    var folder = sprintArgs switch
+                    {
+                        [] => SprintProfile.DefaultFolder,
+                        ["--profile", string path] when !string.IsNullOrWhiteSpace(path) => Path.GetFullPath(path),
+                        _ => throw new ArgumentException("外部 Sprint 看板可用參數為 --profile <資料夾>。")
+                    };
+                    lifetime.MainWindow = new ExternalSprintWindow(new SprintProfile(folder))
+                    {
+                        WindowStartupLocation = WindowStartupLocation.CenterScreen
+                    };
+                    base.OnFrameworkInitializationCompleted();
+                    return;
+                }
                 var directory = lifetime.Args switch
                 {
                     null or [] => DesktopWorkspace.DefaultDirectory,

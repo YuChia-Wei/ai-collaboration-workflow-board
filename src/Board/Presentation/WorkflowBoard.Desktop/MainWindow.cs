@@ -144,7 +144,18 @@ public sealed partial class MainWindow : Window
         });
         var caption = Across("*,Auto", Text("我的產品", 13, "#C2DADF", true), _productCount);
         caption.Margin = new Thickness(3, 9, 4, 3);
-        var top = Column(10, brand, _newProduct, _search, caption);
+        var external = Ui.Button("外部 Sprint 看板", "rail", "ExternalSprints");
+        external.Click += async (_, _) =>
+        {
+            if (_writing || OwnedWindows.Count != 0) return;
+            try
+            {
+                var profile = new SprintSources.Http.SprintProfile(_workspace.SprintFolder);
+                await new ExternalSprintWindow(profile).ShowDialog(this);
+            }
+            catch (SourceObservation.Applications.Sprints.SprintFault error) { _status.Text = error.Message; }
+        };
+        var top = Column(10, brand, external, _newProduct, _search, caption);
         var open = Ui.Button("另開視窗", "rail", "NewWindow", NewWindow);
         var recover = Ui.Button("核對操作", "rail", "Recover");
         recover.Click += async (_, _) => { if (await CanLeaveAsync()) await ResolvePendingAsync(true); };

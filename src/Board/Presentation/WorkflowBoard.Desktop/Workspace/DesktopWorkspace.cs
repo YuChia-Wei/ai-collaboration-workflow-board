@@ -45,6 +45,10 @@ public sealed partial class DesktopWorkspace : IDisposable
     }
 
     public string DatabasePath => _lease.DatabasePath;
+    public string SprintFolder => Path.TrimEndingDirectorySeparator(_lease.DirectoryPath).Equals(DefaultDirectory,
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        ? SprintSources.Http.SprintProfile.DefaultFolder
+        : Path.Combine(_lease.DirectoryPath, "sprints");
     public BoardStorage Storage { get; }
 
     public static DesktopWorkspace Open(string directory)

@@ -13,6 +13,7 @@
     <ProjectReference Include="../../../Delivery/DomainCore/Delivery.Applications/Delivery.Applications.csproj" />
     <ProjectReference Include="../../../WorkflowCollaboration/DomainCore/WorkflowCollaboration.Applications/WorkflowCollaboration.Applications.csproj" />
     <ProjectReference Include="../../../ExternalSources/DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <ProjectReference Include="../../../ExternalSources/Infrastructure/SprintSources.Http/SprintSources.Http.csproj" />
     <ProjectReference Include="../../../WorkRecords/DomainCore/WorkRecords.Applications/WorkRecords.Applications.csproj" />
   </ItemGroup>
 </Project>

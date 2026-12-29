@@ -68,6 +68,7 @@ public sealed partial class DesktopJourneyTests
                 await ExerciseSampleAsync();
                 await ExerciseSprintScheduleAsync();
                 await ExerciseFeaturesAsync();
+                await ExerciseExternalSprintsAsync();
                 return (Exception?)null;
             }
             catch (Exception error) { return error; }
