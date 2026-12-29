@@ -1,0 +1,83 @@
+# 外部 Sprint 看板與 wb-sprint
+
+解壓整個 Windows 套件。只需外部看板時，直接執行 `WorkflowBoard.Sprints.exe`。此模式採軟體繪圖，不開啟本機產品工作區或 SQLite。需要完整工作區時，執行 `WorkflowBoard.Desktop.exe`，左側選「外部 Sprint 看板」。兩者預設與 CLI 共用設定，不需要安裝 .NET、啟用 MCP 或啟動 Web 服務。這是供內部測試的未簽章版本，請依公司軟體政策使用。
+
+## 先試離線模擬
+
+1. Azure DevOps 與 GitHub 各自預設為「離線模擬」。不需要 PAT。可選團隊迭代、輸入單號查單，或搜尋當期標題及指派人。F5 重新讀取。
+2. 在 #101 User Story 或 #102 Bug 按「快速開 Task」。預設有 `[BE] 開發`、`[BE] 測試`，兩張都帶 `BE`。#103 已有開發項目，適合試驗略過同名子項。
+3. 迭代優先選團隊當期，沒有當期時沿用父項。Area 和指派人沿用父項。可改迭代和 Area、統一指派、分別修改指派人、標題、標籤及剩餘工時，或取消勾選不需要的列。空白指派人會省略該欄，由來源規則決定。
+4. 預覽後確認父項、目標來源和欄位。按「確認建立」後逐列核對編號，關閉視窗或按 F5 更新看板。只有符合所選迭代的 Task 才會列在該期。開單預覽會核對父項的所有直接子 Task，包含不同迭代及已關閉項目。以去除首尾空白、忽略大小寫的完整標題比對，略過同名項，保留原欄位。
+5. 切換「GitHub Issues / Projects」可按迭代或文字篩選。Issue 開關與 Project 狀態分開顯示。此版本只讀取 GitHub，不建立或更新 Issue、子 Issue 或 Project 欄位。
+
+## 在公司先確認可讀再開單
+
+- 選 Azure DevOps → 連線設定 → 實際連線 · 唯讀。填集合網址，例如 `https://server:8443/tfs/DefaultCollection`。保留既有虛擬目錄和集合名稱，勿填專案、`_apis`、查詢字串或帳密。專案與團隊填名稱。Server 2022 先試 `7.0`。也可選 `6.0` 或 `7.1`，須由伺服器支援。網址內的 `v2` 與 API 的版本參數彼此獨立。
+- 使用限期、最小權限 PAT。唯讀先用 Work Items Read。核對團隊、迭代、Story 與 Bug 的編號、Area、指派人、既有子項及預覽。若無法讀取，先確認公司端 PAT 政策、Proxy、受信任 HTTPS 憑證和團隊權限。用戶端沿用 .NET 預設代理設定，拒絕轉址，不略過憑證驗證。
+- 在指定測試專案中選「可建立 Task」，重新輸入具 Work Items Read & Write 的 PAT。先勾一張測試 Task，確認後在 Azure DevOps 核對父子關聯、Tag、Area、迭代與指派人。再試另一張及重複預覽。實際建立會觸發來源正常規則與通知，無整批復原功能。公司自訂工作類型或其他必填欄位可能使驗證遭拒。
+- GitHub.com 另有獨立設定。填 `owner/repository` 和有權讀取該 repository Issues 的 token。若有 Project，填 `https://github.com/orgs/OWNER/projects/1` 或 `https://github.com/users/OWNER/projects/1`，移除查詢參數和錨點。請確認有 Projects 讀取權限，欄名符合實際的單選狀態與迭代欄位。留空 Project 網址可只看 Issues。變更儲存庫或 Project 後須重新輸入 token。排除 PR 和草稿。只顯示該儲存庫中取得的 Issue，每項來源查詢上限 20 頁、每頁 100 筆。遇到截斷會標示範圍不完整。
+- PAT 預設僅在此外部看板視窗使用。需要 CLI 時，勾選「為 CLI 保存在 Windows 認證管理員」。這會在目前 Windows 使用者的本機一般認證建立 `WorkflowBoard/Sprints/...` 項目。同一登入帳戶執行的其他程式也可能讀取，請使用可信任的帳戶與 AI 執行環境。變更 Azure 集合、專案、團隊或讀寫模式時，請重新輸入 PAT。改回模擬或取消勾選並儲存會清除此來源的已存認證。要停用已發出的 PAT，請在來源撤銷並關閉已開啟的看板。
+- 不要將 PAT 放到命令列、範本、對話或附件中。CLI 標準輸出可能含公司資料。使用外部 AI 前請確認公司允許分享的範圍。
+
+## AI 或人工使用 CLI
+
+在解壓目錄開啟 PowerShell。每次執行獨立結束，命令輸出一份 UTF-8 JSON。先讀 `profile` 確認目標。下例為模擬單號，正式連線請改為已核准的測試單。
+
+```powershell
+.\wb-sprint.exe profile
+.\wb-sprint.exe iterations
+.\wb-sprint.exe board
+.\wb-sprint.exe show 101
+.\wb-sprint.exe templates
+.\wb-sprint.exe github
+$plan = .\wb-sprint.exe preview 101 | ConvertFrom-Json
+$plan | ConvertTo-Json -Depth 6
+```
+
+檢查 `scope`、`parent`、`tasks`、`existingId`、`needsReview` 與 `canWrite`。取得此次開單授權後，單獨執行下一行。
+
+```powershell
+.\wb-sprint.exe apply 101 --confirm $plan.confirmation
+```
+
+- 只開測試並指定人員可用 `preview 102 --only test --assign 'DOMAIN\user'`。指定不同範本、區域或迭代可加 `--template be`、`--area 'Project\API'`、`--iteration 'Project\Sprint 24'`。套用時須重複相同選項。預設選 `be`。可用 `board <迭代識別碼>` 讀其他期。
+- 可交給 AI 的簡短指示為「用 wb-sprint 預覽 #102 的 be 範本。回報目標、將建立與略過的項目。等我確認再以相同選項 apply，最後 show 核對。遇到不明結果先停。」AI 不需要知道 PAT 或 Azure JSON Patch。
+- 結束碼 0 表示指令完成，1 表示拒絕或錯誤，2 表示批次有未完成項目。只有 `created` 與 `existing` 代表已知子項。其餘可能是 `rejected`、`unknown` 或 `notSent`。先核對來源，勿反覆執行 apply。若使用 Windows PowerShell 5.1 讀到亂碼，可先執行 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)`。
+
+## 範本和資料
+
+在「Task 範本」修改 JSON。每份可定義 1 至 20 列，代號用英數、底線或連字號。可選欄位有 assignedTo、remainingWork、activity、description。標題與說明支援 {id} 和 {title}。範本是資料，不執行腳本。保留 be 作為 CLI 預設，另加其他範本時，CLI 可用 --template 指定代號。
+
+```json
+[
+  {
+    "id": "be",
+    "name": "後端開發與測試",
+    "parentTypes": ["User Story", "Bug"],
+    "tasks": [
+      { "key": "dev", "title": "[BE] 開發", "tags": "BE" },
+      { "key": "test", "title": "[BE] 測試", "tags": "BE", "description": "驗證 #{id} {title}" }
+    ]
+  }
+]
+```
+
+預設資料夾為 `%LOCALAPPDATA%\WorkflowBoard\Sprints`。完整桌面若以 `--data-dir D:\Board` 建立自訂工作區，輕量入口與 CLI 請加 `--profile D:\Board\sprints`。本機設定、範本、模擬資料和未明結果標記留在這裡。請使用只有本人可存取、不自動同步的本機資料夾。真實資料不匯入本機待辦、工作流或來源副本。沒有背景輪詢。
+
+## 失敗時
+
+讀取團隊迭代失敗時仍可在桌面查單。此時會帶入父項的迭代，請確認符合預期。CLI 可明確指定 `--iteration`。單一 HTTP 回覆上限 8 MiB。單期超過 10,000 筆請查單。直接子項超過 2,000 筆時停止開單，不以部分結果判斷重複。按「停止後續操作」可能中斷傳輸，已送出的項目仍需核對。
+
+若確認後有部分成功，已建立項目保留。請重讀父項再預覽，只補缺項。上次回覆不明時，程式會阻擋相同來源、父項及標題的重送。在 Azure DevOps 查過全部子項、確認未建立後，才在桌面預覽解除限制。解除不會自動送出。這項防護只涵蓋共用同一份資料夾的操作，不能阻止其他機器或其他工具同時開單。
+
+需要除錯時在看板勾選「診斷紀錄」，再重現一次。CLI 可加 `--diagnostics`。資料夾的 `sprint.log` 記錄 UTC 時間、固定操作名稱、HTTP 狀態、耗時及錯誤類別，約 256 KiB 輪替，保留一份 `sprint.log.1`。關閉視窗後不再記錄。請先檢查內容，再依公司規定提供錯誤訊息、操作、時間、伺服器版本及去識別的診斷行。不要交付整份設定目錄。
+
+| 診斷行 | 優先核對 |
+| --- | --- |
+| `AzureIterations` 或 `AzureSprint` 回傳 404 | 集合與虛擬目錄、專案、團隊、API 版本及權限。試用單號查詢以隔離迭代問題。 |
+| `SecureConnectionError`、`ProxyTunnelError` 或 407 | 公司憑證信任鏈與 Proxy 設定。請保留 HTTPS 驗證。 |
+| 401、403 或轉址 | PAT 是否過期、可用範圍、專案權限與伺服器驗證方式。 |
+| `AzureValidate` 回傳 400 | 檢查 Task 的自訂必填欄位、帳號、Area 及迭代。驗證失敗時不送出整批建立。 |
+| `AzureMissingTaskId`、建立時逾時或收到 5xx | 已送出的要求可能成功。請到 Azure DevOps 查詢父項並核對已建立的 Task，避免重複送出。 |
+
+[地端 API 版本](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning) · [團隊迭代工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/work/iterations/get-iteration-work-items?tabs=HTTP&view=azure-devops-rest-7.0) · [Azure 建立工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create) · [GitHub Issues](https://docs.github.com/en/rest/issues/issues) · [GitHub Projects](https://docs.github.com/en/graphql/reference/projects)

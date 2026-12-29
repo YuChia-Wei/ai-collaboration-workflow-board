@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -50,15 +50,28 @@ function publish() {
   const folder = mac ? join(root, "Contents", "MacOS") : root;
   const executable = join(folder, app + (windows ? ".exe" : ""));
 
-  const args = ["publish", join("Board", "Presentation", app, app + ".csproj"),
-    "-c", "Release", "--runtime", rid, "--self-contained", "true", "--output", folder,
-    "-p:PublishSingleFile=false", "-p:PublishTrimmed=false", "-p:DebugType=None", "-p:DebugSymbols=false"];
-  if (values["no-restore"]) args.push("--no-restore");
-  const result = spawnSync(process.env.DOTNET_HOST_PATH || "dotnet", args, {
-    cwd: source, windowsHide: true, stdio: "inherit"
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error("dotnet publish failed for " + rid);
+  function publishProject(project) {
+    const args = ["publish", project, "-c", "Release", "--runtime", rid, "--self-contained", "true",
+      "--output", folder, "-p:PublishSingleFile=false", "-p:PublishTrimmed=false", "-p:DebugType=None", "-p:DebugSymbols=false"];
+    if (values["no-restore"]) args.push("--no-restore");
+    const result = spawnSync(process.env.DOTNET_HOST_PATH || "dotnet", args, {
+      cwd: source, windowsHide: true, stdio: "inherit"
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error("dotnet publish failed for " + project + " on " + rid);
+  }
+  publishProject(join("Board", "Presentation", app, app + ".csproj"));
+  if (windows) {
+    // Share the same self-contained runtime. Keep connection settings, credentials and data out of the package.
+    copyFileSync(executable, join(folder, "WorkflowBoard.Sprints.exe"));
+    publishProject(join("Clients", "WorkflowBoard.SprintCli", "WorkflowBoard.SprintCli.csproj"));
+    renameSync(join(folder, "WorkflowBoard.SprintCli.exe"), join(folder, "wb-sprint.exe"));
+    for (const name of ["wb-sprint.exe", "WorkflowBoard.SprintCli.dll", "WorkflowBoard.SprintCli.runtimeconfig.json",
+      "WorkflowBoard.SprintCli.deps.json", "SprintSources.Http.dll"]) {
+      if (!statSync(join(folder, name)).size) throw new Error("Empty sprint asset: " + name);
+    }
+    copyFileSync(join(source, "Clients", "WorkflowBoard.SprintCli", "README.md"), join(folder, "SPRINT-README.md"));
+  }
 
   const deps = JSON.parse(readFileSync(join(folder, app + ".deps.json"), "utf8"));
   if (!deps.runtimeTarget.name.endsWith("/" + rid)) throw new Error("Unexpected runtime in desktop package.");

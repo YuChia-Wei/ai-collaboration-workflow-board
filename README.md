@@ -20,6 +20,8 @@ dotnet run --project src/Board/Presentation/WorkflowBoard.Desktop
 
 第一次可建立產品或選用「建立範例產品」。桌面程式使用獨立 SQLite 工作區，無需啟動 Web 服務。請勿將既有 Web 版資料夾指定給桌面版。[使用方式與資料位置](src/README.md#桌面工作區) · [自含式封裝](.dev/design/desktop-publishing.md) · [效能基準](.dev/design/desktop-performance.md)
 
+Windows 測試包也提供[外部 Sprint 看板與 wb-sprint CLI](src/Clients/WorkflowBoard.SprintCli/README.md)。只需要外部看板時，執行 `WorkflowBoard.Sprints.exe` 即可。也可以從完整桌面版左側開啟，先用模擬的 User Story 和 Bug 預覽、建立後端 Task，再查詢 GitHub Issues 與 Projects。連線設定和本機待辦分開。
+
 ### Web 版
 
 需要 .NET 10 SDK、ASP.NET Core 10 runtime 及 Node.js 22.13 以上。從儲存庫根目錄執行：

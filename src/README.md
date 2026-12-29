@@ -16,7 +16,13 @@ dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desk
 1. 首次進入可直接建立產品，或選擇建立含七張卡片的「預約服務」範例。編輯和排序都會寫入本機庫。搜尋只篩選目前畫面。
 2. 「需求待辦」從 Epic 開始建立，依序加入 Feature、User Story、Task。Bug 可以獨立建立，另填預期、實際行為與關聯 Story。「變更階段」顯示該狀態允許的目標。「狀態看板」選取卡片可回到待辦詳情。
 3. 在「Sprint」安排週期，在待辦編輯視窗指定 Sprint。建立工作流、追蹤交付或記下人工工作時，先切換到對應產品及頁籤。
-4. 停止所有視窗後才備份**整份工作區**，包括資料庫、識別檔及待核對資料夾。待確認內容可能含原始輸入。不要只替換單一檔案。這版不會連線到 Web 服務，不接管 Web SQLite 或 D1，也不會將個人資料同步到遠端。
+4. 停止所有視窗後才備份**整份工作區**，包括資料庫、識別檔及待核對資料夾。待確認內容可能含原始輸入。不要只替換單一檔案。桌面不接管 Web SQLite 或 D1，原生待辦不會同步到遠端。
+
+### 外部 Sprint 看板
+
+Windows 可直接執行 `WorkflowBoard.Sprints.exe`。開發時可執行 `dotnet run --project Board/Presentation/WorkflowBoard.Desktop -- --sprints`。兩者均略過本機產品工作區與 SQLite。需要隔離時，可在末尾加 `--profile <本機資料夾>`，CLI 也使用相同參數。
+
+不必建立產品。點選左側的「外部 Sprint 看板」，可直接查單、讀取團隊迭代、預覽並建立 Azure DevOps 子 Task，或唯讀查詢 GitHub Issues 與 Project。兩個來源分別預設使用模擬資料。Windows 封裝提供獨立的 `wb-sprint.exe`，使用方式及公司環境驗證順序見[隨包指南](Clients/WorkflowBoard.SprintCli/README.md)。開發時也能從 `src` 執行 `dotnet run --project Clients/WorkflowBoard.SprintCli -- preview 101`。此入口不經 Web API 或 MCP。
 
 [桌面設計與驗證範圍](../.dev/design/desktop-baseline.md) · [封裝](../.dev/design/desktop-publishing.md) · [量測](../.dev/design/desktop-performance.md)
 
@@ -57,6 +63,7 @@ npm start
 | [ExternalSources](../.dev/design/decisions/external-sources.md) · [SourceObservation](ExternalSources/DomainCore/ExternalSources.Domains/SourceObservation) | 依產品替換外部需求觀察，供[來源觀察](Frontend/Web/src/external-sources/observation)與工作關聯核對版本 |
 | ExternalSources · [SourceArchive](ExternalSources/DomainCore/ExternalSources.Domains/SourceArchive) | [固定來源目錄與來源副本](Frontend/Web/src/external-sources/archive)依固定版本閱讀工作、原始文件與任務卡 |
 | [Clients](Clients) | CLI、Windows 憑證 profile 及協作、來源副本、待辦、Sprint、PBI 關聯與交付的 stdio MCP |
+| [SprintSources.Http](ExternalSources/Infrastructure/SprintSources.Http) | 桌面版及 [Sprint CLI](Clients/WorkflowBoard.SprintCli) 的獨立連線、模擬、認證與可選診斷紀錄 |
 | [ProductPlanning.Sqlite](ProductPlanning/Infrastructure/ProductPlanning.Sqlite) · [ExternalSources.Sqlite](ExternalSources/Infrastructure/ExternalSources.Sqlite) | 產品登錄、待辦與行事曆，另由外部來源管理觀察和不可變副本 |
 | [WorkflowCollaboration.Sqlite](WorkflowCollaboration/Infrastructure/WorkflowCollaboration.Sqlite) · [Delivery.Sqlite](Delivery/Infrastructure/Delivery.Sqlite) · [WorkRecords.Sqlite](WorkRecords/Infrastructure/WorkRecords.Sqlite) | 工作協作、交付、工作紀錄各自保存狀態與操作結果 |
 | [Board/Composition](Board/Composition/WorkflowBoard.Composition) · [SqliteSupport](BuildingBlocks/SqliteSupport) | 組裝跨範圍操作所需的讀寫方法，共用連線與交易輔助程式 |
