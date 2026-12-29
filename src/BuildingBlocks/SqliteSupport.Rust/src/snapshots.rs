@@ -1,7 +1,7 @@
 //! Common SQL mechanics only. Each adapter owns its schema and supplies the SQL.
 use super::{Error, Transaction};
 use board_operations::{Operation, Receipt};
-use rusqlite::{Connection, OptionalExtension, types::ValueRef};
+use rusqlite::{Connection, types::ValueRef};
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -44,20 +44,21 @@ impl Statements {
         operation: Uuid,
         payload: Option<&str>,
     ) -> Result<Option<Receipt>> {
-        let row: Option<(String, String)> = db
-            .query_row(self.lookup, [id.to_string(), operation.to_string()], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?;
-        let Some((original, receipt)) = row else {
+        let mut statement = db.prepare(self.lookup)?;
+        let mut rows = statement.query([id.to_string(), operation.to_string()])?;
+        let Some(row) = rows.next()? else {
             return Ok(None);
         };
+        // Skip the potentially large catalog while checking its operation
+        // envelope. For replay the entire serialized payload must also match.
+        let original = row.get_ref(0)?.as_str().map_err(|_| Error::Incomplete)?;
+        let op: Operation<serde::de::IgnoredAny> = decode(original)?;
+        let receipt: Receipt = decode(row.get_ref(1)?.as_str().map_err(|_| Error::Incomplete)?)?;
+        if (receipt.product_id, receipt.operation_id) != (id, operation) || !receipt.matches(&op) {
+            return Err(Error::Incomplete);
+        }
         if payload.is_some_and(|p| p != original) {
             return Err(Error::Conflict("operation_payload_conflict"));
-        }
-        let receipt: Receipt = decode(&receipt)?;
-        if (receipt.product_id, receipt.operation_id) != (id, operation) {
-            return Err(Error::Incomplete);
         }
         Ok(Some(receipt))
     }

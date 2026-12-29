@@ -1,6 +1,7 @@
 use board_composition::{product_backlog as backlog, product_registry as registry};
-use board_desktop::workspace::Workspace;
+use board_desktop::workspace::{Intent, Workspace};
 use rusqlite::{Connection, params};
+use serde_json::Value;
 use uuid::Uuid;
 
 #[test]
@@ -276,6 +277,48 @@ fn an_ignored_delete_does_not_mark_an_unconfirmed_edit_as_clean() {
 #[path = "support/confirmation.rs"]
 mod confirmation;
 
+fn require_matching_revision(
+    work: &Workspace,
+    db: &Connection,
+    intent: &Intent,
+    original: &Value,
+    table: &str,
+) {
+    let product = intent.target().unwrap().0;
+    let operation = original["operation_id"].as_str().unwrap();
+    let before = work.intents(product).unwrap();
+    let mutate = |value: &Value| {
+        assert_eq!(
+            db.execute(
+                &format!("UPDATE {table} SET receipt=? WHERE operation_id=?"),
+                [value.to_string(), operation.to_string()]
+            )
+            .unwrap(),
+            1
+        )
+    };
+    let mut wrong = original.clone();
+    for (key, value) in [
+        ("revision", Value::from(20)),
+        ("accepted", Value::Bool(false)),
+        ("status", Value::from(409)),
+        ("error", Value::from("invalid")),
+    ] {
+        wrong[key] = value;
+        mutate(&wrong);
+        assert!(
+            work.lookup(intent).is_err(),
+            "{table} exposed an inconsistent {key}"
+        );
+        assert!(work.acknowledge(intent, &wrong).is_err());
+        assert!(work.submit(intent).is_err());
+        assert_eq!(work.intents(product).unwrap(), before);
+        wrong[key] = original[key].clone();
+    }
+    mutate(original);
+    assert_eq!(work.lookup(intent).unwrap().as_ref(), Some(original));
+}
+
 fn verify_acknowledgement(
     table: &str,
     request: impl FnOnce(Uuid) -> board_desktop::workspace::Intent,
@@ -289,6 +332,9 @@ fn verify_acknowledgement(
     {
         let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
         confirmation::require_rollback(&work, &db, &intent, &receipt, table, "operation_id");
+        if matches!(intent, Intent::Observe(_) | Intent::Deliver(_)) {
+            require_matching_revision(&work, &db, &intent, &receipt, table);
+        }
     }
     drop(work);
     let work = Workspace::open(dir.path()).unwrap();

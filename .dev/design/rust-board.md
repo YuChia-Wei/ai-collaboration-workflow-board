@@ -308,3 +308,5 @@ Debian 13 x64、bubblewrap 0.12.0。從 [quota-linux.mjs](../../src/Tests/Board/
 產品登錄檢查接受時的名稱、目標、前後修訂，及拒絕時的操作種類與當時修訂。待辦與行事曆分別檢查當時的預期修訂、結果、狀態及錯誤。沒有以最新名稱、最新修訂或目前仍存在的 Sprint 重新決定。此檢查能辨認矛盾的欄位，不能驗證被一併改寫成自洽結果的整份檔案。
 
 Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試庫](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)另改動已保存的接受旗標及修訂，查詢與重送都回 503，狀態和主檔不變，放回原回條後可正常重送。PR-01～03、ReadOnly、32 輪跨程序競爭及 DT-10 的舊版資料回復也通過。
+
+外部觀察與交付的共同回條另核對 [Operation 與 Receipt](../../src/BuildingBlocks/BoardOperations.Rust/src/lib.rs) 的目標、原修訂、接受、拒絕及上限邊界。讀回時略過大型 `change` 欄位的物件建立，重送仍須比對完整序列化內容。修正前兩個工作區反例均曝露錯誤修訂，HTTP 收到 200 及修訂 20。修正後 SQLite 及工作區等 78 項、Web 儲存九組、3,047 筆配對回應和交付兩端各 25 個檢查點均通過。
