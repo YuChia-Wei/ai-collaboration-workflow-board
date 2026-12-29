@@ -184,3 +184,24 @@ pub fn document(db: &Connection, id: Uuid, workflow: &str, wanted: &Value) -> Re
     }
     Ok(doc)
 }
+
+/// Return a projection belonging to the exact revision selected in the overview.
+pub fn review(
+    tx: &Transaction<'_>,
+    id: Uuid,
+    workflow: &str,
+    revision: i64,
+    access: &collaboration::Access,
+) -> Result<Value> {
+    access.require("read")?;
+    let state = current(tx, id, workflow)?.ok_or(Fault::missing("workflow_not_found"))?;
+    if state["revision"] != revision {
+        return Err(Fault::conflict("revision_conflict").into());
+    }
+    let mut result = collaboration::review(&state, access)?;
+    if !state["plan"].is_null() {
+        let plan = document(tx, id, workflow, &state["plan"])?;
+        result["plan_content"] = plan["content"].clone();
+    }
+    Ok(result)
+}

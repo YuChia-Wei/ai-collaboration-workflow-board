@@ -6,9 +6,9 @@ use eframe::egui::{
 use std::time::Duration;
 
 pub const INK: Color32 = Color32::from_rgb(27, 45, 65);
-const TEAL: Color32 = Color32::from_rgb(0, 106, 98);
+pub(crate) const TEAL: Color32 = Color32::from_rgb(0, 106, 98);
 const MUTED: Color32 = Color32::from_rgb(78, 98, 117);
-const RED: Color32 = Color32::from_rgb(164, 43, 34);
+pub(crate) const RED: Color32 = Color32::from_rgb(164, 43, 34);
 
 pub(crate) fn primary(text: &str) -> Button<'static> {
     Button::new(
@@ -32,7 +32,10 @@ pub(crate) fn panel() -> Frame {
 pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
     state.poll(worker);
     let mut new_window = false;
-    let modal = state.editor.is_some() || state.recovery || state.planning.editing();
+    let modal = state.editor.is_some()
+        || state.recovery
+        || state.planning.editing()
+        || state.product.editing();
     let enabled = !state.busy() && !modal;
     let writable = enabled && state.loaded && state.data.pending.is_empty();
     if enabled {
@@ -122,13 +125,19 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                         if !p.name.to_lowercase().contains(&filter) && !id.contains(&filter) {
                             continue;
                         }
-                        let title = format!("{}\n{}…{}", p.name, &id[..8], &id[32..]);
+                        let badge = if state.data.unfinished.contains_key(&p.id) {
+                            " · 待核對"
+                        } else {
+                            ""
+                        };
+                        let short: String = p.name.chars().take(18).collect();
+                        let title = format!("{}\n{}…{}{}", short, &id[..8], &id[32..], badge);
                         if ui
                             .add_sized(
                                 [ui.available_width(), 52.],
                                 Button::selectable(state.selected == Some(p.id), title).wrap(),
                             )
-                            .on_hover_text(&id)
+                            .on_hover_text(format!("{}\n{id}", p.name))
                             .clicked()
                         {
                             state.selected = Some(p.id);
@@ -182,7 +191,22 @@ pub fn show(ctx: &Context, state: &mut Window, worker: &Worker) -> bool {
                 });
                 ui.add_enabled_ui(
                     !state.busy() && !state.recovery && state.editor.is_none(),
-                    |ui| state.planning.show(ui, p.id, worker),
+                    |ui| {
+                        state.product.show(
+                            ui,
+                            p.id,
+                            worker,
+                            &mut state.planning,
+                            state.data.unfinished.contains_key(&p.id),
+                        );
+                        if let Some(n) = state.product.pending_count() {
+                            if n == 0 {
+                                state.data.unfinished.remove(&p.id);
+                            } else {
+                                state.data.unfinished.insert(p.id, n);
+                            }
+                        }
+                    },
                 );
             } else {
                 ui.vertical_centered(|ui| {

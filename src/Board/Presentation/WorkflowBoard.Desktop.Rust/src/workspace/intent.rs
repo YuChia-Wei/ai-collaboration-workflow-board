@@ -11,6 +11,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+fn authority() -> Access {
+    let mut access = Access::local(true);
+    access.actor = json!({"kind":"human","subject_id":"local-owner","binding_id":"desktop-owner"});
+    access
+}
+
 /// Only the operating system account owning this workspace can act as its local owner.
 /// A namespace selects data. It never grants a second identity or an approval role.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -119,7 +125,7 @@ impl Intent {
             Self::Observe(op) => Key::owned(op, "catalog")?,
             Self::Deliver(op) => Key::owned(op, "delivery")?,
             Self::Link { .. } | Self::Collaborate(_) => {
-                let authority = Access::local(true);
+                let authority = authority();
                 let cmd = self.command(&authority)?;
                 Key {
                     product: cmd.id,
@@ -164,7 +170,7 @@ impl Intent {
 
 impl Workspace {
     pub fn snapshot(&self, id: Uuid) -> Result<PlanningSnapshot> {
-        Ok(self.session.board().snapshot(id, &Access::local(true))?)
+        Ok(self.session.board().snapshot(id, &authority())?)
     }
     pub fn item_delivery(
         &self,
@@ -178,14 +184,17 @@ impl Workspace {
             .board()
             .item_delivery(id, item, recipient, env)?)
     }
-    pub fn query(&self, request: &Value) -> Result<Value> {
-        Ok(self.session.board().query(request, &Access::local(true))?)
-    }
-    pub fn replica(&self, request: &Value) -> Result<Value> {
+    pub fn review(&self, id: Uuid, workflow: &str, revision: i64) -> Result<Value> {
         Ok(self
             .session
             .board()
-            .replica(request, true, &Access::local(true))?)
+            .review(id, workflow, revision, &authority())?)
+    }
+    pub fn query(&self, request: &Value) -> Result<Value> {
+        Ok(self.session.board().query(request, &authority())?)
+    }
+    pub fn replica(&self, request: &Value) -> Result<Value> {
+        Ok(self.session.board().replica(request, true, &authority())?)
     }
     pub fn records(&self, id: Uuid, set: &RecordSet) -> Result<Vec<Value>> {
         Ok(self.session.board().records(&set.access(id)?).list()?)
@@ -212,6 +221,18 @@ impl Workspace {
             .document(workflow, document, revision)?)
     }
 
+    pub fn unfinished(&self) -> Result<std::collections::HashMap<Uuid, usize>> {
+        let mut by_product = std::collections::HashMap::new();
+        for (scope, _, _) in self.session.pending()? {
+            if let Some(rest) = scope.strip_prefix("local-owner/work/v1/") {
+                let (id, _) = rest.split_once('/').ok_or(Error::Mismatch)?;
+                *by_product
+                    .entry(id.parse().map_err(|_| Error::Mismatch)?)
+                    .or_default() += 1;
+            }
+        }
+        Ok(by_product)
+    }
     pub fn intents(&self, id: Uuid) -> Result<Vec<Intent>> {
         let prefix = format!("local-owner/work/v1/{id}/");
         self.session
@@ -244,7 +265,7 @@ impl Workspace {
     }
     pub fn submit(&self, intent: &Intent) -> Result<Value> {
         self.stage(intent)?;
-        let access = Access::local(true);
+        let access = authority();
         let board = self.session.board();
         let result = match intent {
             Intent::Observe(op) => board.replace_catalog(op).map(|r| json!(r)),
@@ -286,7 +307,7 @@ impl Workspace {
     pub fn lookup(&self, intent: &Intent) -> Result<Option<Value>> {
         let key = intent.key()?;
         let board = self.session.board();
-        let access = Access::local(true);
+        let access = authority();
         let found = match intent {
             Intent::Observe(op) => board.matching_observation(op)?.map(|r| json!(r)),
             Intent::Deliver(op) => board.matching_delivery(op)?.map(|r| json!(r)),

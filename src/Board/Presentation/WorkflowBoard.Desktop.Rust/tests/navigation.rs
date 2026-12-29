@@ -1,0 +1,437 @@
+#![cfg(feature = "gui")]
+use board_composition::{
+    Operation, now, product_backlog as backlog,
+    product_registry::{Action as ProductAction, Change, Request},
+    source_observation::{Observation, ObservedPbi},
+};
+use board_desktop::{
+    views,
+    windows::{Task, Window, Worker},
+    workspace::{Intent, Workspace},
+};
+use eframe::egui::{
+    self, Context, Event, RawInput,
+    accesskit::{Action, ActionRequest, Node, NodeId, Role},
+};
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+/// Drive the actual egui rendering entry by accessibility names, including labelled text fields.
+struct Screen<'w> {
+    worker: &'w Worker,
+    window: Window,
+    ctx: Context,
+    nodes: Vec<(NodeId, Node)>,
+}
+impl<'w> Screen<'w> {
+    fn new(worker: &'w Worker) -> Self {
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let mut window = Window::default();
+        window.send(worker, Task::Refresh);
+        Self {
+            worker,
+            ctx,
+            window,
+            nodes: vec![],
+        }
+    }
+    fn frame(&mut self, events: Vec<Event>) {
+        let out = self.ctx.run(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1300., 1240.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                views::show(ctx, &mut self.window, self.worker);
+            },
+        );
+        self.nodes = out.platform_output.accesskit_update.unwrap().nodes;
+    }
+    fn name(n: &Node) -> &str {
+        n.label().or(n.value()).unwrap_or_default()
+    }
+    fn locate(&mut self, label: &str, kind: impl Fn(&Node) -> bool) -> NodeId {
+        let started = Instant::now();
+        let mut previous = None;
+        loop {
+            self.frame(vec![]);
+            if let Some((id, _)) = self
+                .nodes
+                .iter()
+                .rev()
+                .find(|(_, n)| Self::name(n).contains(label) && kind(n))
+            {
+                if previous == Some(*id) {
+                    return *id;
+                }
+                previous = Some(*id);
+            } else {
+                previous = None
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(4),
+                "missing {label}, present {:?}",
+                self.nodes
+                    .iter()
+                    .filter(|(_, n)| !Self::name(n).is_empty())
+                    .map(|(_, n)| (n.role(), Self::name(n), n.is_disabled()))
+                    .collect::<Vec<_>>()
+            );
+            std::thread::yield_now()
+        }
+    }
+    fn act(&mut self, target: NodeId, action: Action) {
+        self.frame(vec![Event::AccessKitActionRequest(ActionRequest {
+            target,
+            action,
+            data: None,
+        })]);
+        self.frame(vec![]);
+    }
+    fn click(&mut self, label: &str) {
+        let target = self.locate(label, |n| {
+            matches!(n.role(), Role::Button | Role::CheckBox | Role::RadioButton)
+                && !n.is_disabled()
+        });
+        self.act(target, Action::Click)
+    }
+    fn input(&mut self, label: &str, content: &str) {
+        self.locate(label, |n| {
+            n.role() == Role::Label && Self::name(n).starts_with(label)
+        });
+        let target = self
+            .nodes
+            .iter()
+            .filter_map(|(id, n)| {
+                n.labelled_by()
+                    .iter()
+                    .find_map(|caption| self.nodes.iter().find(|(key, _)| key == caption))
+                    .map(|(_, caption)| (id, Self::name(caption)))
+            })
+            .filter(|(_, caption)| caption.starts_with(label))
+            .min_by_key(|(_, caption)| caption.len())
+            .unwrap_or_else(|| panic!("unlabelled {label}"))
+            .0;
+        self.act(*target, Action::Focus);
+        self.frame(vec![Event::Text(content.into())]);
+        self.frame(vec![]);
+    }
+    fn sees(&mut self, label: &str) {
+        self.locate(label, |_| true);
+    }
+}
+fn fixture() -> (tempfile::TempDir, Workspace, Uuid) {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let id = Uuid::new_v4();
+    assert!(
+        work.change(&Change {
+            product_id: id,
+            action: ProductAction::Create,
+            request: Request {
+                operation_id: Uuid::new_v4(),
+                expected_revision: 0,
+                name: "門診".into()
+            }
+        })
+        .unwrap()
+        .accepted
+    );
+    let card = backlog::Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        request: backlog::Request {
+            expected_revision: 0,
+            change: backlog::Change::Create(backlog::Create {
+                item_id: Uuid::new_v4(),
+                title: "排班".into(),
+                kind: "Epic".into(),
+                ..Default::default()
+            }),
+        },
+    };
+    assert!(work.submit_plan(&card).unwrap().accepted);
+    work.confirm_plan(&card).unwrap();
+    (dir, work, id)
+}
+
+fn publish(work: &Workspace, id: Uuid, rev: i32, version: &str) {
+    let cmd = Intent::Observe(Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        actor: "local-owner".into(),
+        expected_revision: rev,
+        change: Observation {
+            coverage: "partial".into(),
+            observed_at: Some(now()),
+            pbis: vec![ObservedPbi {
+                title: format!("公告 {version}"),
+                repository_id: "site".into(),
+                issue_id: "sun".into(),
+                number: 7,
+                issue_state: "open".into(),
+                source_version: version.into(),
+                observed_at: now(),
+                project_status: None,
+            }],
+        },
+    });
+    let r = work.submit(&cmd).unwrap();
+    assert_eq!(r["accepted"], true);
+    work.acknowledge(&cmd, &r).unwrap()
+}
+
+#[test]
+fn two_source_form_preserves_title_and_requires_reselection_after_a_competing_update() {
+    let (dir, work, id) = fixture();
+    publish(&work, id, 0, "v1");
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作流與觀察");
+    ui.click("建立工作流");
+    ui.input("工作名稱", "確認週日預約");
+    ui.input("目的", "核對時段");
+    ui.click("排班");
+    ui.click("公告 v1");
+    ui.click("核對所選版本");
+    ui.sees("核對選取的 2 項");
+    worker
+        .schedule(move |work| publish(work, id, 1, "v2"))
+        .recv()
+        .unwrap();
+    ui.click("確認建立工作流");
+    ui.sees("需求或觀察版本已更新");
+    ui.click("清除舊選取");
+    ui.sees("確認週日預約");
+    ui.sees("已選 0 / 30");
+    ui.click("排班");
+    ui.click("公告 v2");
+    ui.click("核對所選版本");
+    ui.click("確認建立工作流");
+    ui.sees("已固定 2 項");
+    ui.click("解除關聯");
+    ui.click("公告 v2");
+    ui.click("核對所選版本");
+    ui.click("確認解除關聯");
+    ui.sees("已固定 1 項");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let snap = work.snapshot(id).unwrap();
+    let saved = &snap.workflows[0];
+    assert_eq!(saved["title"], "確認週日預約");
+    assert_eq!(saved["revision"], 2);
+    assert_eq!(saved["history"][0]["pbis"][1]["source_version"], "v2");
+    assert!(work.intents(id).unwrap().is_empty());
+}
+
+#[test]
+fn partial_observation_is_explicit_and_kept_across_restart() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("工作流與觀察");
+    ui.click("更新外部觀察");
+    ui.input("倉庫識別碼", "hospital");
+    ui.input("議題識別碼", "saturday");
+    ui.input("議題標題", "六日休診");
+    ui.input("來源版本", "v8");
+    ui.click("核對清單");
+    ui.sees("hospital / saturday");
+    ui.click("確認替換清單");
+    ui.sees("部分 · 1 筆可見，總數未確認");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let s = work.snapshot(id).unwrap();
+    assert_eq!(s.catalog.revision, 1);
+    assert_eq!(s.catalog.observation.pbis[0].title, "六日休診");
+    assert_eq!(s.catalog.observation.coverage, "partial");
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn uncommitted_work_shows_a_query_before_the_retry_button() {
+    let (dir, work, id) = fixture();
+    let intent = Intent::Link {
+        product: id,
+        workflow: "sunday".into(),
+        operation: "create-sunday".into(),
+        payload: serde_json::json!({"type":"workflow.create","expectedRevision":0,"title":"週日門診","goal":"比對","pbis":[]}),
+    };
+    work.stage(&intent).unwrap();
+    drop(work);
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.sees("create-sunday");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("原樣重送"))
+    );
+    ui.click("查詢原回條");
+    ui.sees("查無回條");
+    assert!(
+        worker
+            .schedule(move |w| w.snapshot(id).unwrap().workflows.is_empty())
+            .recv()
+            .unwrap()
+    );
+    ui.click("原樣重送");
+    ui.sees("週日門診");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.lookup(&intent).unwrap().unwrap()["revision"], 1);
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+fn active_screen(worker: &Worker, id: Uuid) -> Screen<'_> {
+    worker.schedule(move|work|{
+        let cmd=Intent::Link{product:id,workflow:"hours".into(),operation:"start".into(),
+            payload:serde_json::json!({"type":"workflow.create","expectedRevision":0,"title":"週日門診","goal":"比對","pbis":[]})};
+        let receipt=work.submit(&cmd).unwrap();
+        work.acknowledge(&cmd,&receipt).unwrap();
+    }).recv().unwrap();
+    let mut ui = Screen::new(worker);
+    ui.click("工作流與觀察");
+    ui.click("建立計畫");
+    ui.input("計畫原文", "核對門診表");
+    ui.input("任務名稱", "查詢時段");
+    ui.input("完成條件", "門診表已核");
+    ui.click("確認編輯執行計畫");
+    ui.click("開始工作流");
+    ui.click("確認開始工作流");
+    ui.click("認領任務");
+    ui.click("確認認領任務");
+    ui.sees("第 1 次承接");
+    ui
+}
+
+#[test]
+fn plan_claim_block_resume_decide_and_publish_result_from_native_controls() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = active_screen(&worker, id);
+    ui.click("回報進度");
+    ui.input("最新進度", "已讀取公告");
+    ui.input("證據摘要", "門診表可讀");
+    ui.click("通過");
+    ui.click("確認回報進度");
+    ui.sees("最新進度 · 已讀取公告");
+    ui.click("標示受阻");
+    ui.input("原因", "缺少輸入");
+    ui.input("已完成", "初稿");
+    ui.input("待處理", "核對");
+    ui.input("下一步", "取得最新版");
+    ui.click("確認標示受阻");
+    ui.sees("取得最新版");
+    ui.click("解除阻礙");
+    ui.input("解決方式", "收到更新");
+    ui.click("確認解除阻礙");
+    ui.click("認領任務");
+    ui.click("確認認領任務");
+    ui.sees("第 2 次承接");
+    ui.click("新增決策");
+    ui.input("待決問題", "是否公告");
+    ui.click("決定前不能結案");
+    ui.click("確認新增決策");
+    ui.click("作成決策");
+    ui.input("結論", "是");
+    ui.input("決定理由", "資料已核對");
+    ui.click("確認作成決策");
+    ui.sees("資料已核對");
+    ui.click("寫入文件");
+    ui.input("文件識別碼", "notice");
+    ui.click("成果文件");
+    ui.input("文件原文", "週日開診");
+    ui.click("確認寫入文件");
+    ui.click("notice · 第 1 版");
+    ui.sees("週日開診");
+    ui.click("關閉文件");
+    ui.click("完成任務");
+    ui.input("成果摘要", "開診時間相符");
+    ui.input("門診表已核", "院方確認");
+    ui.click("notice · 第 1 版");
+    ui.click("確認完成任務");
+    ui.sees("成果 · 開診時間相符");
+    ui.click("完成工作流");
+    ui.input("結案摘要", "門診已公告");
+    ui.click("確認完成工作流");
+    ui.sees("工作成果 · 門診已公告");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let rev = work.snapshot(id).unwrap().workflows[0]["revision"]
+        .as_i64()
+        .unwrap();
+    let detail = work.review(id, "hours", rev).unwrap();
+    assert_eq!(detail["status"], "completed");
+    assert_eq!(detail["assignments"][2]["ref"]["generation"], 2);
+    assert_eq!(detail["tasks"][0]["progress"]["actor"]["kind"], "human");
+    assert_eq!(
+        detail["tasks"][0]["result"]["actor"]["subject_id"],
+        "local-owner"
+    );
+    assert_eq!(
+        detail["tasks"][0]["result"]["artifacts"][0]["ref"]["document_id"],
+        "notice"
+    );
+    assert!(work.review(id, "hours", rev - 1).is_err());
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn released_task_keeps_its_plan_basis_while_another_task_is_added() {
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = active_screen(&worker, id);
+    ui.click("交回任務");
+    ui.input("已完成", "查詢");
+    ui.input("待處理", "發送");
+    ui.input("下一步", "重讀");
+    ui.click("確認交回任務");
+    ui.sees("下一步 · 重讀");
+    ui.click("暫停工作流");
+    ui.input("原因", "院方修改");
+    ui.click("確認暫停工作流");
+    ui.click("修改計畫");
+    ui.click("再加一項任務");
+    ui.input("任務名稱", "通知病患");
+    ui.input("完成條件", "通知已送出");
+    ui.click("T1 · 查詢時段");
+    ui.click("確認編輯執行計畫");
+    ui.sees("T2 · 通知病患");
+    ui.click("繼續工作流");
+    ui.click("確認繼續工作流");
+    ui.click("記錄檢查點");
+    ui.input("目前觀察", "需要確認");
+    ui.input("下一步", "打電話");
+    ui.click("確認記錄檢查點");
+    ui.sees("檢查點 · 需要確認");
+    ui.click("工作交接");
+    ui.input("已完成", "重新核對");
+    ui.input("待處理", "撥打");
+    ui.input("下一步", "按名冊聯絡");
+    ui.click("確認工作交接");
+    ui.sees("按名冊聯絡");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    let rev = work.snapshot(id).unwrap().workflows[0]["revision"]
+        .as_i64()
+        .unwrap();
+    let view = work.review(id, "hours", rev).unwrap();
+    let tasks = &view["tasks"];
+    assert_eq!(tasks[0]["claimable"], true);
+    assert_eq!(tasks[0]["plan_basis"]["revision"], 1);
+    assert_eq!(tasks[1]["claimable"], false);
+    assert_eq!(tasks[1]["plan_basis"]["revision"], 2);
+    assert_eq!(view["handoffs"].as_array().unwrap().len(), 2);
+}

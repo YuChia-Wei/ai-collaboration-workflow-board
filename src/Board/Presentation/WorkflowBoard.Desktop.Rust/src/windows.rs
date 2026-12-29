@@ -18,6 +18,7 @@ pub enum Task {
 pub struct Snapshot {
     pub products: Vec<Product>,
     pub pending: Vec<Change>,
+    pub unfinished: std::collections::HashMap<Uuid, usize>,
 }
 
 pub struct Report {
@@ -44,6 +45,7 @@ impl Workspace {
             Ok::<_, crate::workspace::Error>(Snapshot {
                 products: self.products()?,
                 pending: self.pending()?,
+                unfinished: self.unfinished()?,
             })
         })()
         .map_err(|err| err.to_string());
@@ -128,6 +130,8 @@ impl Editor {
 pub struct Window {
     #[cfg(feature = "gui")]
     pub planning: crate::planning::Pane,
+    #[cfg(feature = "gui")]
+    pub product: crate::product::Pane,
     pub data: Snapshot,
     pub selected: Option<Uuid>,
     pub search: String,
@@ -188,6 +192,7 @@ impl Window {
         #[cfg(feature = "gui")]
         if matches!(task, Task::Refresh) {
             self.planning.refresh = true;
+            self.product.refresh = true;
         }
         self.response = Some(worker.run(task));
     }

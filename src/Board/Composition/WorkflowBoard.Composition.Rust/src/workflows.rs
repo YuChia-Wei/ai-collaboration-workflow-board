@@ -95,6 +95,16 @@ pub struct PlanningSnapshot {
 }
 
 impl Board {
+    pub fn review(
+        &self,
+        id: Uuid,
+        workflow: &str,
+        revision: i64,
+        access: &Access,
+    ) -> Result<Value> {
+        self.database
+            .read(|tx| collaboration_sqlite::review(tx, id, workflow, revision, access))
+    }
     pub fn workflows(&self, id: Uuid) -> Result<Vec<Value>> {
         self.database.read(|tx| overview(tx, id))
     }

@@ -337,3 +337,51 @@ pub fn query(
     }
     Ok(result)
 }
+
+/// In-process view of a selected workflow. The bounded, paged service queries remain
+/// available for remote clients. Document bodies are read separately by exact reference.
+pub fn review(state: &Value, access: &Access) -> Result<Value> {
+    access.require("read")?;
+    let mut view = header(state);
+    for key in ["workflow_ref", "revision", "pause_reason", "document_heads"] {
+        view[key] = state[key].clone()
+    }
+    let mut tasks = Vec::new();
+    for row in state["tasks"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+    {
+        let mut entry = task(state, row)?;
+        for key in [
+            "definition",
+            "progress",
+            "result",
+            "block_reason",
+            "cancel_reason",
+            "unblock_resolution",
+        ] {
+            entry[key] = row[key].clone()
+        }
+        tasks.push(entry)
+    }
+    view["tasks"] = Value::Array(tasks);
+    view["decisions"] = Value::Array(
+        state["decisions"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.values())
+            .cloned()
+            .collect(),
+    );
+    for key in [
+        "documents",
+        "handoffs",
+        "checkpoints",
+        "evidence",
+        "assignments",
+    ] {
+        view[key] = state["facts"][key].clone()
+    }
+    Ok(view)
+}

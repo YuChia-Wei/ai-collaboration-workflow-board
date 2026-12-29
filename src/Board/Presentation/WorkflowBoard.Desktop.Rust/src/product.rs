@@ -1,0 +1,300 @@
+mod read;
+mod workflow;
+use super::{
+    planning,
+    views::{RED, TEAL, panel, primary, tag},
+    windows::Worker,
+    workspace::{Intent, Result},
+};
+use board_composition::PlanningSnapshot;
+use eframe::egui::{self, Button, ScrollArea, TextEdit, Ui};
+use read::Read;
+use serde_json::Value;
+use std::{
+    sync::mpsc::{Receiver, TryRecvError},
+    time::Duration,
+};
+use uuid::Uuid;
+
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum Page {
+    #[default]
+    Planning,
+    Workflow,
+}
+
+struct Data {
+    board: PlanningSnapshot,
+    pending: Vec<Intent>,
+}
+
+enum Answer {
+    Read(Box<Data>),
+    Decision(Box<Intent>, Option<Value>, bool),
+}
+
+#[derive(Default)]
+pub struct Pane {
+    product: Option<Uuid>,
+    page: Page,
+    workflow: workflow::Flow,
+    reply: Option<Receiver<Result<Answer>>>,
+    data: Option<Box<Data>>,
+    retry: Option<Intent>,
+    pub refresh: bool,
+    message: Option<(bool, String)>,
+}
+
+fn detail(code: &str) -> String {
+    match code {
+        "task_not_ready" | "no_ready_task" => "至少需要一項有計畫依據、未受阻擋的待辦任務。".into(),
+        "incomplete_tasks" => "請先完成任務並結束所有承接。".into(),
+        "incomplete_requirements" => "請核對計畫的完成要求，尚有工作未結案。".into(),
+        "decision_required" => "仍有必要決策待處理。".into(),
+        "dependency_cycle" => "任務相依形成循環，請檢查前置任務。".into(),
+        "missing_required_artifacts" => "此任務要求成果，請先新增文件再選取。".into(),
+        "assignment_expired" => "承接已失效，請重新核對目前的承接者與代次。".into(),
+        "revision_conflict" => "修訂已改變，請核對最新內容後再送出。".into(),
+        "pbi_version_conflict" => "需求或觀察版本已更新，請重新選取要固定的版本。".into(),
+        "pbi_not_found" => "所選項目已不存在，請重新選取。".into(),
+        "workflow_exists" => "此識別碼已用於另一工作流，請更換。".into(),
+        "invalid_command" => "請核對識別碼、必填欄位與選取的數量。".into(),
+        "invalid_catalog" => "請檢查欄位、時間與重複的來源。".into(),
+        "operation_payload_conflict" => "此操作已使用不同內容，請核對原操作。".into(),
+        _ => format!("無法完成 · {code}"),
+    }
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+fn rows(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+fn field(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
+    let caption = ui.label(label);
+    ui.add(TextEdit::singleline(value).desired_width(f32::INFINITY))
+        .labelled_by(caption.id)
+}
+fn area(ui: &mut Ui, label: &str, value: &mut String) -> egui::Response {
+    let caption = ui.label(label);
+    ui.add(
+        TextEdit::multiline(value)
+            .desired_width(f32::INFINITY)
+            .desired_rows(2),
+    )
+    .labelled_by(caption.id)
+}
+fn pick(ui: &mut Ui, value: &mut String, options: &[(&str, &str)]) {
+    ui.horizontal_wrapped(|ui| {
+        for &(id, name) in options {
+            ui.selectable_value(value, id.into(), name);
+        }
+    });
+}
+fn status(ui: &mut Ui, message: &Option<(bool, String)>) {
+    if let Some((ok, s)) = message {
+        ui.colored_label(if *ok { TEAL } else { RED }, s);
+    }
+}
+fn sheet(
+    ctx: &egui::Context,
+    message: &Option<(bool, String)>,
+    content: impl FnOnce(&mut Ui),
+) -> bool {
+    let mut closed = false;
+    egui::Modal::new("work-editor".into()).show(ctx, |ui| {
+        ui.set_width(555f32.min(ctx.content_rect().width() - 50.));
+        status(ui, message);
+        ScrollArea::vertical()
+            .id_salt("editor")
+            .max_height((ctx.content_rect().height() - 175.).max(100.))
+            .show(ui, content);
+        ui.separator();
+        closed = ui.button("取消編輯").clicked();
+    });
+    closed
+}
+
+impl Pane {
+    pub fn pending_count(&self) -> Option<usize> {
+        self.data.as_ref().map(|data| data.pending.len())
+    }
+    pub fn editing(&self) -> bool {
+        self.workflow.editing()
+            || self.reply.is_some()
+            || self.data.as_ref().is_some_and(|d| !d.pending.is_empty())
+    }
+    fn load(&mut self, worker: &Worker, id: Uuid, ack: Option<(Box<Intent>, Value)>) {
+        self.refresh = false;
+        self.reply = Some(worker.schedule(move |workspace| {
+            if let Some((intent, r)) = ack {
+                workspace.acknowledge(&intent, &r)?
+            }
+            let board = workspace.snapshot(id)?;
+            let pending = workspace.intents(id)?;
+            Ok(Answer::Read(Box::new(Data { board, pending })))
+        }))
+    }
+    fn submit(&mut self, worker: &Worker, intent: Intent, recovery: bool, retry: bool) {
+        self.message = None;
+        self.reply = Some(worker.schedule(move |workspace| {
+            let mut intent = intent;
+            if !recovery {
+                workflow::prepare(&mut intent);
+            }
+            let saved = if recovery {
+                workspace.lookup(&intent)?
+            } else {
+                None
+            };
+            let r = if saved.is_none() && (!recovery || retry) {
+                Some(workspace.submit(&intent)?)
+            } else {
+                saved
+            };
+            Ok(Answer::Decision(Box::new(intent), r, recovery))
+        }));
+    }
+    fn poll(&mut self, worker: &Worker, id: Uuid) {
+        let Some(reply) = &self.reply else { return };
+        let result = match reply.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                Err("背景作業中斷，請重開工作區並核對操作。".to_owned())
+            }
+            Ok(r) => r.map_err(|e| detail(&e.to_string())),
+        };
+        self.reply = None;
+        match result {
+            Err(error) => {
+                self.message = Some((false, error));
+                self.data = None;
+            }
+            Ok(Answer::Read(data)) if data.board.product.id == id => self.data = Some(data),
+            Ok(Answer::Read(_)) => self.message = Some((false, "產品已切換，請重新整理。".into())),
+            Ok(Answer::Decision(intent, None, _)) => {
+                self.message = Some((false, "查無回條，請核對內容再重試。".into()));
+                self.retry = Some(*intent);
+            }
+            Ok(Answer::Decision(intent, Some(r), recovery)) => {
+                self.retry = None;
+                let accepted = r["accepted"] == true;
+                let code = r["failure"]["error"]
+                    .as_str()
+                    .or(r["error"].as_str())
+                    .unwrap_or_default();
+                let rev = r["revision"]
+                    .as_i64()
+                    .map(|n| format!(" · 修訂 {n}"))
+                    .unwrap_or_default();
+                self.message = Some((
+                    accepted,
+                    if accepted {
+                        format!("已確認{}{}", intent.label(), rev)
+                    } else {
+                        detail(code)
+                    },
+                ));
+                if !recovery {
+                    self.workflow.decision(&intent, accepted, code);
+                }
+                self.load(worker, id, Some((intent, r)));
+            }
+        }
+    }
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        id: Uuid,
+        worker: &Worker,
+        planning: &mut planning::Pane,
+        has_pending: bool,
+    ) {
+        if self.product != Some(id) {
+            *self = Self {
+                product: Some(id),
+                page: if has_pending {
+                    Page::Workflow
+                } else {
+                    Page::Planning
+                },
+                refresh: true,
+                ..Default::default()
+            };
+        }
+        self.poll(worker, id);
+        let prev = self.page;
+        ui.add_enabled_ui(!self.editing() && !planning.editing(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.page, Page::Planning, "需求規劃");
+                ui.selectable_value(&mut self.page, Page::Workflow, "工作流與觀察");
+            });
+        });
+        if self.page != prev {
+            self.refresh = true;
+            self.message = None;
+            planning.refresh = true;
+        }
+        if self.page == Page::Planning {
+            planning.show(ui, id, worker);
+            return;
+        }
+        if self.refresh && self.reply.is_none() {
+            self.load(worker, id, None)
+        }
+        if self.reply.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("讀取工作區…");
+            });
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
+            return;
+        }
+        status(ui, &self.message);
+        let Some(data) = self.data.take() else {
+            if ui.button("重新讀取並核對待確認操作").clicked() {
+                self.load(worker, id, None)
+            }
+            return;
+        };
+        if let Some(intent) = data.pending.first() {
+            panel().show(ui, |ui| {
+                ui.heading(format!(
+                    "{} 筆待確認 · {}",
+                    data.pending.len(),
+                    intent.label()
+                ));
+                if let Ok((product, op)) = intent.target() {
+                    ui.monospace(format!("產品 {product}\n操作 {op}"));
+                }
+                let retry = self.retry.as_ref() == Some(intent);
+                if ui
+                    .add(primary(if retry {
+                        "原樣重送"
+                    } else {
+                        "查詢原回條"
+                    }))
+                    .clicked()
+                {
+                    self.submit(worker, intent.clone(), true, retry)
+                }
+            });
+        } else {
+            let intent = ScrollArea::vertical()
+                .id_salt(("product", id, self.page as u8))
+                .show(ui, |ui| match self.page {
+                    Page::Workflow => self.workflow.show(ui, &data.board, &self.message, worker),
+                    Page::Planning => None,
+                })
+                .inner;
+            if let Some(change) = intent {
+                self.submit(worker, change, false, false)
+            }
+        }
+        self.data = Some(data);
+        if self.reply.is_some() {
+            ui.ctx().request_repaint()
+        }
+    }
+}

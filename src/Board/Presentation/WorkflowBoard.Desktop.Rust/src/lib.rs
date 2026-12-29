@@ -3,6 +3,8 @@ pub mod planning;
 #[cfg(feature = "gui")]
 pub mod platform;
 #[cfg(feature = "gui")]
+mod product;
+#[cfg(feature = "gui")]
 pub mod views;
 pub mod windows;
 pub mod workspace;
