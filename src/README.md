@@ -236,11 +236,12 @@ node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs --api ./target/rele
 dotnet build Board/Presentation/WorkflowBoard.WebApi -c Release
 cargo build --release --locked -p desktop-tests --example desktop-transfer
 ref=./Board/Presentation/WorkflowBoard.WebApi/bin/Release/net10.0/WorkflowBoard.WebApi
+node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs --api ./target/release/board-api --reference "$ref"
 node Tests/Conformance/Board/http-boundaries.mjs --api ./target/release/board-api --reference "$ref"
 node Tests/Conformance/LocalRecords/run.mjs --api ./target/release/board-api --reference "$ref" --desktop ./target/release/examples/desktop-transfer
 ```
 
-兩個主機使用獨立的暫存資料檔。[DT-09](../.dev/design/rust-board.md#dt-09-單一-namespace-交換) 的範例工具只在驗收中操作本機 Workspace。正式桌面程式沒有搬移整庫的命令。
+兩個主機使用獨立的暫存資料檔。隔離測試會在子程序的合成資料庫製造寫入中斷，逐檔比對拒絕前後的主檔和回滾日誌，再交由原應用程式復原。[DT-09](../.dev/design/rust-board.md#dt-09-單一-namespace-交換) 的範例工具只在驗收中操作本機 Workspace。正式桌面程式沒有搬移整庫的命令。
 
 ## 本機效能量測
 

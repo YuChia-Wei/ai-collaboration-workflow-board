@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+url.workspace = true
 board-operations.workspace = true
 serde.workspace = true
 serde_json.workspace = true

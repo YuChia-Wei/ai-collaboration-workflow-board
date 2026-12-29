@@ -82,7 +82,10 @@ impl Database {
             space,
             version: migrations.len(),
         };
-        let mut connection = db.connect(true)?;
+        if !new_file {
+            db.check_file_owner()?;
+        }
+        let mut connection = db.connect(new_file)?;
         // Check ownership before executing any DDL. Serialize concurrent first opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (owner, version) = metadata(&tx)?;
@@ -101,6 +104,25 @@ impl Database {
         }
         tx.commit()?;
         Ok(db)
+    }
+
+    /// A normal SQLite read can first roll back a hot journal. Even that recovery
+    /// belongs to the owning application. Inspect just the main file without
+    /// recovery, then recheck within the real transaction before migrating.
+    fn check_file_owner(&self) -> Result<(), Error> {
+        let mut uri = url::Url::from_file_path(&self.path).map_err(|_| Error::Unsupported)?;
+        uri.set_query(Some("immutable=1"));
+        let db = Connection::open_with_flags(
+            uri.as_str(),
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let (owner, version) = metadata(&db)?;
+        if owner != self.space as i32 || !(1..=self.version).contains(&version) {
+            return Err(Error::Unsupported);
+        }
+        Ok(())
     }
 
     fn connect(&self, create: bool) -> Result<Connection, Error> {
@@ -236,6 +258,43 @@ mod tests {
     }
 
     #[test]
+    fn sqlite_full_after_a_write_does_not_publish_partial_state_or_an_upgrade() {
+        fn exhaust(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+            let pages: i64 = tx.pragma_query_value(None, "page_count", |r| r.get(0))?;
+            // Constrain this connection only. Never fill the host filesystem.
+            tx.pragma_update(None, "max_page_count", pages)?;
+            tx.execute("UPDATE entries SET name='不應保存'", [])?;
+            tx.execute("INSERT INTO entries VALUES(zeroblob(1048576))", [])?;
+            Ok(())
+        }
+        fn full(error: Error) {
+            let Error::Database(error) = error else {
+                panic!("unexpected error {error:?}")
+            };
+            assert_eq!(
+                error.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DiskFull)
+            );
+        }
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("limit.sqlite");
+        let original = Database::open(&file, Space::Desktop, &[first]).unwrap();
+        full(original.write(|tx| Ok(exhaust(tx)?)).unwrap_err());
+        full(Database::open(&file, Space::Desktop, &[first, exhaust]).unwrap_err());
+        let after = Database::open(&file, Space::Desktop, &[first, upgrade]).unwrap();
+        let result: (String, i32, i32) = after
+            .read(|tx| {
+                Ok(
+                    tx.query_row("SELECT name,revision,count(*) FROM entries", [], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                    })?,
+                )
+            })
+            .unwrap();
+        assert_eq!(result, ("舊資料".to_owned(), 1, 1));
+    }
+
+    #[test]
     fn initialized_but_empty_foreign_files_are_not_adopted() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("other.sqlite");
@@ -250,6 +309,22 @@ mod tests {
             Err(Error::Unsupported)
         ));
         assert_eq!(std::fs::read(file).unwrap(), original);
+    }
+
+    #[test]
+    fn reopening_the_literal_file_name_does_not_interpret_uri_metacharacters() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("早診 #100% .sqlite");
+        #[cfg(unix)]
+        let file = file.with_extension("sqlite?mode=memory");
+        let open = |path: &Path| Database::open(path, Space::Web, &[first]);
+        drop(open(&file).unwrap());
+        let value: String = open(&file)
+            .unwrap()
+            .read(|tx| Ok(tx.query_row("SELECT name FROM entries", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(value, "舊資料");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

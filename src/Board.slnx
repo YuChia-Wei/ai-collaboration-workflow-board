@@ -113,6 +113,7 @@
   <Folder Name="/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/">
     <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs" />
     <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs" />
   </Folder>
   <Folder Name="/Tests/Performance/">
     <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
