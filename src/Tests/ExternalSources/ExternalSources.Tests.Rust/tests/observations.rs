@@ -1,0 +1,114 @@
+use board_composition::{Board, OpenError, Operation, source_observation::Observation};
+use serde_json::json;
+use uuid::Uuid;
+fn product(board: &Board) -> Uuid {
+    use board_composition::product_registry::{Action, Change, Request};
+    let id = Uuid::new_v4();
+    assert!(
+        board
+            .registry()
+            .change(&Change {
+                product_id: id,
+                action: Action::Create,
+                request: Request {
+                    operation_id: Uuid::new_v4(),
+                    expected_revision: 0,
+                    name: "門診".into()
+                }
+            })
+            .unwrap()
+            .accepted
+    );
+    id
+}
+
+#[test]
+fn replay_binds_actor_and_product_and_keeps_rejected_observations() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board");
+    let board = Board::web(&path).unwrap();
+    let id = product(&board);
+    let peer = product(&board);
+    let now = "2026-12-02T00:00:00.000Z";
+    let sample = json!({"repository_id":"repo","issue_id":"one","number":3,"title":"排程","source_version":"v1","observed_at":now,"issue_state":"open","project_status":null});
+    let observation = |pbis| {
+        serde_json::from_value::<Observation>(
+            json!({"coverage":"partial","observed_at":now,"pbis":pbis}),
+        )
+        .unwrap()
+    };
+    let bad = Operation {
+        product_id: id,
+        operation_id: Uuid::new_v4(),
+        expected_revision: 0,
+        actor: "p".into(),
+        change: observation(vec![&sample, &sample]),
+    };
+    let rejected = board.replace_catalog(&bad).unwrap();
+    assert_eq!(
+        (
+            rejected.status,
+            rejected.revision,
+            rejected.error.as_deref()
+        ),
+        (400, 0, Some("invalid_catalog"))
+    );
+    let good = Operation {
+        operation_id: Uuid::new_v4(),
+        change: observation(vec![&sample]),
+        ..bad.clone()
+    };
+    let accepted = board.replace_catalog(&good).unwrap();
+    assert!(accepted.accepted);
+    let race = Operation {
+        operation_id: Uuid::new_v4(),
+        ..good.clone()
+    };
+    assert_eq!(board.replace_catalog(&race).unwrap().status, 409);
+    drop(board);
+    let reopened = Board::web(&path).unwrap();
+    assert_eq!(reopened.catalog(id).unwrap().observation, good.change);
+    assert_eq!(reopened.catalog(peer).unwrap().revision, 0);
+    for (op, receipt) in [(&good, &accepted), (&bad, &rejected)] {
+        assert_eq!(&reopened.replace_catalog(op).unwrap(), receipt);
+        assert_eq!(
+            reopened
+                .catalog_receipt(id, op.operation_id)
+                .unwrap()
+                .as_ref(),
+            Some(receipt)
+        );
+        assert!(
+            reopened
+                .catalog_receipt(peer, op.operation_id)
+                .unwrap()
+                .is_none()
+        );
+    }
+    let changed = Operation {
+        actor: "q".into(),
+        ..good.clone()
+    };
+    assert!(matches!(
+        reopened.replace_catalog(&changed),
+        Err(OpenError::Conflict("operation_payload_conflict"))
+    ));
+    let separate = Operation {
+        product_id: peer,
+        ..good
+    };
+    assert!(reopened.replace_catalog(&separate).unwrap().accepted);
+}
+
+#[test]
+fn nullable_observation_fields_must_be_present() {
+    assert!(
+        serde_json::from_value::<Observation>(json!({"coverage":"unknown","pbis":[]})).is_err()
+    );
+    assert!(
+        serde_json::from_value::<Observation>(
+            json!({"coverage":"unknown","observed_at":null,"pbis":[]})
+        )
+        .is_ok()
+    );
+}

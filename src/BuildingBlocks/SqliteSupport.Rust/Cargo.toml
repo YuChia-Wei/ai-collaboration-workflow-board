@@ -5,6 +5,10 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+board-operations.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
 

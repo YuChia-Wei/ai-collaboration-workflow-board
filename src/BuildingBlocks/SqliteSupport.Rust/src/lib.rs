@@ -1,3 +1,4 @@
+pub mod snapshots;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::{
     path::{Path, PathBuf},
@@ -13,6 +14,16 @@ pub enum Space {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("{0}")]
+    Missing(&'static str),
+    #[error("{0}")]
+    Conflict(&'static str),
+    #[error("資料不完整")]
+    Incomplete,
+    #[error("無法讀寫資料格式")]
+    Codec(#[from] serde_json::Error),
     #[error("不支援的資料庫版本或資料空間")]
     Unsupported,
     #[error("資料庫忙碌，請稍後再試")]
@@ -80,6 +91,28 @@ impl Database {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "synchronous", "FULL")?;
         Ok(conn)
+    }
+
+    pub fn read<T>(
+        &self,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut db = self.connection()?;
+        let tx = db.transaction()?;
+        let result = f(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub fn write<T>(
+        &self,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut db = self.connection()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = f(&tx)?;
+        tx.commit()?;
+        Ok(result)
     }
 
     pub fn connection(&self) -> Result<Connection, Error> {

@@ -507,11 +507,15 @@ dependencies = [
 name = "board-composition"
 version = "0.1.0"
 dependencies = [
+ "board-operations",
  "chrono",
+ "external-sources",
  "planning-sqlite",
  "product-planning",
  "rusqlite",
+ "sources-sqlite",
  "sqlite-support",
+ "uuid",
 ]
 
 [[package]]
@@ -526,6 +530,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.27",
+ "uuid",
+]
+
+[[package]]
+name = "board-operations"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
  "uuid",
 ]
 
@@ -1058,6 +1071,14 @@ checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
 dependencies = [
  "event-listener",
  "pin-project-lite",
+]
+
+[[package]]
+name = "external-sources"
+version = "0.1.0"
+dependencies = [
+ "board-operations",
+ "serde",
 ]
 
 [[package]]
@@ -2887,12 +2908,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "sources-sqlite"
+version = "0.1.0"
+dependencies = [
+ "board-operations",
+ "external-sources",
+ "rusqlite",
+ "sqlite-support",
+]
+
+[[package]]
+name = "sources-tests"
+version = "0.1.0"
+dependencies = [
+ "board-composition",
+ "serde_json",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "sqlite-support"
 version = "0.1.0"
 dependencies = [
+ "board-operations",
  "rusqlite",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.27",
+ "uuid",
 ]
 
 [[package]]

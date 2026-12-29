@@ -1,10 +1,14 @@
 pub mod desktop;
+pub use board_operations::{Operation, Receipt};
+pub use external_sources::source_observation;
 use planning_sqlite::product_registry::{SqliteRegistry, migrate};
 pub use product_planning::product_backlog;
 pub use product_planning::product_registry;
+use sources_sqlite::source_observation as catalog;
 pub use sqlite_support::Error as OpenError;
 use sqlite_support::{Database, Space};
 use std::path::Path;
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct Board {
@@ -20,9 +24,23 @@ impl Board {
             steps.push(desktop::migrate);
         }
         steps.push(planning_sqlite::product_backlog::migrate);
+        steps.push(catalog::migrate);
         Ok(Self {
             database: Database::open(path, space, &steps)?,
         })
+    }
+    pub fn catalog(&self, id: Uuid) -> Result<source_observation::Catalog, OpenError> {
+        self.database.read(|tx| catalog::CATALOG.load(tx, id))
+    }
+    pub fn replace_catalog(
+        &self,
+        op: &Operation<source_observation::Observation>,
+    ) -> Result<Receipt, OpenError> {
+        self.database.write(|tx| catalog::replace(tx, op))
+    }
+    pub fn catalog_receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>, OpenError> {
+        self.database
+            .read(|tx| catalog::CATALOG.lookup(tx, id, op, None))
     }
     pub fn planning_receipt(
         &self,

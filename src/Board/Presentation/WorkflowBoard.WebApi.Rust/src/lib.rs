@@ -1,4 +1,5 @@
 mod backlog;
+mod catalog;
 mod configuration;
 mod middleware;
 mod registry;
@@ -31,7 +32,9 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         .route("/api/local/access", get(middleware::access))
         .nest(
             "/api/local/products",
-            registry::routes().merge(backlog::routes()),
+            registry::routes()
+                .merge(backlog::routes())
+                .merge(catalog::routes()),
         )
         .route("/api/local/products/", get(registry::list))
         .layer(axum::middleware::from_fn_with_state(
@@ -55,6 +58,17 @@ impl Failure {
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         (self.0, Json(self.1)).into_response()
+    }
+}
+impl From<board_composition::OpenError> for Failure {
+    fn from(error: board_composition::OpenError) -> Self {
+        use board_composition::OpenError::*;
+        match error {
+            Invalid(msg) => Self::message(StatusCode::BAD_REQUEST, msg),
+            Missing(msg) => Self::message(StatusCode::NOT_FOUND, msg),
+            Conflict(msg) => Self::message(StatusCode::CONFLICT, msg),
+            _ => Self::message(StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable"),
+        }
     }
 }
 impl From<Error> for Failure {

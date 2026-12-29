@@ -4,9 +4,13 @@ members = [
     "Board/Composition/WorkflowBoard.Composition.Rust",
     "Board/Presentation/WorkflowBoard.Desktop.Rust",
     "Board/Presentation/WorkflowBoard.WebApi.Rust",
+    "BuildingBlocks/BoardOperations.Rust",
     "BuildingBlocks/SqliteSupport.Rust",
+    "ExternalSources/DomainCore/ExternalSources.Rust",
+    "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust",
     "ProductPlanning/DomainCore/ProductPlanning.Rust",
     "ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust",
+    "Tests/ExternalSources/ExternalSources.Tests.Rust",
     "Tests/ProductPlanning/ProductPlanning.Tests.Rust"
 ]
 
@@ -14,6 +18,10 @@ members = [
 edition = "2024"
 
 [workspace.dependencies]
+
+board-operations = { path = "BuildingBlocks/BoardOperations.Rust" }
+external-sources = { path = "ExternalSources/DomainCore/ExternalSources.Rust" }
+sources-sqlite = { path = "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust" }
 eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
 directories = "6"
 chrono = { version = "0.4", features = ["serde"] }

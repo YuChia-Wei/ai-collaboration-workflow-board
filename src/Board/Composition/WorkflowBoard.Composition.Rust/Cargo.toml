@@ -5,6 +5,10 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+uuid.workspace = true
+board-operations.workspace = true
+external-sources.workspace = true
+sources-sqlite.workspace = true
 product-planning.workspace = true
 planning-sqlite.workspace = true
 sqlite-support.workspace = true
