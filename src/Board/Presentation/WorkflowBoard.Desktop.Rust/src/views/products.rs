@@ -70,6 +70,7 @@ pub(super) fn list(ui: &mut Ui, state: &mut Window) {
             });
             if button.clicked() {
                 state.selected = Some(p.id);
+                state.focus_product = state.picker || button.has_focus();
                 state.picker = false;
                 state.notice.clear();
                 state.error = None;
@@ -112,6 +113,16 @@ pub(super) fn list(ui: &mut Ui, state: &mut Window) {
     });
 }
 
+// Restore focus only after the modal is gone and the saved operation is
+// acknowledged. The compact picker removes its own controls from the tree.
+pub(super) fn restore_focus(state: &mut Window, button: &egui::Response) {
+    if state.focus_product && button.enabled() {
+        button.request_focus();
+        button.scroll_to_me(None);
+        state.focus_product = false;
+    }
+}
+
 pub(super) fn summary(ui: &mut Ui, state: &mut Window, p: &Product, writable: bool, compact: bool) {
     let id = p.id.to_string();
     let frame = super::panel(ui).inner_margin(if compact { 6 } else { 14 });
@@ -128,6 +139,7 @@ pub(super) fn summary(ui: &mut Ui, state: &mut Window, p: &Product, writable: bo
             let rename = ui
                 .add_enabled(writable, Button::new("變更產品名稱"))
                 .on_hover_text("F2");
+            restore_focus(state, &rename);
             if rename.clicked() {
                 state.edit(Some(p.clone()));
             }

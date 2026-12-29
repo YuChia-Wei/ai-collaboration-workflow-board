@@ -146,12 +146,16 @@ async function verify() {
   }
   function one(nodes, role, name) {
     const matching = nodes.filter(n => n.role === role && n.name === name);
+    if (matching.length !== 1) console.error("Accessible objects", nodes.map(n => [n.role,n.name]));
     assert.equal(matching.length, 1, "Expected exactly one " + role + " named " + name);
     return matching[0];
   }
-  function focused(node) {
+  function hasFocus(node) {
     const [low] = call(node.ref, accessible, "GetState");
-    assert.ok((low & (1 << 12)) !== 0, node.name + " must have AT-SPI focus");
+    return (low & (1 << 12)) !== 0;
+  }
+  function focused(node) {
+    assert.ok(hasFocus(node), node.name + " must have AT-SPI focus");
   }
   const activate = node => assert.equal(call(node.ref, "org.a11y.atspi.Action", "DoAction", "i", "0"), true);
   try {
@@ -199,7 +203,9 @@ async function verify() {
     assert.ok(!saved.some(n => n.name === error));
     stored(product);
     const extents = node => call(node.ref, "org.a11y.atspi.Component", "GetExtents", "u", "0");
-    const initial = extents(one(saved, Role.button, "變更產品名稱"));
+    const rename = one(saved, Role.button, "變更產品名稱");
+    focused(rename);
+    const initial = extents(rename);
     x("key", "--clearmodifiers", "ctrl+shift+h");
     await wait(200);
     one(tree(frame), Role.button, "標準對比");
@@ -215,6 +221,33 @@ async function verify() {
     activate(one(zoomed, Role.button, "標準對比"));
     await wait(200);
     one(tree(frame), Role.button, "高對比");
+    // Send each key exactly once. Wait for its effect, without replaying the action.
+    async function press(key, title, role, label) {
+      x("key", "--clearmodifiers", key);
+      await wait(240);
+      const nodes = await until(() => {
+        if (x("getwindowname", id) !== title) return false;
+        const snapshot = tree(frame);
+        const control = snapshot.find(n => n.role === role && n.name === label);
+        return control && hasFocus(control) && snapshot;
+      });
+      focused(one(nodes, role, label));
+      return nodes;
+    }
+    const picker = "產品清單 · Workflow Board";
+    await press("ctrl+f", picker, Role.entry, "搜尋產品名稱或識別碼");
+    await press("Down", picker, Role.button, product + "\n" + code);
+    await press("Return", caption, Role.button, "變更產品名稱");
+    const editTitle = "變更產品名稱 · " + code + " · Workflow Board";
+    const edit = await press("F2", editTitle, Role.entry, "產品名稱");
+    one(edit, Role.frame, editTitle);
+    if (!chewing) {
+      x("type", "--delay", "30", "Draft");
+      assert.equal(x("getwindowname", id), editTitle);
+    }
+    const cancelled = await press("Escape", caption, Role.button, "變更產品名稱");
+    one(cancelled, Role.frame, caption);
+    assert.equal(x("getwindowname", id), caption);
     stored(product);
     x("key", "--clearmodifiers", "ctrl+w");
     assert.deepEqual(await Promise.race([end, wait(4000, "timeout", { ref: false })]), [0, null]);

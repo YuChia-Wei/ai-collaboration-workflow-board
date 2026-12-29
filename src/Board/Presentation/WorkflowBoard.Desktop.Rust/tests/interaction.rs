@@ -139,3 +139,47 @@ fn window_close_requires_a_decision_before_losing_an_unsent_draft() {
     let work = Workspace::open(dir.path()).unwrap();
     assert!(work.products().unwrap().is_empty() && work.pending().unwrap().is_empty());
 }
+
+#[test]
+fn committed_composition_and_idle_input_context_use_different_enter_keys() {
+    use eframe::egui::ImeEvent;
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let mut window = Window::default();
+    window.send(&worker, Task::Refresh);
+    wait_for_reply(&ctx, &mut window, &worker);
+    render(&ctx, &mut window, &worker, vec![key(Key::N)]);
+    render(&ctx, &mut window, &worker, vec![Event::Text("門".into())]);
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![Event::Ime(ImeEvent::Preedit("ㄓㄣ".into()))],
+    );
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![
+            Event::Ime(ImeEvent::Commit("診".into())),
+            Event::Ime(ImeEvent::Disabled),
+            key(Key::Enter),
+        ],
+    );
+    assert!(!window.busy() && window.editor.is_some());
+    assert_eq!(window.editor.as_ref().unwrap().name, "門診");
+    render(&ctx, &mut window, &worker, vec![]);
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![Event::Ime(ImeEvent::Disabled), key(Key::Enter)],
+    );
+    wait_for_reply(&ctx, &mut window, &worker);
+    assert!(
+        window.editor.is_none(),
+        "an idle IME swallowed the save shortcut"
+    );
+    assert_eq!(window.current().unwrap().name, "門診");
+}

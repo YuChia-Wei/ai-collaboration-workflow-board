@@ -79,3 +79,64 @@ fn a_receipt_for_another_item_cannot_acknowledge_a_pending_edit() {
     work.confirm_plan(&op).unwrap();
     assert!(work.planning_pending(product_id).unwrap().is_empty());
 }
+
+#[test]
+fn failed_acknowledgement_and_a_peer_with_no_receiver_still_prompt_for_recovery() {
+    use board_desktop::windows::{Editor, Task, Window, Worker};
+    use std::time::{Duration, Instant};
+    fn settle(window: &mut Window, worker: &Worker) {
+        let start = Instant::now();
+        while window.busy() {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            window.poll(worker);
+            std::thread::yield_now();
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let db = Connection::open(dir.path().join("desktop-rust.sqlite")).unwrap();
+    let mut first = Window::default();
+    let mut other = Window::default();
+    for window in [&mut first, &mut other] {
+        window.send(&worker, Task::Refresh);
+        settle(window, &worker);
+        assert!(window.loaded && !window.recovery);
+    }
+    db.execute_batch("CREATE TRIGGER deny_ack BEFORE DELETE ON desktop_intents BEGIN SELECT RAISE(ABORT,'test: denied'); END;").unwrap();
+    let a = Editor {
+        name: "門診 A".into(),
+        ..Default::default()
+    }
+    .command();
+    first.send(&worker, Task::Submit(a.clone()));
+    settle(&mut first, &worker);
+    assert!(first.recovery);
+    assert!(first.error.as_ref().unwrap().contains("尚未清除"));
+    assert_eq!(first.data.pending, std::slice::from_ref(&a));
+    db.execute_batch("DROP TRIGGER deny_ack").unwrap();
+    drop(first);
+    let b = Editor {
+        name: "門診 B".into(),
+        ..Default::default()
+    }
+    .command();
+    other.send(&worker, Task::Submit(b.clone()));
+    settle(&mut other, &worker);
+    assert_eq!(other.selected, Some(b.product_id));
+    assert!(other.recovery);
+    assert_eq!(other.data.pending, std::slice::from_ref(&a));
+    other.send(&worker, Task::Check(a));
+    settle(&mut other, &worker);
+    assert!(!other.recovery);
+    drop(worker);
+    let recovered = Workspace::open(dir.path()).unwrap();
+    assert!(recovered.pending().unwrap().is_empty());
+    assert!(
+        recovered
+            .products()
+            .unwrap()
+            .iter()
+            .all(|p| p.revision == 1)
+    );
+    assert_eq!(recovered.products().unwrap().len(), 2);
+}

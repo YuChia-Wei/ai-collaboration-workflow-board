@@ -161,6 +161,8 @@ pub struct Window {
     #[cfg(feature = "gui")]
     pub(crate) picker: bool,
     #[cfg(feature = "gui")]
+    pub(crate) focus_product: bool,
+    #[cfg(feature = "gui")]
     pub(crate) caption: String,
     #[cfg(feature = "gui")]
     pub(crate) confirming_close: bool,
@@ -293,6 +295,10 @@ impl Window {
                 self.retry = None;
                 if r.accepted {
                     self.selected = Some(r.product_id);
+                    #[cfg(feature = "gui")]
+                    {
+                        self.focus_product = self.editor.is_some();
+                    }
                     self.editor = None;
                     self.search.clear();
                     self.notice = format!("已確認操作 · 登錄修訂 {}", r.revision);
@@ -323,7 +329,14 @@ impl Window {
                     self.selected = self.data.products.first().map(|p| p.id)
                 }
                 self.loaded = true;
-                self.recovery |= !self.data.pending.is_empty();
+                // Keep the durable intent while its acknowledgement is in flight.
+                // Only a different intent or an acknowledgement failure requires
+                // the recovery dialog during an ordinary submit.
+                self.recovery |= self.data.pending.iter().any(|pending| {
+                    self.confirming
+                        .as_ref()
+                        .is_none_or(|(confirming, _)| confirming != pending)
+                });
                 if !self.recovery {
                     self.retry = None
                 }

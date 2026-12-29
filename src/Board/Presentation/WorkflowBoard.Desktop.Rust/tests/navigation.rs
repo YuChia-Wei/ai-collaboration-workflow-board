@@ -22,6 +22,7 @@ struct Screen<'w> {
     window: Window,
     ctx: Context,
     nodes: Vec<(NodeId, Node)>,
+    focus: Option<NodeId>,
     size: egui::Vec2,
 }
 impl<'w> Screen<'w> {
@@ -35,6 +36,7 @@ impl<'w> Screen<'w> {
             ctx,
             window,
             nodes: vec![],
+            focus: None,
             size: egui::vec2(1300., 1240.),
         }
     }
@@ -49,7 +51,9 @@ impl<'w> Screen<'w> {
                 views::show(ctx, &mut self.window, self.worker);
             },
         );
-        self.nodes = out.platform_output.accesskit_update.unwrap().nodes;
+        let tree = out.platform_output.accesskit_update.unwrap();
+        self.focus = Some(tree.focus);
+        self.nodes = tree.nodes;
     }
     fn name(n: &Node) -> &str {
         n.label().or(n.value()).unwrap_or_default()
@@ -1552,4 +1556,60 @@ fn sprint_filter_wraps_instead_of_being_clipped_while_zooming() {
     ui.click("所有 Sprint");
     ui.click("Sprint 01");
     ui.sees("符合 3 張");
+}
+
+#[test]
+fn picking_cancelling_and_saving_return_focus_without_showing_a_recovery_dialog() {
+    use egui::{Key, Modifiers};
+    let (dir, work, id) = fixture();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.size = egui::vec2(633., 425.);
+    ui.sees("排班");
+    ui.keypress(Key::F, Modifiers::COMMAND);
+    ui.keypress(Key::ArrowDown, Modifiers::NONE);
+    // The backend can report that a search box no longer owns an IME
+    // context while the next key is already targeting the list button.
+    let enter = |pressed| Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    ui.frame(vec![Event::Ime(egui::ImeEvent::Disabled), enter(true)]);
+    ui.frame(vec![enter(false)]);
+    let rename = ui.locate("變更產品名稱", |n| n.role() == Role::Button);
+    assert_eq!(
+        ui.focus,
+        Some(rename),
+        "picker did not return keyboard focus"
+    );
+    ui.keypress(Key::Enter, Modifiers::NONE);
+    ui.frame(vec![Event::Text("未送".into())]);
+    assert!(ui.window.editor.as_ref().unwrap().name.contains("未送"));
+    ui.keypress(Key::Escape, Modifiers::NONE);
+    assert_eq!(ui.focus, Some(rename), "cancel lost keyboard focus");
+    ui.keypress(Key::F2, Modifiers::NONE);
+    ui.keypress(Key::A, Modifiers::COMMAND);
+    ui.frame(vec![Event::Text("牙科".into())]);
+    ui.keypress(Key::Enter, Modifiers::COMMAND);
+    let start = Instant::now();
+    while ui.window.busy() {
+        assert!(start.elapsed() < Duration::from_secs(4));
+        assert!(
+            !ui.window.recovery,
+            "acknowledging a live edit should not ask the user to recover it"
+        );
+        ui.frame(vec![]);
+    }
+    ui.sees("已確認操作 · 登錄修訂 2");
+    // The acknowledgement inserts a status node before the title bar.
+    let current = ui.locate("變更產品名稱", |node| node.role() == Role::Button);
+    assert_eq!(ui.focus, Some(current), "commit lost keyboard focus");
+    drop(ui);
+    drop(worker);
+    let data = Workspace::open(dir.path()).unwrap();
+    assert!(data.pending().unwrap().is_empty());
+    assert_eq!(data.product(id).unwrap().name, "牙科");
 }

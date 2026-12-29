@@ -64,16 +64,17 @@ fn handle_ime(ctx: &Context, state: &mut Window) {
         let mut guarded = state.composing;
         for event in &input.events {
             match event {
-                egui::Event::Ime(ime) => {
-                    guarded = true;
-                    match ime {
-                        egui::ImeEvent::Preedit(value) => state.composing = !value.is_empty(),
-                        egui::ImeEvent::Commit(_) | egui::ImeEvent::Disabled => {
-                            state.composing = false
-                        }
-                        egui::ImeEvent::Enabled => (),
-                    }
+                egui::Event::Ime(egui::ImeEvent::Preedit(value)) => {
+                    state.composing = !value.is_empty();
+                    guarded |= state.composing;
                 }
+                egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
+                    guarded = true;
+                    state.composing = false;
+                }
+                // Leaving an idle field can emit Disabled in the same
+                // frame as Enter on the newly focused control.
+                egui::Event::Ime(egui::ImeEvent::Disabled) => state.composing = false,
                 egui::Event::WindowFocused(false) => state.composing = false,
                 _ => (),
             }
@@ -371,7 +372,9 @@ pub(crate) fn show_window(
                         ui.add_space(88.);
                         ui.label(RichText::new("建立第一個產品").size(27.).strong());
                         ui.label("先取個名稱。即使同名，每個產品也有獨立的識別碼。");
-                        if ui.add_enabled(writable, primary("建立產品")).clicked() {
+                        let create = ui.add_enabled(writable, primary("建立產品"));
+                        products::restore_focus(state, &create);
+                        if create.clicked() {
                             state.edit(None)
                         }
                         ui.add_space(14.);
@@ -469,16 +472,16 @@ fn editor(ctx: &Context, state: &mut Window, worker: &Worker) {
     if busy {
         return;
     }
-    let composing =
-        state.composing || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))));
-    if cancel || (!composing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
+    // handle_ime has already removed keys belonging to the composition.
+    if cancel || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         state.editor = None;
+        state.focus_product = true;
         state.error = None;
+        ctx.request_repaint();
     } else if reload {
         state.reload_editor();
     } else if !editor.conflict
-        && (submit
-            || (!composing && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))))
+        && (submit || ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter)))
     {
         let command = editor.command();
         state.send(worker, Task::Submit(command));
