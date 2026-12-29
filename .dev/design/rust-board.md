@@ -62,7 +62,7 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 
 | 案例 | Linux 上觀察到的結果及重現入口 | 覆蓋限制 |
 | --- | --- | --- |
-| DT-01 | `25524cf` 的 [package-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs) 在 Xvfb 解壓並啟動 `cf6832f` 的程式。程式取得空 PATH、新 HOME、預設資料位置。XTEST 以鍵盤建立兩個 Clinic，跨啟動仍有兩個 ID、各一筆回條。程序抽樣無 IP socket、CoreCLR、hostfxr 或 libnode。 | 開發主機仍裝有工具。抽查不能排除所有短暫連線，尚缺斷網乾淨機器、簽章與實機安裝。 |
+| DT-01 | `25524cf` 的 [package-linux.mjs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs) 在 Xvfb 解壓並啟動 `cf6832f` 的程式。程式取得空 PATH、新 HOME、預設資料位置。XTEST 以鍵盤建立兩個 Clinic，跨啟動仍有兩個 ID、各一筆回條。程序抽樣無 IP socket、CoreCLR、hostfxr 或 libnode。 | 另有[隔離建置與執行](#dt-01-隔離建置與執行)。抽查不能排除所有短暫連線，尚缺簽章與乾淨實機安裝。 |
 | DT-02 | [navigation.rs](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/navigation.rs) 延遲甲的讀取，清單同名，切到乙後看不到甲的「排班」。修正前因讀取停用切換而失敗。關窗前未送出的草稿不寫入。 | 無圖形測試注入 egui 輸入，作業系統前景切換另驗。 |
 | DT-03 | [registry_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) 在真實雙窗連續跑六次。先建立第三個同名產品，兩窗以修訂 1 送出早診及晚診。晚診衝突時保有輸入並顯示早診。關窗重開維持修訂 2，待辦及行事曆均為 0。另驗第二程序退出碼 1。 | UI 先後送出，並行競爭見 PR-02。Xvfb 使用軟體繪圖。 |
 | DT-04 | [interruption.rs](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs) 在已存意圖、交付交易中、已提交三個時點終止子程序，沿用原操作重開。只有已提交者第一次可查回，其餘重試後各只成功一次。 | 另有 PR-03、DT-07。未模擬硬體斷電與系統休眠。 |
@@ -75,6 +75,16 @@ Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → 
 | DT-11 | 原生 UI 測試改排 Bug 不移動 Story、QA 與正式環境分別讀回、兩個來源版本保留各自原文，驗證失敗時不能發佈。 | Linux 另以視窗實拖範例 Epic 從 Active 到 Done，待辦 10 → 11，行事曆維持 1。尚缺 Windows／macOS 實機。 |
 
 `cargo test --workspace --no-default-features` 不建置 GUI。預設測試會編譯 egui，使用畫面事件與輔助技術節點測試同步、切換和操作。實體平台視窗由 `window_check` 與 `registry_check` 建立，後者仍以程式注入 egui 事件。Linux ZIP 測試另使用系統 X11 事件，三種證據需分開解讀。
+
+## DT-01 隔離建置與執行
+
+在 Debian 13 x64 用 [bubblewrap 驗收工具](../../src/Tooling/Architecture/standalone-linux.mjs)重新建置 `3d7ca35` 的兩個產品。第一次隔離環境漏掛 Debian 連結的 Linux UAPI 標頭，SQLite 在編譯時找不到 `asm/types.h`。補上唯讀標頭目錄後，從空白產物目錄以 `cargo build --release --frozen` 完成兩個產品和桌面測試程式。外層以 Node 列出輸入並執行工具。內層編譯環境斷網，只提供已下載的套件、Rust 和 C 建置依賴、受版控的 Rust 原始碼、清單及共用 JSON，不掛入 .NET、Node、資料庫或先前的產物。見[重跑方式](../../src/README.md#linux-獨立性驗收)。
+
+- 直接 HTTP 只提供指定 Rust API、Node、必要系統函式庫和原始 PR 執行器。PR-01～03、ReadOnly 通過，驗證多次啟動、雙窗競爭所需的寫入行為與回條。沒有 YARP、React、瀏覽器或 .NET。
+- `registry_check` 在獨立 Xvfb 開原生雙窗。僅掛入該執行檔和系統相依，無網路服務。通過同名切換、改名衝突和重開資料驗收。
+- 解壓測試採用另一批單獨封裝的 [Linux ZIP](rust-performance.md#後續桌面封裝驗證)。`package-linux.mjs` 一般及 `--offline` 兩種方式均通過。後者每次啟動都只將同一個暫存資料目錄交給桌面執行檔，在獨立程序及網路命名空間內只看到 loopback 介面。程序映射與開啟的 IP socket 由外層檢查。X11 鍵盤實際建立兩個同名產品，第二個程序拒絕開啟，關閉後重啟原工作區成功。
+
+這些測試在已安裝開發工具的主機上限制可見的檔案與程序，未驗證乾淨實機安裝、套件簽章或實機驅動。沒有將測試工具、開發套件或系統函式庫一起封入產品。
 
 ## DT-05 桌面輸入及無障礙介面
 

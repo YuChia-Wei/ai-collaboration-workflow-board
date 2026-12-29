@@ -129,6 +129,22 @@ cargo test --locked -p desktop-tests --test selection
 cargo test --locked -p desktop-tests --test interruption
 ```
 
+### Linux 獨立性驗收
+
+選用的[隔離工具](Tooling/Architecture/standalone-linux.mjs)適用於具有一般 Debian 13 x64 目錄配置、允許使用者命名空間的主機。外層測試需要 Git、官方 Node.js 24、bubblewrap、Xvfb、xauth、xdotool、unzip。只測自己建置的執行檔。主機若禁止命名空間，請在支援的環境執行，保留原有系統安全設定。
+
+```sh
+cargo fetch --locked
+node Tooling/Architecture/standalone-linux.mjs --build
+```
+
+工具選取 Git 追蹤的 Rust 原始碼、Cargo 設定、鎖檔與共用 JSON，從本機 Cargo 快取斷網建置兩個 Release 產品及 `registry_check`。需先還原相依並加入版本控制。編譯時可用 Rust、C 工具及系統標頭，不掛入 .NET 或 Node。接著在另一個檔案系統環境執行 PR-01～03、ReadOnly 與獨立原生視窗測試，結束即清除本次產物。已有 Release 版本時也可單獨驗證。
+
+```sh
+cargo build --locked --release -p board-desktop --example registry_check
+node Tooling/Architecture/standalone-linux.mjs --api target/release/board-api --desktop target/release/examples/registry_check
+```
+
 ### Rust Web API
 
 直接啟動使用本機環回位址，預設 `127.0.0.1:5181`。下例用系統的 OpenSSL 產生一次性金鑰。也可由安全設定工具提供 64 位十六進位字串。測試埠 `0` 會由作業系統分配，等待 `BOARD_TEST_URL=http://127.0.0.1:<port>`。程序收到 Ctrl+C 後停止。
@@ -185,7 +201,7 @@ node Tooling/Desktop/rust-package.mjs --output target/packages
 
 封裝會檢查實際編譯的相依套件，將授權文字與字型聲明放在 `THIRD-PARTY.txt`。上游只在工作區根目錄提供的文字依[名稱、版本及來源修訂](Tooling/Desktop/notices/sources.json)比對，封裝時檢查 Git blob 編號，無法比對的項目保留在輸出的 `licenseReview`。升級時請重新核對來源和權利聲明。清單為空仍需在正式散布前人工審核。
 
-Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。Windows ZIP 包含 `board-desktop.exe`，macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、依賴授權審查和 Windows／macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
+Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。Windows ZIP 包含 `board-desktop.exe`，macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、依賴授權審查和 Windows／macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
 
 ## 驗證
 
