@@ -1,4 +1,4 @@
-use super::{Calendar, Flow, FlowInput, Reschedule, Schedule, Settings, State};
+use super::{Calendar, Flow, FlowInput, Reschedule, Schedule, Settings, State, parent_kind};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -216,15 +216,6 @@ fn validate(
     Ok(())
 }
 
-pub fn parent_kind(kind: &str) -> Option<&'static str> {
-    match kind {
-        "Feature" => Some("Epic"),
-        "User Story" => Some("Feature"),
-        "Task" => Some("User Story"),
-        _ => None,
-    }
-}
-
 impl Backlog {
     fn index(&self, id: Uuid) -> Decision<usize> {
         self.items
@@ -320,23 +311,39 @@ impl Backlog {
         Ok(())
     }
 
-    fn reorder(&mut self, id: Uuid, before: Option<Uuid>, at: &str) -> Decision<()> {
-        self.update(id, at)?;
-        if before == Some(id) {
-            return Ok(());
-        }
-        let index = self.index(id)?;
-        let item = self.items.remove(index);
+    fn placement(&self, id: Uuid, before: Option<Uuid>) -> Decision<(usize, usize)> {
+        let from = self.index(id)?;
         let to = if let Some(target) = before {
             let next = self.index(target)?;
-            if self.items[next].parent_id != item.parent_id {
+            if self.items[next].parent_id != self.items[from].parent_id {
                 return Err(Conflict("只能移至同一父項目下的另一張卡之前。"));
             }
             next
         } else {
             self.items.len()
         };
-        self.items.insert(to, item);
+        Ok((from, to))
+    }
+
+    /// A preview avoids sending no-op gestures. A submitted command still
+    /// checks placement against its own revision and produces a receipt.
+    pub fn would_move_before(&self, id: Uuid, before: Uuid) -> Decision<bool> {
+        let (from, to) = self.placement(id, Some(before))?;
+        Ok(from > to
+            || (from < to
+                && self.items[from + 1..to]
+                    .iter()
+                    .any(|sibling| sibling.parent_id == self.items[from].parent_id)))
+    }
+
+    fn reorder(&mut self, id: Uuid, before: Option<Uuid>, at: &str) -> Decision<()> {
+        let (from, to) = self.placement(id, before)?;
+        self.update(id, at)?;
+        match from.cmp(&to) {
+            std::cmp::Ordering::Less => self.items[from..to].rotate_left(1),
+            std::cmp::Ordering::Greater => self.items[to..=from].rotate_right(1),
+            std::cmp::Ordering::Equal => (),
+        }
         Ok(())
     }
 

@@ -1,6 +1,6 @@
 use super::{Form, Pane, cards::kind_picker};
-use crate::views::{panel, primary, tag};
-use board_composition::product_backlog::{Change, Item, Plan};
+use crate::views::{panel, tag};
+use board_composition::product_backlog::{Change, Item, Plan, child_kind};
 use eframe::egui::{self, Button, ScrollArea, Ui};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -159,11 +159,17 @@ impl Pane {
         let mut command = None;
         ui.horizontal_wrapped(|ui| {
             kind_picker(ui, &mut self.kind);
-            if ui.add(primary("＋ 新增卡片")).clicked() {
-                self.form = Some(Form::create(&self.kind, None))
-            }
-            if ui.button("連同上層新增 Story").clicked() {
+            self.add_card(ui, b, false);
+            if !b.items.is_empty() && ui.button("連同上層新增 Story").clicked() {
                 self.form = Some(Form::hierarchy());
+            }
+            if !self.filters.active() && b.items.iter().any(|i| i.parent_id.is_some()) {
+                if ui.button("全部收合").clicked() {
+                    self.folded = b.items.iter().filter_map(|i| i.parent_id).collect();
+                }
+                if ui.button("全部展開").clicked() {
+                    self.folded.clear();
+                }
             }
         });
         let rows = ui
@@ -183,14 +189,11 @@ impl Pane {
             })
             .inner;
         if rows.is_empty() {
-            tag(
-                ui,
-                if b.items.is_empty() {
-                    "新增 Epic 開始分解需求，或建立獨立的 Bug。"
-                } else {
-                    "找不到符合的卡片。"
-                },
-            );
+            if b.items.is_empty() {
+                self.first_cards(ui);
+            } else {
+                tag(ui, "找不到符合的卡片。");
+            }
             return None;
         }
         let sprints = plan
@@ -230,20 +233,25 @@ impl Pane {
                         ui.horizontal(|ui| self.row(ui, &table, i)).response
                     })
                     .inner;
-                if let Some(source) = row.dnd_release_payload::<Uuid>()
-                    && *source != item.id
-                {
-                    command = Some(Change::Move {
-                        item_id: *source,
-                        before_id: Some(item.id),
-                    });
+                if let Some(source) = row.dnd_release_payload::<Uuid>() {
+                    match b.would_move_before(*source, item.id) {
+                        Ok(true) => {
+                            command = Some(Change::Move {
+                                item_id: *source,
+                                before_id: Some(item.id),
+                            })
+                        }
+                        Ok(false) => (),
+                        Err(reason) => self.error = Some(reason.message().into()),
+                    }
+                    ui.ctx().request_repaint();
                 }
             }
         });
         if let Some(row) = table.rows.iter().find(|r| Some(r.item.id) == self.selected) {
             panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.strong(&row.item.title);
+                ui.strong(self.names.label(row.item));
                 if let Some(c) = self.details(ui, plan, row.item) {
                     command = Some(c)
                 }
@@ -260,10 +268,13 @@ impl Pane {
             matched,
         } = table.rows[i];
         let active = self.selected == Some(item.id);
+        let display = self.names.label(item);
         let collapsed = !table.filtered && self.folded.contains(&item.id);
         let height = table.height;
         ui.set_height(height);
         ui.spacing_mut().item_spacing.x = 5.;
+        // Keep the plus button inside its 26 pt slot on branches and leaves.
+        ui.spacing_mut().button_padding.x = 4.;
         ui.add_space(depth as f32 * 18.);
         let drag = ui.dnd_drag_source(ui.id().with("order"), item.id, |ui| {
             let (rect, response) =
@@ -272,7 +283,7 @@ impl Pane {
                 egui::WidgetInfo::labeled(
                     egui::WidgetType::Label,
                     true,
-                    format!("拖曳排序 {}", item.title),
+                    format!("拖曳排序 {display}"),
                 )
             });
             let center = rect.center();
@@ -286,7 +297,7 @@ impl Pane {
         drag.response
             .on_hover_text("拖曳至同層卡片前方，也可以在詳情按上移或下移。");
         if branch && !table.filtered {
-            let name = format!("{} {}", if collapsed { "展開" } else { "收合" }, item.title);
+            let name = format!("{} {display}", if collapsed { "展開" } else { "收合" });
             let button = ui
                 .add_sized([26., height], Button::new("").frame_when_inactive(false))
                 .on_hover_text(&name);
@@ -323,6 +334,19 @@ impl Pane {
         } else {
             ui.add_space(31.);
         }
+        if let Some(child) = child_kind(&item.kind) {
+            let label = format!("在「{display}」下新增 {child}");
+            let add = ui
+                .add_sized([26., height], Button::new("＋").frame_when_inactive(false))
+                .on_hover_text(&label);
+            ui.ctx()
+                .accesskit_node_builder(add.id, |node| node.set_label(label));
+            if add.clicked() {
+                self.form = Some(Form::create(child, Some(item.id)));
+            }
+        } else {
+            ui.add_space(31.);
+        }
         let stage = table.plan.backlog.flows[&item.kind]
             .state(&item.state_id)
             .map_or("?", |s| s.label.as_str());
@@ -335,18 +359,18 @@ impl Pane {
         }
         let width = (ui.available_width() - if wide { 214. } else { 95. }).max(70.);
         let title = if wide {
-            item.title.clone()
+            display.to_owned()
         } else {
-            format!("{} · {}", item.kind, item.title)
+            format!("{} · {}", item.kind, display)
         };
         let btn = ui
             .add_sized(
                 [width, height],
                 Button::selectable(active, (title, egui::Atom::grow())).truncate(),
             )
-            .on_hover_text(format!("{} · {}\n{}", item.kind, item.title, item.id));
+            .on_hover_text(format!("{} · {}\n{}", item.kind, display, item.id));
         ui.ctx().accesskit_node_builder(btn.id, |node| {
-            node.set_label(item.title.clone());
+            node.set_label(display.to_owned());
             node.set_selected(active);
             let context = if matched { "" } else { " · 上層卡片" };
             node.set_description(format!(
@@ -408,7 +432,9 @@ impl Pane {
                 self.folded.remove(&item.id);
                 None
             } else {
-                Some(i + 1)
+                rows.get(i + 1)
+                    .filter(|child| child.item.parent_id == Some(item.id))
+                    .map(|_| i + 1)
             }
         } else {
             None

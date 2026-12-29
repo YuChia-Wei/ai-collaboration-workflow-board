@@ -127,7 +127,7 @@ impl Pane {
             ui.push_id(item.id, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     tag(ui, &item.kind);
-                    if ui.selectable_label(false, &item.title).clicked() {
+                    if ui.selectable_label(false, self.names.label(item)).clicked() {
                         self.reveal(item.id)
                     }
                     if let Ok(stage) = plan.backlog.flows[&item.kind].state(&item.state_id) {

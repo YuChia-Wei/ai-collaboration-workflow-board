@@ -310,3 +310,15 @@ Debian 13 x64、bubblewrap 0.12.0。從 [quota-linux.mjs](../../src/Tests/Board/
 Linux Release 規劃與桌面工作區測試合計 53 項通過。[HTTP 測試庫](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs)另改動已保存的接受旗標及修訂，查詢與重送都回 503，狀態和主檔不變，放回原回條後可正常重送。PR-01～03、ReadOnly、32 輪跨程序競爭及 DT-10 的舊版資料回復也通過。
 
 外部觀察與交付的共同回條另核對 [Operation 與 Receipt](../../src/BuildingBlocks/BoardOperations.Rust/src/lib.rs) 的目標、原修訂、接受、拒絕及上限邊界。讀回時略過大型 `change` 欄位的物件建立，重送仍須比對完整序列化內容。修正前兩個工作區反例均曝露錯誤修訂，HTTP 收到 200 及修訂 20。修正後 SQLite 及工作區等 78 項、Web 儲存九組、3,047 筆配對回應和交付兩端各 25 個檢查點均通過。
+
+## DT-11 從卡片繼續規劃
+
+[需求的直屬關係](../../src/ProductPlanning/DomainCore/ProductPlanning.Rust/src/product_backlog/relations.rs)透過卡片識別尋找上層和直屬子項，依該項所處的關閉分類統計。關聯的 Bug 保持為根項，已完成的 Task 也不代替 Story 完成。[卡片詳情](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/planning/relations.rs)顯示直屬數、已關閉數、階段與 Sprint。可由按鈕往返上層、子項與關聯 Bug，移焦至目標列。僅閱讀，與寫入回條無關。
+
+先在 [usage_check](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/usage_check.rs) 的排程情境要求點擊關聯 Story，原版只顯示文字。改成按鈕後也保留原本的名稱。Linux Release 規劃核心和桌面共 80 項通過，X11 五個情境各兩輪。
+
+[同類型同名卡](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/planning/names.rs)採用與 [Web](../../src/Frontend/Web/src/backlog/itemLabels.js) 一致的提示。背景讀取完成時，依第一筆階段歷程的本地建立時間分組，同秒者再依建立修訂排列。僅替重名者保留顯示字串。待辦、階段、排程、關聯與選擇清單用顯示名，輸入欄與寫入仍是原標題。[三張同名卡測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/tree.rs)原先找不到「同秒第 1 筆」，改後檢查編輯、下移、切換檢視與關閉後重開，原歷程與順序皆可追認。
+
+[拖曳反例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/tests/support/tree.rs)把 Task 放到 Feature 前面，原先畫面拒絕但 SQLite 有 12 筆操作而非 11 筆。把中間隔有子項的 Story 放在下一個同層 Story 前面也白白推進到修訂 11。現在[規劃核心的排序預覽](../../src/ProductPlanning/DomainCore/ProductPlanning.Rust/src/product_backlog/domain.rs)與正式提交使用同一父項檢查，無效或原地放下不送出，篩選後向右鍵不跳到旁邊的 Story。另驗全部收合、展開及由父項直接新增並定位子項。[直接提出命令](../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/planning.rs)仍按契約決定，包含跨父項、找不到目標、自己、往前、往後與末尾八筆，重開後核對決定及原始順序。
+
+待辦空白時可直接新增 Epic、Bug 或連同上層建立 User Story。[狀態看板](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/planning/creation.rs)依目前流程的起始階段顯示新增入口。缺 Epic 或 User Story 時先提供建立該父項的選擇。僅有一張適用卡時預選，多張時需先指明父項才可儲存。Linux 由空產品經看板依序建立四種卡並關閉重開，另驗兩張 Epic 選第二張，工作修訂與父項皆相符。桌面仍會請使用者在拖曳後確認轉換，與 Web 一般階段放下即送出的操作步數不同。

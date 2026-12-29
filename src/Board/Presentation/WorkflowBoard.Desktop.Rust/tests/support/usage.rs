@@ -30,8 +30,8 @@ pub trait Controls {
             if let Some((id, _)) = self
                 .nodes()
                 .iter()
-                .rev()
-                .find(|(_, n)| Self::name(n).contains(label) && kind(n))
+                .filter(|(_, n)| Self::name(n).contains(label) && kind(n))
+                .max_by_key(|(_, n)| Self::name(n) == label)
             {
                 if previous == Some(*id) {
                     return *id;
@@ -582,4 +582,27 @@ pub fn check_bug(path: &Path, id: Uuid) {
         assert!(item.sprint_id.is_none());
         assert_eq!(item.history.len(), 1);
     }
+}
+
+/// Move from a related Bug to its Story and both levels of parents. Only
+/// immediate child tasks contribute to that Story's progress.
+pub fn traverse(ui: &mut impl Controls) {
+    ui.button("跨月時顯示前一日");
+    ui.sees("Bug · 版本");
+    ui.button("關聯 Story　查看本週可預約的時段");
+    ui.sees("直屬子項 2 · 已關閉 1");
+    ui.sees("相關 Bug · 跨月時顯示前一日");
+    ui.sees("Task · 設計無空位的提示 · New · Sprint 01");
+    ui.button("Task · 整理門診時段與剩餘名額 · Done · Sprint 01");
+    ui.sees("Task · 版本");
+    ui.button("上層 · User Story · 查看本週可預約的時段");
+    ui.button("上層 · Feature · 線上掛號");
+    ui.sees("直屬子項 2 · 已關閉 0");
+    ui.sees("User Story · 訂閱候補通知 · New · 尚未排期");
+    ui.button("上層 · Epic · 門診預約");
+    ui.sees("直屬子項 1 · 已關閉 0");
+    ui.button("Feature · 線上掛號 · Active · 尚未排期");
+    ui.button("User Story · 查看本週可預約的時段 · Active · Sprint 01");
+    ui.button("相關 Bug · 跨月時顯示前一日");
+    ui.sees("Bug · 版本");
 }

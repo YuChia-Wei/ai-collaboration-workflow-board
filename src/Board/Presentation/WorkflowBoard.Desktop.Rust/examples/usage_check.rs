@@ -9,7 +9,6 @@ use board_desktop::{
     workspace::Workspace,
 };
 use std::{env, process::Command};
-use usage::Controls;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = env::args().skip(1).collect::<Vec<_>>();
@@ -38,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(work.check(&change)?, Some(receipt));
             let before = work.plan(change.product_id)?;
             actions::run(work, |ui| {
-                ui.click("跨月時顯示前一日");
+                usage::traverse(ui);
                 usage::reschedule(ui);
             })?;
             usage::check_sprint(dir.path(), change.product_id, &before);

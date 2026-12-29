@@ -343,3 +343,78 @@ fn calendar_preview_matches_the_saved_periods_and_a_racing_writer_invalidates_th
     assert_eq!(final_plan.backlog, before.backlog);
     then_replay(&board, &moved, &stale, &final_plan);
 }
+
+#[test]
+fn drag_preview_skips_no_change_but_direct_requests_always_decide_and_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let board = Board::web(&path).unwrap();
+    let id = given_product(&board);
+    let card = Uuid::from_u128;
+    for i in 1..=3 {
+        let story = operation(
+            id,
+            i - 1,
+            "createStoryWithParents",
+            json!({
+                "epicId":card(i as u128),"epicTitle":"門診",
+                "featureId":card(10+i as u128),"featureTitle":"預約",
+                "itemId":card(20+i as u128),"title":"看時段"
+            }),
+        );
+        assert!(board.plan(&story).unwrap().accepted);
+    }
+    let plan = board.backlog().get(id).unwrap();
+    let preview = |source, target| plan.backlog.would_move_before(card(source), card(target));
+    assert_eq!(preview(1, 1), Ok(false));
+    assert_eq!(preview(1, 2), Ok(false));
+    assert_eq!(preview(1, 3), Ok(true));
+    assert_eq!(preview(3, 1), Ok(true));
+    assert!(preview(12, 11).is_err(), "same level, different parent");
+    assert!(preview(2, 11).is_err());
+    assert!(preview(1, 44).is_err());
+    let move_card = |rev, source, target: Option<u128>| {
+        operation(
+            id,
+            rev,
+            "move",
+            json!({"itemId":card(source),"beforeId":target.map(card)}),
+        )
+    };
+    let mut results = Vec::new();
+    let mut revision = 3;
+    for (source, target, status, roots) in [
+        (12, Some(11), 409, [1, 2, 3]),
+        (2, Some(11), 409, [1, 2, 3]),
+        (1, Some(44), 404, [1, 2, 3]),
+        (1, Some(1), 200, [1, 2, 3]),
+        (1, Some(2), 200, [1, 2, 3]),
+        (1, Some(3), 200, [2, 1, 3]),
+        (3, Some(2), 200, [3, 2, 1]),
+        (2, None, 200, [3, 1, 2]),
+    ] {
+        let request = move_card(revision, source, target);
+        let answer = board.plan(&request).unwrap();
+        revision += i32::from(status == 200);
+        assert_eq!((answer.status, answer.revision), (status, revision));
+        let next = board.backlog().get(id).unwrap();
+        let order = |root| {
+            next.backlog
+                .items
+                .iter()
+                .filter(|item| item.parent_id.is_none() == root)
+                .map(|item| item.id.as_u128())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(order(true), roots);
+        assert_eq!(order(false), [11, 21, 12, 22, 13, 23]);
+        results.push((request, answer));
+    }
+    let final_plan = board.backlog().get(id).unwrap();
+    assert_eq!(final_plan.backlog.revision, 8);
+    drop(board);
+    let reopened = Board::web(&path).unwrap();
+    for (request, answer) in results {
+        then_replay(&reopened, &request, &answer, &final_plan);
+    }
+}

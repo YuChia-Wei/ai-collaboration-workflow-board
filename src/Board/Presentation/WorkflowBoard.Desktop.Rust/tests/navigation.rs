@@ -2273,3 +2273,33 @@ fn an_accepted_sprint_survives_failed_or_older_readback_and_refresh_sends_no_new
     assert_eq!(work.plan(id).unwrap().calendar.calendar_revision, 1);
     assert!(work.unfinished().unwrap().is_empty());
 }
+
+#[test]
+fn direct_children_keep_distinct_progress_and_related_bugs_never_count_as_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.sees("清單 7 / 7 張");
+    let id = ui.window.selected.unwrap();
+    let before = worker
+        .schedule(move |work| work.plan(id).unwrap())
+        .recv()
+        .unwrap();
+    usage::traverse(&mut ui);
+    let bug = ui.locate("跨月時顯示前一日", |node| {
+        node.is_selected() == Some(true)
+    });
+    assert_eq!(ui.focus(), Some(bug));
+    ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
+    ui.sees("Bug · 版本");
+    ui.sees("關聯 Story　查看本週可預約的時段");
+    drop(ui);
+    drop(worker);
+    let work = Workspace::open(dir.path()).unwrap();
+    assert_eq!(work.plan(id).unwrap(), before);
+    assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[path = "support/tree.rs"]
+mod hierarchy;

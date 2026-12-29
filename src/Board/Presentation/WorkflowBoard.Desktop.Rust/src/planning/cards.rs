@@ -1,6 +1,6 @@
 use super::{Form, Pane};
 use crate::views::{panel, tag};
-use board_composition::product_backlog::{Change, Item, Plan};
+use board_composition::product_backlog::{Change, Item, Plan, child_kind};
 use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -33,14 +33,6 @@ impl Pane {
                 "預期　{}\n實際　{}",
                 item.expected_behavior, item.actual_behavior
             ));
-            if let Some(story) = plan
-                .backlog
-                .items
-                .iter()
-                .find(|s| Some(s.id) == item.related_story_id)
-            {
-                ui.label(format!("關聯 Story　{}", story.title));
-            }
         }
         let siblings: Vec<_> = plan
             .backlog
@@ -53,13 +45,7 @@ impl Pane {
             if ui.button("編輯").clicked() {
                 self.form = Some(Form::edit(item))
             }
-            let child = match item.kind.as_str() {
-                "Epic" => Some("Feature"),
-                "Feature" => Some("User Story"),
-                "User Story" => Some("Task"),
-                _ => None,
-            };
-            if let Some(child) = child
+            if let Some(child) = child_kind(&item.kind)
                 && ui.button(format!("新增 {child}")).clicked()
             {
                 self.form = Some(Form::create(child, Some(item.id)))
@@ -96,6 +82,7 @@ impl Pane {
             }
         });
         self.lanes.actions(ui, item.id);
+        self.relations(ui, plan, item);
         ui.collapsing("階段歷程", |ui| {
             for h in &item.history {
                 let from = h.from.as_ref().map_or("建立", |s| s.label.as_str());
@@ -137,8 +124,15 @@ impl Pane {
                 for item in &items[range] {
                     let sprint = item.sprint_id.and_then(|id| sprints.get(&id).copied());
                     ui.push_id(item.id, |ui| {
-                        if board_card(ui, frame, item, row, sprint, self.selected == Some(item.id))
-                        {
+                        if board_card(
+                            ui,
+                            frame,
+                            item,
+                            self.names.label(item),
+                            row,
+                            sprint,
+                            self.selected == Some(item.id),
+                        ) {
                             self.selected = Some(item.id);
                         }
                     });
@@ -203,6 +197,9 @@ impl Pane {
                                         ui.strong(&stage.label);
                                         tag(ui, &format!("{} 張卡", group.len()));
                                     });
+                                    if stage.id == flow.initial {
+                                        self.add_card(ui, b, true);
+                                    }
                                     self.lane(ui, &stage.id, &group, &sprints, height);
                                 });
                             });
@@ -232,7 +229,7 @@ impl Pane {
             .iter()
             .find(|i| Some(i.id) == self.selected && i.kind == self.kind)
         {
-            ui.strong(&item.title);
+            ui.strong(self.names.label(item));
             self.details(ui, plan, item)
         } else {
             None
@@ -247,6 +244,7 @@ fn board_card(
     ui: &mut Ui,
     mut card: egui::Frame,
     item: &Item,
+    display: &str,
     row: f32,
     sprint: Option<&str>,
     selected: bool,
@@ -264,10 +262,10 @@ fn board_card(
             }
             ui.add_sized(
                 [ui.available_width(), row],
-                egui::Label::new(egui::RichText::new(&item.title).strong()).truncate(),
+                egui::Label::new(egui::RichText::new(display).strong()).truncate(),
             )
         });
-        title.response.on_hover_text(&item.title);
+        title.response.on_hover_text(display);
         ui.horizontal(|ui| {
             ui.set_height(row);
             ui.spacing_mut().item_spacing.x = 6.;

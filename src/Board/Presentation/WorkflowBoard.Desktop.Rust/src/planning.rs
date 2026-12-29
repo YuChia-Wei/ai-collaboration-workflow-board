@@ -1,8 +1,11 @@
 mod agenda;
 mod cards;
+mod creation;
 mod dates;
 mod editor;
 mod flow;
+mod names;
+mod relations;
 mod tree;
 
 use crate::{
@@ -44,6 +47,7 @@ enum Job {
     Retry(Operation),
 }
 struct Snapshot {
+    names: names::Names,
     plan: Plan,
     pending: Vec<Operation>,
 }
@@ -75,8 +79,10 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
         }
     };
     let snapshot = (|| {
+        let plan = work.plan(id)?;
         Ok(Snapshot {
-            plan: work.plan(id)?,
+            names: names::Names::for_items(&plan.backlog.items),
+            plan,
             pending: work.planning_pending(id)?,
         })
     })();
@@ -87,6 +93,7 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
 pub struct Pane {
     product: Option<Uuid>,
     loaded: Option<Plan>,
+    names: names::Names,
     queue: Option<InFlight<Result<Loaded>>>,
     pub refresh: bool,
     tab: Tab,
@@ -209,6 +216,7 @@ impl Pane {
         }
         self.lanes.invalidate();
         self.pending = snapshot.pending;
+        self.names = snapshot.names;
         self.loaded = Some(snapshot.plan);
     }
 
@@ -304,8 +312,13 @@ impl Pane {
                     };
                 });
             if let Some(form) = &mut self.form {
-                let (submitted, cancel) =
-                    form.dialog(ui, &plan, self.error.as_deref(), &mut self.conflict);
+                let (submitted, cancel) = form.dialog(
+                    ui,
+                    &plan,
+                    &self.names,
+                    self.error.as_deref(),
+                    &mut self.conflict,
+                );
                 command = submitted;
                 if cancel {
                     self.form = None;

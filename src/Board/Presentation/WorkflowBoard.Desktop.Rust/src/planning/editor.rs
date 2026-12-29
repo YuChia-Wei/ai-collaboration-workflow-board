@@ -110,6 +110,7 @@ impl Form {
         &mut self,
         ui: &Ui,
         plan: &Plan,
+        names: &super::names::Names,
         error: Option<&str>,
         conflict: &mut bool,
     ) -> (Option<Change>, bool) {
@@ -138,7 +139,7 @@ impl Form {
                             }
                             None
                         } else {
-                            self.contents(ui, plan)
+                            self.contents(ui, plan, names)
                         }
                     })
                     .inner;
@@ -157,13 +158,18 @@ impl Form {
         (submit, cancel)
     }
 
-    fn contents(&mut self, ui: &mut Ui, plan: &Plan) -> Option<Change> {
+    fn contents(
+        &mut self,
+        ui: &mut Ui,
+        plan: &Plan,
+        names: &super::names::Names,
+    ) -> Option<Change> {
         let cards = |kind: &str| {
             plan.backlog
                 .items
                 .iter()
                 .filter(|i| i.kind == kind)
-                .map(|i| (i.id, i.title.clone()))
+                .map(|i| (i.id, names.label(i).to_owned()))
                 .collect::<Vec<_>>()
                 .into_iter()
         };
@@ -218,8 +224,13 @@ impl Form {
                     if *edit { "編輯" } else { "新增" },
                     c.kind
                 ));
+                let mut ready = true;
                 if !*edit && let Some(parent) = parent_kind(&c.kind) {
                     select(ui, parent, &mut c.parent_id, cards(parent));
+                    if c.parent_id.is_none() {
+                        ready = false;
+                        tag(ui, &format!("先選擇此卡片所屬的 {parent}。"));
+                    }
                 }
                 text(ui, "標題", &mut c.title);
                 let label = ui.label("說明");
@@ -245,22 +256,24 @@ impl Form {
                     &mut c.sprint_id,
                     plan.calendar.sprints.iter().map(|s| (s.id, s.name.clone())),
                 );
-                ui.add(primary("儲存卡片")).clicked().then(|| {
-                    if *edit {
-                        Change::Edit(Edit {
-                            item_id: c.item_id,
-                            title: c.title.clone(),
-                            description: c.description.clone(),
-                            related_story_id: c.related_story_id,
-                            expected_behavior: c.expected_behavior.clone(),
-                            actual_behavior: c.actual_behavior.clone(),
-                            sprint_id: Some(c.sprint_id),
-                            status: None,
-                        })
-                    } else {
-                        Change::Create(c.clone())
-                    }
-                })
+                ui.add_enabled(ready, primary("儲存卡片"))
+                    .clicked()
+                    .then(|| {
+                        if *edit {
+                            Change::Edit(Edit {
+                                item_id: c.item_id,
+                                title: c.title.clone(),
+                                description: c.description.clone(),
+                                related_story_id: c.related_story_id,
+                                expected_behavior: c.expected_behavior.clone(),
+                                actual_behavior: c.actual_behavior.clone(),
+                                sprint_id: Some(c.sprint_id),
+                                status: None,
+                            })
+                        } else {
+                            Change::Create(c.clone())
+                        }
+                    })
             }
             Self::Settings(settings) => {
                 ui.heading("預設週期");
@@ -279,7 +292,7 @@ impl Form {
             } => {
                 let card = plan.backlog.items.iter().find(|i| i.id == *item)?;
                 let label = &plan.backlog.flows[&card.kind].state(target).ok()?.label;
-                ui.heading(format!("{} → {}", card.title, label));
+                ui.heading(format!("{} → {}", names.label(card), label));
                 text(ui, "轉換原因", reason);
                 if let Some(value) = resolution {
                     ui.radio_value(value, "wont_fix".into(), "不修");
