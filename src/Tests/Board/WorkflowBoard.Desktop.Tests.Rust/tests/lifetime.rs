@@ -201,3 +201,46 @@ fn hard_links_to_the_lock_and_database_are_rejected_even_while_open() {
         assert!(reopened.pending_counts().unwrap().is_empty());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn only_an_owned_desktop_store_and_lock_lose_group_and_other_access() {
+    use board_composition::Board;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("desktop-rust.sqlite");
+    let lock = dir.path().join("workflow-rust.lock");
+    let permissions =
+        || [&db, &lock].map(|path| path.metadata().unwrap().permissions().mode() & 0o777);
+    let session = Session::open(dir.path()).unwrap();
+    let principal = session.principal().to_owned();
+    assert!(session.remember("test", "id", "pending").unwrap());
+    drop(session);
+    // Old installations and restored backups may carry their original umask.
+    fs::set_permissions(&db, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o664)).unwrap();
+    let session = Session::open(dir.path()).unwrap();
+    assert_eq!(permissions(), [0o600, 0o600]);
+    assert_eq!(session.principal(), principal);
+    assert_eq!(
+        session.pending_in("test").unwrap(),
+        [("test".into(), "id".into(), "pending".into())]
+    );
+    assert!(matches!(Session::open(dir.path()), Err(OpenError::Busy)));
+    drop(session);
+
+    fs::rename(&db, dir.path().join("backup")).unwrap();
+    drop(Board::web(&db).unwrap());
+    fs::set_permissions(&db, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+    let bytes = fs::read(&db).unwrap();
+    assert!(matches!(
+        Session::open(dir.path()),
+        Err(OpenError::Unsupported)
+    ));
+    assert_eq!(permissions(), [0o644, 0o644]);
+    assert_eq!(bytes, fs::read(&db).unwrap());
+    drop(Board::web(&db).unwrap());
+    assert_eq!(permissions(), [0o644, 0o644]);
+}

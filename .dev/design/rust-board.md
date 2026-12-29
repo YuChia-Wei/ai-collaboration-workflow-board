@@ -386,3 +386,9 @@ node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs "$scratch"/n
 [隔離啟動器](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs)仍執行原本的兩個同名產品和排他驗收。[更新案例](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-upgrade.mjs)另開暫存 HOME，用舊版 UI 建立產品。在測試庫攔下清除意圖的交易，待出現核對畫面後終止舊程序，移除測試觸發器才離線複製整個資料目錄。先移除舊程式檔案，解壓新版到原處並由預設位置重開。比對各資料表的列、帳號綁定、檔案權限、原意圖和回條。按 Tab、Enter 核對時只清除該筆意圖。換回舊安裝檔會以退出碼 1 拒絕開啟，資料檔和鎖檔的 SHA-256 均不改變。把舊備份復原到另一個空白目錄，可在原版核對同一操作。最後重裝新版再移除程式，使用者資料和備份都留在程式目錄之外，測試結束才由啟動器清理。
 
 Debian x86_64 以 `af9b9e7`（桌面 11）與 `8d63a0b`（桌面 12）驗證 30 張表，普通 Xvfb、隔離網路和程序的 Xvfb 各通過一次。兩個 ZIP 分別 12,103,570 和 12,363,722 bytes。另一次以開發中留存的桌面 10 測試包重跑兩種環境也通過。這裡的移除指刪除解壓出的程式目錄。沒有安裝系統套件，未驗 Windows 安裝程式、macOS 簽章或系統自動更新。
+
+### 工作區檔案權限
+
+Linux 在 `umask 022` 下新建目錄原為 0700，但 SQLite 主檔可為 0644。先以[既有備份](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/lifetime.rs)重現，讀回主檔及鎖檔分別為 0644、0664。Unix 現在只在桌面排他啟動、驗證資料空間、結束遷移連線之後，核對裝置與檔案號碼並收窄這兩份檔案的權限。透過檔案描述元操作，禁止跟隨符號連結，不在 SQLite 交易中開關同一檔案，避免釋放程序的範圍鎖。Web 資料、無法識別的資料檔和離線備份不調整。
+
+Linux Release 生命週期 9 項、升版 5 項通過。再以 `umask 022` 從桌面 11 經一般 Xvfb、從桌面 10 經隔離 Xvfb 升至桌面 12，原本的 0644 / 0600 均收窄為 0600 / 0600。另驗排他鎖、使用者識別、未確認操作、拒開 Web 檔不改權限和內容。這裡僅驗 Unix 模式位元。未驗 macOS 實機 ACL 和 Windows 權限繼承。

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -31,6 +31,7 @@ if (!worker) {
 }
 
 function thenStored(path, count) {
+  assert.equal(statSync(path).mode & 0o777, 0o600, "workspace SQLite file must be private");
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");

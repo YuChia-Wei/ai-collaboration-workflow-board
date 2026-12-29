@@ -195,6 +195,8 @@ cargo run --locked --release -p board-desktop
 
 預設資料夾為 Windows 的 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`、macOS 的 `~/Library/Application Support/WorkflowBoard/RustDesktop`、Linux 的 `$XDG_DATA_HOME/WorkflowBoard/RustDesktop`（預設 `~/.local/share/WorkflowBoard/RustDesktop`）。工作區由 `workflow-rust.lock` 排他開啟，`desktop-rust.sqlite` 同時保存業務狀態、回條及待確認操作。關閉全部視窗並等待程序退出後再備份整個目錄。不要搬動使用中的檔案、刪除鎖定檔或讓同步軟體合併兩份資料。
 
+Linux 與 macOS 開啟本人工作區時會限制目錄權限，驗明 Rust 桌面格式後移除主檔和鎖檔上群組與其他人的 Unix 權限。請另行檢查備份位置、繼承的 ACL 和共用設定。Windows 使用目前使用者資料夾的存取控制。
+
 以下測試需要真實圖形環境。第一項確認兩窗皆可載入，第二項由 AccessKit 及鍵盤事件驅動同名切換、競爭改名及重開。第三項以兩個原生程序處理雙來源工作流回條、解除及版本歷史。第四項逐一開窗測試 Sprint 改排、部署重試與環境讀回、部分觀察下的同號議題、切換來源版本、另存原檔、由卡片建立工作流和同名工作流的暫停、取消與恢復。各自建立暫存的工作區，不會開啟預設資料庫。
 
 ```sh

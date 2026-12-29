@@ -117,7 +117,11 @@ export async function exerciseUpgrade({ home, data, path, offline, launch, close
   await confirm(upgraded, path, original);
   await close(upgraded, false);
   const complete = fingerprint(workspace);
-  assert.deepEqual(complete.map(f => f.permissions), saved.map(f => f.permissions));
+  assert.deepEqual(complete.map(f => f.name), saved.map(f => f.name));
+  assert.deepEqual(complete.map(f => f.permissions), [0o600, 0o600]);
+  for (const [ix, file] of complete.entries()) {
+    assert.equal(file.permissions & ~saved[ix].permissions, 0, "update widened access");
+  }
   assert.equal(read(path).version, latest);
   assert.deepEqual(read(path).tables, { ...original, desktop_intents: [] });
 
@@ -143,5 +147,5 @@ export async function exerciseUpgrade({ home, data, path, offline, launch, close
   uninstall();
   console.log("PASS DT-10 ZIP update", version, "to", latest, Object.keys(original).length,
     "tables, confirmed same receipt, refused downgrade, restored old backup, kept data across uninstall and reinstall",
-    "modes", complete.map(f => f.permissions.toString(8)).join("/"), Math.ceil(performance.now() - start), "ms");
+    "modes", saved.map(f => f.permissions.toString(8)).join("/"), "to", complete.map(f => f.permissions.toString(8)).join("/"), Math.ceil(performance.now() - start), "ms");
 }

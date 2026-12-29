@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Identity(u64, u64);
 
-// Do not open and close another descriptor for the main file on Unix.
+// Never open and close another descriptor while a SQLite connection is active.
 // Closing it could release process-wide SQLite byte-range locks.
 #[cfg(unix)]
 fn from_metadata(info: &fs::Metadata) -> Result<(Identity, u64), Error> {
@@ -91,6 +91,40 @@ impl FileLease {
 
     pub fn file(&self) -> &File {
         &self.file
+    }
+
+    /// Only during exclusive startup, after the migration connection has
+    /// closed and before the desktop session can create any background jobs.
+    #[cfg(unix)]
+    pub(super) fn restrict_desktop(&self, path: &Path, expected: Identity) -> Result<(), Error> {
+        use rustix::fs::{Mode, OFlags};
+        use std::os::unix::fs::PermissionsExt;
+
+        fn restrict(file: &File, info: &fs::Metadata) -> Result<(), Error> {
+            let mode = info.permissions().mode();
+            if mode & 0o177 != 0 {
+                file.set_permissions(fs::Permissions::from_mode(mode & 0o600))?;
+            }
+            Ok(())
+        }
+
+        let info = fs::symlink_metadata(path)?;
+        if from_metadata(&info)?.0 != expected {
+            return Err(Error::Unsupported);
+        }
+        if info.permissions().mode() & 0o177 != 0 {
+            // Set permissions on the verified file, never on a replaced path.
+            let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+            let db = File::from(
+                rustix::fs::open(path, flags, Mode::empty()).map_err(std::io::Error::from)?,
+            );
+            let actual = db.metadata()?;
+            if from_metadata(&actual)?.0 != expected {
+                return Err(Error::Unsupported);
+            }
+            restrict(&db, &actual)?;
+        }
+        restrict(&self.file, &self.file.metadata()?)
     }
 
     pub(super) fn check(&self) -> Result<(), Error> {

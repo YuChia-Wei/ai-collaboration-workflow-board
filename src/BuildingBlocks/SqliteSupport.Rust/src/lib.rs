@@ -207,11 +207,15 @@ impl Database {
         Ok(conn)
     }
 
+    /// Call immediately after opening a desktop database, before sharing it
+    /// or starting any connections. Other data spaces retain their own modes.
     pub fn retain_lease(&mut self, lease: FileLease) -> Result<(), Error> {
         if self.lease.is_some() || !matches!(self.space, Space::Desktop) {
             return Err(Error::Unsupported);
         }
         lease.check()?;
+        #[cfg(unix)]
+        lease.restrict_desktop(&self.path, self.identity)?;
         self.lease = Some(std::sync::Arc::new(lease));
         Ok(())
     }
