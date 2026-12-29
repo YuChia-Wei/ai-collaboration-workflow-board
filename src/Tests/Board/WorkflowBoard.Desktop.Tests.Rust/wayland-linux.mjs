@@ -93,7 +93,8 @@ try {
   assert.ok(existsSync(join(root, socket)), "Weston did not open the private socket");
   const test = { ...env, WAYLAND_DISPLAY: socket };
   exercise(test, "window_check", 2);
-  exercise(test, "registry_check", 2);
+  // One secondary closes after the conflict, another reopens in its slot.
+  exercise(test, "registry_check", 3);
   exercise(test, "selection_window", 2);
   exercise(test, "usage_check", 7);
   exercise(test, "viewport_lifetime", 33, "--workspace", "32");

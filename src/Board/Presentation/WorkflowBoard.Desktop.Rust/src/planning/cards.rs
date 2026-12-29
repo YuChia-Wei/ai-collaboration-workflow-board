@@ -1,4 +1,4 @@
-use super::{Form, Pane};
+use super::{Form, Pane, drag};
 use crate::views::{panel, tag};
 use board_composition::product_backlog::{Change, Item, Plan, child_kind};
 use eframe::egui::{self, Button, ComboBox, ScrollArea, Ui};
@@ -117,6 +117,7 @@ impl Pane {
         items: &[&Item],
         sprints: &HashMap<Uuid, &str>,
         height: f32,
+        origin: drag::Origin,
     ) {
         if items.is_empty() {
             tag(ui, "目前沒有卡片。");
@@ -136,7 +137,7 @@ impl Pane {
                         if board_card(
                             ui,
                             frame,
-                            item,
+                            origin.card(item.id),
                             self.names.label(item),
                             row,
                             sprint,
@@ -167,6 +168,7 @@ impl Pane {
         });
         let b = &plan.backlog;
         let flow = b.flows.get(&self.kind)?;
+        let origin = self.drag_origin(id, b.revision);
         let width = (ui.available_width() / flow.states.len() as f32 - 40.).clamp(170., 310.);
         let mut by_stage = HashMap::<&str, Vec<&Item>>::new();
         for item in b.items.iter().filter(|i| i.kind == self.kind) {
@@ -196,7 +198,7 @@ impl Pane {
                     }
                     for stage in &flow.states {
                         let response =
-                            ui.dnd_drop_zone::<Uuid, _>(panel(ui).inner_margin(12), |ui| {
+                            ui.dnd_drop_zone::<drag::Card, _>(panel(ui).inner_margin(12), |ui| {
                                 ui.vertical(|ui| {
                                     ui.set_width(width);
                                     ui.set_min_height(164.);
@@ -209,12 +211,13 @@ impl Pane {
                                     if stage.id == flow.initial {
                                         self.add_card(ui, b, true);
                                     }
-                                    self.lane(ui, &stage.id, &group, &sprints, height);
+                                    self.lane(ui, &stage.id, &group, &sprints, height, origin);
                                 });
                             });
-                        if let Some(id) = response.1
+                        if let Some(card) = response.1
+                            && let Some(id) = origin.resolve(&card)
                             && let Some(item) =
-                                b.items.iter().find(|i| i.id == *id && i.kind == self.kind)
+                                b.items.iter().find(|i| i.id == id && i.kind == self.kind)
                         {
                             if let Some(edge) = flow
                                 .targets(&item.state_id)
@@ -232,7 +235,7 @@ impl Pane {
                     }
                 });
             });
-        self.lanes.show(ui, worker, id, b, &self.kind);
+        self.lanes.show(ui, worker, id, b, &self.kind, origin);
         if let Some(item) = b
             .items
             .iter()
@@ -252,7 +255,7 @@ const CARD_GAP: f32 = 6.;
 fn board_card(
     ui: &mut Ui,
     mut card: egui::Frame,
-    item: &Item,
+    dragged: drag::Card,
     display: &str,
     row: f32,
     sprint: Option<&str>,
@@ -264,8 +267,8 @@ fn board_card(
     card.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = CARD_GAP;
-        let handle = ui.id().with("drag");
-        let title = ui.dnd_drag_source(handle, item.id, |ui| {
+        let handle = ui.id().with(("drag", dragged));
+        let title = ui.dnd_drag_source(handle, dragged, |ui| {
             if ui.ctx().is_being_dragged(handle) {
                 ui.set_clip_rect(ui.ctx().content_rect());
             }

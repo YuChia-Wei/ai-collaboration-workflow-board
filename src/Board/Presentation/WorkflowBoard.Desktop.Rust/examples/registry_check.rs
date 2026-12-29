@@ -70,6 +70,11 @@ enum Step {
     OtherSubmit,
     Conflict,
     Dismiss,
+    Reopen,
+    Reopened,
+    Fresh,
+    UndoFresh,
+    CloseFresh,
     Finish,
 }
 impl Step {
@@ -87,6 +92,10 @@ impl Step {
                 | Self::OtherSubmit
                 | Self::Conflict
                 | Self::Dismiss
+                | Self::Reopened
+                | Self::Fresh
+                | Self::UndoFresh
+                | Self::CloseFresh
         )
     }
 }
@@ -97,6 +106,7 @@ struct Driver {
     data: Value,
     target: Option<Uuid>,
     native_peer: bool,
+    slot: Option<ViewportId>,
     one_window: bool,
     queue: Option<(bool, Vec<Event>)>,
     last: Instant,
@@ -211,7 +221,22 @@ impl Driver {
                 button("採用此修訂，保留我的輸入")?;
                 self.advance(Dismiss, vec![button("取消")?]);
             }
-            Dismiss if sees(early) && field().is_none() => self.advance(Finish, vec![key(Key::W)]),
+            Dismiss if sees(early) && field().is_none() => self.advance(Reopen, vec![key(Key::W)]),
+            Reopen if self.one_window && sees(early) && sees(&self.target?.to_string()) => {
+                self.advance(Reopened, vec![button("另開視窗")?])
+            }
+            Reopened if sees("3 個") && sees("核對操作  0") => {
+                assert!(field().is_none());
+                self.advance(Fresh, vec![key(Key::N)])
+            }
+            Fresh if field()?.is_empty() => self.advance(UndoFresh, vec![key(Key::Z)]),
+            UndoFresh => {
+                assert_eq!(field()?, "");
+                self.advance(CloseFresh, vec![button("取消")?])
+            }
+            CloseFresh if field().is_none() && sees("3 個") => {
+                self.advance(Finish, vec![key(Key::W)])
+            }
             Finish if self.one_window && sees(early) && sees(&self.target?.to_string()) => {
                 self.done.store(true, Ordering::Release)
             }
@@ -234,6 +259,14 @@ impl Plugin for Driver {
     }
     fn on_end_pass(&mut self, ctx: &egui::Context) {
         self.native_peer = self.system.is_native_peer(ctx);
+        if self.native_peer {
+            let id = ctx.viewport_id();
+            assert_eq!(
+                id,
+                *self.slot.get_or_insert(id),
+                "unused viewport should be reused"
+            );
+        }
         self.one_window =
             ctx.viewport_id() == ViewportId::ROOT && ctx.input(|i| i.raw.viewports.len() == 1);
     }
@@ -305,6 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 data: scenario(),
                 target: None,
                 native_peer: false,
+                slot: None,
                 one_window: true,
                 queue: None,
                 last: Instant::now(),

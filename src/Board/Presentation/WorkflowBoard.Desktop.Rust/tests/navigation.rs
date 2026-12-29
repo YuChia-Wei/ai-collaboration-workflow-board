@@ -30,6 +30,7 @@ struct Screen<'w> {
     nodes: Vec<(NodeId, Node)>,
     focus: Option<NodeId>,
     size: egui::Vec2,
+    viewport: egui::ViewportId,
 }
 impl<'w> Screen<'w> {
     fn new(worker: &'w Worker) -> Self {
@@ -44,6 +45,7 @@ impl<'w> Screen<'w> {
             nodes: vec![],
             focus: None,
             size: egui::vec2(1300., 1240.),
+            viewport: egui::ViewportId::ROOT,
         }
     }
 }
@@ -58,16 +60,16 @@ impl Controls for Screen<'_> {
         Duration::from_secs(4)
     }
     fn frame(&mut self, events: Vec<Event>) {
-        let out = self.ctx.run(
-            RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
-                events,
-                ..Default::default()
-            },
-            |ctx| {
-                views::show(ctx, &mut self.window, self.worker);
-            },
-        );
+        let mut raw = RawInput {
+            viewport_id: self.viewport,
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, self.size)),
+            events,
+            ..Default::default()
+        };
+        raw.viewports.entry(self.viewport).or_default();
+        let out = self.ctx.run(raw, |ctx| {
+            views::show(ctx, &mut self.window, self.worker);
+        });
         let tree = out.platform_output.accesskit_update.unwrap();
         self.focus = Some(tree.focus);
         self.nodes = tree.nodes;
@@ -2347,4 +2349,85 @@ fn a_cancelled_epic_edit_cannot_be_undone_into_a_new_feature() {
     assert_eq!(backlog.items.len(), 1);
     assert_eq!(backlog.items[0].title, "排班");
     assert!(work.unfinished().unwrap().is_empty());
+}
+
+#[test]
+fn a_drag_released_in_another_products_window_cannot_reorder_the_same_card_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let products = [Uuid::new_v4(), Uuid::new_v4()];
+    let cards = [Uuid::new_v4(), Uuid::new_v4()];
+    for product_id in products {
+        assert!(
+            work.change(&Change {
+                product_id,
+                action: ProductAction::Create,
+                request: Request {
+                    operation_id: Uuid::new_v4(),
+                    name: "門診".into(),
+                    expected_revision: 0
+                }
+            })
+            .unwrap()
+            .accepted
+        );
+        for (index, item_id) in cards.into_iter().enumerate() {
+            let op = backlog::Operation {
+                product_id,
+                operation_id: Uuid::new_v4(),
+                actor: "local-owner".into(),
+                request: backlog::Request {
+                    expected_revision: index as i32,
+                    change: backlog::Change::Create(backlog::Create {
+                        item_id,
+                        title: ["掛號", "排班"][index].into(),
+                        kind: "Epic".into(),
+                        ..Default::default()
+                    }),
+                },
+            };
+            let receipt = work.submit_plan(&op).unwrap();
+            assert!(receipt.accepted);
+            work.confirm_plan(&op, &receipt).unwrap();
+        }
+    }
+    let worker = Worker::start(work);
+    let mut left = Screen::new(&worker);
+    let mut right = Screen::new(&worker);
+    right.ctx = left.ctx.clone();
+    right.viewport = egui::ViewportId::from_hash_of("peer");
+    left.window.selected = Some(products[0]);
+    right.window.selected = Some(products[1]);
+    let target = right.point("掛號");
+    let handle = left.center("拖曳排序 排班", Role::Label);
+    assert_eq!(left.window.selected, Some(products[0]));
+    assert_eq!(right.window.selected, Some(products[1]));
+    let mouse = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    left.frame(vec![Event::PointerMoved(handle)]);
+    left.frame(vec![mouse(handle, true)]);
+    left.frame(vec![Event::PointerMoved(handle + egui::vec2(18., -8.))]);
+    assert!(egui::DragAndDrop::has_any_payload(&left.ctx));
+    right.frame(vec![Event::PointerMoved(target)]);
+    assert!(egui::DragAndDrop::has_any_payload(&right.ctx));
+    right.frame(vec![mouse(target, false)]);
+    assert!(!egui::DragAndDrop::has_any_payload(&right.ctx));
+    right.frame(vec![]);
+    drop(right);
+    drop(left);
+    drop(worker);
+    let reopened = Workspace::open(dir.path()).unwrap();
+    for product in products {
+        let backlog = reopened.plan(product).unwrap().backlog;
+        assert_eq!(backlog.revision, 2);
+        assert_eq!(
+            backlog.items.iter().map(|c| c.id).collect::<Vec<_>>(),
+            cards
+        );
+    }
+    assert!(reopened.unfinished().unwrap().is_empty());
 }

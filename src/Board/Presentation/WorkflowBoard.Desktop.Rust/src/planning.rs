@@ -2,6 +2,7 @@ mod agenda;
 mod cards;
 mod creation;
 mod dates;
+pub(crate) mod drag;
 mod editor;
 mod flow;
 mod names;
@@ -33,7 +34,7 @@ fn choice<T: PartialEq>(
     response
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
     #[default]
     Backlog,
@@ -91,6 +92,7 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
 
 #[derive(Default)]
 pub struct Pane {
+    instance: drag::Instance,
     product: Option<Uuid>,
     loaded: Option<Plan>,
     names: names::Names,
@@ -311,7 +313,7 @@ impl Pane {
                 .id_salt(("planning", id, self.tab as u8))
                 .show(ui, |ui| {
                     command = match self.tab {
-                        Tab::Backlog => self.tree(ui, &plan, worker),
+                        Tab::Backlog => self.tree(ui, &plan, worker, id),
                         Tab::Board => self.board(ui, &plan, worker, id),
                         Tab::Calendar => self.sprints(ui, &plan),
                     };

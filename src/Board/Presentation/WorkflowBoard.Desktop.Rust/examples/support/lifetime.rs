@@ -21,7 +21,7 @@ struct Life {
     system: support::WindowSystem,
     worker: Option<Worker>,
     main: Window,
-    peer: Option<Window>,
+    peer: Option<(ViewportId, Window)>,
     count: Arc<AtomicUsize>,
     cycles: usize,
     checkpoint: fn(&str, usize),
@@ -70,15 +70,16 @@ impl eframe::App for Life {
         } else if seen == self.cycles {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         } else {
-            let id = ViewportId::from_hash_of(("probe", seen));
             let worker = self.worker.as_ref();
-            let peer = self.peer.get_or_insert_with(|| {
+            let (id, peer) = self.peer.get_or_insert_with(|| {
+                let id = platform::next_viewport(ctx, []);
                 let mut child = Window::default();
                 if let Some(worker) = worker {
                     child.send(worker, Task::Refresh);
                 }
-                child
+                (id, child)
             });
+            let id = *id;
             let ready = ctx.show_viewport_immediate(id, platform::viewport(), |ctx, class| {
                 assert!(class == ViewportClass::Immediate);
                 let loaded = render(ctx, peer, worker);

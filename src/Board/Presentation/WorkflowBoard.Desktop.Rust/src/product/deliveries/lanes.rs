@@ -1,4 +1,5 @@
 use super::*;
+use crate::planning::drag;
 use board_composition::{
     DeliveryBoard,
     product_backlog::{Backlog, Item},
@@ -50,7 +51,15 @@ impl Lanes {
     pub fn invalidate(&mut self) {
         self.board = Read::default();
     }
-    pub fn show(&mut self, ui: &mut Ui, worker: &Worker, id: Uuid, backlog: &Backlog, kind: &str) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        id: Uuid,
+        backlog: &Backlog,
+        kind: &str,
+        origin: drag::Origin,
+    ) {
         if ui
             .toggle_value(&mut self.expanded, "交付與部署狀態")
             .changed()
@@ -126,7 +135,8 @@ impl Lanes {
                 .clone()
                 .filter(|i| visible.contains(&i.id))
                 .collect::<Vec<_>>();
-            if let Some((item, action)) = lane(ui, label, &rows, deployed.then_some(&reminders))
+            if let Some((item, action)) =
+                lane(ui, label, &rows, deployed.then_some(&reminders), origin)
                 && cards.clone().any(|card| card.id == item)
             {
                 jump = Some((item, action));
@@ -158,9 +168,10 @@ fn lane(
     label: &str,
     rows: &[&Item],
     reminders: Option<&ClosureReminders<'_>>,
+    origin: drag::Origin,
 ) -> Option<(Uuid, Action)> {
     let mut target = None;
-    let (_, item) = ui.dnd_drop_zone::<Uuid, _>(panel(ui).inner_margin(12), |ui| {
+    let (_, item) = ui.dnd_drop_zone::<drag::Card, _>(panel(ui).inner_margin(12), |ui| {
         ui.set_width(ui.available_width());
         ui.strong(format!("{label} · {}", rows.len()));
         if rows.is_empty() {
@@ -198,13 +209,15 @@ fn lane(
                 }
             });
     });
-    if let Some(item) = item {
+    if let Some(card) = item
+        && let Some(item) = origin.resolve(&card)
+    {
         let action = if reminders.is_some() {
             Action::Attempt
         } else {
             Action::Draft
         };
-        return Some((*item, action));
+        return Some((item, action));
     }
     target
 }

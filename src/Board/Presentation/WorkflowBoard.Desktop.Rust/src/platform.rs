@@ -192,11 +192,25 @@ pub fn style(ctx: &egui::Context) {
     });
 }
 
+/// egui retains focus data by viewport ID after the native window closes.
+/// Reuse a slot only when neither a live Window nor the backend still owns
+/// it. Each occupant gets fresh widget data, drafts and response channels.
+pub fn next_viewport(
+    ctx: &egui::Context,
+    active: impl IntoIterator<Item = ViewportId>,
+) -> ViewportId {
+    let mut in_use: egui::ViewportIdSet = active.into_iter().collect();
+    ctx.input(|input| in_use.extend(input.raw.viewports.keys().copied()));
+    (1u64..)
+        .map(|slot| ViewportId::from_hash_of(("board", slot)))
+        .find(|id| *id != ViewportId::ROOT && !in_use.contains(id))
+        .expect("an unused viewport slot")
+}
+
 pub struct Desktop {
     worker: Worker,
     root: Window,
     others: Vec<(ViewportId, Window)>,
-    serial: u64,
 }
 impl Desktop {
     pub fn new(work: Workspace) -> Self {
@@ -207,7 +221,6 @@ impl Desktop {
             worker,
             root,
             others: Vec::new(),
-            serial: 0,
         }
     }
 }
@@ -246,11 +259,10 @@ impl eframe::App for Desktop {
             })
         });
         if open {
-            self.serial += 1;
+            let id = next_viewport(ctx, self.others.iter().map(|(id, _)| *id));
             let mut window = Window::default();
             window.send(&self.worker, Task::Refresh);
-            self.others
-                .push((ViewportId::from_hash_of(("board", self.serial)), window));
+            self.others.push((id, window));
             ctx.request_repaint();
         }
     }
@@ -259,6 +271,24 @@ impl eframe::App for Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewport_slots_wait_for_the_app_and_the_window_system_to_let_go() {
+        let ctx = egui::Context::default();
+        let first = next_viewport(&ctx, []);
+        let second = next_viewport(&ctx, [first]);
+        assert_ne!(first, second);
+        let mut input = egui::RawInput::default();
+        input.viewports.insert(first, Default::default());
+        let _ = ctx.run(input, |ctx| {
+            let third = next_viewport(ctx, [second]);
+            assert!(![ViewportId::ROOT, first, second].contains(&third));
+            assert_eq!(next_viewport(ctx, []), second);
+        });
+        let _ = ctx.run(Default::default(), |ctx| {
+            assert_eq!(next_viewport(ctx, [second]), first);
+        });
+    }
 
     fn luminance(color: Color32) -> f32 {
         let rgb = egui::Rgba::from(color);

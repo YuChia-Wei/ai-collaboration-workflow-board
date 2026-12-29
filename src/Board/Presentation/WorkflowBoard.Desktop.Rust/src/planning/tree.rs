@@ -1,4 +1,4 @@
-use super::{Form, Pane, cards::kind_picker};
+use super::{Form, Pane, cards::kind_picker, drag};
 use crate::views::{panel, tag};
 use board_composition::product_backlog::{Change, Item, Plan, child_kind};
 use eframe::egui::{self, Button, ScrollArea, Ui};
@@ -147,6 +147,7 @@ fn visible<'a>(items: &'a [Item], folded: &HashSet<Uuid>, filters: &Filters) -> 
 }
 
 struct Table<'a> {
+    origin: drag::Origin,
     rows: Vec<Row<'a>>,
     plan: &'a Plan,
     sprints: HashMap<Uuid, &'a str>,
@@ -159,6 +160,7 @@ impl Pane {
         ui: &mut Ui,
         plan: &Plan,
         worker: &super::Worker,
+        product: Uuid,
     ) -> Option<Change> {
         let b = &plan.backlog;
         let mut command = None;
@@ -224,6 +226,7 @@ impl Pane {
         }
 
         let table = Table {
+            origin: self.drag_origin(product, b.revision),
             rows,
             plan,
             sprints,
@@ -238,11 +241,13 @@ impl Pane {
                         ui.horizontal(|ui| self.row(ui, &table, i)).response
                     })
                     .inner;
-                if let Some(source) = row.dnd_release_payload::<Uuid>() {
-                    match b.would_move_before(*source, item.id) {
+                if let Some(card) = row.dnd_release_payload::<drag::Card>()
+                    && let Some(source) = table.origin.resolve(&card)
+                {
+                    match b.would_move_before(source, item.id) {
                         Ok(true) => {
                             command = Some(Change::Move {
-                                item_id: *source,
+                                item_id: source,
                                 before_id: Some(item.id),
                             })
                         }
@@ -281,7 +286,8 @@ impl Pane {
         // Keep the plus button inside its 26 pt slot on branches and leaves.
         ui.spacing_mut().button_padding.x = 4.;
         ui.add_space(depth as f32 * 18.);
-        let drag = ui.dnd_drag_source(ui.id().with("order"), item.id, |ui| {
+        let dragged = table.origin.card(item.id);
+        let drag = ui.dnd_drag_source(ui.id().with(("order", dragged)), dragged, |ui| {
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(19., height), egui::Sense::hover());
             response.widget_info(|| {
