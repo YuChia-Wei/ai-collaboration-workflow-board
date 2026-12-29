@@ -1,4 +1,5 @@
 mod backlog;
+mod binding;
 mod catalog;
 mod collaboration;
 mod configuration;
@@ -46,7 +47,7 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
         bindings: Arc::new(middleware::Bindings::read()),
         record_bindings: Arc::new(middleware::Bindings::records()),
     };
-    Ok(Router::new()
+    let routes = Router::new()
         .route("/api/local/access", get(middleware::access))
         .nest(
             "/api/local/products",
@@ -56,7 +57,6 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
                 .merge(delivery::routes())
                 .merge(collaboration::workflows()),
         )
-        .route("/api/local/products/", get(registry::list))
         .merge(collaboration::routes())
         .merge(mcp::routes())
         .merge(records::routes())
@@ -66,13 +66,19 @@ pub fn router(config: Config) -> Result<Router, board_composition::OpenError> {
             app.clone(),
             middleware::authorize,
         ))
-        .with_state(app))
+        .with_state(app);
+    Ok(Router::new()
+        .fallback_service(routes)
+        .layer(axum::middleware::from_fn(binding::normalize)))
 }
 
 struct Failure(StatusCode, Value);
 type ApiResult<T> = Result<T, Failure>;
 
 impl Failure {
+    fn empty(status: StatusCode) -> Self {
+        Self(status, Value::Null)
+    }
     fn message(status: StatusCode, error: &str) -> Self {
         Self(status, json!({"error":error}))
     }
@@ -82,7 +88,11 @@ impl Failure {
 }
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        (self.0, Json(self.1)).into_response()
+        if self.1.is_null() {
+            self.0.into_response()
+        } else {
+            (self.0, Json(self.1)).into_response()
+        }
     }
 }
 impl From<board_wire::Fault> for Failure {

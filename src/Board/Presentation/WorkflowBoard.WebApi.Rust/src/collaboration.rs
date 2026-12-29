@@ -1,8 +1,9 @@
+use crate::binding::Path;
 use crate::{ApiResult, App, blocking, category_status};
 use axum::{
     Extension, Json, Router,
     body::Bytes,
-    extract::{Path, State},
+    extract::State,
     http::{HeaderMap, StatusCode},
     routing::{get, post, put},
 };
@@ -16,7 +17,6 @@ pub(super) fn workflows() -> Router<App> {
         .route("/{id}/planning", get(planning))
         .route("/{id}/overview", get(overview))
         .route("/{id}/workflows", get(list))
-        .route("/{id}/workflows/", get(list))
         .route("/{id}/workflows/{workflow}/operations/{op}", put(plan))
 }
 pub(super) fn routes() -> Router<App> {

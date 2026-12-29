@@ -159,6 +159,9 @@ pub(super) async fn authorize(
             json!({"error":"plan_required","category":"forbidden","details":{}}),
         ));
     }
+    if request.method() == Method::HEAD && request.extensions().get::<MatchedPath>().is_some() {
+        return Err(Failure::empty(StatusCode::METHOD_NOT_ALLOWED));
+    }
     request.extensions_mut().insert(access);
     Ok(next.run(request).await)
 }

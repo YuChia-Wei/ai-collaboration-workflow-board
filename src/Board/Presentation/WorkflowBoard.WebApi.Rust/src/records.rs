@@ -1,8 +1,9 @@
+use crate::binding::Path;
 use crate::{ApiResult, App, Failure, blocking, category_status};
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, Query, State},
+    extract::{DefaultBodyLimit, Query, State},
     http::{HeaderMap, StatusCode, header},
     routing::{get, post},
 };

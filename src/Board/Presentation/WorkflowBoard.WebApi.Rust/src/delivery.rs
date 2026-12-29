@@ -1,7 +1,8 @@
+use crate::binding::{Path, Payload};
 use crate::{ApiResult, App, Failure, blocking};
 use axum::{
     Json, Router,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{Query, State},
     http::StatusCode,
     routing::get,
 };
@@ -16,7 +17,6 @@ use uuid::Uuid;
 pub(super) fn routes() -> Router<App> {
     Router::new()
         .route("/{id}/delivery", get(read))
-        .route("/{id}/delivery/", get(read))
         .route("/{id}/delivery/milestones", get(milestones))
         .route("/{id}/delivery/items/{item}", get(item))
         .route("/{id}/delivery/operations/{op}", get(receipt).put(execute))
@@ -83,10 +83,10 @@ async fn execute(
     axum::Extension(access): axum::Extension<board_composition::collaboration::Access>,
     State(app): State<App>,
     Path((product_id, operation_id)): Path<(Uuid, Uuid)>,
-    body: Result<Json<Request>, JsonRejection>,
+    body: Payload,
 ) -> ApiResult<(StatusCode, Json<Receipt>)> {
     let invalid = || Failure::message(StatusCode::BAD_REQUEST, "invalid_delivery_command");
-    let Json(input) = body.map_err(|_| invalid())?;
+    let input: Request = body.decode().map_err(|_| invalid())?;
     let change: Change =
         serde_json::from_value(json!({"command":input.command,"payload":input.payload.0}))
             .map_err(|e| {
