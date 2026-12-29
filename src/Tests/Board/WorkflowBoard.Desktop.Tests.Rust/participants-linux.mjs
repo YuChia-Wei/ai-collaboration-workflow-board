@@ -120,7 +120,7 @@ async function review(root) {
       xdo("type", "--delay", "20", "/test.key");
       await activate(2);
       await stage(initial);
-      await action(stage);
+      await action(stage, pid);
       thenStandalone(pid, true);
       if (action === approve) {
         // Losing the window after the durable decision must not acknowledge it.
@@ -143,7 +143,11 @@ async function review(root) {
     await stage("核對文件版本");
     await activate(2);
     await stage("確認獨立審閱");
-    assert.equal(inspect().workflow.revision, 2);
+    xdo("key", "--clearmodifiers", "ctrl+w");
+    await stage("確認關閉");
+    await activate(1);
+    await stage("確認獨立審閱");
+    assert.deepEqual(inspect(), original);
     await activate(2);
     await stage("操作回條");
     await until("accepted independent approval", () => inspect().workflow.revision === 3);
@@ -185,7 +189,23 @@ async function review(root) {
     await stage("授權已結束");
   });
   assert.deepEqual(inspect(), { ...committed, intents: [] });
-  console.log("PASS DT-08 offline participant, invalid credential, keyboard approval, kill, receipt, restart and revocation");
+  writeFileSync(policy, JSON.stringify({ version: 1, bindings: [reviewer] }));
+  await launch("獨立審閱", async (stage, pid) => {
+    await activate(3);
+    await stage("核對文件版本");
+    // Pause only this child. It cannot observe the change until SIGCONT.
+    process.kill(pid, "SIGSTOP");
+    try {
+      await until("stopped desktop", () => /^State:\s+T/m.test(readFileSync("/proc/" + pid + "/status", "utf8")));
+      writeFileSync(policy, JSON.stringify({ version: 1, bindings: [] }));
+      await wait(3200);
+    } finally {
+      process.kill(pid, "SIGCONT");
+    }
+    await stage("授權已結束");
+  });
+  assert.deepEqual(inspect(), { ...committed, intents: [] });
+  console.log("PASS DT-08 offline participant, invalid credential, close cancel, keyboard approval, kill, receipt, restart, pause and revocation");
   if (pair.length) {
     const { thenReviewTransfers } = await import("../../Conformance/LocalRecords/review.mjs");
     await thenReviewTransfers(join(build, "examples", "desktop-transfer"), pair, root, data, reviewer, token);

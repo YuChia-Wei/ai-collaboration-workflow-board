@@ -5,7 +5,7 @@ mod approval;
 
 use super::*;
 use crate::workspace::{Error, Participant, Workspace};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use egui::ViewportCommand;
 use std::time::Instant;
 use workflow::Execution;
@@ -13,11 +13,36 @@ use workflow::Execution;
 const INACTIVITY: Duration = Duration::from_secs(300);
 const RECHECK: Duration = Duration::from_secs(3);
 
+// Instant can stop during platform suspend. Keep an independent UTC sample
+// so a sleeping workstation cannot extend a credential session.
+#[derive(Clone, Copy)]
+pub(crate) struct Moment {
+    pub ticks: Instant,
+    pub utc: DateTime<Utc>,
+}
+impl Moment {
+    pub fn now() -> Self {
+        Self {
+            ticks: Instant::now(),
+            utc: Utc::now(),
+        }
+    }
+
+    fn since(self, earlier: Self) -> Duration {
+        self.ticks.saturating_duration_since(earlier.ticks).max(
+            self.utc
+                .signed_duration_since(earlier.utc)
+                .to_std()
+                .unwrap_or_default(),
+        )
+    }
+}
+
 pub struct ParticipantDesktop {
     identity: String,
     worker: Worker,
     chooser: chooser::Chooser,
-    login: Option<Receiver<Result<Participant>>>,
+    login: Option<(Moment, Receiver<Result<Participant>>)>,
     problem: Option<String>,
     session: Option<Box<Session>>,
     ended: bool,
@@ -39,7 +64,7 @@ impl ParticipantDesktop {
             caption: "",
         }
     }
-    fn sign_in(&mut self, ui: &mut Ui) {
+    fn sign_in(&mut self, ui: &mut Ui, now: Moment) {
         ui.set_width(ui.available_width());
         ui.add_space(22.);
         ui.label(egui::RichText::new("Workflow Board").color(TEAL).strong());
@@ -70,22 +95,22 @@ impl ParticipantDesktop {
                 .clicked()
                 && let Some(path) = path
             {
-                self.login = Some(self.worker.schedule(move |work| work.sign_in(&path)));
+                self.login = Some((now, self.worker.schedule(move |work| work.sign_in(&path))));
                 self.chooser = Default::default();
                 self.problem = None;
                 ui.ctx().request_repaint();
             }
         });
     }
-    pub(crate) fn begin(&mut self, member: Participant, now: Instant) {
+    pub(crate) fn begin(&mut self, member: Participant, now: Moment) {
         if !self.ended && self.session.is_none() {
             self.session = Some(Box::new(Session::new(member, &self.worker, now)));
         }
     }
     pub fn show(&mut self, ctx: &egui::Context) {
-        self.frame(ctx, Instant::now());
+        self.frame(ctx, Moment::now());
     }
-    pub(crate) fn frame(&mut self, ctx: &egui::Context, now: Instant) {
+    pub(crate) fn frame(&mut self, ctx: &egui::Context, now: Moment) {
         crate::views::handle_ime(ctx, &mut self.composing);
         crate::views::contrast_shortcut(ctx, self.composing);
         if self.session.is_none()
@@ -93,10 +118,10 @@ impl ParticipantDesktop {
         {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
-        if let Some(reply) = &self.login {
+        if let Some((started, reply)) = &self.login {
             match reply.try_recv() {
                 Ok(Ok(member)) => {
-                    self.begin(member, now);
+                    self.begin(member, *started);
                     self.login = None;
                 }
                 Err(TryRecvError::Empty) => (),
@@ -149,7 +174,7 @@ impl ParticipantDesktop {
                         ui.allocate_ui_with_layout(
                             egui::vec2(width, 0.),
                             egui::Layout::top_down(egui::Align::Min),
-                            |ui| self.sign_in(ui),
+                            |ui| self.sign_in(ui, now),
                         );
                     });
                 });
@@ -172,8 +197,10 @@ enum Answer {
 
 struct Session {
     member: Participant,
-    last_input: Instant,
-    last_check: Instant,
+    last_input: Moment,
+    last_check: Moment,
+    last_frame: Moment,
+    concealed: bool,
     validation: Option<Receiver<Result<()>>>,
     call: Option<InFlight<Result<Answer>>>,
     view: Option<Value>,
@@ -188,11 +215,13 @@ struct Session {
 }
 
 impl Session {
-    fn new(member: Participant, worker: &Worker, now: Instant) -> Self {
+    fn new(member: Participant, worker: &Worker, now: Moment) -> Self {
         let mut state = Self {
             member,
             last_input: now,
             last_check: now,
+            last_frame: now,
+            concealed: false,
             validation: None,
             call: None,
             view: None,
@@ -209,6 +238,9 @@ impl Session {
         state
     }
     fn caption(&self) -> &'static str {
+        if self.concealed {
+            return "重新驗證中";
+        }
         if self.confirming_close {
             return "確認關閉";
         }
@@ -261,34 +293,51 @@ impl Session {
             Ok(Answer::Receipt(Box::new(intent), result))
         })));
     }
-    fn check_access(&mut self, ctx: &egui::Context, worker: &Worker, now: Instant) -> bool {
-        if self.member.expires() <= Utc::now() || now.duration_since(self.last_input) >= INACTIVITY
-        {
+    fn check_access(&mut self, ctx: &egui::Context, worker: &Worker, now: Moment) -> bool {
+        if self.member.expires() <= now.utc || now.since(self.last_input) >= INACTIVITY {
             return false;
         }
-        if ctx.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key { .. }
-                        | egui::Event::PointerButton { .. }
-                        | egui::Event::MouseWheel { .. }
-                        | egui::Event::AccessKitActionRequest(_)
-                        | egui::Event::Text(_)
-                        | egui::Event::Ime(_)
-                )
+        let resumed = now.since(self.last_frame) >= RECHECK
+            || ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::WindowFocused(true)))
+            });
+        self.last_frame = now;
+        if resumed {
+            // Ignore a queued check that may predate the pause. Don't expose
+            // a document or process input until a fresh check has completed.
+            self.validation = None;
+            self.concealed = true;
+        }
+        if !self.concealed
+            && ctx.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key { .. }
+                            | egui::Event::PointerButton { .. }
+                            | egui::Event::MouseWheel { .. }
+                            | egui::Event::AccessKitActionRequest(_)
+                            | egui::Event::Text(_)
+                            | egui::Event::Ime(_)
+                    )
+                })
             })
-        }) {
+        {
             self.last_input = now;
         }
         if let Some(reply) = &self.validation {
             match reply.try_recv() {
-                Ok(Ok(())) => self.validation = None,
+                Ok(Ok(())) => {
+                    self.validation = None;
+                    self.concealed = false;
+                }
                 Err(TryRecvError::Empty) => (),
                 _ => return false,
             }
         }
-        if self.validation.is_none() && now.duration_since(self.last_check) >= RECHECK {
+        if self.validation.is_none() && (self.concealed || now.since(self.last_check) >= RECHECK) {
             let member = self.member.clone();
             self.validation = Some(worker.schedule(move |work| member.check(work)));
             self.last_check = now;
@@ -300,9 +349,12 @@ impl Session {
         });
         true
     }
-    fn poll(&mut self, ctx: &egui::Context, worker: &Worker, now: Instant) -> bool {
+    fn poll(&mut self, ctx: &egui::Context, worker: &Worker, now: Moment) -> bool {
         if !self.check_access(ctx, worker, now) {
             return false;
+        }
+        if self.concealed {
+            return true;
         }
         let Some(call) = &self.call else {
             return true;
@@ -360,9 +412,24 @@ impl Session {
         let waiting = self.call.as_ref().is_some_and(InFlight::blocks_switch);
         let attention = editing || waiting || self.receipt.is_some() || !self.pending.is_empty();
         let shortcut = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W));
-        if attention && ctx.input(|i| i.viewport().close_requested()) {
+        if ctx.input(|i| i.viewport().close_requested()) && (attention || self.confirming_close) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.confirming_close = true;
+        }
+        if self.confirming_close || (shortcut && attention) {
+            // Keep other modals and their accessibility actions out of this frame.
+            self.confirming_close = true;
+            self.confirm_exit(&ctx);
+            return;
+        }
+        if shortcut {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        if self.concealed {
+            ui.spinner();
+            ui.label("正在重新核對授權…");
+            return;
         }
         ui.horizontal_wrapped(|ui| {
             ui.heading(if self.member.namespace().is_some() {
@@ -381,7 +448,7 @@ impl Session {
                 self.message = None;
                 self.reload(worker);
             }
-            if ui.button("登出並關閉").clicked() || shortcut {
+            if ui.button("登出並關閉").clicked() {
                 if attention {
                     self.confirming_close = true;
                 } else {
@@ -389,6 +456,10 @@ impl Session {
                 }
             }
         });
+        if self.confirming_close {
+            self.confirm_exit(&ctx);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.member.workflow());
             if let Some(ns) = self.member.namespace() {
@@ -440,24 +511,26 @@ impl Session {
                 ctx.request_repaint();
             }
         }
-        if self.confirming_close {
-            egui::Modal::new("participant-end".into()).show(&ctx, |ui| {
-                ui.heading("結束受託操作？");
-                ui.label(
-                    "未送出的草稿會捨棄。已送出的操作可能已生效，請用同一綁定重新開啟並核對回條。",
-                );
-                ui.horizontal(|ui| {
-                    if ui.button("回到工作").clicked() {
-                        self.confirming_close = false;
-                    }
-                    if ui.button("確認關閉").clicked() {
-                        self.close_approved = true;
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
-                    }
-                });
-            });
-        }
     }
+
+    fn confirm_exit(&mut self, ctx: &egui::Context) {
+        egui::Modal::new("participant-end".into()).show(ctx, |ui| {
+            ui.heading("結束受託操作？");
+            ui.label(
+                "未送出的草稿會捨棄。已送出的操作可能已生效，請用同一綁定重新開啟並核對回條。",
+            );
+            ui.horizontal(|ui| {
+                if ui.button("回到工作").clicked() {
+                    self.confirming_close = false;
+                }
+                if ui.button("確認關閉").clicked() {
+                    self.close_approved = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+            });
+        });
+    }
+
     fn decision(&mut self, ui: &mut Ui, worker: &Worker) {
         let Some((_, receipt)) = &self.receipt else {
             return;

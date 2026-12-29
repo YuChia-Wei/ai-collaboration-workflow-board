@@ -62,6 +62,8 @@ Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改�
 
 `9d163b5` 的 Linux 工作區 148 項通過，含受託模式 7 項，關閉 GUI 特徵時其中 5 項仍可執行。[原生鍵盤核准](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)早期只靠固定等待，重跑曾逾時。改由視窗階段標題同步後，斷網、錯誤憑證、核對、強制中斷、查回與撤權連續五輪通過。另將 Windows GNU 版置於無網路的私人 Wine 前綴，從測試 HKLM 登入，鍵盤核准後工作修訂從 2 變成 3，核准人、事件及回條一致，確認後待確認意圖歸零。未核實機器 ACL、Windows 實機及 macOS。
 
+重新取得焦點或三秒以上未繪製下一幀時，先停止顯示工作內容，再排入新的查核。修正前，撤權後的第一幀仍可讀到「關閉文件」，按 Ctrl + W 也會同時在輔助技術樹顯示「確認核准」和離開選項。現在[無頭測試](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/workspace/participant/tests.rs)核對兩者都不可見，舊動作不能沿用。閒置時間取單調時鐘與 UTC 經過時間中較長者，測試只推進 UTC 301 秒，再送先前的認領確認，修訂仍為 3 且無待確認操作。Linux 原生測試另在核對文件時暫停子程序，撤回授權後才繼續，連續三輪皆結束授權。這些結果沒有涵蓋作業系統真正休眠或視窗合成器保留的上次畫面。
+
 ## DT-09 單一 namespace 交換
 
 Linux Debug 各以全新目錄跑 .NET API → Rust API、反向、.NET API → Rust Desktop Workspace、反向，四個方向通過。桌面僅使用測試專案的 desktop-transfer 範例逐次啟動，沒有本機 HTTP 或測試專用產品命令。兩個 API 用不同 bearer，桌面擁有者在資料空間初始化時產生綁定，不能自行核准。第一次執行桌面匯出方向時，測試端把不存在的來源 bearer 作為 undefined 傳入，觸發 Node 的預設目的憑證，events 回 200。改傳來源公開 principal 驗證 401，原本的 API 方向仍測失效來源 bearer。重跑四方向全過。

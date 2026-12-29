@@ -397,6 +397,7 @@ fn approval_is_bound_to_one_final_document_and_preserves_authorship_across_reope
 mod ui {
     use super::*;
     use crate::platform::ParticipantDesktop;
+    use crate::product::participant::Moment;
     use eframe::egui::{
         self, Event, RawInput,
         accesskit::{Action as UiAction, ActionRequest, Node, NodeId},
@@ -407,6 +408,7 @@ mod ui {
         app: ParticipantDesktop,
         ctx: egui::Context,
         offset: u64,
+        sleep_seconds: i64,
         nodes: Vec<(NodeId, Node)>,
     }
     impl Screen {
@@ -415,16 +417,20 @@ mod ui {
             let ctx = egui::Context::default();
             ctx.enable_accesskit();
             let mut app = ParticipantDesktop::new(work);
-            app.begin(member, Instant::now());
+            app.begin(member, Moment::now());
             Self {
                 app,
                 ctx,
                 nodes: vec![],
                 offset: 0,
+                sleep_seconds: 0,
             }
         }
         fn step(&mut self, events: Vec<Event>) {
-            let now = Instant::now() + Duration::from_secs(self.offset);
+            let now = Moment {
+                ticks: Instant::now() + Duration::from_secs(self.offset),
+                utc: chrono::Utc::now() + chrono::Duration::seconds(self.sleep_seconds),
+            };
             let out = self.ctx.run(
                 RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -487,6 +493,35 @@ mod ui {
     }
 
     #[test]
+    fn waking_up_requires_revalidation_before_display_and_expired_input_cannot_submit() {
+        let (f, w) = Fixture::new();
+        f.seed(&w);
+        f.install(&[f.binding("A", "execute")]);
+        let mut desk = Screen::open(&f, w, "A");
+        desk.click("認領任務");
+        desk.wait("確認認領任務");
+        desk.sleep_seconds = 20;
+        desk.step(vec![]);
+        desk.absent("確認認領任務");
+        let target = desk.wait("確認認領任務");
+        desk.step(vec![Event::WindowFocused(true)]);
+        desk.absent("確認認領任務");
+        desk.wait("確認認領任務");
+        desk.sleep_seconds = 301;
+        desk.step(vec![Event::AccessKitActionRequest(ActionRequest {
+            action: UiAction::Click,
+            target,
+            data: None,
+        })]);
+        desk.wait("本次授權已結束");
+        desk.absent("確認認領任務");
+        drop(desk);
+        let w = f.reopen();
+        assert!(f.open(&w, "A").unwrap().pending(&w).unwrap().is_empty());
+        assert_eq!(w.review(f.product, "notice", 3).unwrap()["revision"], 3);
+    }
+
+    #[test]
     fn execution_only_controls_claim_recover_and_hide_on_revocation() {
         let (f, w) = Fixture::new();
         f.seed(&w);
@@ -515,6 +550,11 @@ mod ui {
         a.wait("關閉文件");
         f.install(&[]);
         a.offset = 4;
+        // On the first frame after a pause, stale text must already be gone,
+        // even if policy validation is still queued on the worker.
+        a.step(vec![]);
+        a.absent("關閉文件");
+        a.absent("工作計畫");
         a.wait("本次授權已結束");
         a.absent("回報進度");
         a.absent("工作計畫");
@@ -545,6 +585,25 @@ mod ui {
         review.click("返回核對");
         review.wait("工作修訂 2");
         review.click("核准定稿");
+        let old = review.wait("確認核准");
+        review.step(vec![Event::Key {
+            key: egui::Key::W,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }]);
+        review.wait("回到工作");
+        review.absent("確認核准");
+        review.absent("審閱原文");
+        review.step(vec![Event::AccessKitActionRequest(ActionRequest {
+            action: UiAction::Click,
+            target: old,
+            data: None,
+        })]);
+        review.click("回到工作");
+        review.wait("確認核准");
+        review.wait("工作修訂 2");
         review.click("確認核准");
         review.wait("確認回條並繼續");
         drop(review);

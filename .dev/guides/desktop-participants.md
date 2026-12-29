@@ -7,7 +7,7 @@ Rust 桌面預設由本機擁有者操作。若要讓另一位執行者接手任
 ## 先取得識別
 
 1. 由擁有者在原工作區建立產品及工作。記下產品 UUID、工作識別，若是可攜紀錄也記下 namespace。作業前先關閉全部擁有者視窗。
-2. 從 `src/` 執行下列指令。Windows 的執行檔為 `target\release\board-desktop.exe`。省略 `--data-dir` 會用[預設桌面位置](../../src/README.md#rust-原生桌面)。指定目錄時請確認是既有工作區，避免誤建空庫。
+2. 從 `src/` 執行下列指令。Windows 的執行檔為 `target\release\board-desktop.exe`。省略 `--data-dir` 會用[預設桌面位置](../../src/README.md#rust-原生桌面)。受託模式需要既有工作區的資料庫與鎖定檔，指定全新目錄會停止開啟。
 
 ```sh
 ./target/release/board-desktop --participant --data-dir "<原工作區的完整路徑>"
@@ -100,7 +100,7 @@ Unix 的直接父目錄及檔案必須由 UID 0 持有，不可讓群組或其�
 
 1. 受託者選「瀏覽…」或輸入憑證檔完整路徑，按「驗證並開啟」。核對自己的識別、產品、工作和期限。核准文件前先檢查作者、最新內容、修訂和摘要，再選「核准定稿」及「確認核准」。選「返回核對」不會送出。
 2. 成功或拒絕都要檢查回條。中途退出時，以同一受託身分重開並選「查回決定」。只有查無原決定時才提供「原樣重送」。核對結果再按「確認回條並繼續」。同一工作區、產品、工作、綁定、人員、角色和執行種類或 namespace 才能讀取該意圖。擁有者和其他受託者都不會接收這筆要求。
-3. 換人前選「登出並關閉」。閒置五分鐘或授權失效會結束此工作階段，未送出的草稿會捨棄。已提交的操作仍保留。重新登入須另開程序。
+3. 換人前選「登出並關閉」。畫面暫停三秒以上或視窗重新取得焦點時，先隱藏內容，重新核對授權後再顯示。閒置五分鐘或授權失效會結束此工作階段，未送出的草稿會捨棄。已提交的操作仍保留。重新登入須另開程序。
 4. 撤銷時移除該項指派，遺失憑證時換新摘要。每次資料操作重新核對設定，提交前會先保存意圖再檢查一次。畫面正常運行時約每三秒經工作佇列查核，繁忙或系統暫停時可能延後。撤權不能回滾已通過檢查並送出的操作。若仍需復原，請先確認本人，再以相同範圍更換憑證及期限。不要把原綁定轉交他人。
 5. 備份副本保留相同工作區識別，請依相同權限保護。單一 namespace 的[可攜匯出還原](../design/rust-board.md#dt-09-單一-namespace-交換)不授予原機器的存取權。
 
@@ -122,7 +122,7 @@ cargo build --release --locked -p desktop-tests --example desktop-participants
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs target/release
 ```
 
-[斷網鍵盤測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)檢查無效憑證、確認前無寫入、審閱者與修訂、強制終止後原回條、正常確認及撤權。Windows 和 macOS 仍需在受管測試機上逐項確認安裝權限、登入、輸入法、讀屏、鎖定、喚醒與交接，另見[驗收證據與平台限制](../design/rust-board.md)。
+[斷網鍵盤測試](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs)檢查無效憑證、取消關閉後返回、確認前無寫入、審閱者與修訂、強制終止後原回條、正常確認、撤權，以及程序暫停時撤權再恢復。Windows 和 macOS 仍需在受管測試機上逐項確認安裝權限、登入、輸入法、讀屏、鎖定、喚醒與交接，另見[驗收證據與平台限制](../design/rust-board.md)。
 
 ### 把已核准的紀錄交給兩套後端
 
