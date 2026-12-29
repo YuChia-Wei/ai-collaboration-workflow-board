@@ -23,3 +23,11 @@ Cargo 將同一組 Domain、Application 分成模組，兩者都不參考 SQLite
 ## 第一批實測
 
 從 src 跑 `cargo test --workspace`，七項通過。planning-tests 的 pr_01_02_03 由空庫建立歷史，兩個執行緒競爭，重開時先查原操作，再逐一重送。隔離副本只將 recovered.revision 改成 4，查回時得到 3 而失敗，原檔重跑通過。鎖定、回條寫入錯誤、升級中斷、錯誤資料庫、Unicode 邊界各有額外檢查。這些結果不涵蓋磁碟斷電或作業系統安裝。
+
+## 桌面選型與實測
+
+選擇 eframe 0.33／egui（MIT 或 Apache-2.0），winit 建立平台視窗，glow 繪製文字、清單、按鈕與對話框。這些是自繪元件。Win32 和 AppKit 的原生控制項會直接沿用較多系統鍵盤、讀屏及文字服務，但要維護兩份表格、階層、拖曳及自動化。iced 也可共享 Rust 自繪 UI，這次選 egui 是因為能以同一表單函式同時測試 RawInput、原生多視窗和獨立狀態，且具備捲動、拖曳、AccessKit 及鍵盤焦點介面。啟動與記憶體需實測。若輸入法組字或可及性無法達標，重評平台繫結。Windows 使用微軟正黑體，macOS 嘗試 PingFang，Linux 使用 Noto CJK，缺字型需安裝。發佈前分別查核 MSVC runtime、簽章安裝包與 macOS .app 公證。
+
+工作區以 OS 檔案鎖限制單程序，使用者私有目錄內的 SQLite 同時保存業務狀態與待確認意圖，三次提交依序為意圖、業務與回條、確認後清理。每窗獨立持有選取與表單，單一背景執行緒依序執行，單次回覆通道隨視窗釋放。視窗關閉仍會完成已排入的工作，沒有收到結果時可查回。請關閉全部視窗再備份整個資料夾。
+
+Linux Debug 實際開窗，Ctrl+N、Ctrl+Enter 建立兩個 Clinic，次窗改為 Early，主窗以舊修訂送 Late，保留輸入及最新名稱，取消後重啟仍為 Early 修訂 2。另跑 window_check，兩個原生視窗讀到空工作區，單次 236 ms（程序內起算，非 Release 效能基準）。X11 工具只辨識視窗，讀屏和繁中輸入法未驗。未執行 Windows 或 macOS 實機。

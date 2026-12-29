@@ -8,3 +8,4 @@ publish = false
 product-planning.workspace = true
 planning-sqlite.workspace = true
 sqlite-support.workspace = true
+rusqlite.workspace = true

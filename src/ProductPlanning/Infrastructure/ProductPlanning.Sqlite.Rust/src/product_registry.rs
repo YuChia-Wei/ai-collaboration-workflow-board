@@ -79,6 +79,14 @@ impl Store for SqliteRegistry<'_> {
     fn receipt(&self, id: Uuid, op: Uuid) -> Result<Option<Receipt>> {
         previous(&self.0.connection().map_err(storage)?, id, op, None)
     }
+    fn matching_receipt(&self, change: &Change) -> Result<Option<Receipt>> {
+        previous(
+            &self.0.connection().map_err(storage)?,
+            change.product_id,
+            change.request.operation_id,
+            Some(change),
+        )
+    }
     fn transact(
         &self,
         change: &Change,

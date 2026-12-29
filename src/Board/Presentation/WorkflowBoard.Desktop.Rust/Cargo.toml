@@ -1,0 +1,30 @@
+[package]
+name = "board-desktop"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+board-composition.workspace = true
+eframe = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+directories = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe","dep:directories"]
+
+[[bin]]
+name = "board-desktop"
+path = "src/main.rs"
+required-features = ["gui"]
+
+[[example]]
+name = "window_check"
+required-features = ["gui"]
