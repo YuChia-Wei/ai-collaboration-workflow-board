@@ -71,6 +71,14 @@ impl Database {
             return Err(Error::Unsupported);
         }
         let path = std::path::absolute(path)?;
+        // SQLite's NOFOLLOW also checks parent components on Unix. Resolve OS
+        // aliases such as /tmp on macOS once; keep the final filename literal.
+        #[cfg(unix)]
+        let path = path
+            .parent()
+            .ok_or(Error::Unsupported)?
+            .canonicalize()?
+            .join(path.file_name().ok_or(Error::Unsupported)?);
         let new_file = match std::fs::symlink_metadata(&path) {
             Ok(info) if info.is_file() => info.len() == 0,
             Ok(_) => return Err(Error::Unsupported),
@@ -82,9 +90,6 @@ impl Database {
             space,
             version: migrations.len(),
         };
-        if !new_file {
-            db.check_file_owner()?;
-        }
         let mut connection = db.connect(new_file)?;
         // Check ownership before executing any DDL. Serialize concurrent first opens.
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -116,6 +121,7 @@ impl Database {
             uri.as_str(),
             OpenFlags::SQLITE_OPEN_READ_ONLY
                 | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         let (owner, version) = metadata(&db)?;
@@ -126,9 +132,18 @@ impl Database {
     }
 
     fn connect(&self, create: bool) -> Result<Connection, Error> {
-        let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
         if create {
             flags |= OpenFlags::SQLITE_OPEN_CREATE;
+        } else {
+            // A long-lived host opens a fresh connection per operation. Its path
+            // can refer to a different database since the last transaction.
+            if !self.path.symlink_metadata()?.is_file() {
+                return Err(Error::Unsupported);
+            }
+            self.check_file_owner()?;
         }
         let conn = Connection::open_with_flags(&self.path, flags)?;
         conn.busy_timeout(Duration::from_secs(3))?;
@@ -325,6 +340,32 @@ mod tests {
             .unwrap();
         assert_eq!(value, "舊資料");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn system_directory_aliases_are_allowed_but_a_replaced_database_link_is_not() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let alias = dir.path().join("alias");
+        symlink(dir.path(), &alias).unwrap();
+        let path = alias.join("workspace.sqlite");
+        let other = dir.path().join("other.sqlite");
+        let live = Database::open(&path, Space::Web, &[first]).unwrap();
+        let peer = Database::open(&other, Space::Web, &[first]).unwrap();
+        std::fs::rename(&path, dir.path().join("original.sqlite")).unwrap();
+        symlink(&other, &path).unwrap();
+        assert!(matches!(
+            live.write(|tx| {
+                tx.execute("DELETE FROM entries", [])?;
+                Ok(())
+            }),
+            Err(Error::Unsupported)
+        ));
+        let saved: String = peer
+            .read(|tx| Ok(tx.query_row("SELECT name FROM entries", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(saved, "舊資料");
     }
 
     #[test]

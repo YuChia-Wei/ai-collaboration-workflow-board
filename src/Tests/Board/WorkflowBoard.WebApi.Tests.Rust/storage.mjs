@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
+import history from "../../Conformance/ProductRegistry/rename-recovery.json" with { type: "json" };
 import { registryClient } from "../../Conformance/ProductRegistry/http.mjs";
 
 const { values } = parseArgs({ options: {
@@ -89,6 +90,85 @@ async function interrupted(database) {
   assert.notDeepEqual(await fingerprint(), before);
 }
 
+// The resolved path might be reused by a restore while a service is idle.
+// This file belongs to this test only. Ensure the first new connection refuses it.
+async function replaceWhileRunning(rust, managed) {
+  const database = join(folder, "replaced.sqlite");
+  await copyFile(rust, database);
+  const shutdown = new AbortController();
+  const api = launchApi({ apiExecutable: target, database, signal: shutdown.signal, env });
+  try {
+    const send = registryClient({ url: await api.address, headers: { "X-Board-Gateway-Key": key } });
+    assert.deepEqual(await send("/" + id), { status: 200, body: product });
+    await copyFile(managed, database);
+    await copyFile(managed + "-journal", database + "-journal");
+    const before = await fingerprint();
+    assert.equal((await send("/" + id)).status, 503);
+    assert.equal((await send("/" + id, body)).status, 503);
+    assert.deepEqual(await fingerprint(), before, "a running API must leave a foreign file and journal intact");
+  } finally {
+    shutdown.abort();
+    await api.exited;
+  }
+  await recovered(reference, database);
+}
+
+async function concurrentHosts() {
+  const database = join(folder, "shared-rust.sqlite");
+  const shutdown = new AbortController();
+  const hosts = [];
+  try {
+    const clients = [];
+    for (let index = 0; index < 2; index++) {
+      const api = launchApi({ apiExecutable: target, database, signal: shutdown.signal, env });
+      hosts.push(api);
+      clients.push(registryClient({ url: await api.address, headers: { "X-Board-Gateway-Key": key } }));
+    }
+    const path = "/" + history.target;
+    const [first, replay] = await Promise.all(clients.map(send => send(path, history.create)));
+    assert.deepEqual(first, replay);
+    assert.deepEqual(first.body.product, { id: history.target, ...history.expected.created });
+
+    // Another process holds the writer slot. No business refusal is persisted.
+    const lock = new DatabaseSync(database);
+    try {
+      lock.exec("BEGIN IMMEDIATE");
+      assert.deepEqual(await clients[0](path + "/name", history.race[0]),
+        { status: 503, body: { error: "storage_busy" } });
+      assert.deepEqual(await clients[1](path + "/operations/" + history.race[0].operationId),
+        { status: 404, body: { error: "operation_unknown" } });
+      assert.deepEqual((await clients[1](path)).body, first.body.product);
+      lock.exec("ROLLBACK");
+    } finally { lock.close(); }
+
+    let revision = history.expected.created.revision;
+    for (let n = 0; n < 32; n++) {
+      const pair = n === 0 ? history.race : history.race.map(command => ({
+        ...command, name: command.name + " " + n, operationId: randomUUID(), expectedRevision: revision,
+      }));
+      const results = await Promise.all(clients.map((send, i) => send(path + "/name", pair[i])));
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+      const winner = results.findIndex(r => r.status === 200);
+      revision++;
+      if (n === 0) assert.equal(revision, history.expected.race.revision);
+      const product = { id: history.target, name: pair[winner].name, revision };
+      for (const [i, original] of results.entries()) {
+        const send = clients[1 - i], operationId = pair[i].operationId;
+        assert.deepEqual(original.body, { productId: history.target, operationId, accepted: i === winner, revision,
+          product: i === winner ? product : null, error: i === winner ? null : history.expected.race.conflict });
+        assert.deepEqual(await send(path + "/operations/" + operationId), { status: 200, body: original.body });
+        assert.deepEqual(await send(path + "/name", pair[i]), original);
+        assert.deepEqual(await send(path + "/name", { ...pair[i], name: history.changedName }),
+          { status: 409, body: { error: history.expected.payloadConflict } });
+        assert.deepEqual(await send(path), { status: 200, body: product });
+      }
+    }
+  } finally {
+    shutdown.abort();
+    await Promise.all(hosts.map(api => api.exited));
+  }
+}
+
 async function recovered(api, file) {
   await fixture(api, file);
   const db = new DatabaseSync(file, { readOnly: true });
@@ -116,8 +196,12 @@ try {
   console.log("PASS Rust recovered its interrupted transaction and kept the original receipt");
   await interrupted(managed);
   await refuse(managed);
+  await replaceWhileRunning(rust, managed);
+  console.log("PASS a live Rust host preserved a replacement .NET database and its journal");
   await recovered(reference, managed);
   console.log("PASS only .NET recovered the interrupted .NET database");
+  await concurrentHosts();
+  console.log("PASS two Rust processes, one busy timeout, 32 races and cross-process receipt recovery");
 } finally {
   await rm(folder, { recursive: true, force: true, maxRetries: 3 });
 }
