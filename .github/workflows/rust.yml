@@ -1,0 +1,166 @@
+name: Rust Board
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', '!src/**/*.md', '.github/workflows/rust.yml']
+  pull_request:
+    paths: ['src/**', '!src/**/*.md', '.github/workflows/rust.yml']
+  workflow_dispatch:
+    inputs:
+      platform_windows:
+        description: Run live window checks on Windows and macOS (requires a graphical session with OpenGL)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: src
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  core:
+    name: Core, SQLite and standalone HTTP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify normal dependencies and tooling
+        run: |
+          rustc -vV
+          cargo fmt --all -- --check
+          node Tooling/Architecture/rust.mjs
+          node --test Tests/Performance/pairs.test.mjs Tooling/Architecture/footprint.test.mjs Tooling/Architecture/rust.test.mjs Tooling/Local/run.test.mjs Tooling/Desktop/rust-package.test.mjs Tooling/Desktop/zip.test.mjs
+      - name: Test without desktop GUI or .NET setup
+        run: |
+          cargo test --workspace --no-default-features --locked
+          cargo build -p board-api --release --locked
+          node Tests/Conformance/ProductRegistry/run.mjs --api "$PWD/target/release/board-api"
+      - name: Verify HTTP allocation instrumentation with the same workloads
+        run: |
+          cargo build --release --locked -p board-performance --example api-allocations --example directory-allocations
+          node Tests/Performance/compare-directory.mjs --core "$PWD/target/release/examples/directory-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-directory.json"
+          node Tests/Performance/compare-memory.mjs --retention --api "$PWD/target/release/examples/api-allocations" --scratch "$RUNNER_TEMP" > "$RUNNER_TEMP/rust-memory.json"
+
+  desktop:
+    name: Desktop on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install X11 and Wayland test and runtime dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool xfwm4 weston at-spi2-core dbus-daemon dbus-bin systemd fonts-noto-cjk libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libwayland-dev
+      - name: Compile all targets and test the workspace
+        run: |
+          rustc -vV
+          cargo check --workspace --locked
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --workspace --release --locked
+          cargo build -p board-desktop --examples --release --locked
+          cargo build -p desktop-tests --features native --example selection_window --release --locked
+      - name: Create an unsigned local test package
+        run: node Tooling/Desktop/rust-package.mjs --output target/packages
+      - name: Drive native Linux windows and unpacked desktop
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/window_check
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/registry_check
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/selection_window
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/usage_check
+          xvfb-run -a -s '-screen 0 1440x960x24 -nolisten tcp' target/release/examples/viewport_lifetime --workspace 32
+          node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs target/release/examples
+          node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/*.zip
+          node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop
+          node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs target/release/board-desktop --reactivate target/release/examples/viewport_lifetime
+      - name: Check macOS app layout and Mach-O architecture
+        if: runner.os == 'macOS'
+        run: |
+          unzip -q target/packages/*.zip -d target/unpacked
+          app='target/unpacked/Workflow Board Rust.app/Contents'
+          plutil -lint "$app/Info.plist"
+          lipo "$app/MacOS/board-desktop" -verify_arch "$(uname -m)"
+          test -x "$app/MacOS/board-desktop"
+          test -s "$app/Resources/THIRD-PARTY.txt"
+      - name: Check Windows executable and notices
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "WorkflowBoard-Rust-x86_64-pc-windows-msvc"
+          Expand-Archive -LiteralPath "target/packages/$name.zip" -DestinationPath "target/unpacked"
+          foreach ($file in 'board-desktop.exe', 'THIRD-PARTY.txt', 'LICENSE') {
+            if ((Get-Item -LiteralPath "target/unpacked/$name/$file").Length -eq 0) { throw "Empty $file" }
+          }
+      - name: Drive live platform windows when requested
+        if: runner.os != 'Linux' && github.event_name == 'workflow_dispatch' && inputs.platform_windows
+        timeout-minutes: 5
+        run: |
+          cargo run --release --locked -p board-desktop --example window_check
+          cargo run --release --locked -p board-desktop --example registry_check
+          cargo run --release --locked -p desktop-tests --features native --example selection_window
+          cargo run --release --locked -p board-desktop --example usage_check
+
+  integration:
+    name: Rust API with reference clients and Gateway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build existing clients and both executable adapters
+        run: |
+          npm ci
+          npm --prefix Frontend/Web ci
+          npm run build
+          cargo build --locked --release -p board-api
+          cargo build --locked --release -p desktop-tests --example desktop-transfer
+      - name: Compare contracts and run all interchangeable scripts
+        env:
+          BOARD_TEST_SCRATCH: ${{ runner.temp }}
+        run: |
+          api="$PWD/target/release/board-api"
+          reference="$PWD/Board/Presentation/WorkflowBoard.WebApi/bin/Debug/net10.0/WorkflowBoard.WebApi"
+          node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs --api "$api" --reference "$reference"
+          node Tests/Conformance/Delivery/run.mjs --api "$reference"
+          node Tests/Conformance/Delivery/run.mjs --api "$api"
+          node Tests/Conformance/Board/http-boundaries.mjs --api "$api" --reference "$reference"
+          node Tests/Conformance/LocalRecords/run.mjs --api "$api" --reference "$reference" --desktop "$PWD/target/release/examples/desktop-transfer"
+          node Tests/Acceptance/run.mjs --api "$api"
+          node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs --api "$api"
+          node Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs --api "$api"

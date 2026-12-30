@@ -1,31 +1,35 @@
 import assert from "node:assert/strict";
 
+export function latency(milliseconds) {
+  assert.ok(milliseconds.length && milliseconds.every(ms => Number.isFinite(ms) && ms >= 0), "Invalid sample duration");
+  const times = milliseconds.toSorted((a, b) => a - b);
+  const percentile = rank => times[Math.ceil(times.length * rank / 100) - 1];
+  return { p50Ms: percentile(50), p95Ms: percentile(95), p99Ms: percentile(99), maxMs: times.at(-1) };
+}
+
 export function summarize(samples, { budget, duration, maxBytes }) {
   assert.ok(Number.isFinite(budget) && budget > 0, "Invalid latency budget");
   assert.ok(Number.isFinite(duration) && duration > 0, "Invalid run duration");
   if (maxBytes !== undefined) assert.ok(Number.isSafeInteger(maxBytes) && maxBytes > 0, "Invalid response budget");
   assert.ok(samples.length, "No completed samples");
-  for (const { ms, requests, bytes } of samples) {
-    assert.ok(Number.isFinite(ms) && ms >= 0, "Invalid sample duration");
+  for (const { requests, bytes } of samples) {
     assert.ok(Number.isSafeInteger(requests) && requests > 0, "Invalid sample request count");
     assert.ok(Number.isSafeInteger(bytes) && bytes >= 0, "Invalid sample response size");
   }
 
-  const times = samples.map(sample => sample.ms).sort((a, b) => a - b);
-  const percentile = rank => times[Math.ceil(times.length * rank / 100) - 1];
-  const p95Ms = percentile(95);
+  const times = latency(samples.map(sample => sample.ms));
+  const requests = samples.reduce((total, sample) => total + sample.requests, 0);
   const maxResponseBytes = Math.max(...samples.map(sample => sample.bytes));
   return {
     samples: samples.length,
-    requests: samples.reduce((total, sample) => total + sample.requests, 0),
-    p50Ms: percentile(50),
-    p95Ms,
-    maxMs: times.at(-1),
+    requests,
+    ...times,
     maxResponseBytes,
     operationsPerSecond: 1000 * samples.length / duration,
+    requestsPerSecond: 1000 * requests / duration,
     budgetMs: budget,
     budgetBytes: maxBytes ?? null,
-    withinBudget: p95Ms <= budget && (maxBytes === undefined || maxResponseBytes <= maxBytes),
+    withinBudget: times.p95Ms <= budget && (maxBytes === undefined || maxResponseBytes <= maxBytes),
   };
 }
 

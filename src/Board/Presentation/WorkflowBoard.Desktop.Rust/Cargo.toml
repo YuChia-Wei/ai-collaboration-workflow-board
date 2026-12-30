@@ -1,0 +1,81 @@
+[package]
+name = "board-desktop"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+ab_glyph = { workspace = true, optional = true }
+rfd = { workspace = true, optional = true }
+base64.workspace = true
+board-wire.workspace = true
+board-composition.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+directories = { workspace = true, optional = true }
+chrono.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+eframe = { workspace = true, optional = true, features = ["accesskit"] }
+
+# Keep AccessKit trees, but own the Linux adapters for all windows. eframe
+# would independently publish only the primary window after all its peers.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, optional = true }
+egui-winit = { workspace = true, optional = true }
+accesskit_unix = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+windows = { workspace = true, optional = true }
+accesskit_windows = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
+objc2-foundation = { workspace = true, optional = true }
+accesskit_macos = { workspace = true, optional = true }
+
+[dev-dependencies]
+board-performance.workspace = true
+rusqlite.workspace = true
+raw-window-handle.workspace = true
+
+[features]
+default = ["gui"]
+gui = [
+    "dep:ab_glyph", "dep:directories", "dep:eframe", "dep:rfd",
+    "dep:accesskit_unix", "dep:egui-winit",
+    "dep:accesskit_windows", "dep:windows",
+    "dep:accesskit_macos", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation",
+]
+
+[[bin]]
+name = "board-desktop"
+path = "src/main.rs"
+required-features = ["gui"]
+
+[[example]]
+name = "window_check"
+required-features = ["gui"]
+
+[[example]]
+name = "registry_check"
+required-features = ["gui"]
+
+[[example]]
+name = "viewport_lifetime"
+required-features = ["gui"]
+
+[[example]]
+name = "viewport_allocations"
+required-features = ["gui"]
+
+[[example]]
+name = "usage_check"
+required-features = ["gui"]

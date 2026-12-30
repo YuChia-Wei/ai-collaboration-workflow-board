@@ -139,6 +139,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
 <a href="#sources"><span>07</span>來源觀察與不可變副本</a>
 <a href="#sprint-tasks"><span>08</span>外部 Sprint 快速開 Task</a>
+<a href="#rust-recovery"><span>01</span>Rust 雙窗復原</a>
 <a href="#verify"><span>↳</span>驗收入口</a></nav>
 <main>
 <p>產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。</p>
@@ -322,6 +323,23 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <div class="split"><div><b>成功或明確拒絕</b><span>清除標記，列出編號或失敗項。遇到拒絕停止後續開單。</span></div><div><b>結果不明</b><span>保留標記並停止。重讀已有同名 Task 就略過。人工核對未建立後才能解除，解除不會開單。</span></div></div></figure>
 <p>不影響本機待辦。不同機器或其他工具仍可能造成重複。<a href="../../src/Clients/WorkflowBoard.SprintCli/README.md">桌面及 CLI 指南</a></p>
 <a class="back" href="#index">↑ 回到情境目錄</a></section>
+<section id="rust-recovery" aria-labelledby="rust-title">
+<p class="meta"><span class="number">01</span>Rust 桌面 · ProductRegistry</p>
+<h2 id="rust-title">同一桌面工作區，兩個視窗如何核對改名？</h2>
+<p class="lead">甲、乙開啟同一產品的登錄修訂 1。兩窗用產品識別碼區分同名產品，各自保留草稿。持有工作區排他鎖的桌面程序直接使用本機 SQLite，無 HTTP 跳轉。</p>
+<figure aria-label="甲窗改名與兩個復原分支">
+<ol class="path" style="--n:5"><li><b>甲窗</b><span>改名為早診，預期 1</span></li><li><b>背景佇列</b><span>先提交原意圖</span></li><li><b>產品登錄</b><span>按產品與操作核對</span></li><li><b>桌面 SQLite</b><span>同時保存早診、修訂 2 和成功回條</span></li><li><b>背景佇列</b><span>回傳原決定給甲窗</span></li></ol>
+<p class="guard">甲窗是否收到結果？</p>
+<div class="split"><div><b>甲已核對，乙仍持修訂 1</b><span>甲顯示早診並清除待確認標記。乙送出晚診，先存意圖再核對修訂。保留拒絕回條，產品仍為早診修訂 2。乙保留晚診草稿，核對拒絕後清除標記。</span></div><div><b>甲未取得結果就關閉</b><span>重開後以原識別查回。比對範圍、請求與成功回條，核對後清除待確認標記。產品仍為早診修訂 2。</span></div></div>
+</figure>
+<dl>
+<div><dt>中斷位置</dt><dd>意圖儲存失敗就不開始業務寫入。重開時若查無回條，可原樣重試。若無法讀取資料，仍顯示待確認。</dd></div>
+<div><dt>新決定</dt><dd>乙無法改內容重用拒絕操作的識別。接受最新修訂再送出會建立新操作。</dd></div>
+<div><dt>受託操作</dt><dd>在<a href="../guides/desktop-participants.md">受託模式</a>下，關閉原視窗後須重新驗證身分。工作區只查回同一身分、工作與指派範圍內的意圖。授權到期或撤回後停止顯示內容，保留已送出的待確認請求，不能讓下一位接手者替上一位確認。</dd></div>
+<div><dt>視窗生命週期</dt><dd>切換時捨棄舊產品的讀取結果。關窗時已排入的寫入可繼續完成。</dd></div>
+</dl>
+<footer><div class="ref"><b>驗證</b><div><a href="rust-board.md">桌面分項證據</a><a href="../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs">雙視窗驗收</a><a href="board-architecture.html#rust">兩個 Rust 入口</a></div></div></footer>
+</section>
 <section id="verify">
 <h2>如何重跑</h2>
 <p>從 <code>src</code> 目錄依序執行 <code>npm run build</code> 與 <code>npm test</code>。前者建置前後端，後者包含 .NET、架構檢查與瀏覽器等驗收。每節連結指向規格或測試原始碼，輔助函式由對應的主腳本帶入。</p>

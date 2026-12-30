@@ -1,0 +1,17 @@
+[package]
+name = "sources-tests"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+
+
+[dev-dependencies]
+rusqlite.workspace = true
+base64.workspace = true
+board-wire.workspace = true
+board-composition.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+uuid.workspace = true

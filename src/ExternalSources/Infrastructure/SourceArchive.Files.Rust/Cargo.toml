@@ -1,0 +1,9 @@
+[package]
+name = "archive-files"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+external-sources.workspace = true
+board-wire.workspace = true

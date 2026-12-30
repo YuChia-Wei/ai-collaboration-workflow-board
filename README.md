@@ -39,6 +39,20 @@ npm start
 
 本機 AI Agent 可使用 MCP Streamable HTTP 連到 `http://127.0.0.1:5180/mcp`，先用 `board_project_list` 找產品。預設匿名可讀寫，請只在信任的單機環境使用。[工具清單、stdio、CLI 與 Agent 身分](src/BC-Contracts/Board/mcp.md)
 
+### Rust 對照版
+
+[Rust 桌面](src/README.md#rust-原生桌面)與 [Rust Web API](src/README.md#rust-web-api) 共用一套 Rust 業務核心。兩者可各自建置及啟動，使用分開的 SQLite 資料。請勿指向既有 .NET 資料檔。準備 rustup 和 C 編譯器後，在儲存庫根目錄執行以下命令。
+
+```sh
+cd src
+cargo build --locked --release -p board-api
+cargo run --locked --release -p board-desktop
+```
+
+桌面會直接開啟本機工作區。若只使用 API，可省略第二個 Cargo 命令，依[後端啟動說明](src/README.md#rust-web-api)設定金鑰與權限。也可用 Node 直接執行 `node Tests/Conformance/ProductRegistry/run.mjs --api ./target/release/board-api`，在 Windows 請加 `.exe`。網站整合仍使用既有 YARP 與 React。
+
+目前提供未簽章的本機測試封裝。已在 Linux 操作視窗，Windows 與 macOS 的實機驗收待完成。詳見[平台指令及實機清單](.dev/guides/rust-development.md#兩個平台的實機清單)與[功能驗證紀錄](.dev/design/rust-board.md)。
+
 ## 開發入口
 
 | 需要 | 文件或專案 |
@@ -48,7 +62,7 @@ npm start
 | 操作產品看板 | [操作導覽](Docs/board.md) · [Board HTTP 契約](src/BC-Contracts/Board/README.md) |
 | 驗收各領域 | [情境與可執行測試](.dev/specs/tests/internal-mvp.md) · [領域規格](.dev/specs/README.md) · [本機效能量測](src/README.md#本機效能量測) |
 | 開發與設定 | [前後端、資料與客戶端](src/README.md) · [Framework 選配](FRAMEWORK-INSTALLATION.md) |
-| 比較 .NET 與 Rust | [共同驗收](src/README.md#跨實作驗收) · [Web API 與原生桌面開發交接](.dev/guides/rust-development.md) · [桌面規格](.dev/specs/desktop/rust.spec.md)。兩個 Rust 入口仍待實作。 |
+| 比較 .NET 與 Rust | [共同驗收](src/README.md#跨實作驗收) · [Web API 與原生桌面開發交接](.dev/guides/rust-development.md) · [桌面規格](.dev/specs/desktop/rust.spec.md) · [Rust Workspace](src/Cargo.toml) |
 
 ## 授權
 

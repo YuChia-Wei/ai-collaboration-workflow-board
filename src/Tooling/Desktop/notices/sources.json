@@ -1,0 +1,217 @@
+[
+  {
+    "project": "AccessKit/accesskit",
+    "revisions": {
+      "0b6901a8c8e6fb1cb5a2dc7c19dc7bee1cc5ad09": [
+        "accesskit 0.21.1"
+      ],
+      "5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3": [
+        "accesskit_atspi_common 0.14.2",
+        "accesskit_consumer 0.31.0",
+        "accesskit_macos 0.22.2",
+        "accesskit_unix 0.17.2",
+        "accesskit_windows 0.29.2"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE-MIT",
+        "file": "accesskit-mit.txt",
+        "blob": "31aa79387f27e730e33d871925e152e35e428031"
+      },
+      {
+        "path": "LICENSE.chromium",
+        "file": "accesskit-chromium.txt",
+        "blob": "a32e00ce6be3620adca152e53734f7de8fda38cf"
+      }
+    ],
+    "copyright": [
+      "Copyright 2021 The AccessKit Authors. All rights reserved.",
+      "Copyright 2022 The AccessKit Authors. All rights reserved.",
+      "Copyright 2023 The AccessKit Authors. All rights reserved.",
+      "Copyright 2024 The AccessKit Authors. All rights reserved.",
+      "Copyright 2017 The Chromium Authors. All rights reserved.",
+      "Copyright 2018 The Chromium Authors. All rights reserved.",
+      "Copyright 2021 The Chromium Authors. All rights reserved.",
+      "Copyright 2018 The kurbo Authors.",
+      "Copyright 2024 Zeeshan Ali Khan."
+    ]
+  },
+  {
+    "project": "AccessKit/accesskit",
+    "revisions": {
+      "5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3": [
+        "accesskit_winit 0.29.2"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE-APACHE",
+        "file": "accesskit-apache.txt",
+        "blob": "1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d"
+      }
+    ],
+    "copyright": [
+      "Copyright 2022 The AccessKit Authors. All rights reserved.",
+      "Copyright 2025 The AccessKit Authors. All rights reserved."
+    ]
+  },
+  {
+    "project": "odilia-app/atspi",
+    "revisions": {
+      "ef2b4d1b41a9d53a9bb5b484661d712e0d1964e7": [
+        "atspi-proxies 0.9.0"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE-MIT.txt",
+        "file": "atspi-mit.txt",
+        "blob": "95c43833a0374ab73f091e940bc81c335896b093"
+      }
+    ]
+  },
+  {
+    "project": "DoumanAsh/clipboard-win",
+    "revisions": {
+      "f5c82a7986ab40b61fc11969cdc10a243e73c175": [
+        "clipboard-win 5.5.1"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE",
+        "file": "clipboard-win-bsl.txt",
+        "blob": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2"
+      }
+    ]
+  },
+  {
+    "project": "emilk/egui",
+    "revisions": {
+      "44cdd653e2317d300fb8a6c9c36b03f23991e803": [
+        "ecolor 0.33.3",
+        "eframe 0.33.3",
+        "egui 0.33.3",
+        "egui-winit 0.33.3",
+        "egui_glow 0.33.3",
+        "emath 0.33.3",
+        "epaint 0.33.3",
+        "epaint_default_fonts 0.33.3"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE-MIT",
+        "file": "egui-mit.txt",
+        "blob": "673ea5f0505d6fa65c6a2b6a753c93b8e19d11b9"
+      }
+    ]
+  },
+  {
+    "project": "rust-windowing/gl-rs",
+    "revisions": {
+      "ea503e8d5fb6d73c6030e6191ce738cd3bf3433e": [
+        "gl_generator 0.14.0"
+      ],
+      "f150967b1c44ae888e6676f93f639ebc82771bdc": [
+        "khronos_api 3.1.0"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE",
+        "file": "gl-rs-apache.txt",
+        "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+      }
+    ],
+    "copyright": [
+      "Copyright 2015 Brendan Zabarauskas and the gl-rs developers"
+    ]
+  },
+  {
+    "project": "aclysma/profiling",
+    "revisions": {
+      "8271551172eb6fa4cba47369aedd93790c623df9": [
+        "profiling 1.0.18"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE-MIT",
+        "file": "profiling-mit.txt",
+        "blob": "6a84e059ad8b43e03c2b06bc2af4dc1d8442808d"
+      }
+    ]
+  },
+  {
+    "project": "Nugine/simd",
+    "revisions": {
+      "d74c030d9dc4f3cae02146d1f497ff62726ef09a": [
+        "uuid-simd 0.8.0",
+        "vsimd 0.8.0"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE",
+        "file": "nugine-mit.txt",
+        "blob": "2c7eabb59093ea117d73b20effdd0414f87b2af2"
+      }
+    ]
+  },
+  {
+    "project": "madsmtm/objc2",
+    "revisions": {
+      "5237cbf081d04ef75a1f6a207b4018e7c1ae7438": [
+        "objc2 0.5.3"
+      ],
+      "4fc083f1c6d6784577e38b0ee8dbd344481e2fd2": [
+        "objc-sys 0.3.5",
+        "block2 0.5.1"
+      ],
+      "e282618be4c3a3b9542957e0c8540e9588472ce8": [
+        "objc2-app-kit 0.2.2",
+        "objc2-foundation 0.2.2"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE.txt",
+        "file": "objc2-mit.txt",
+        "blob": "e9ab3babc0d8602b83dccde8a462f8f3dc1e52ad"
+      }
+    ]
+  },
+  {
+    "project": "madsmtm/objc2",
+    "revisions": {
+      "8d214f5477365ffcbcbb7de058c86ed9a518efb7": [
+        "objc2-encode 4.1.0"
+      ],
+      "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df": [
+        "objc2 0.6.5"
+      ],
+      "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b": [
+        "objc2-app-kit 0.3.2",
+        "objc2-core-foundation 0.3.2",
+        "objc2-core-graphics 0.3.2",
+        "objc2-foundation 0.3.2"
+      ],
+      "b4167b582b2f75f9a1be75495c41b765344fd03c": [
+        "block2 0.6.2"
+      ],
+      "8852b424193ca41602281b3d7540d7c8ed51e49a": [
+        "dispatch2 0.3.1"
+      ]
+    },
+    "documents": [
+      {
+        "path": "LICENSE.md",
+        "file": "objc2-sdk.txt",
+        "blob": "540ae4c81adb5f64a9f61e222b688880da24300e"
+      }
+    ],
+    "review": true
+  }
+]

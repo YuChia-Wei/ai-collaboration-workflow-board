@@ -1,0 +1,24 @@
+[package]
+name = "desktop-tests"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+eframe = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+
+[dev-dependencies]
+board-composition.workspace = true
+board-desktop.workspace = true
+tempfile.workspace = true
+uuid.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+
+[features]
+native = ["board-desktop/gui", "dep:eframe", "dep:raw-window-handle"]
+
+[[example]]
+name = "selection_window"
+required-features = ["native"]

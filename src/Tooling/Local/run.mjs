@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { dirname, isAbsolute } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -50,7 +52,7 @@ function launch(folder, command, args, env, signal, attach) {
       throw new Error(`${folder} exited before listening (exit ${code}).`);
     }),
   ]).finally(() => clearTimeout(timeout));
-  return { address, exited, monitor: attach?.(child, lines) };
+  return { address, exited, pid: child.pid, monitor: attach?.(child, lines) };
 }
 
 function dotnetHost(folder, assembly, port, env, signal, { configuration, probe }) {
@@ -61,13 +63,14 @@ function dotnetHost(folder, assembly, port, env, signal, { configuration, probe 
 
 // Test callers may supply a standalone backend. Keep the same listener, credential
 // and storage inputs whether the test uses the API directly or through YARP.
-export function launchApi({ apiExecutable, database, env, signal, configuration = "Debug", probe }) {
+export function launchApi({ apiExecutable, database, env, signal, configuration = "Debug", probe, standaloneMonitor }) {
   const settings = database ? { ...env, Board__Database: database } : env;
   if (apiExecutable !== undefined) {
     if (!isAbsolute(apiExecutable) || !database || !isAbsolute(database) || probe)
       throw new Error("A standalone test API requires an absolute executable, isolated storage and no .NET probe.");
-    return launch(dirname(apiExecutable), apiExecutable, ["--urls", "http://127.0.0.1:0"], settings, signal);
+    return launch(dirname(apiExecutable), apiExecutable, ["--urls", "http://127.0.0.1:0"], settings, signal, standaloneMonitor);
   }
+  if (standaloneMonitor) throw new Error("A standalone monitor requires an explicit test API.");
   return dotnetHost("Board/Presentation/WorkflowBoard.WebApi", "WorkflowBoard.WebApi", 0,
     settings, signal, { configuration, probe });
 }
@@ -79,8 +82,10 @@ export async function startBoard({
   configuration = "Debug",
   probe,
   apiExecutable,
+  standaloneMonitor,
+  gatewayProbe = probe,
 } = {}) {
-  const host = { configuration, probe };
+  const host = { configuration, probe: gatewayProbe };
   const env = {
     Board__GatewayKey: randomBytes(32).toString("hex"),
     Logging__LogLevel__Default:
@@ -93,7 +98,7 @@ export async function startBoard({
     await Promise.allSettled(services.map((service) => service.exited));
   }
   try {
-    const board = launchApi({ apiExecutable, database, env, signal: shutdown.signal, configuration, probe });
+    const board = launchApi({ apiExecutable, database, env, signal: shutdown.signal, configuration, probe, standaloneMonitor });
     services.push(board);
     const backend = await board.address;
     const web = launch("Frontend/Web", process.execPath, ["serve.mjs"], { PORT: "0" }, shutdown.signal);
@@ -113,6 +118,7 @@ export async function startBoard({
       url,
       backend,
       frontend,
+      pids: { api: board.pid, gateway: gateway.pid },
       monitors: { api: board.monitor, gateway: gateway.monitor },
       stop,
       exited: Promise.race(services.map((service) => service.exited)),
@@ -123,6 +129,32 @@ export async function startBoard({
   }
 }
 
+// Keep the reference defaults when no backend is selected. An alternate service
+// must always receive its own explicitly chosen data file.
+export function localOptions(args, env) {
+  if (env.npm_config_api !== undefined || env.npm_config_database !== undefined)
+    throw new Error("Run node Tooling/Local/run.mjs directly with --api and --database.");
+  const { values } = parseArgs({ args, options: {
+    api: { type: "string", multiple: true },
+    database: { type: "string", multiple: true },
+    port: { type: "string", multiple: true },
+  } });
+  const options = {};
+  if (values.port) {
+    if (values.port.length !== 1 || !/^\d{1,5}$/.test(values.port[0]) || Number(values.port[0]) > 65535)
+      throw new Error("Supply a single port between 0 and 65535.");
+    options.port = Number(values.port[0]);
+  }
+  if (values.api || values.database) {
+    if (values.api?.length !== 1 || values.database?.length !== 1 ||
+        !values.api[0].trim() || !values.database[0].trim())
+      throw new Error("Supply one --api <executable> and one --database <separate file>.");
+    options.apiExecutable = resolve(values.api[0]);
+    options.database = resolve(values.database[0]);
+  }
+  return options;
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
@@ -130,7 +162,12 @@ if (
   const shutdown = new AbortController();
   process.once("SIGINT", () => shutdown.abort());
   process.once("SIGTERM", () => shutdown.abort());
-  const board = await startBoard({ shutdown });
+  const options = localOptions(process.argv.slice(2), process.env);
+  if (options.apiExecutable) {
+    await mkdir(dirname(options.database), { recursive: true, mode: 0o700 });
+    console.log("API target:", options.apiExecutable);
+  }
+  const board = await startBoard({ shutdown, ...options });
   try {
     console.log("Workflow Board:", board.url);
     await board.exited;

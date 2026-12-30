@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { startBoard } from "../../Tooling/Local/run.mjs";
-import { population, seed } from "./fixture.mjs";
-import { outcome, summarize, summarizeMemory } from "./measurements.mjs";
+import { seed } from "./fixture.mjs";
+import { client, measure, profile } from "./http.mjs";
+import { outcome } from "./measurements.mjs";
 import { allocationChecks, probe, readServices } from "./managed.mjs";
 import { workloads } from "./workloads.mjs";
 
@@ -13,54 +14,6 @@ const { values: { enforce, retention } } = parseArgs({ options: {
   enforce: { type: "boolean", default: false },
   retention: { type: "boolean", default: false },
 } });
-const profile = { id: "board-local-v2", ...population, warmups: 5, samples: 50, timeoutMs: 5000 };
-
-function client(url, counters) {
-  return async (path, method = "GET", input, { allowConflict = false } = {}) => {
-    const response = await fetch(url + path, {
-      method, redirect: "error", signal: AbortSignal.timeout(profile.timeoutMs),
-      headers: input && { "Content-Type": "application/json" },
-      body: input && JSON.stringify(input),
-    });
-    const bytes = await response.arrayBuffer();
-    if (counters) {
-      counters.requests++;
-      counters.bytes += bytes.byteLength;
-    }
-    assert.ok(response.status === 200 || (allowConflict && response.status === 409),
-      method + " " + path + " returned " + response.status);
-    const result = JSON.parse(Buffer.from(bytes).toString("utf8"));
-    if (allowConflict) assert.equal(result.accepted, response.status === 200);
-    return result;
-  };
-}
-
-async function measure(url, scenario, monitors) {
-  const { run, check, after, budget, maxBytes, allocationKiB, requests = 1 } = scenario;
-  const samples = [];
-  let start, before;
-  for (let index = 0; index < profile.warmups + profile.samples; index++) {
-    const sample = { requests: 0, bytes: 0 };
-    const send = client(url, sample);
-    const measured = index >= profile.warmups;
-    if (monitors && index === profile.warmups) before = await readServices(monitors, "H");
-    if (monitors && measured) await readServices(monitors, "B");
-    const sentAt = performance.now();
-    if (index === profile.warmups) start = sentAt;
-    const result = await run(send, index);
-    sample.ms = performance.now() - sentAt;
-    // In particular, the three reads that check a rename race must stay outside both windows.
-    const memory = monitors && measured ? await readServices(monitors, "E") : null;
-    assert.equal(sample.requests, requests, "Unexpected HTTP request count");
-    await check(result, index);
-    if (measured) samples.push(memory ?? sample);
-  }
-  const duration = performance.now() - start;
-  const heap = monitors && await readServices(monitors, "H");
-  await after?.();
-  if (monitors) return summarizeMemory({ samples, before, after: heap }, allocationKiB * 1024);
-  return summarize(samples, { budget, duration, maxBytes });
-}
 
 async function observeRetention(board, scenarios) {
   // Use a separate, fixed data set. Writes really do add receipts and workflows.
@@ -124,7 +77,7 @@ async function pass(folder, kind) {
     }
     for (const [name, scenario] of Object.entries(scenarios)) {
       stage = name;
-      results[name] = await measure(board.url, scenario, monitors);
+      results[name] = await measure(board.url, scenario, { monitors });
     }
     return { results, services };
   } catch (error) {

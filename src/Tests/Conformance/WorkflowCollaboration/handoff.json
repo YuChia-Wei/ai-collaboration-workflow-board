@@ -1,0 +1,27 @@
+{
+  "scenario": "workflow/task-handoff/v1",
+  "reporter": "agent-A",
+  "successor": "agent-B",
+  "first": "等待公告",
+  "next": {
+    "summary": "已找到公告",
+    "evidence": [
+      { "id": "E1", "summary": "確認公告內容", "outcome": "passed", "observed_at": null, "artifact_refs": [], "limitations": [] }
+    ]
+  },
+  "expected": {
+    "progress": {
+      "summary": "已找到公告",
+      "evidence_ids": ["E1"],
+      "actor": { "subject_id": "agent-A", "binding_id": "grant-agent-A", "kind": "agent" }
+    },
+    "generation": 2,
+    "completedBy": "agent-B",
+    "result": {
+      "summary": "分析完成",
+      "criterion_results": [
+        { "criterion_index": 0, "outcome": "satisfied", "explanation": "結果文件可讀", "evidence_ids": [] }
+      ]
+    }
+  }
+}

@@ -79,10 +79,36 @@
     <File Path="Tests/Conformance/api-target.mjs" />
     <File Path="Tests/Conformance/api-target.test.mjs" />
   </Folder>
+  <Folder Name="/Tests/Conformance/Board/">
+    <File Path="Tests/Conformance/Board/http-boundaries.mjs" />
+    <File Path="Tests/Conformance/Board/mcp-contract.mjs" />
+    <File Path="Tests/Conformance/Board/mcp-http.mjs" />
+    <File Path="Tests/Conformance/Board/mcp-transport.mjs" />
+    <File Path="Tests/Conformance/Board/operation-shapes.mjs" />
+    <File Path="Tests/Conformance/Board/query-parameters.mjs" />
+    <File Path="Tests/Conformance/Board/route-values.mjs" />
+    <File Path="Tests/Conformance/Board/sqlite.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/Delivery/">
+    <File Path="Tests/Conformance/Delivery/closure-reminders.json" />
+    <File Path="Tests/Conformance/Delivery/run.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/LocalRecords/">
+    <File Path="Tests/Conformance/LocalRecords/commands.mjs" />
+    <File Path="Tests/Conformance/LocalRecords/endpoints.mjs" />
+    <File Path="Tests/Conformance/LocalRecords/review.mjs" />
+    <File Path="Tests/Conformance/LocalRecords/run.mjs" />
+  </Folder>
   <Folder Name="/Tests/Conformance/ProductRegistry/">
     <File Path="Tests/Conformance/ProductRegistry/http.mjs" />
     <File Path="Tests/Conformance/ProductRegistry/rename-recovery.json" />
     <File Path="Tests/Conformance/ProductRegistry/run.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/WorkflowCollaboration/">
+    <File Path="Tests/Conformance/WorkflowCollaboration/handoff.json" />
+  </Folder>
+  <Folder Name="/Tests/Conformance/WorkRecords/">
+    <File Path="Tests/Conformance/WorkRecords/gateway.mjs" />
   </Folder>
   <Folder Name="/Tests/Delivery/">
     <Project Path="Tests/Delivery/Delivery.Tests/Delivery.Tests.csproj" />
@@ -101,13 +127,40 @@
   <Folder Name="/Tests/Board/">
     <Project Path="Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desktop.Tests.csproj" />
   </Folder>
+  <Folder Name="/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/">
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/accessibility-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/handoff-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-upgrade.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/participants-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/quota-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/screen-reader-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/wayland-linux.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.Desktop.Tests.Rust/x11-linux.mjs" />
+  </Folder>
+  <Folder Name="/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/">
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/mcp-http.mjs" />
+    <File Path="Tests/Board/WorkflowBoard.WebApi.Tests.Rust/storage.mjs" />
+  </Folder>
   <Folder Name="/Tests/Performance/">
     <Project Path="Tests/Performance/Board.Desktop.Performance/Board.Desktop.Performance.csproj" />
     <Project Path="Tests/Performance/Board.Performance/Board.Performance.csproj" />
+    <File Path="Tests/Performance/allocation-report.mjs" />
+    <File Path="Tests/Performance/browser.mjs" />
+    <File Path="Tests/Performance/compare-desktop.mjs" />
+    <File Path="Tests/Performance/compare-directory.mjs" />
+    <File Path="Tests/Performance/compare-memory.mjs" />
+    <File Path="Tests/Performance/compare.mjs" />
     <File Path="Tests/Performance/fixture.mjs" />
+    <File Path="Tests/Performance/http.mjs" />
     <File Path="Tests/Performance/managed.mjs" />
     <File Path="Tests/Performance/measurements.mjs" />
     <File Path="Tests/Performance/measurements.test.mjs" />
+    <File Path="Tests/Performance/pairs.mjs" />
+    <File Path="Tests/Performance/pairs.test.mjs" />
+    <File Path="Tests/Performance/process.mjs" />
     <File Path="Tests/Performance/run.mjs" />
     <File Path="Tests/Performance/workloads.mjs" />
   </Folder>

@@ -1,0 +1,22 @@
+[package]
+name = "board-api"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+board-wire.workspace = true
+board-composition.workspace = true
+axum.workspace = true
+tokio.workspace = true
+subtle.workspace = true
+serde.workspace = true
+percent-encoding.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+uuid.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+tempfile.workspace = true

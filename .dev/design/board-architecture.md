@@ -1,8 +1,40 @@
 # Workflow Board MVP 架構
 
-本圖描述 Web 與工具入口。[.NET 桌面版的程序邊界與 SQLite](desktop-baseline.md)另有[離線圖](desktop-baseline.html#N01)。桌面視窗直接在程序內執行應用服務。
+本圖描述 Web 與工具入口，以及 [Rust 兩個入口](#rust)。[.NET 桌面版的程序邊界與 SQLite](desktop-baseline.md)另有[離線圖](desktop-baseline.html#N01)。桌面視窗直接在程序內執行應用服務。
 
-Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [互動流程](board-journeys.md) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，預設的 .NET API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [互動流程](board-journeys.md) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+
+<a id="rust"></a>
+
+## 兩個 Rust 入口共用哪一層
+
+[Cargo Workspace](../../src/Cargo.toml) 內有 17 個產品 crate，另有 6 個測試 crate 與 1 個桌面量測程式。下圖實線表示直接編譯參考，省略通用型別與第三方套件。虛線表示執行時的資料路徑。
+
+```mermaid
+flowchart LR
+  G["現有 YARP"] -. "HTTP ＋服務間金鑰" .-> A["board-api · Axum"]
+  H["直接 HTTP 客戶端"] -. "同一授權" .-> A
+  U["原生視窗"] -. "程序內事件" .-> D["board-desktop · egui"]
+  I["受管工作站設定"] -. "選用 · 限定工作與角色" .-> D
+  A --> C["board-composition"]
+  D --> C
+  C --> F["archive-files"]
+  F -. "唯讀" .-> P["固定目錄"]
+  F -->|"僅 ExternalSources"| K["五個 DomainCore<br/>Application 與 Domain"]
+  C --> K
+  C --> S["各組 SQLite adapter"]
+  S -->|"僅同組"| K
+  S --> B["sqlite-support"]
+  C --> B
+  B -. "API 程序" .-> W[("Rust Web 檔")]
+  B -. "桌面程序" .-> T[("Rust Desktop 檔")]
+```
+
+兩個程序分別組裝相同的業務程式碼，各自開啟自己的 SQLite 檔案。桌面以背景工作佇列直接呼叫應用服務，另存待確認操作，無須 Gateway 或 API。兩個 Rust 資料空間和兩個 .NET 資料空間都互相獨立。匯出與還原僅涉及[可攜紀錄](rust-board.md#dt-09-單一-namespace-交換)，不交換資料庫。
+
+受管理的工作站可另以[受託模式](../guides/desktop-participants.md)啟動。作業系統設定把憑證綁定到一份工作及角色，桌面核對指派，協作與紀錄核心再檢查個別命令。兩個啟動模式輪流取得同一工作區的排他鎖。
+
+`board-operations` 保存共用操作與錯誤型別，`board-wire` 負責契約編碼。兩者皆不包含資料庫與 UI。五個核心不參考彼此或外圍專案。跨組寫入由組裝層呼叫各自的儲存實作，沿用呼叫者交易。[Cargo 檢查](../../src/Tooling/Architecture/rust.mjs)另核對無 GUI 的編譯路徑。見[桌面復原時序](board-journeys.md#rust-recovery)與[技術取捨](rust-board.md)。
 
 ## 先決定業務責任，再配置程序集
 
@@ -28,7 +60,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 ## 專案與依賴方向
 
-方案與磁碟依同一業務範圍分組。34 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、10 個主機與支援專案、7 個 xUnit 測試專案及 2 個效能量測工具。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
+方案與磁碟依同一業務範圍分組。34 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、10 個主機與支援專案、7 個 xUnit 測試專案及 2 個效能量測工具。桌面主機、桌面測試與桌面量測另見[桌面基準](desktop-baseline.md)。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
 
 ```mermaid
 flowchart LR

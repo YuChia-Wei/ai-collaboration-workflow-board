@@ -4,7 +4,11 @@
 
 ## 目前優先驗證的方向
 
-**兩組獨立對照。** .NET 桌面基礎版建立後，下一步以 Rust 開發原生桌面（核心與 UI）及 Web API。用[同一批業務案例](../../specs/tests/product-registry-conformance.test-spec.md)核對兩個版本，再依[開發交接](../../guides/rust-development.md)比較。初次比較保留 .NET 核心，避免先把兩端都換成 Rust 規則而無法區分實作差異。
+**兩組獨立對照。** 已在 .NET 桌面基礎版旁建立 Rust 原生桌面（核心與 UI）及 Web API。用[同一批業務案例](../../specs/tests/product-registry-conformance.test-spec.md)核對兩個版本，再依[開發交接](../../guides/rust-development.md)比較。初次比較保留 .NET 核心，避免先把兩端都換成 Rust 規則而無法區分實作差異。
+
+本輪採用同一組 Rust 領域與應用模組，透過組裝層搭配兩個入口。桌面用 eframe／winit 建立視窗，egui 自繪階層、表單與看板，rfd 提供平台檔案選擇。兩平台共用操作程式碼。Web API 用 Axum／Tokio。兩者各有獨立 SQLite 空間。這一輪不走 FFI、跨程序桌面服務或遠端同步。選型理由、重審條件及平台缺口見[實作紀錄](../rust-board.md#桌面選型與實測)。保留 .NET 的原始碼、測試與啟動方式。
+
+本機擁有者的權限不能從畫面切換為另一位審閱者。若要輪流交接，採用[另一個受託啟動模式](../../guides/desktop-participants.md)，管理者在工作區外預先核發限定範圍，重開需重新驗證。兩個模式共用同一把工作區排他鎖及同一組業務規則，不能同時寫入。
 
 ## 先前評估與保留選項
 
@@ -22,7 +26,7 @@
 | 前期比較了哪些技術和效能資料 | [桌面四案與 Rust Web API](desktop-options.md) | [A01–A04](desktop-atlas.html#A01) · [C01–C03](desktop-atlas.html#C01) |
 | 如何在單一程序沿用 .NET 核心 | [跨語言呼叫、交易與外部工具](desktop-interop.md) | [B01–B12](desktop-atlas.html#B01) |
 
-下文保留原始評估與交付順序。現行範圍以[桌面開發規格](../../specs/desktop/rust.spec.md)為準。Swift 與 .NET 呼叫 Rust 的選項留供後續比較。尚未指定 UI 框架、遠端同步、資料庫或 Gateway 替換方案。
+下文記載選型前的評估與當時的交付順序，文中的「尚無」及「待驗」描述該次討論。現行範圍以[桌面開發規格](../../specs/desktop/rust.spec.md)為準。Swift 與 .NET 呼叫 Rust 的選項留供後續比較。尚未指定 UI 框架、遠端同步、資料庫或 Gateway 替換方案。
 
 **建議先把 .NET 本機版作為共同驗收基準。若啟動 Rust 開發，先驗證原生雙視窗、版本衝突和中斷復原，再決定是否擴大功能。** 初步判斷有可行的技術路徑。尚無 Board 的 Rust 產品程式、桌面安裝包或跨平台實測。已有獨立的 .NET 與 Rust 呼叫成本量測。這份提案不變更現行 [.NET 架構](../board-architecture.md)。
 
