@@ -24,7 +24,7 @@ dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desk
 
 Windows 可直接執行 `WorkflowBoard.Sprints.exe`。開發時可執行 `dotnet run --project Board/Presentation/WorkflowBoard.Desktop -- --sprints`。兩者均略過本機產品工作區與 SQLite。需要隔離時，可在末尾加 `--profile <本機資料夾>`，CLI 也使用相同參數。
 
-不必建立產品。點選左側的「外部 Sprint 看板」，可直接查單、篩選 Azure DevOps 迭代內的 Area、指派人和類型、跨迭代查閱 Epic 與 Feature，或在 Story／Bug 下預覽和建立子 Task，或唯讀查詢 GitHub Issues 與 Project。兩個來源分別預設使用模擬資料。Windows 封裝提供獨立的 `wb-sprint.exe`，使用方式及公司環境驗證順序見[隨包指南](Clients/WorkflowBoard.SprintCli/README.md)。開發時也能從 `src` 執行 `dotnet run --project Clients/WorkflowBoard.SprintCli -- preview 101`。此入口不經 Web API 或 MCP。
+不必建立產品。完整桌面版左側有「AI 工作區」和「外部 Sprint」，兩邊各自保留位置。點選「外部 Sprint」，可直接查單、篩選 Azure DevOps 迭代內的 Area、指派人和類型、跨迭代查閱 Epic 與 Feature、查看說明與討論、移動卡片或在 Story／Bug 下預覽和建立子 Task。另可唯讀查詢 GitHub Issues 與 Project。兩個來源分別預設使用模擬資料。Windows 封裝提供獨立的 `wb-sprint.exe`，使用方式及公司環境驗證順序見[隨包指南](Clients/WorkflowBoard.SprintCli/README.md)。開發時也能從 `src` 執行 `dotnet run --project Clients/WorkflowBoard.SprintCli -- preview 101`。此入口不經 Web API 或 MCP。
 
 [桌面設計與驗證範圍](../.dev/design/desktop-baseline.md) · [封裝](../.dev/design/desktop-publishing.md) · [量測](../.dev/design/desktop-performance.md)
 
@@ -196,7 +196,7 @@ cargo build --release --locked -p board-desktop -p wb-sprint
 .\target\release\wb-sprint.exe preview 102
 ~~~
 
-啟動完整產品工作區請省略 `--sprints`。
+啟動完整產品工作區請省略 `--sprints`。從左側切換「AI 工作區」與「外部 Sprint」，兩個面板會各自保留位置。使用 `--data-dir <本機資料夾>` 啟動隔離工作區時，外部設定放在該資料夾下的 `sprints`。
 
 ```sh
 cargo run --locked --release -p board-desktop

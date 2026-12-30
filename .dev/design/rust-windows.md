@@ -1,10 +1,12 @@
 # Rust 看板的 Windows x64 驗收
 
-2026-12-30 在 Windows 11 Pro 上從原始碼建置並操作解壓版。[Cloud 交付](../guides/rust-development.md#cloud-交付範圍)的 Git 端點是 `feat/rust-board` 的 `e553780c`。合併點 `e26359a` 保留 .NET 參考版與 Rust 兩個入口。以下 Windows 結果只涵蓋本機測試。Linux、Wine 和交叉編譯的結果另見[原始紀錄](rust-board.md)。
+2026-12-30 在 Windows 11 Pro 上從原始碼建置並操作解壓版。[Cloud 交付](../guides/rust-development.md#cloud-交付範圍)的 Git 端點是 `feat/rust-board` 的 `e553780c`。歷史合併點 `e26359a`（本機整理前）保留 .NET 參考版與 Rust 兩個入口。以下 Windows 結果只涵蓋本機測試。Linux、Wine 和交叉編譯的結果另見[原始紀錄](rust-board.md)。
+
+以下的套件大小、校驗值與效能數字對應當時的測試包。新版桌面操作和公司環境待驗證項目見[工作區檢查清單](../guides/sprint-workspace.md)。
 
 ## 先試外部 Sprint
 
-在解壓目錄執行 `.\board-desktop.exe --sprints`。選「依 Task 狀態」，找到「本期無 Task」的 #102 Bug，預覽兩筆 BE 工作，再按確認。由 `.\wb-sprint.exe show 102` 讀回實際編號與欄位。按相同範本再預覽時，兩筆都應略過。預設範本同時支援 User Story 和 Bug。詳見[使用指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)。
+在解壓目錄執行 `.\board-desktop.exe --sprints`。選「狀態看板」，找到「本期無 Task」的 #102 Bug，預覽兩筆 BE 工作，再按確認。由 `.\wb-sprint.exe show 102` 讀回實際編號與欄位。按相同範本再預覽時，兩筆都應略過。預設範本同時支援 User Story 和 Bug。詳見[使用指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)。
 
 - `board-desktop.exe` 可獨立開啟外部 Sprint，也可進入既有 Rust 工作區。`wb-sprint.exe` 給 AI 或命令列操作，讀同版設定與範本。兩者不需 .NET、Node、MCP 或 Web API 服務。
 - Windows 的連線使用 WinHTTP 與 HTTPS。預設為合成資料，第一次公司測試宜先選唯讀。集合中的虛擬路徑照填，REST `api-version` 預設 `7.0`。PAT 預設留在同一個執行中工作區，回工作區再開看板會沿用，清除或結束程式時失效。跨程序的實際連線須由使用者選擇 Windows 認證管理員。更換主機、專案、版本或權限會重新要求輸入。詳見 [Microsoft 的 API 版本表](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning)及[工作項目建立契約](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create)。

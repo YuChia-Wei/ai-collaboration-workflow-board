@@ -15,7 +15,7 @@
 5. [交付追蹤與環境版本](#delivery)
 6. [工作紀錄雙主機切換](#cutover)
 7. [來源觀察與不可變副本](#sources)
-8. [外部 Sprint 快速開 Task](#sprint-tasks)
+8. [外部 Sprint 查單、移動與開 Task](#sprint-tasks)
 
 <a id="registry"></a>
 
@@ -338,11 +338,15 @@ flowchart TD
 
 <a id="sprint-tasks"></a>
 
-## 08　用同一份範本補齊 Story 或 Bug 的 Task
+## 08　查閱外部 Sprint、移動卡片與快速開 Task
 
-預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。兩版桌面都能從父項或本期 Task 狀態欄開啟同一張單。「本期無 Task」只涵蓋所選迭代。開始預覽後，兩個語言版本都必須核對其他迭代及已關閉的直接子項。工作區內的原生 Sprint 不受影響。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。
+預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。兩版桌面都能從「依父項」或「狀態看板」開啟同一張單。「本期無 Task」只涵蓋所選迭代。開始預覽後，兩個語言版本都必須核對其他迭代及已關閉的直接子項。工作區內的原生 Sprint 不受影響。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。
 
-看板將「找單」、「查看關係」與「開單」分開。寬視窗的導覽列在左側，窄視窗移到上方。Ctrl+F 搜尋目前清單，Ctrl+G 查單，F5 重新讀取。篩選條件在父項與狀態兩種檢視之間保留。子 Task 每三筆分組，點編號看詳情，開單按鈕指向父項。看不到符合項目時，可直接清除篩選。
+完整桌面版從左側切換「AI 工作區」及「外部 Sprint」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。AI 工作流可依清單或狀態查閱。篩選隱藏目前工作時也會隱藏它的提交操作。本機工作流仍由自己的命令推進，不會透過拖曳寫入外部系統。
+
+按 Ctrl+F 搜尋清單，Ctrl+G 查單，F5 重新讀取。Area、指派人與類型使用下拉選單。點標題或編號讀取說明、重現步驟、驗收條件及分頁討論，再前往父項或直接子項。滑鼠上一頁、Alt+← 和瀏覽器返回鍵可循原路返回。快速開單預覽可以回編輯，未送出的修改經確認後才捨棄。
+
+拖曳標題或「移動」可變更狀態、調整同層順序、變更父項或選擇另一個 Sprint。也可以點「移動」選擇操作與目標。唯讀連線不能移動，實際寫入需逐次確認。排序沒有修訂鎖，無法確認排序欄位時不送出。結果不明時先到來源核對，勿直接重送。
 
 「編輯範本」的表單與進階 JSON 共用一份草稿，儲存後才更新同版 CLI 使用的檔案。一次性的欄位調整留在開單畫面。使用者可從預覽返回編輯，修改後必須重新預覽。只有明確確認才送出，完成後逐列呈現結果。
 
@@ -365,6 +369,30 @@ sequenceDiagram
         U->>A: 查指定迭代或跨迭代的 Epic 和 Feature
         A-->>U: 批次回傳有權讀取的項目
         U->>U: 依 Area、指派人和類型篩選，可用單號查詳情
+    end
+    opt 桌面開啟工作項目
+        U->>A: 讀工作項目與關聯，在本機轉成純文字
+        U->>A: 另讀該單討論，每頁最多 20 則
+        alt 讀取成功
+            A-->>U: 留言與下一頁識別
+        else 不支援或讀取失敗
+            U->>U: 保留說明與關聯，可只重試討論
+        end
+    end
+    opt 桌面移動單張卡片
+        U->>U: 拖曳或選單選擇，唯讀或取消即停止
+        U->>L: 確認實際目標後取得本版寫入鎖
+        U->>A: 重查工作項目與目標
+        alt 改狀態、父項或迭代
+            U->>A: validateOnly 驗證，通過後帶相同修訂測試更新
+        else 調整同層順序
+            U->>A: 重查迭代完整順序，確認前後項才送出排序
+        end
+        alt 寫入成功
+            U->>A: 重新讀取看板
+        else 過期、拒絕或結果不明
+            U->>U: 停止，不自動重送，提示核對來源
+        end
     end
     U->>Q: 預覽 Story 或 Bug 與範本欄位
     Q->>A: 查父項、直接子項與修訂
@@ -390,7 +418,7 @@ sequenceDiagram
     end
 ```
 
-任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見 [Rust 指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)、[.NET 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)、[跨語言 CLI 案例](../../src/Tests/ExternalSources/sprint-azure.mjs)與 [Rust 失敗案例](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/support/connector.rs)。
+[桌面操作與待驗證清單](../guides/sprint-workspace.md)另列公司環境的核對步驟。建立 Task 時，任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見 [Rust 指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)、[.NET 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)、[跨語言 CLI 案例](../../src/Tests/ExternalSources/sprint-azure.mjs)與 [Rust 失敗案例](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/support/connector.rs)。
 
 <a id="rust-recovery"></a>
 

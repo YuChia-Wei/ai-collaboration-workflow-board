@@ -8,6 +8,7 @@
 
 [本機系統規格](specs/system.spec.md) · [系統說明書](../Docs/system.md) · [七個使用情境](../Docs/scenarios.md) · [服務整合測試](specs/tests/service-integration.test-spec.md)
 
+- [桌面工作區、Azure 移動操作與待驗證項目](guides/sprint-workspace.md)
 - [.NET 跨平台桌面基礎版](design/desktop-baseline.md) · [自含式封裝](design/desktop-publishing.md) · [桌面效能基準](design/desktop-performance.md)
 - [Rust 交付狀態與實機接手](guides/rust-development.md#交付狀態與實機接手) · [Rust 建置及啟動](../src/README.md#rust-對照版) · [Rust Web API 與原生桌面開發交接](guides/rust-development.md) · [受託執行與獨立審閱](guides/desktop-participants.md) · [設計與平台紀錄](design/rust-board.md) · [Windows x64 與 Azure Sprint 驗收](design/rust-windows.md) · [兩套 Release 實測](design/rust-performance.md) · [跨實作共同驗收](specs/tests/product-registry-conformance.test-spec.md)
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
