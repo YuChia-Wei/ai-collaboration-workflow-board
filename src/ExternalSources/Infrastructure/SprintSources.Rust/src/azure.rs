@@ -11,6 +11,7 @@ use std::{
 use url::Url;
 use uuid::Uuid;
 
+mod moves;
 mod query;
 
 const INVALID: &str = "來源資料不完整，無法安全判定工作項目或欄位。";
@@ -112,9 +113,38 @@ impl Endpoint {
     }
 }
 
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(super) enum Request {
+    Get,
+    Post,
+    Create,
+    Update,
+    Reorder,
+}
+
+impl Request {
+    #[cfg(any(test, windows))]
+    pub(super) fn method(self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post | Self::Create => "POST",
+            Self::Update | Self::Reorder => "PATCH",
+        }
+    }
+    #[cfg(any(test, windows))]
+    pub(super) fn patch_body(self) -> bool {
+        matches!(self, Self::Create | Self::Update)
+    }
+}
+
 pub(super) trait Transport {
     // Relative paths only. No server-supplied link or redirect may change the destination.
-    fn exchange(&mut self, path: &str, body: Option<&[u8]>, patch: bool) -> Result<(u16, Vec<u8>)>;
+    fn exchange(
+        &mut self,
+        path: &str,
+        body: Option<&[u8]>,
+        request: Request,
+    ) -> Result<(u16, Vec<u8>)>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,7 +258,7 @@ fn draft_get(
     path: &str,
     status: &mut Option<u16>,
 ) -> Result<Value> {
-    let (code, data) = transport.exchange(path, None, false)?;
+    let (code, data) = transport.exchange(path, None, Request::Get)?;
     *status = Some(code);
     if !(200..300).contains(&code) {
         return Err(http_error(code));
@@ -277,6 +307,10 @@ enum Operation {
     Query,
     Parent,
     Comments,
+    States,
+    ValidateMove,
+    Move,
+    Order,
     Batch,
     Validate,
     Create,
@@ -290,6 +324,10 @@ impl Operation {
             Self::Query => "AzureQuery",
             Self::Parent => "AzureParent",
             Self::Comments => "AzureComments",
+            Self::States => "AzureStates",
+            Self::ValidateMove => "AzureValidateMove",
+            Self::Move => "AzureMove",
+            Self::Order => "AzureOrder",
             Self::Batch => "AzureBatch",
             Self::Validate => "AzureValidate",
             Self::Create => "AzureCreate",
@@ -343,12 +381,22 @@ fn guid(row: &Value) -> Result<String> {
 
 impl<T: Transport> Azure<T> {
     fn send(&mut self, op: Operation, suffix: &str, body: Option<Value>) -> Result<Value> {
-        let writes = matches!(op, Operation::Validate | Operation::Create);
+        let request = match op {
+            Operation::Validate | Operation::Create => Request::Create,
+            Operation::ValidateMove | Operation::Move => Request::Update,
+            Operation::Order => Request::Reorder,
+            _ if body.is_some() => Request::Post,
+            _ => Request::Get,
+        };
+        let writes = !matches!(request, Request::Get | Request::Post);
         if writes && !self.connection.settings.writable() {
             return Err("此連線為唯讀。".into());
         }
         self.connection.unchanged()?;
-        let base = if matches!(op, Operation::Iterations | Operation::Sprint) {
+        let base = if matches!(
+            op,
+            Operation::Iterations | Operation::Sprint | Operation::Order
+        ) {
             &self.endpoint.team
         } else {
             &self.endpoint.project
@@ -365,7 +413,7 @@ impl<T: Transport> Azure<T> {
         let start = Instant::now();
         let mut status = None;
         let result = (|| {
-            let (code, reply) = self.transport.exchange(&path, bytes.as_deref(), writes)?;
+            let (code, reply) = self.transport.exchange(&path, bytes.as_deref(), request)?;
             status = Some(code);
             if !(200..300).contains(&code) {
                 return Err(http_error(code));
@@ -377,8 +425,8 @@ impl<T: Transport> Azure<T> {
                 .map_err(|_| Fault::from("回覆不是有效 JSON，請檢查集合網址、PAT 與登入設定。"))
         })()
         .map_err(|mut error| {
-            error.uncertain =
-                matches!(op, Operation::Create) && !matches!(status, Some(400..=407 | 409..=499));
+            error.uncertain = matches!(op, Operation::Create | Operation::Move | Operation::Order)
+                && !matches!(status, Some(400..=407 | 409..=499));
             error
         });
         self.connection
@@ -569,7 +617,7 @@ impl<T: Transport> Source for Azure<T> {
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>> {
         let id = Uuid::parse_str(&iteration.id).map_err(|_| INVALID)?;
         if self.endpoint.project_query {
-            return self.project_sprint(id, &iteration.path);
+            return self.project_sprint(id, &iteration.path, false);
         }
         let data = self.send(
             Operation::Sprint,
@@ -602,7 +650,7 @@ impl<T: Transport> Source for Azure<T> {
     }
 
     fn portfolio(&mut self) -> Result<Vec<Item>> {
-        self.query_items("[System.WorkItemType] IN ('Epic', 'Feature')", None)
+        self.query_items("[System.WorkItemType] IN ('Epic', 'Feature')", None, false)
     }
 
     fn card(&mut self, id: u32) -> Result<Card> {
@@ -691,6 +739,14 @@ impl<T: Transport> Source for Azure<T> {
             comments,
             next: next.map(str::to_owned),
         })
+    }
+
+    fn states(&mut self, kind: &str) -> Result<Vec<String>> {
+        self.work_item_states(kind)
+    }
+
+    fn move_card(&mut self, before: &Item, change: &crate::Move) -> Result<()> {
+        self.update_item(before, change)
     }
 
     fn validate(&mut self, parent: u32, task: &Fields) -> Result<()> {

@@ -12,6 +12,7 @@ struct Script(Rc<RefCell<Exchange>>);
 struct Exchange {
     replies: VecDeque<Result<(u16, Value)>>,
     calls: Vec<(String, Option<Value>, bool)>,
+    methods: Vec<&'static str>,
 }
 impl Script {
     fn push(&self, code: u16, value: Value) {
@@ -25,12 +26,18 @@ impl Script {
     }
 }
 impl Transport for Script {
-    fn exchange(&mut self, path: &str, body: Option<&[u8]>, patch: bool) -> Result<(u16, Vec<u8>)> {
+    fn exchange(
+        &mut self,
+        path: &str,
+        body: Option<&[u8]>,
+        request: azure::Request,
+    ) -> Result<(u16, Vec<u8>)> {
         let mut data = self.0.borrow_mut();
+        data.methods.push(request.method());
         data.calls.push((
             path.into(),
             body.map(|bytes| serde_json::from_slice(bytes).unwrap()),
-            patch,
+            request.patch_body(),
         ));
         let (code, reply) = data.replies.pop_front().expect("unexpected request")?;
         Ok((code, serde_json::to_vec(&reply)?))
@@ -197,6 +204,241 @@ fn card_text_and_discussion_are_scoped_plain_text_and_deleted_comments_are_hidde
     assert!(next.contains("continuationToken=x%26y%23z"));
     assert!(next.contains("api-version=7.0-preview.3"));
 }
+#[test]
+fn state_change_rechecks_revision_and_validates_the_same_patch_before_writing() {
+    let (_dir, mut client, script) = given(Mode::Write);
+    script.answer(story());
+    script.answer(story());
+    script.answer(json!({"id":17,"rev":4}));
+    script.answer(json!({"id":17,"rev":4}));
+    let before = client.inspect(17).unwrap().item;
+    client
+        .move_card(&before, &Move::State("Closed".into()))
+        .unwrap();
+    let data = script.0.borrow();
+    let calls = &data.calls;
+    assert_eq!(calls.len(), 4);
+    assert_eq!(data.methods, ["GET", "GET", "PATCH", "PATCH"]);
+    assert!(
+        calls[2]
+            .0
+            .ends_with("/workitems/17?validateOnly=true&api-version=7.0")
+    );
+    assert!(calls[3].0.ends_with("/workitems/17?api-version=7.0"));
+    assert!(calls[2].2 && calls[3].2);
+    assert_eq!(calls[2].1, calls[3].1);
+    assert_eq!(
+        calls[3].1.as_ref().unwrap(),
+        &json!([
+        {"op":"test","path":"/rev","value":3},
+        {"op":"add","path":"/fields/System.State","value":"Closed"}])
+    );
+}
+
+#[test]
+fn no_patch_in_read_only_mode_or_for_a_stale_revision() {
+    for mode in [Mode::ReadOnly, Mode::Write] {
+        let (_dir, mut client, script) = given(mode);
+        script.answer(story());
+        let mut before = client.inspect(17).unwrap().item;
+        if mode == Mode::Write {
+            before.revision -= 1;
+            script.answer(story());
+        }
+        assert!(
+            client
+                .move_card(&before, &Move::State("Closed".into()))
+                .is_err()
+        );
+        assert!(script.0.borrow().calls.iter().all(|c| c.1.is_none()));
+    }
+}
+
+#[test]
+fn offline_moves_persist_but_do_not_cascade_across_iterations() {
+    let dir = tempdir().unwrap();
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    let sprints = client.iterations().unwrap();
+    let bug = client.inspect(102).unwrap().item;
+    client
+        .move_card(&bug, &Move::State("Resolved".into()))
+        .unwrap();
+    assert!(
+        client
+            .move_card(&bug, &Move::State("Closed".into()))
+            .is_err()
+    );
+    let task = client.inspect(202).unwrap().item;
+    assert!(
+        client
+            .move_card(&task, &Move::Parent(Some(Box::new(bug))))
+            .is_err()
+    );
+    let bug = client.inspect(102).unwrap().item;
+    assert_eq!(bug.state, "Resolved");
+    let sibling = client.inspect(103).unwrap().item;
+    client
+        .move_card(
+            &sibling,
+            &Move::Order {
+                iteration: sprints[0].clone(),
+                neighbor: Box::new(bug.clone()),
+                after: false,
+            },
+        )
+        .unwrap();
+    let ids: Vec<_> = client
+        .board(None)
+        .unwrap()
+        .0
+        .items
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert!(ids.iter().position(|&id| id == 103) < ids.iter().position(|&id| id == 102));
+    client
+        .move_card(&task, &Move::Parent(Some(Box::new(bug.clone()))))
+        .unwrap();
+    client
+        .move_card(&bug, &Move::Iteration(sprints[1].clone()))
+        .unwrap();
+    let mut fresh = profile.connection().unwrap().open().unwrap();
+    let task = fresh.inspect(202).unwrap().item;
+    assert_eq!(task.parent, Some(102));
+    assert_eq!(task.iteration, sprints[0].path);
+    assert_eq!(fresh.inspect(102).unwrap().item.iteration, sprints[1].path);
+}
+
+#[test]
+fn reparent_preserves_other_relations_and_rebuilds_the_url_locally() {
+    let (_dir, mut client, script) = given(Mode::Write);
+    let mut work = item(5, "Task", "target");
+    work["fields"]["System.Parent"] = json!(2);
+    work["relations"] = json!([
+        {"rel":"AttachedFile","url":"https://other.invalid/file"},
+        {"rel":"System.LinkTypes.Hierarchy-Reverse","url":"https://other.invalid/_apis/wit/workItems/2"}]);
+    for _ in 0..2 {
+        script.answer(work.clone());
+        script.answer(story());
+    }
+    script.answer(json!({"id":5}));
+    script.answer(json!({"id":5}));
+    let child = client.inspect(5).unwrap().item;
+    let target = client.inspect(17).unwrap().item;
+    client
+        .move_card(&child, &Move::Parent(Some(Box::new(target))))
+        .unwrap();
+    let data = script.0.borrow();
+    let patch = data.calls.last().unwrap().1.as_ref().unwrap();
+    assert_eq!(patch[1], json!({"op":"remove","path":"/relations/1"}));
+    assert_eq!(
+        patch[2]["value"]["url"],
+        "https://board.example.test:8443/tfs/v2/Default%20Collection/_apis/wit/workItems/17"
+    );
+    assert!(
+        data.calls
+            .iter()
+            .all(|call| !call.0.contains("other.invalid"))
+    );
+}
+
+fn calendar(path: &str) -> Value {
+    json!({"value":[{"id":SPRINT,"name":"24","path":path,"attributes":{"timeFrame":"current"}}]})
+}
+
+#[test]
+fn ordering_uses_wiql_rank_not_batch_order_and_the_iteration_patch_route() {
+    let (_dir, mut client, script) = given(Mode::Write);
+    let a = item(2, "Task", "source");
+    let b = item(4, "Task", "target");
+    script.answer(a.clone());
+    script.answer(b.clone());
+    script.answer(calendar(r"Test Project\old"));
+    script.answer(calendar(r"Test Project\old"));
+    script.answer(json!({"workItems":[{"id":3},{"id":4},{"id":2}]}));
+    script.answer(json!({"value":[a,item(3,"Task","middle"),b]}));
+    script.answer(json!({"value":[{"id":2,"order":8}]}));
+    let card = client.inspect(2).unwrap().item;
+    let neighbor = client.inspect(4).unwrap().item;
+    let iteration = client.iterations().unwrap().remove(0);
+    client
+        .move_card(
+            &card,
+            &Move::Order {
+                iteration,
+                neighbor: Box::new(neighbor),
+                after: false,
+            },
+        )
+        .unwrap();
+    let data = script.0.borrow();
+    let (path, body, patch) = data.calls.last().unwrap();
+    assert!(path.ends_with(&format!(
+        "/Team%201/_apis/work/iterations/{SPRINT}/workitemsorder?api-version=7.0"
+    )));
+    assert_eq!(data.methods.last(), Some(&"PATCH"));
+    assert!(!patch);
+    assert_eq!(
+        body.as_ref().unwrap(),
+        &json!({"parentId":0,"previousId":3,"nextId":4,"ids":[2]})
+    );
+}
+
+#[test]
+fn an_unranked_process_can_be_read_but_never_receives_a_reorder_request() {
+    let mut settings = server(Mode::Write);
+    settings.team.clear();
+    let (_dir, mut client, net) = given_settings(settings);
+    for _ in 0..2 {
+        net.answer(calendar(r"Test Project\old"));
+        net.push(400, json!({}));
+        net.push(400, json!({}));
+        net.answer(json!({"workItems":[{"id":4},{"id":2}]}));
+        net.answer(json!({"value":[item(2,"Task","left"),item(4,"Task","right")]}));
+    }
+    net.answer(json!({"value":[{"id":2}]}));
+    let (board, _) = client.board(None).unwrap();
+    let (items, iteration) = (board.items, board.sprint);
+    assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), [4, 2]);
+    let error = client
+        .move_card(
+            &items[1],
+            &Move::Order {
+                iteration,
+                neighbor: Box::new(items[0].clone()),
+                after: false,
+            },
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("排序欄位"));
+    assert!(!net.0.borrow().methods.contains(&"PATCH"));
+}
+
+#[test]
+fn a_changed_sprint_or_a_failed_validate_only_cannot_commit_a_move() {
+    let (_dir, mut client, script) = given(Mode::Write);
+    script.answer(story());
+    script.answer(calendar(r"Test Project\Next"));
+    script.answer(story());
+    script.answer(calendar(r"Test Project\old"));
+    script.answer(story());
+    script.answer(calendar(r"Test Project\Next"));
+    script.push(400, json!({"error":"rejected"}));
+    let card = client.inspect(17).unwrap().item;
+    let target = Move::Iteration(client.iterations().unwrap().remove(0));
+    assert!(client.move_card(&card, &target).is_err());
+    assert!(client.move_card(&card, &target).is_err());
+    let data = script.0.borrow();
+    assert_eq!(data.methods.iter().filter(|v| **v == "PATCH").count(), 1);
+    let last = data.calls.last().unwrap();
+    assert!(last.0.contains("validateOnly=true"));
+    assert_eq!(
+        last.1.as_ref().unwrap()[1]["path"],
+        "/fields/System.IterationPath"
+    );
+}
+
 fn story() -> Value {
     item(17, "User Story", "private title")
 }
@@ -710,7 +952,10 @@ fn windows_accepts_secure_request_options_without_sending_any_traffic() {
             "/tfs/v2/Example%20Collection/_apis/wit/workitems/$Task?validateOnly=true&api-version=7.0",
         ),
     ] {
-        drop(http.prepare(target, post).unwrap());
+        drop(
+            http.prepare(target, if post { "POST" } else { "GET" })
+                .unwrap(),
+        );
     }
 }
 

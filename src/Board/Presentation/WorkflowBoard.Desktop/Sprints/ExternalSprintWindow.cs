@@ -44,6 +44,7 @@ internal sealed partial class ExternalSprintWindow : Window
         MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Content = _content = CreateShell(profile);
+        BindCardDragging();
         KeyDown += FocusFilter;
         _number.KeyDown += (_, e) =>
         {
@@ -100,9 +101,11 @@ internal sealed partial class ExternalSprintWindow : Window
         _scroll.Offset = default;
         _scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         _source = null;
+        _items = [];
+        _sprint = null;
         Status("正在讀取來源…");
         var mode = _git ? _profile.GitHub.Mode : _profile.Azure.Mode;
-        _hint.Text = mode == "Mock" ? _git ? "本機模擬資料" : "開單只影響本機" :
+        _hint.Text = mode == "Mock" ? _git ? "本機模擬資料" : "變更只影響本機" :
             _git ? "唯讀來源" : "REST API   " + _profile.Azure.Version;
         _mode.Children.Add(mode switch
         {
@@ -244,6 +247,8 @@ internal sealed partial class ExternalSprintWindow : Window
 
     private void ShowAzure(Iteration? current, AzureItem[] rows)
     {
+        _items = rows;
+        _sprint = current;
         const int pageSize = 15;
         var byId = rows.ToDictionary(i => i.Id);
         var parents = rows.Where(i => TaskTemplates.IsParent(i.Type)).ToArray();
@@ -274,14 +279,8 @@ internal sealed partial class ExternalSprintWindow : Window
             _counter.Text = $"{count} / {parents.Length + standalone.Length} 組";
             if (_byState)
             {
-                var cards = new List<LaneEntry>();
-                foreach (var root in visible)
-                {
-                    if (groups.Contains(root.Id))
-                        foreach (var task in groups[root.Id]) cards.Add(new(task, root, task.State));
-                    else cards.Add(new(root, null, _criteria.Active(_search.Text) ? root.State : "本期無 Task"));
-                }
-                foreach (var independent in rest) cards.Add(new(independent, null, independent.State));
+                var cards = rows.Where(match).Select(i => new LaneEntry(i,
+                    i.Type == "Task" && i.Parent is int id ? byId.GetValueOrDefault(id) : null, i.State)).ToList();
                 pages.Update(cards.Count);
                 ShowLanes(cards, pages.Offset, pageSize);
             }

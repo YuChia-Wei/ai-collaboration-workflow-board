@@ -246,6 +246,61 @@ impl Source for Sample {
             next: None,
         })
     }
+    fn states(&mut self, _: &str) -> Result<Vec<String>> {
+        Ok(["New", "Active", "Resolved", "Closed"]
+            .map(String::from)
+            .to_vec())
+    }
+
+    fn move_card(&mut self, before: &Item, change: &crate::Move) -> Result<()> {
+        use crate::{
+            Move,
+            movement::{CONFLICT, check, position},
+        };
+        let mut items = self.all()?;
+        let original = items
+            .iter()
+            .position(|i| i.id == before.id)
+            .ok_or(CONFLICT)?;
+        check(before, items.get(original))?;
+        let mut card = items[original].clone();
+        card.revision = card.revision.checked_add(1).ok_or(CONFLICT)?;
+        let mut destination = original;
+        match change {
+            Move::State(state) if self.states(&before.kind)?.contains(state) => {
+                card.state = state.clone()
+            }
+            Move::Iteration(target) if self.iterations()?.contains(target) => {
+                card.iteration = target.path.clone()
+            }
+            Move::Parent(target) => {
+                if let Some(next) = target {
+                    check(next, items.iter().find(|i| i.id == next.id))?;
+                }
+                card.parent = target.as_ref().map(|p| p.id);
+            }
+            Move::Order {
+                iteration,
+                neighbor,
+                after,
+            } if self.iterations()?.contains(iteration) => {
+                position(before, neighbor, *after, &items)?;
+                destination = items
+                    .iter()
+                    .position(|i| i.id == neighbor.id)
+                    .ok_or(CONFLICT)?
+                    + usize::from(*after);
+                if destination > original {
+                    destination -= 1;
+                }
+            }
+            _ => return Err("找不到移動目標，請重新整理。".into()),
+        }
+        items.remove(original);
+        items.insert(destination, card);
+        self.0.write(SAMPLE, &items)
+    }
+
     fn validate(&mut self, _: u32, task: &Fields) -> Result<()> {
         if !matches!(task.iteration.as_str(), CURRENT | NEXT) {
             return Err("模擬資料沒有這個迭代。".into());

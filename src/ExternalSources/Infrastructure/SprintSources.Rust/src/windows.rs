@@ -206,8 +206,8 @@ impl WinHttp {
     }
 
     // Prepare the complete security policy before attaching any credentials.
-    pub(super) fn prepare(&self, path: &str, post: bool) -> Result<Handle> {
-        let method = wide(if post { "POST" } else { "GET" });
+    pub(super) fn prepare(&self, path: &str, method: &str) -> Result<Handle> {
+        let method = wide(method);
         let object = wide(path);
         // SAFETY: all input paths are local, URL-encoded request targets. Handle
         // lifetimes and buffers encompass the complete synchronous operation.
@@ -239,9 +239,14 @@ impl WinHttp {
 }
 
 impl Transport for WinHttp {
-    fn exchange(&mut self, path: &str, body: Option<&[u8]>, patch: bool) -> Result<(u16, Vec<u8>)> {
+    fn exchange(
+        &mut self,
+        path: &str,
+        body: Option<&[u8]>,
+        kind: crate::azure::Request,
+    ) -> Result<(u16, Vec<u8>)> {
         let start = Instant::now();
-        let request = self.prepare(path, body.is_some())?;
+        let request = self.prepare(path, kind.method())?;
         let mut headers = Zeroizing::new(Vec::<u16>::with_capacity(240 + self.auth.len()));
         headers.extend(
             "Accept: application/json\r\nX-TFS-FedAuthRedirect: Suppress\r\nAuthorization: Basic "
@@ -251,7 +256,7 @@ impl Transport for WinHttp {
         headers.extend("\r\n".encode_utf16());
         if body.is_some() {
             headers.extend(
-                if patch {
+                if kind.patch_body() {
                     "Content-Type: application/json-patch+json; charset=utf-8\r\n"
                 } else {
                     "Content-Type: application/json; charset=utf-8\r\n"

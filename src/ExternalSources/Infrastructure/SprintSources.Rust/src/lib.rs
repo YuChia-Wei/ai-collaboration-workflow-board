@@ -4,6 +4,8 @@ mod azure;
 mod discussion;
 pub use discussion::{Card, Comment, CommentPage};
 mod mock;
+mod movement;
+pub use movement::{Move, accepts, siblings};
 mod profile;
 mod service;
 #[cfg(windows)]
@@ -90,6 +92,8 @@ trait Source {
     fn iterations(&mut self) -> Result<Vec<Iteration>>;
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>>;
     fn portfolio(&mut self) -> Result<Vec<Item>>;
+    fn states(&mut self, kind: &str) -> Result<Vec<String>>;
+    fn move_card(&mut self, before: &Item, change: &Move) -> Result<()>;
     fn card(&mut self, id: u32) -> Result<Card>;
     fn comments(&mut self, id: u32, cursor: Option<&str>) -> Result<CommentPage>;
     fn parent(&mut self, id: u32) -> Result<Parent> {

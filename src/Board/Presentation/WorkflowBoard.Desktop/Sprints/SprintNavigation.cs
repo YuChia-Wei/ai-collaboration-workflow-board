@@ -20,7 +20,7 @@ internal sealed partial class ExternalSprintWindow
     private readonly Button _close = Nav("關閉看板", "CloseSprintWindow", "M16,9 H2 M8,3 L2,9 8,15");
     private readonly Button _reload = Ui.Button("重新整理  F5", "", "ReloadSprints");
     private readonly Button _byParent = Ui.Button("依父項", "sprintView", "ByParent");
-    private readonly Button _byStatus = Ui.Button("依 Task 狀態", "sprintView", "ByTaskState");
+    private readonly Button _byStatus = Ui.Button("狀態看板", "sprintView", "ByTaskState");
     private readonly StackPanel _mainNav = Column(4);
     private readonly StackPanel _tools = Column(4);
     private readonly StackPanel _reference = Column(5);
@@ -48,6 +48,7 @@ internal sealed partial class ExternalSprintWindow
         _views.Children.Add(new Border { Background = Paint("#E3EAF2"), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(3), Child = Row(2, _byParent, _byStatus) });
         _views.Children.Add(_counter);
+        _views.Children.Add(_dropStrip);
         _number.PlaceholderText = "# 編號";
         _number.Background = Brushes.White;
         _number.PlaceholderForeground = _search.PlaceholderForeground = Paint(Muted);

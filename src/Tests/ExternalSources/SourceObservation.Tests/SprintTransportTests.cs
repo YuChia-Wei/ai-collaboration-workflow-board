@@ -495,6 +495,156 @@ public sealed class SprintTransportTests
         Assert.Contains("api-version=7.0-preview.3", transport.Calls[2].Url);
     }
 
+    [Fact]
+    public async Task A_move_checks_the_card_revision_and_validates_the_same_patch_before_writing()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var card = JsonSerializer.Serialize(Item(1));
+        using var transport = GivenResponses(card, card, """{"id":1,"rev":4}""", """{"id":1,"rev":4}""");
+        var source = new AzureBoards(Settings, FakePat, transport);
+        var before = (await source.CardAsync(1, token)).Parent.Item;
+        await source.MoveAsync(before, new SetState("Closed"), token);
+        Assert.Equal(4, transport.Calls.Count);
+        var validate = transport.Calls[2];
+        var write = transport.Calls[3];
+        Assert.Equal("PATCH", validate.Method);
+        Assert.Equal("PATCH", write.Method);
+        Assert.EndsWith("workitems/1?validateOnly=true&api-version=7.0", validate.Url);
+        Assert.EndsWith("workitems/1?api-version=7.0", write.Url);
+        Assert.Equal("application/json-patch+json", write.MediaType);
+        Assert.Equal(validate.Body, write.Body);
+        var patch = JsonSerializer.Deserialize<JsonElement>(write.Body);
+        Assert.Equal("test", patch[0].GetProperty("op").GetString());
+        Assert.Equal("/rev", patch[0].GetProperty("path").GetString());
+        Assert.Equal(3, patch[0].GetProperty("value").GetInt32());
+        Assert.Equal("/fields/System.State", patch[1].GetProperty("path").GetString());
+        Assert.Equal("Closed", patch[1].GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public async Task A_read_only_move_or_a_stale_revision_sends_no_patch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var transport = GivenResponses(JsonSerializer.Serialize(Item(1)));
+        var viewer = new AzureBoards(Settings with { Mode = "ReadOnly" }, FakePat, transport);
+        var writer = new AzureBoards(Settings, FakePat, transport);
+        var item = (await viewer.CardAsync(1, token)).Parent.Item;
+        await Assert.ThrowsAsync<SprintFault>(() => viewer.MoveAsync(item, new SetState("Closed"), token));
+        Assert.Single(transport.Calls);
+        await Assert.ThrowsAsync<SprintFault>(() => writer.MoveAsync(item with { Revision = 2 }, new SetState("Closed"), token));
+        Assert.All(transport.Calls, call => Assert.Equal("GET", call.Method));
+    }
+
+    [Fact]
+    public async Task Mock_moves_persist_state_order_parent_and_iteration_without_moving_the_children()
+    {
+        var folder = Directory.CreateTempSubdirectory("mock-moves-");
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var source = new SprintProfile(folder.FullName).OpenAzure();
+            async Task<AzureItem> Read(int id) => (await source.CardAsync(id, token)).Parent.Item;
+            var iterations = await source.IterationsAsync(token);
+            var bug = await Read(102);
+            await source.MoveAsync(bug, new SetState("Resolved"), token);
+            await Assert.ThrowsAsync<SprintFault>(() => source.MoveAsync(bug, new SetState("Closed"), token));
+            Assert.Equal("Resolved", (await Read(102)).State);
+            await source.MoveAsync(await Read(103), new SetOrder(iterations[0], await Read(102), false), token);
+            int[] ids = (await source.SprintAsync(iterations[0].Id, token)).Select(i => i.Id).ToArray();
+            Assert.True(Array.IndexOf(ids, 103) < Array.IndexOf(ids, 102));
+            var child = await Read(202);
+            await Assert.ThrowsAsync<SprintFault>(() => source.MoveAsync(child, new SetParent(bug), token));
+            await source.MoveAsync(await Read(202), new SetParent(await Read(102)), token);
+            await source.MoveAsync(await Read(102), new SetIteration(iterations[1]), token);
+            var fresh = new SprintProfile(folder.FullName).OpenAzure();
+            var task = (await fresh.CardAsync(202, token)).Parent.Item;
+            Assert.Equal(102, task.Parent);
+            Assert.Equal(iterations[0].Path, task.Iteration);
+            Assert.Equal(iterations[1].Path, (await fresh.CardAsync(102, token)).Parent.Item.Iteration);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Changing_parent_keeps_unrelated_links_and_uses_only_the_configured_collection()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var work = JsonSerializer.SerializeToNode(Linked(5, "Task", 2))!;
+        work["relations"] = JsonSerializer.SerializeToNode(new[] {
+            new { rel = "AttachedFile", url = "https://other.invalid/file" },
+            new { rel = "System.LinkTypes.Hierarchy-Reverse", url = "https://other.invalid/_apis/wit/workItems/2" } });
+        var target = JsonSerializer.Serialize(Linked(3, "Bug", null));
+        using var transport = GivenResponses(work.ToJsonString(), target, work.ToJsonString(), target, """{"id":5}""", """{"id":5}""");
+        var source = new AzureBoards(Settings, FakePat, transport);
+        var before = (await source.InspectAsync(5, token)).Item;
+        var parent = (await source.InspectAsync(3, token)).Item;
+        await source.MoveAsync(before, new SetParent(parent), token);
+        var patch = JsonSerializer.Deserialize<JsonElement>(transport.Calls[^1].Body);
+        Assert.Equal("/relations/1", patch[1].GetProperty("path").GetString());
+        Assert.Equal("remove", patch[1].GetProperty("op").GetString());
+        Assert.Equal("https://example.invalid:8443/tfs/v2/Collection/_apis/wit/workItems/3",
+            patch[2].GetProperty("value").GetProperty("url").GetString());
+        Assert.All(transport.Calls, c => Assert.DoesNotContain("other.invalid", c.Url));
+    }
+
+    [Fact]
+    public async Task Sorting_uses_the_sprint_rank_not_batch_order_and_sends_an_iteration_patch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string path = @"Board A\Sprint 24";
+        var batch = JsonSerializer.Serialize(new { value = new[] { Item(2), Item(3), Item(4) } });
+        using var transport = GivenResponses(JsonSerializer.Serialize(Item(2)), JsonSerializer.Serialize(Item(4)), Current(path),
+            """{"workItems":[{"id":3},{"id":4},{"id":2}]}""", batch, """{"value":[{"id":2,"order":8}]}""");
+        var source = new AzureBoards(Settings, FakePat, transport);
+        var before = (await source.InspectAsync(2, token)).Item;
+        var neighbor = (await source.InspectAsync(4, token)).Item;
+        var sprint = new Iteration("11111111-1111-1111-1111-111111111111", "Sprint 24", path, true);
+        await source.MoveAsync(before, new SetOrder(sprint, neighbor, false), token);
+        var request = transport.Calls[^1];
+        Assert.Equal("PATCH", request.Method);
+        Assert.Equal("application/json", request.MediaType);
+        Assert.EndsWith("/Team%20B/_apis/work/iterations/" + sprint.Id + "/workitemsorder?api-version=7.0", request.Url);
+        var body = JsonSerializer.Deserialize<JsonElement>(request.Body);
+        Assert.Equal(3, body.GetProperty("previousId").GetInt32());
+        Assert.Equal(4, body.GetProperty("nextId").GetInt32());
+        Assert.Equal(2, body.GetProperty("ids")[0].GetInt32());
+    }
+
+    [Fact]
+    public async Task An_unranked_custom_process_remains_readable_but_cannot_be_reordered()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string path = @"Board A\Sprint 24";
+        var batch = JsonSerializer.Serialize(new { value = new[] { Item(2), Item(4) } });
+        const string ids = """{"workItems":[{"id":4},{"id":2}]}""";
+        var handler = new FakeHandler([Current(path), "{}", "{}", ids, batch, Current(path), "{}", "{}", ids, batch,
+            """{"value":[{"id":2}]}"""]) { NoRankFields = true };
+        using var transport = new FakeClient(handler);
+        var source = new AzureBoards(Settings with { Team = "" }, FakePat, transport);
+        var sprint = Assert.Single(await source.IterationsAsync(token));
+        var rows = await source.SprintAsync(sprint.Id, token);
+        Assert.Equal(new[] { 4, 2 }, rows.Select(item => item.Id));
+        var error = await Assert.ThrowsAsync<SprintFault>(() => source.MoveAsync(rows[1], new SetOrder(sprint, rows[0], false), token));
+        Assert.Contains("排序欄位", error.Message);
+        Assert.DoesNotContain(transport.Calls, call => call.Method == "PATCH");
+    }
+
+    [Fact]
+    public async Task The_sprint_must_still_exist_and_a_failed_validation_never_commits_a_move()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var original = JsonSerializer.Serialize(Item(1));
+        var target = new Iteration("11111111-1111-1111-1111-111111111111", "Sprint 24", @"Board A\Next", true);
+        using var transport = GivenResponses(original, original, Current("Board A"), original, Current(target.Path), """{"id":99}""");
+        var source = new AzureBoards(Settings, FakePat, transport);
+        var before = (await source.InspectAsync(1, token)).Item;
+        await Assert.ThrowsAsync<SprintFault>(() => source.MoveAsync(before, new SetIteration(target), token));
+        await Assert.ThrowsAsync<SprintFault>(() => source.MoveAsync(before, new SetIteration(target), token));
+        var request = Assert.Single(transport.Calls, c => c.Method == "PATCH");
+        Assert.Contains("validateOnly=true", request.Url);
+        Assert.Contains("/fields/System.IterationPath", request.Body);
+    }
+
     private static FakeClient GivenResponses(params string[] json) => new(new FakeHandler(json));
 
     private sealed record Call(string Method, string Url, string Auth, string MediaType, string Body);
@@ -506,13 +656,15 @@ public sealed class SprintTransportTests
     private sealed class FakeHandler(string[] json) : HttpMessageHandler
     {
         internal HttpStatusCode Status = HttpStatusCode.OK;
+        internal bool NoRankFields { get; init; }
         internal List<Call> Calls { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var content = request.Content == null ? "" : await request.Content.ReadAsStringAsync(token);
             Calls.Add(new Call(request.Method.Method, request.RequestUri!.AbsoluteUri, request.Headers.Authorization!.ToString(),
                 request.Content?.Headers.ContentType?.MediaType ?? "", content));
-            return new HttpResponseMessage(Status) { Content = new StringContent(json[Math.Min(Calls.Count, json.Length) - 1]) };
+            var status = NoRankFields && content.Contains("ORDER BY", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : Status;
+            return new HttpResponseMessage(status) { Content = new StringContent(json[Math.Min(Calls.Count, json.Length) - 1]) };
         }
     }
 }

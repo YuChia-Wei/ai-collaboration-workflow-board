@@ -52,7 +52,11 @@ impl Form {
         ui.horizontal_wrapped(|ui| {
             ui.radio_value(&mut s.mode, Mode::Mock, "離線模擬");
             ui.radio_value(&mut s.mode, Mode::ReadOnly, "實際連線 · 唯讀");
-            ui.radio_value(&mut s.mode, Mode::Write, "實際連線 · 可建立 Task");
+            ui.radio_value(
+                &mut s.mode,
+                Mode::Write,
+                "實際連線 · 可建立 Task 與移動卡片",
+            );
         });
         let mut changed = s.mode != old;
         if s.mode == Mode::Mock {
@@ -196,10 +200,13 @@ impl Form {
             "未勾選時，PAT 只在此工作區保留到程式關閉。勾選後同一 Windows 使用者的 CLI 也能使用。",
         );
         if self.settings.mode == Mode::Write {
-            ui.colored_label(RED, "開單會修改外部專案。請先在唯讀模式確認專案及迭代。");
+            ui.colored_label(
+                RED,
+                "開單與移動卡片會修改外部專案。請先在唯讀模式確認專案及迭代。",
+            );
             ui.checkbox(
                 &mut self.write_ack,
-                "我確認此連線可建立 Task，送出前仍需逐次預覽確認",
+                "我確認此連線可建立 Task 與移動卡片，送出前仍需逐次預覽確認",
             );
         } else {
             ui.colored_label(TEAL, "唯讀可查詢與預覽。不會送出驗證或建立請求。");

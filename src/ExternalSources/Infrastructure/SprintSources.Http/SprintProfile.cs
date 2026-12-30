@@ -248,6 +248,12 @@ public sealed class SprintProfile(string directory)
             () => GitHub == settings && ReferenceEquals(stamp, Session.GetValueOrDefault("github")?.Stamp));
     }
 
+    public async Task MoveAsync(IAzureSprintBoard source, AzureItem before, SprintMove move, CancellationToken token)
+    {
+        using var file = new TaskAttempts(Folder).Acquire();
+        await source.MoveAsync(before, move, token);
+    }
+
     public QuickTasks Tasks(IAzureBoards source) => new(source, new TaskAttempts(Folder));
 
     internal T? Read<T>(string name) where T : class

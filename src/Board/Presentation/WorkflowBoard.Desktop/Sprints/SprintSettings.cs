@@ -31,7 +31,7 @@ internal sealed partial class ExternalSprintWindow
                 new("Mock", "離線模擬 · 清除此來源已保存的 PAT"),
                 new("ReadOnly", "實際連線 · 唯讀")
             };
-            if (!_git) modes.Add(new("Write", "實際連線 · 可建立 Task"));
+            if (!_git) modes.Add(new("Write", "實際連線 · 可建立 Task 與移動卡片"));
             var mode = Choice(modes, "ProviderMode", "連線模式");
             mode.SelectedIndex = modes.FindIndex(m => m.Value == initial);
             string Mode() => ((Option<string>)mode.SelectedItem!).Value;

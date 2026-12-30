@@ -280,7 +280,7 @@ impl Pane {
                             }
                             ui.separator();
                             if s.mode == Mode::Mock {
-                                caption(ui, "開單只影響本機");
+                                caption(ui, "變更只影響本機");
                             } else {
                                 caption(ui, &format!("REST API   {}", s.version));
                             }
@@ -301,6 +301,7 @@ impl Pane {
                         let title = match &self.page {
                             Page::Settings(_) => "連線設定",
                             Page::Details(..) => "工作項目",
+                            Page::Move(..) => "移動工作項目",
                             Page::Templates(_) => "Task 範本",
                             Page::Tasks(_) => "快速開 Task",
                             Page::List => "Sprint 看板",
@@ -380,7 +381,7 @@ pub(super) fn segmented(ui: &mut Ui, current: &mut bool) -> bool {
                 ui.spacing_mut().item_spacing.x = 2.;
                 ui.spacing_mut().button_padding = vec2(10., 4.);
                 ui.spacing_mut().interact_size.y = 27.;
-                for (target, label) in [(false, "依父項"), (true, "依 Task 狀態")] {
+                for (target, label) in [(false, "依父項"), (true, "狀態看板")] {
                     let active = *current == target;
                     let ink = if active { TEAL } else { MUTED };
                     let mut button =

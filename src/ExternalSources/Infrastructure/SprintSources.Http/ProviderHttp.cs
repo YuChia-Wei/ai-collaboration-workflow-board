@@ -20,7 +20,7 @@ internal static class ProviderHttp
     internal static async Task<JsonElement> SendAsync(HttpClient client, HttpRequestMessage request,
         CancellationToken token, SprintOperation operation, SprintLog? log)
     {
-        var create = operation == SprintOperation.AzureCreate;
+        var mutation = operation is SprintOperation.AzureCreate or SprintOperation.AzureMove or SprintOperation.AzureOrder;
         var start = Stopwatch.GetTimestamp();
         HttpStatusCode? status = null;
         using (request)
@@ -43,7 +43,7 @@ internal static class ProviderHttp
                     >= 300 and < 400 => "拒絕轉址。請確認 API 集合網址與驗證方式。",
                     _ => "請檢查伺服器狀態與設定。"
                 };
-                throw new SprintFault($"HTTP {code} · {reason}", create && (code >= 500 || code == 408));
+                throw new SprintFault($"HTTP {code} · {reason}", mutation && (code >= 500 || code == 408), code);
             }
             using var stream = await response.Content.ReadAsStreamAsync(token);
             var value = await JsonSerializer.DeserializeAsync<JsonElement>(stream, cancellationToken: token);
@@ -58,8 +58,8 @@ internal static class ProviderHttp
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or JsonException)
         {
             log?.Record(operation, start, status, e);
-            throw new SprintFault(create ? "未收到有效的建立結果，請先核對來源。" :
-                "無法取得有效的來源回覆，請檢查網路、HTTPS 憑證、PAT 及 API 版本。", create);
+            throw new SprintFault(mutation ? "未收到有效的寫入結果，請先核對來源。" :
+                "無法取得有效的來源回覆，請檢查網路、HTTPS 憑證、PAT 及 API 版本。", mutation);
         }
     }
 

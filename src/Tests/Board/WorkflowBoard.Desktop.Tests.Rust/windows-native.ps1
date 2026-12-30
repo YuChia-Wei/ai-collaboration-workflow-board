@@ -114,7 +114,7 @@ try {
     $null = Find-BoardControl $window '直接子項  ·  1'
     Invoke-BoardControl $window '回到看板'
     Invoke-BoardControl $window '清除篩選'
-    Invoke-BoardControl $window '依 Task 狀態'
+    Invoke-BoardControl $window '狀態看板'
     $null = Find-BoardControl $window '本期無 Task'
     Invoke-BoardControl $window '快速開 Task  #102'
     Invoke-BoardControl $window '預覽 Task'

@@ -92,6 +92,42 @@ internal sealed class SampleAzure(SprintProfile profile) : IAzureSprintBoard
         return new(comments, null);
     }
 
+    public Task<string[]> StatesAsync(string type, CancellationToken token) =>
+        Task.FromResult<string[]>(["New", "Active", "Resolved", "Closed"]);
+
+    public async Task MoveAsync(AzureItem before, SprintMove move, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var items = All().ToList();
+        int original = items.FindIndex(i => i.Id == before.Id);
+        SprintMoves.Check(before, items.FirstOrDefault(i => i.Id == before.Id));
+        SprintMoves.Validate(before, move);
+        var card = items[original] with { Revision = checked(before.Revision + 1) };
+        int destination = original;
+        switch (move)
+        {
+            case SetState target when (await StatesAsync(before.Type, token)).Contains(target.State):
+                card = card with { State = target.State };
+                break;
+            case SetIteration target when Iterations.Contains(target.Iteration):
+                card = card with { Iteration = target.Iteration.Path };
+                break;
+            case SetParent target:
+                if (target.Target is { } parent) SprintMoves.Check(parent, items.FirstOrDefault(i => i.Id == parent.Id));
+                card = card with { Parent = target.Target?.Id };
+                break;
+            case SetOrder order when Iterations.Contains(order.Iteration):
+                SprintMoves.Position(before, order, [.. items]);
+                destination = items.FindIndex(i => i.Id == order.Neighbor.Id) + (order.After ? 1 : 0);
+                if (destination > original) destination--;
+                break;
+            default: throw new SprintFault("找不到移動目標，請重新整理。");
+        }
+        items.RemoveAt(original);
+        items.Insert(destination, card);
+        profile.Write(FileName, items.ToArray());
+    }
+
     public Task ValidateAsync(int parentId, TaskFields task, CancellationToken token)
     {
         if (!Iterations.Any(i => i.Path == task.Iteration)) throw new SprintFault("模擬資料中沒有這個迭代。");

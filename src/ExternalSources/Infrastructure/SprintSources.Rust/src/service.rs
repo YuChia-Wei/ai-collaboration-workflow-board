@@ -87,7 +87,12 @@ pub struct Client {
 struct Unsupported;
 #[cfg(not(windows))]
 impl crate::azure::Transport for Unsupported {
-    fn exchange(&mut self, _: &str, _: Option<&[u8]>, _: bool) -> Result<(u16, Vec<u8>)> {
+    fn exchange(
+        &mut self,
+        _: &str,
+        _: Option<&[u8]>,
+        _: crate::azure::Request,
+    ) -> Result<(u16, Vec<u8>)> {
         Err("實際連線需要 Windows。".into())
     }
 }

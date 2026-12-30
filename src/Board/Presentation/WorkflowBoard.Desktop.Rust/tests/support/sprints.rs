@@ -229,7 +229,7 @@ fn area_and_assignee_must_match_the_same_work_item_in_both_layouts() {
     ui.sees("沒有符合的工作項目");
     ui.replace("指派人", "LEE@");
     ui.sees("1 / 5 組");
-    ui.click("依 Task 狀態");
+    ui.click("狀態看板");
     ui.sees("Task  #202");
     assert!(
         !ui.nodes()
@@ -362,9 +362,110 @@ fn a_long_task_list_is_paged_and_search_resets_the_parent_to_the_first_matching_
 }
 
 #[test]
+fn drag_a_card_to_a_new_state_then_move_it_to_another_sprint_using_a_menu() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.size = egui::vec2(1450., 850.);
+    ui.sees("快速開 Task  #101");
+    ui.click("狀態看板");
+    ui.sees("移動 #102");
+    let point = |ui: &BoardWindow, label: &str| {
+        ui.nodes
+            .iter()
+            .find_map(|(_, n)| {
+                let b = n.bounds()?;
+                (BoardWindow::name(n) == label)
+                    .then(|| egui::pos2(((b.x0 + b.x1) / 2.) as f32, ((b.y0 + b.y1) / 2.) as f32))
+            })
+            .unwrap_or_else(|| panic!("missing {label}"))
+    };
+    let start = point(&ui, "移動 #102");
+    let end = point(&ui, "Active");
+    let mouse = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    ui.frame(vec![Event::PointerMoved(start)]);
+    ui.frame(vec![mouse(start, true)]);
+    for n in 1..=6 {
+        ui.frame(vec![Event::PointerMoved(start.lerp(end, n as f32 / 6.))]);
+    }
+    ui.frame(vec![mouse(end, false)]);
+    ui.sees("已移動 #102");
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    assert_eq!(client.inspect(102).unwrap().item.state, "Active");
+    ui.button("移動 #102");
+    ui.button("移至 Sprint");
+    ui.button("取消移動");
+    assert!(client.inspect(102).unwrap().item.iteration.ends_with("24"));
+    ui.button("移動 #102");
+    ui.button("移至 Sprint");
+    ui.button("確認移動");
+    ui.sees("已移動 #102");
+    assert!(client.inspect(102).unwrap().item.iteration.ends_with("25"));
+}
+
+#[test]
+fn dropping_a_title_on_a_sibling_or_parent_edits_only_the_dragged_item() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.size = egui::vec2(1440., 1200.);
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    let sibling = client.inspect(103).unwrap().item;
+    client
+        .move_card(&sibling, &sprint_sources::Move::State("New".into()))
+        .unwrap();
+    ui.sees("移動 #103");
+    let drag = |ui: &mut BoardWindow, from: &str, to: &str| {
+        ui.sees(from);
+        ui.frame(vec![]);
+        let point = |text: &str| {
+            ui.nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    let b = node.bounds()?;
+                    (node.role() == Role::Button && BoardWindow::name(node) == text).then(|| {
+                        egui::pos2(((b.x0 + b.x1) / 2.) as f32, ((b.y0 + b.y1) / 2.) as f32)
+                    })
+                })
+                .unwrap_or_else(|| panic!("cannot find {text}"))
+        };
+        let (a, b) = (point(from), point(to));
+        let mouse = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        ui.frame(vec![Event::PointerMoved(a)]);
+        ui.frame(vec![mouse(a, true)]);
+        ui.frame(vec![Event::PointerMoved(a + egui::vec2(14., 0.))]);
+        ui.frame(vec![Event::PointerMoved(b)]);
+        ui.frame(vec![mouse(b, false)]);
+    };
+    drag(&mut ui, "寄送預約確認通知", "移動 #102");
+    ui.sees("已移動 #103");
+    let order: Vec<_> = client
+        .board(None)
+        .unwrap()
+        .0
+        .items
+        .iter()
+        .map(|i| i.id)
+        .collect();
+    assert!(order.iter().position(|&id| id == 103) < order.iter().position(|&id| id == 102));
+    drag(&mut ui, "[FE] 時段選擇器", "移動 #102");
+    ui.sees("已移動 #202");
+    assert_eq!(client.inspect(202).unwrap().item.parent, Some(102));
+    assert_eq!(client.inspect(101).unwrap().item.revision, 3);
+}
+
+#[test]
 fn status_lanes_link_the_same_parent_and_advance_after_offline_creation() {
     let (_dir, mut ui) = BoardWindow::given();
-    ui.click("依 Task 狀態");
+    ui.click("狀態看板");
     ui.sees("本期無 Task");
     ui.sees("Active");
     ui.sees("Closed");

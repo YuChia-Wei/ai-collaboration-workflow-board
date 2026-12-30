@@ -21,11 +21,11 @@ internal sealed partial class AzureBoards(AzureSettings settings, string pat, Ht
     public string Scope => _root.AbsoluteUri + _project;
     public bool CanWrite => settings.Mode == "Write";
 
-    private Task<JsonElement> Send(SprintOperation operation, string path, CancellationToken token, HttpContent? body = null, string? version = null)
+    private Task<JsonElement> Send(SprintOperation operation, string path, CancellationToken token, HttpContent? body = null, string? version = null, HttpMethod? method = null)
     {
         if (stillConfigured?.Invoke() == false) throw new SprintFault("連線已變更，請重新整理。");
         var url = new Uri(_root, $"{_project}/{path}{(path.Contains('?') ? '&' : '?')}api-version={version ?? settings.Version}");
-        var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url) { Content = body };
+        var request = new HttpRequestMessage(method ?? (body == null ? HttpMethod.Get : HttpMethod.Post), url) { Content = body };
         request.Headers.Authorization = _auth ?? Basic(sessionPat!());
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Add("X-TFS-FedAuthRedirect", "Suppress");

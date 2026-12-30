@@ -28,6 +28,8 @@ public sealed record CommentPage(AzureComment[] Comments, string? Next);
 
 public interface IAzureSprintBoard : IAzureBoards
 {
+    Task<string[]> StatesAsync(string type, CancellationToken token);
+    Task MoveAsync(AzureItem before, SprintMove move, CancellationToken token);
     Task<AzureCard> CardAsync(int id, CancellationToken token);
     Task<CommentPage> CommentsAsync(int id, string? cursor, CancellationToken token);
 }
@@ -37,8 +39,9 @@ public interface IGitHubBoards
     Task<GitHubBoard> ReadAsync(CancellationToken token);
 }
 
-public sealed class SprintFault(string message, bool uncertain = false) : Exception(message)
+public sealed class SprintFault(string message, bool uncertain = false, int? httpStatus = null) : Exception(message)
 {
+    public int? HttpStatus { get; } = httpStatus;
     public bool Uncertain { get; } = uncertain;
 }
 

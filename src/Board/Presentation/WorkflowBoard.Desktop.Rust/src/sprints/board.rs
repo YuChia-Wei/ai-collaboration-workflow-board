@@ -2,6 +2,7 @@ use super::{
     Action,
     chrome::{self, rgb},
     filters::{Filters, HEIGHT, identity, options},
+    moving,
 };
 use crate::views::{INK, MUTED, TEAL, panel, primary};
 use eframe::egui::{self, Color32, RichText, Ui};
@@ -13,8 +14,9 @@ const CHILD_PAGE: usize = 3;
 
 #[derive(Default)]
 pub(super) struct List {
-    iterations: Vec<Iteration>,
-    sprint: Option<Iteration>,
+    pub(super) iterations: Vec<Iteration>,
+    pub(super) sprint: Option<Iteration>,
+    mock: bool,
     groups: Vec<Group>,
     matching: Vec<usize>,
     filters: Filters,
@@ -87,6 +89,9 @@ impl List {
             self.filters.clear();
         }
         self.portfolio = false;
+        self.mock = board
+            .as_ref()
+            .is_some_and(|b| b.scope.starts_with("mock://"));
         self.iterations = iterations;
         self.sprint = board.as_ref().map(|b| b.sprint.clone());
         self.set_items(board.map(|b| b.items).unwrap_or_default());
@@ -100,6 +105,21 @@ impl List {
         self.portfolio = true;
         self.sprint = None;
         self.set_items(items);
+    }
+
+    pub(super) fn items(&self) -> impl Iterator<Item = &Item> {
+        self.groups
+            .iter()
+            .flat_map(|g| std::iter::once(&g.root).chain(g.children.iter()))
+    }
+
+    pub(super) fn known_states(&self) -> Vec<String> {
+        self.items()
+            .map(|i| i.state.as_str())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 
     fn set_items(&mut self, items: Vec<Item>) {
@@ -196,6 +216,15 @@ impl List {
     // Rebuild only when data, layout or criteria change, never on mouse movement.
     fn group_tasks(&mut self) {
         let mut states = std::collections::BTreeMap::<Option<&str>, Lane>::new();
+        if self.mock && !self.portfolio {
+            for name in ["New", "Active", "Resolved", "Closed"] {
+                states.entry(Some(name)).or_default();
+            }
+        } else {
+            for item in self.items() {
+                states.entry(Some(&item.state)).or_default();
+            }
+        }
         for &index in &self.matching {
             let group = &self.groups[index];
             for &pos in &group.visible {
@@ -206,16 +235,12 @@ impl List {
                     .cards
                     .push((index, Some(pos)));
             }
-            if group.visible.is_empty() && !group.context {
-                let no_task = group.root.accepts_tasks()
-                    && group.children.is_empty()
-                    && !self.filters.active();
-                let state = if no_task {
-                    None
-                } else {
-                    Some(group.root.state.as_str())
-                };
-                states.entry(state).or_default().cards.push((index, None));
+            if !group.context {
+                states
+                    .entry(Some(&group.root.state))
+                    .or_default()
+                    .cards
+                    .push((index, None));
             }
         }
         self.lanes = states
@@ -416,6 +441,9 @@ impl List {
                 self.filter();
             }
             ui.horizontal_wrapped(|ui| {
+                if moving::targets(ui, action) {
+                    return;
+                }
                 if chrome::segmented(ui, &mut self.by_status) {
                     self.filter();
                 }
@@ -487,7 +515,7 @@ impl List {
             let attributes = self.sprint.as_ref();
             let group = &mut self.groups[*index];
             ui.push_id(group.root.id, |ui| {
-                chrome::surface(ui, 14).show(ui, |ui| {
+                let frame = chrome::surface(ui, 14).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 5.;
                     let root = &group.root;
@@ -506,12 +534,13 @@ impl List {
                             if root.accepts_tasks() {
                                 quick(ui, root.id, read_only, false, action);
                             }
+                            moving::button(ui, root, read_only, action);
                             if ui.button(format!("查看 #{}", root.id)).clicked() {
                                 *action = Action::Inspect(root.id);
                             }
                         });
                     });
-                    title_link(ui, root, 18., action);
+                    title_link(ui, root, 18., read_only, action);
                     if !ancestors.is_empty() {
                         ui.label(RichText::new(&ancestors).size(13.).color(rgb(89, 82, 146)));
                     }
@@ -542,9 +571,10 @@ impl List {
                                     .take(CHILD_PAGE)
                                 {
                                     let item = &group.children[pos];
-                                    ui.horizontal_wrapped(|ui| {
+                                    let child = ui.horizontal_wrapped(|ui| {
                                         task_link(ui, item, action);
-                                        title_link(ui, item, 15., action);
+                                        title_link(ui, item, 15., read_only, action);
+                                        moving::button(ui, item, read_only, action);
                                         state_label(ui, &item.state);
                                         ui.label(
                                             RichText::new(identity(item)).color(MUTED).size(13.),
@@ -556,6 +586,14 @@ impl List {
                                             );
                                         }
                                     });
+                                    moving::drop_on_item(
+                                        ui,
+                                        &child.response,
+                                        item,
+                                        attributes,
+                                        false,
+                                        action,
+                                    );
                                 }
                                 let count = group.visible.len();
                                 if count > CHILD_PAGE {
@@ -589,18 +627,42 @@ impl List {
                             });
                     }
                 });
+                if !read_only {
+                    // A parent surface must not claim its nested Task's drag gesture.
+                    if group.visible.is_empty() {
+                        moving::source(
+                            &frame.response.clone().interact(egui::Sense::drag()),
+                            &group.root,
+                        );
+                    }
+                    moving::drop_on_item(
+                        ui,
+                        &frame.response,
+                        &group.root,
+                        attributes,
+                        false,
+                        action,
+                    );
+                }
             });
         }
     }
 }
 
-fn title_link(ui: &mut Ui, item: &Item, size: f32, action: &mut Action) {
+fn title_link(ui: &mut Ui, item: &Item, size: f32, read_only: bool, action: &mut Action) {
     let text = RichText::new(&item.title).color(INK).strong().size(size);
-    if ui
-        .add(egui::Link::new(text))
-        .on_hover_text("查看說明與討論")
-        .clicked()
-    {
+    let sense = if read_only {
+        egui::Sense::click()
+    } else {
+        egui::Sense::click_and_drag()
+    };
+    let response = ui
+        .add(egui::Button::new(text).frame(false).wrap().sense(sense))
+        .on_hover_text("查看說明與討論");
+    if !read_only {
+        moving::source(&response, item);
+    }
+    if response.clicked() {
         *action = Action::Inspect(item.id);
     }
 }
@@ -768,13 +830,20 @@ impl List {
             ui.label("沒有符合的工作項目。");
             return;
         }
-        let visible = ((ui.available_width() / 286.) as usize)
+        let visible = ((ui.available_width() / 211.) as usize)
             .clamp(1, 4)
             .min(self.lanes.len());
         let end = self.lanes.len() - visible;
         self.first_lane = self.first_lane.min(end);
         ui.horizontal_wrapped(|ui| {
-            ui.colored_label(MUTED, "依符合條件的 Task 狀態分組。獨立項目顯示自身狀態。");
+            ui.colored_label(
+                MUTED,
+                if read_only {
+                    "依工作項目狀態分組   ·   唯讀"
+                } else {
+                    "拖到其他欄變更狀態，拖到同層卡片上方或下方排序。"
+                },
+            );
             if end > 0 {
                 if ui
                     .add_enabled(self.first_lane > 0, egui::Button::new("前一欄"))
@@ -793,8 +862,10 @@ impl List {
         ui.columns(visible, |columns| {
             for (i, column) in columns.iter_mut().enumerate() {
                 let lane = &mut self.lanes[self.first_lane + i];
-                column.push_id(("lane", self.first_lane + i), |ui| {
-                    let name = lane.title.as_deref().unwrap_or("本期無 Task");
+                let name = lane.title.as_deref().unwrap_or_default();
+                let col = column.push_id(("lane", self.first_lane + i), |ui| {
+                    ui.set_min_height(305.);
+                    ui.set_min_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
                         state_label(ui, name);
                         ui.strong(format!("{} 筆", lane.cards.len()));
@@ -816,11 +887,14 @@ impl List {
                             }
                         }
                     });
+                    if lane.cards.is_empty() {
+                        ui.colored_label(MUTED, "此狀態沒有項目");
+                    }
                     for &(root, child) in lane.cards.iter().skip(lane.page * PAGE).take(PAGE) {
                         let group = &self.groups[root];
                         let card = child.map_or(&group.root, |i| &group.children[i]);
                         ui.push_id(card.id, |ui| {
-                            chrome::surface(ui, 14).show(ui, |ui| {
+                            let surface = chrome::surface(ui, 11).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 if child.is_some() {
                                     ui.colored_label(
@@ -828,12 +902,22 @@ impl List {
                                         format!("#{}  {}", group.root.id, group.root.title),
                                     );
                                 }
-                                if child.is_some() {
-                                    task_link(ui, card, action);
-                                } else {
-                                    ui.horizontal(|ui| type_label(ui, card));
+                                ui.horizontal_wrapped(|ui| {
+                                    if child.is_some() {
+                                        task_link(ui, card, action);
+                                    } else {
+                                        type_label(ui, card);
+                                    }
+                                    moving::button(ui, card, read_only, action);
+                                });
+                                title_link(ui, card, 17., read_only, action);
+                                if child.is_none()
+                                    && card.accepts_tasks()
+                                    && group.children.is_empty()
+                                    && !self.filters.active()
+                                {
+                                    ui.colored_label(MUTED, "本期無 Task");
                                 }
-                                title_link(ui, card, 17., action);
                                 ui.colored_label(MUTED, identity(card));
                                 ui.colored_label(MUTED, &card.area);
                                 if child.is_none()
@@ -844,13 +928,30 @@ impl List {
                                 if !card.tags.is_empty() {
                                     ui.label(&card.tags);
                                 }
-                                if group.root.accepts_tasks() {
-                                    quick(ui, group.root.id, read_only, child.is_some(), action);
+                                if child.is_none() && card.accepts_tasks() {
+                                    quick(ui, card.id, read_only, false, action);
                                 }
                             });
+                            if !read_only {
+                                moving::source(
+                                    &surface.response.clone().interact(egui::Sense::drag()),
+                                    card,
+                                );
+                                moving::drop_on_item(
+                                    ui,
+                                    &surface.response,
+                                    card,
+                                    self.sprint.as_ref(),
+                                    true,
+                                    action,
+                                );
+                            }
                         });
                     }
                 });
+                if !read_only {
+                    moving::lane(column, &col.response, name, action);
+                }
             }
         });
     }

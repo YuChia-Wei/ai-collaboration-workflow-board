@@ -31,6 +31,7 @@ internal sealed partial class ExternalSprintWindow
         var title = Paragraph(item.Title, 18, Ink);
         title.FontWeight = FontWeight.SemiBold;
         var commands = Row(8);
+        commands.Children.Add(MoveButton(item));
         if (TaskTemplates.IsParent(item.Type)) commands.Children.Add(DetailsButton(item));
         commands.Children.Add(WorkAction(item));
         var info = Column(6, Across("*,Auto", heading, commands), LinkedTitle(title, item));
@@ -44,7 +45,7 @@ internal sealed partial class ExternalSprintWindow
         info.Children.Add(Across("Auto,12,1,12,*", owner, new Border(),
             new Border { Background = Paint(Rule) }, new Border(), area));
         if (tasks.Any()) info.Children.Add(ChildRows(item.Id, tasks.ToArray()));
-        return Section(info);
+        return CardZone(Section(info), item);
     }
 
     private Button DetailsButton(AzureItem item) =>
@@ -86,8 +87,11 @@ internal sealed partial class ExternalSprintWindow
                 ToolTip.SetTip(location, $"{task.Area}   ·   {task.Iteration}   ·   {task.Tags}");
                 var person = Text(SprintFilterIndex.Identity(task), 13, Muted);
                 ToolTip.SetTip(person, person.Text);
-                rows.Children.Add(Across("Auto,8,2*,10,Auto,10,*,10,*",
-                    details, new Border(), LinkedTitle(title, task), new Border(), State(task.State), new Border(), person, new Border(), location));
+                var row = Across("Auto,8,2*,10,Auto,10,*,10,*,4,Auto",
+                    details, new Border(), LinkedTitle(title, task), new Border(), State(task.State), new Border(), person,
+                    new Border(), location, new Border(), MoveButton(task));
+                rows.Children.Add(CardZone(new Border { Child = row, Background = Brushes.Transparent,
+                    BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1) }, task));
             }
         }
         var block = Column(6, rows);
@@ -126,22 +130,22 @@ internal sealed partial class ExternalSprintWindow
     {
         if (items.Count == 0) return;
         var totals = items.CountBy(x => x.State).ToDictionary();
-        var lanes = items.OrderBy(x => x.State == "本期無 Task" ? 0 : StateOrder(x.State)).ThenBy(x => x.State)
-            .Skip(offset).Take(pageSize).GroupBy(x => x.State).ToArray();
-        _board.MinWidth = lanes.Length * 242;
+        var page = items.Skip(offset).Take(pageSize).ToLookup(x => x.State);
+        var lanes = page.Select(g => g.Key).Concat(KnownStates().Take(12)).Distinct()
+            .OrderBy(StateOrder).ThenBy(s => s).ToArray();
+        _board.MinWidth = lanes.Length * 228;
         var columns = new List<Control>();
         foreach (var lane in lanes)
         {
-            var count = Identify(Text($"{totals[lane.Key]} 筆", 13, Muted, true), "Lane-" + lane.Key, lane.Key + " 筆數");
-            var column = Column(10, Row(8, State(lane.Key), count));
-            column.Margin = new Thickness(0, 0, 10, 0);
-            foreach (var entry in lane)
+            var count = Identify(Text($"{totals.GetValueOrDefault(lane)} 筆", 13, Muted, true), "Lane-" + lane, lane + " 筆數");
+            var column = Column(9, Row(8, State(lane), count));
+            foreach (var entry in page[lane])
             {
                 var card = entry.Card;
                 var content = Column(8);
                 if (entry.Parent is { } parent)
                     content.Children.Add(Paragraph($"#{parent.Id}  {parent.Title}", 13, Muted));
-                content.Children.Add(entry.Parent == null ? TypeLabel(card) : TaskLink(card));
+                content.Children.Add(Across("*,Auto", entry.Parent == null ? TypeLabel(card) : TaskLink(card), MoveButton(card)));
                 var name = Paragraph(card.Title, 16, Ink);
                 name.FontWeight = FontWeight.SemiBold;
                 content.Children.Add(LinkedTitle(name, card));
@@ -149,12 +153,17 @@ internal sealed partial class ExternalSprintWindow
                 content.Children.Add(Assignee(card));
                 content.Children.Add(Paragraph(card.Area, 12));
                 if (!string.IsNullOrWhiteSpace(card.Tags)) content.Children.Add(Paragraph(card.Tags, 12, Green));
-                var action = WorkAction(entry.Parent ?? card, entry.Parent != null);
-                action.HorizontalAlignment = HorizontalAlignment.Stretch;
-                content.Children.Add(action);
-                column.Children.Add(Section(content));
+                if (entry.Parent == null)
+                {
+                    var action = WorkAction(card);
+                    action.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    content.Children.Add(action);
+                }
+                column.Children.Add(CardZone(Section(content, 11), card));
             }
-            columns.Add(column);
+            if (!page[lane].Any())
+                column.Children.Add(Paragraph(totals.ContainsKey(lane) ? "項目在其他頁" : "此狀態沒有項目", 13));
+            columns.Add(LaneZone(column, lane));
         }
         var grid = Across(string.Join(",", Enumerable.Repeat("*", lanes.Length)), [.. columns]);
         grid.MaxWidth = 440 * lanes.Length;

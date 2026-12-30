@@ -405,7 +405,7 @@ impl Profile {
             .truncate(false)
             .open(self.path("sprint.lock")?)?;
         lock.try_lock()
-            .map_err(|_| "另一個視窗或 CLI 正在處理開單或設定，請稍候重新預覽。")?;
+            .map_err(|_| "另一個視窗或 CLI 正在寫入工作項目或設定，請稍後再試。")?;
         Ok(lock)
     }
     pub(crate) fn read(&self, name: &str) -> Result<Option<String>> {

@@ -9,7 +9,8 @@ namespace SprintSources.Http;
 internal enum SprintOperation
 {
     AzureMock, GitHubMock, AzureIterations, AzureSprint, AzureBatch, AzureParent, AzureValidate, AzureCreate,
-    AzureMissingTaskId, GitHubIssues, GitHubProject, AzureProjects, AzureTeams, AzureQuery, AzureComments
+    AzureMissingTaskId, GitHubIssues, GitHubProject, AzureProjects, AzureTeams, AzureQuery, AzureComments,
+    AzureStates, AzureValidateMove, AzureMove, AzureOrder
 }
 
 public sealed class SprintLog

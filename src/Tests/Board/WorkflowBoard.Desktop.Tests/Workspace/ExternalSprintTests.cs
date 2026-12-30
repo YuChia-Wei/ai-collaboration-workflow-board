@@ -31,6 +31,8 @@ public sealed partial class DesktopJourneyTests
             await ExerciseKeyboardPagingAsync(Path.Combine(directory.FullName, "paging"));
             await ExerciseAzurePickerAsync(Path.Combine(directory.FullName, "picker"));
             await ExerciseTemplateDraftAsync(Path.Combine(directory.FullName, "templates"));
+            await ExerciseMovesAsync(Path.Combine(directory.FullName, "moves"));
+            await ExerciseHierarchyDragAsync(Path.Combine(directory.FullName, "reorder"));
             var configured = workspace.SprintWindowProfile();
             configured.Save(new AzureSettings("ReadOnly", "https://example.invalid/tfs/collection", "P"), "fake-only");
             var reopened = workspace.SprintWindowProfile();
@@ -92,6 +94,86 @@ public sealed partial class DesktopJourneyTests
             Assert.Equal("檢查 102", Widget<TextBox>(task, "Title-review").Text);
             Click(task, "TaskClose");
             Assert.Empty((await profile.OpenAzure().ParentAsync(102, default)).Children);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task ExerciseHierarchyDragAsync(string folder)
+    {
+        var profile = new SprintProfile(folder);
+        var source = profile.OpenAzure();
+        var token = TestContext.Current.CancellationToken;
+        var sibling = (await source.InspectAsync(103, token)).Item;
+        await source.MoveAsync(sibling, new SourceObservation.Applications.Sprints.SetState("New"), token);
+        var window = new ExternalSprintWindow(profile) { Width = 1360, Height = 1150 };
+        window.Show();
+        try
+        {
+            async Task DropOnBug(int id)
+            {
+                await Until(() => Find<Button>(window, "Title-" + id) is { IsEffectivelyEnabled: true, Bounds.Width: > 0 });
+                Point At(Button button) => button.TranslatePoint(new Point(button.Bounds.Width / 2, 8), window)!.Value;
+                var start = At(Widget<Button>(window, "Title-" + id));
+                var end = At(Widget<Button>(window, "Move-102"));
+                window.MouseMove(start);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(start + new Vector(16, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                await Until(() => Find<TextBlock>(window, "SprintStatus")?.Text?.Contains("已移動 #" + id) == true);
+            }
+            await DropOnBug(103);
+            var sprint = (await source.IterationsAsync(token))[0];
+            int[] order = (await source.SprintAsync(sprint.Id, token)).Select(i => i.Id).ToArray();
+            Assert.True(Array.IndexOf(order, 103) < Array.IndexOf(order, 102));
+            await DropOnBug(202);
+            Assert.Equal(102, (await source.InspectAsync(202, token)).Item.Parent);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task ExerciseMovesAsync(string folder)
+    {
+        var profile = new SprintProfile(folder);
+        var window = new ExternalSprintWindow(profile) { Width = 1320, Height = 850 };
+        window.Show();
+        try
+        {
+            await Until(() => Find<Button>(window, "Move-102")?.IsEffectivelyEnabled == true);
+            Click(window, "ByTaskState");
+            await Until(() => Find<TextBlock>(window, "Lane-Active")?.Bounds.Width > 0);
+            Point Center(Control c) => c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), window)!.Value;
+            var start = Center(Widget<Button>(window, "Title-102"));
+            var end = Center(Widget<TextBlock>(window, "Lane-Active"));
+            window.MouseMove(start);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start + new Vector(14, 2), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            Assert.Contains("變更狀態為 Active", Widget<TextBlock>(window, "SprintStatus").Text);
+            window.MouseUp(end, MouseButton.Left);
+            await Until(() => Find<TextBlock>(window, "SprintStatus")?.Text?.Contains("正在") != true);
+            Assert.Contains("已移動 #102", Widget<TextBlock>(window, "SprintStatus").Text);
+            await Until(() => Find<TextBlock>(window, "Lane-New")?.Text == "0 筆");
+            var token = TestContext.Current.CancellationToken;
+            Assert.Equal("Active", (await profile.OpenAzure().InspectAsync(102, token)).Item.State);
+            Click(window, "Move-102");
+            await Until(() => window.OwnedWindows.Count > 0);
+            var dialog = window.OwnedWindows.Single();
+            var action = Widget<ComboBox>(dialog, "MoveAction");
+            action.SelectedIndex = action.Items.Cast<object>().Select(i => i.ToString()).ToList().IndexOf("移至 Sprint");
+            await Until(() => Widget<Button>(dialog, "ApplyMove").IsEnabled);
+            await CaptureAsync(dialog, "external-move");
+            Click(dialog, "CancelMove");
+            await Until(() => window.OwnedWindows.Count == 0);
+            Assert.EndsWith("24", (await profile.OpenAzure().InspectAsync(102, token)).Item.Iteration);
+            Click(window, "Move-102");
+            await Until(() => window.OwnedWindows.Count > 0);
+            dialog = window.OwnedWindows.Single();
+            action = Widget<ComboBox>(dialog, "MoveAction");
+            action.SelectedIndex = action.Items.Cast<object>().Select(i => i.ToString()).ToList().IndexOf("移至 Sprint");
+            Click(dialog, "ApplyMove");
+            await Until(() => Find<Button>(window, "Move-102") == null && Find<Button>(window, "Move-101")?.IsEffectivelyEnabled == true);
+            Assert.EndsWith("25", (await profile.OpenAzure().InspectAsync(102, token)).Item.Iteration);
         }
         finally { window.Close(); }
     }
