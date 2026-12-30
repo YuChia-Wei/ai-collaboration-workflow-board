@@ -33,9 +33,11 @@ internal static class ProviderHttp
             {
                 var reason = code switch
                 {
+                    401 or 403 when operation is SprintOperation.AzureProjects or SprintOperation.AzureTeams =>
+                        "請核對 PAT 有效期限與讀取清單權限。專案名稱也可手動輸入。",
                     401 or 403 => "請核對 PAT、有效期限及讀寫權限。",
                     407 => "Proxy 需要驗證，請確認公司網路設定。",
-                    404 => "請核對集合網址、專案、團隊、單號及 API 版本。",
+                    404 => "請核對集合網址、專案、迭代來源、單號及 API 版本。",
                     400 or 422 => "請核對父子關聯、必填欄位、指派人、Area 與迭代。",
                     429 => "請求過於頻繁，請稍後再試。",
                     >= 300 and < 400 => "拒絕轉址。請確認 API 集合網址與驗證方式。",

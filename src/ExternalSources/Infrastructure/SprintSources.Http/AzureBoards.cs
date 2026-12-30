@@ -7,23 +7,26 @@ using SourceObservation.Applications.Sprints;
 
 namespace SprintSources.Http;
 
-internal sealed class AzureBoards(AzureSettings settings, string pat, HttpClient client, SprintLog? log = null,
-    Func<bool>? stillConfigured = null) : IAzureBoards
+internal sealed partial class AzureBoards(AzureSettings settings, string pat, HttpClient client, SprintLog? log = null,
+    Func<bool>? stillConfigured = null, bool projectQuery = false, Func<string>? sessionPat = null) : IAzureBoards
 {
     private readonly Uri _root = settings.Root();
     private readonly string _project = Uri.EscapeDataString(settings.Project);
     private readonly string _team = Uri.EscapeDataString(settings.Team);
-    private readonly AuthenticationHeaderValue _auth = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + pat)));
-    private string IterationsPath => $"{_team}/_apis/work/teamsettings/iterations";
+    private readonly AuthenticationHeaderValue? _auth = sessionPat == null ? Basic(pat) : null;
+    private static AuthenticationHeaderValue Basic(string value) => new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + value)));
+    private string IterationsPath => (_team.Length == 0 ? "" : _team + "/") + "_apis/work/teamsettings/iterations";
 
+    private Iteration[] _known = [];
     public string Scope => _root.AbsoluteUri + _project;
     public bool CanWrite => settings.Mode == "Write";
 
     private Task<JsonElement> Send(SprintOperation operation, string path, CancellationToken token, HttpContent? body = null)
     {
+        if (stillConfigured?.Invoke() == false) throw new SprintFault("連線已變更，請重新整理。");
         var url = new Uri(_root, $"{_project}/{path}{(path.Contains('?') ? '&' : '?')}api-version={settings.Version}");
         var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url) { Content = body };
-        request.Headers.Authorization = _auth;
+        request.Headers.Authorization = _auth ?? Basic(sessionPat!());
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Add("X-TFS-FedAuthRedirect", "Suppress");
         return ProviderHttp.SendAsync(client, request, token, operation, log);
@@ -70,12 +73,14 @@ internal sealed class AzureBoards(AzureSettings settings, string pat, HttpClient
             if (Id(detail) != current.Id) throw ProviderHttp.Invalid();
             iterations[currentIndex] = current with { Path = detail.Required("path") };
         }
+        _known = iterations;
         return iterations;
     }
 
     public async Task<AzureItem[]> SprintAsync(string iterationId, CancellationToken token)
     {
-        if (!Guid.TryParse(iterationId, out var id)) throw new SprintFault("請指定團隊的迭代識別碼。");
+        if (!Guid.TryParse(iterationId, out var id)) throw new SprintFault("請指定迭代識別碼。");
+        if (_team.Length == 0 || projectQuery) return await ProjectSprintAsync(id, token);
         var response = await Send(SprintOperation.AzureSprint, $"{IterationsPath}/{id}/workitems", token);
         var ids = new HashSet<int>();
         var parents = new Dictionary<int, int>();
@@ -96,11 +101,17 @@ internal sealed class AzureBoards(AzureSettings settings, string pat, HttpClient
 
     public async Task<AzureParent> ParentAsync(int id, CancellationToken token)
     {
+        var result = await InspectAsync(id, token);
+        if (!TaskTemplates.IsParent(result.Item.Type)) throw new SprintFault("請選取此專案的 User Story 或 Bug。");
+        return result;
+    }
+
+    public async Task<AzureParent> InspectAsync(int id, CancellationToken token)
+    {
         if (id <= 0) throw new SprintFault("單號必須是正整數。");
         var response = await Send(SprintOperation.AzureParent, $"_apis/wit/workitems/{id}?$expand=Relations", token);
         var item = ReadItem(response);
-        if (item.Id != id || !TaskTemplates.IsParent(item.Type))
-            throw new SprintFault("請選取此專案的 User Story 或 Bug。");
+        if (item.Id != id) throw ProviderHttp.Invalid();
         var links = response.At("relations");
         var ids = new HashSet<int>();
         if (links.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
@@ -115,21 +126,32 @@ internal sealed class AzureBoards(AzureSettings settings, string pat, HttpClient
             }
         }
         if (ids.Count > 2000) throw new SprintFault("此父項超過 2,000 個子項，無法完整核對，已停止開單。");
-        return new(item, await Batch(ids, token));
+        return new(item, await Batch(ids, token, context: !TaskTemplates.IsParent(item.Type)));
     }
 
-    private async Task<AzureItem[]> Batch(IEnumerable<int> ids, CancellationToken token)
+    private async Task<AzureItem[]> Batch(IEnumerable<int> ids, CancellationToken token, bool context = false)
     {
         var items = new List<AzureItem>();
+        long textSize = 0;
         foreach (var chunk in ids.Chunk(200))
         {
             var response = await Send(SprintOperation.AzureBatch, "_apis/wit/workitemsbatch", token,
-                JsonContent.Create(new { ids = chunk, errorPolicy = "Fail", fields = new[] {
+                JsonContent.Create(new { ids = chunk, errorPolicy = context ? "Omit" : "Fail", fields = new[] {
                     "System.TeamProject", "System.WorkItemType", "System.Title", "System.State", "System.AssignedTo",
                     "System.IterationPath", "System.AreaPath", "System.Tags", "System.Parent" } }));
-            var rows = response.At("value").Rows().Select(ReadItem).ToArray();
-            if (!rows.Select(i => i.Id).Order().SequenceEqual(chunk.Order())) throw ProviderHttp.Invalid();
-            items.AddRange(rows);
+            // Only optional context may omit rows. Task duplicate checks require every child.
+            var missing = chunk.ToHashSet();
+            foreach (var row in response.At("value").Rows())
+            {
+                if (!missing.Remove(row.Positive())) throw ProviderHttp.Invalid();
+                if (context && !settings.Project.Equals(row.At("fields").Required("System.TeamProject"), StringComparison.OrdinalIgnoreCase)) continue;
+                var item = ReadItem(row);
+                textSize += item.Title.Length + item.Area.Length + item.Iteration.Length + item.Tags.Length +
+                    item.AssignedTo.Length + (item.AssignedName?.Length ?? 0) + item.State.Length + item.Type.Length;
+                if (textSize > 8 * 1024 * 1024) throw new SprintFault("資料過大，請使用單號查詢。");
+                items.Add(item);
+            }
+            if (!context && missing.Count != 0) throw ProviderHttp.Invalid();
         }
         return items.ToArray();
     }
@@ -147,7 +169,7 @@ internal sealed class AzureBoards(AzureSettings settings, string pat, HttpClient
             fields.Required("System.Title"), fields.Required("System.State"), person,
             fields.Required("System.IterationPath"), fields.Required("System.AreaPath"),
             fields.Text("System.Tags"), fields.At("System.Parent").ValueKind == JsonValueKind.Number
-                ? fields.Positive("System.Parent") : null);
+                ? fields.Positive("System.Parent") : null, assigned.Text("displayName") is { Length: > 0 } display ? display : null);
     }
 
     public async Task ValidateAsync(int parentId, TaskFields task, CancellationToken token)

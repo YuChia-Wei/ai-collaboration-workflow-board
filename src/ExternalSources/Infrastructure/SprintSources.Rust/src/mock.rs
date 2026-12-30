@@ -19,7 +19,7 @@ fn seed() -> Vec<Item> {
             alex,
             CURRENT,
             "",
-            None,
+            Some(91),
         ),
         (
             102,
@@ -76,6 +76,28 @@ fn seed() -> Vec<Item> {
             "FE",
             Some(101),
         ),
+        (
+            90,
+            1,
+            "Epic",
+            "線上預約體驗",
+            "Active",
+            "",
+            "澄河",
+            "",
+            None,
+        ),
+        (
+            91,
+            1,
+            "Feature",
+            "時段管理",
+            "Active",
+            alex,
+            "澄河",
+            "",
+            Some(90),
+        ),
     ]
     .into_iter()
     .map(
@@ -86,8 +108,18 @@ fn seed() -> Vec<Item> {
             title: title.into(),
             state: state.into(),
             assigned_to: person.into(),
+            assigned_name: if person == alex {
+                "陳小明".into()
+            } else {
+                String::new()
+            },
             iteration: iteration.into(),
-            area: AREA.into(),
+            area: match id {
+                201 => r"澄河\通知服務",
+                202 => r"澄河\預約服務\前端",
+                _ => AREA,
+            }
+            .into(),
             tags: tags.into(),
             parent,
         },
@@ -119,22 +151,37 @@ impl Source for Sample {
     }
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>> {
         let all = self.all()?;
-        let parents: HashSet<_> = all
+        let mut selected: HashSet<_> = all
             .iter()
-            .filter(|r| r.iteration == iteration.path)
-            .filter_map(|r| r.parent)
+            .filter(|i| i.iteration == iteration.path)
+            .map(|i| i.id)
             .collect();
+        for _ in 0..3 {
+            let next: Vec<_> = all
+                .iter()
+                .filter(|i| selected.contains(&i.id))
+                .filter_map(|i| i.parent)
+                .collect();
+            selected.extend(next);
+        }
         Ok(all
             .into_iter()
-            .filter(|r| r.iteration == iteration.path || parents.contains(&r.id))
+            .filter(|i| selected.contains(&i.id))
+            .collect())
+    }
+    fn portfolio(&mut self) -> Result<Vec<Item>> {
+        Ok(self
+            .all()?
+            .into_iter()
+            .filter(|i| matches!(i.kind.as_str(), "Epic" | "Feature"))
             .collect())
     }
     fn parent(&mut self, id: u32) -> Result<Parent> {
         let all = self.all()?;
         let item = all
             .iter()
-            .find(|i| i.id == id && i.accepts_tasks())
-            .ok_or("查無這張 User Story 或 Bug。模擬可試 #101 或 #102。")?
+            .find(|i| i.id == id)
+            .ok_or("查無此工作項目。模擬可試 #90、#91、#101 或 #102。")?
             .clone();
         Ok(Parent {
             item,
@@ -162,6 +209,7 @@ impl Source for Sample {
             title: task.title.clone(),
             state: "New".into(),
             assigned_to: task.assigned_to.clone(),
+            assigned_name: String::new(),
             iteration: task.iteration.clone(),
             area: task.area.clone(),
             tags: task.tags.clone(),

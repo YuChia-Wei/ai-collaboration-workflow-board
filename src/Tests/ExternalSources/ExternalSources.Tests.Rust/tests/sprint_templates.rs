@@ -12,6 +12,7 @@ fn story(kind: &str) -> Item {
         area: "團隊\\通知".into(),
         iteration: "團隊\\一期".into(),
         assigned_to: "陳小美".into(),
+        assigned_name: String::new(),
         tags: String::new(),
         parent: None,
     }

@@ -95,9 +95,9 @@ fn compact_search_and_direct_lookup_can_open_a_different_iteration_without_writi
     ui.size = egui::vec2(760., 510.);
     ui.sees("快速開 Task  #101");
     ui.input("搜尋", "sam@");
-    ui.sees("1 / 3 組");
+    ui.sees("1 / 5 組");
     ui.input("單號", "104");
-    ui.click("查單開 Task");
+    ui.click("查單");
     ui.sees("匯出每日預約清單");
     ui.click("預覽 Task");
     ui.sees(r"迭代  澄河\Sprint 24");
@@ -136,13 +136,40 @@ fn write_access_needs_consent_and_the_accessibility_tree_does_not_expose_a_secre
 }
 
 #[test]
+fn test_connection_rejects_insecure_urls_before_network_or_save() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.click("連線設定");
+    ui.click("實際連線 · 唯讀");
+    ui.input("集合網址", "http://example.invalid/tfs");
+    ui.input("Collection", "DefaultCollection");
+    ui.input("PAT", "offline-only");
+    ui.click("測試連線");
+    #[cfg(windows)]
+    ui.sees("HTTPS 集合網址");
+    #[cfg(not(windows))]
+    ui.sees("實際連線需要 Windows");
+    ui.click("手動輸入");
+    ui.input("專案", "Project");
+    ui.click("測試連線");
+    #[cfg(windows)]
+    ui.sees("HTTPS 集合網址");
+    ui.click("取消");
+    assert!(!dir.path().join("azure.json").exists());
+}
+
+#[test]
 fn changing_the_destination_clears_the_typed_token_and_write_consent() {
     let (dir, mut ui) = BoardWindow::given();
     ui.click("連線設定");
     ui.click("實際連線 · 可建立 Task");
     ui.input("集合網址", "https://example.invalid/tfs/DefaultCollection");
+    ui.click("手動輸入");
     ui.input("專案", "Example");
-    ui.input("團隊", "Team");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n) == "團隊")
+    );
     let field = ui.field("PAT");
     ui.act(field, Action::Focus);
     ui.frame(vec![Event::Text("mock-token".into())]);
@@ -150,7 +177,13 @@ fn changing_the_destination_clears_the_typed_token_and_write_consent() {
     ui.locate("套用連線設定", |node| {
         node.role() == Role::Button && !node.is_disabled()
     });
-    ui.replace("團隊", "Other");
+    ui.replace("集合網址", "https://other.invalid/tfs/DefaultCollection");
+    ui.input("專案", "Example");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n) == "團隊")
+    );
     ui.locate("套用連線設定", |node| {
         node.role() == Role::Button && node.is_disabled()
     });
@@ -158,6 +191,109 @@ fn changing_the_destination_clears_the_typed_token_and_write_consent() {
     ui.click("套用連線設定");
     ui.sees("請輸入 PAT");
     assert!(!dir.path().join("azure.json").exists());
+}
+
+#[test]
+fn area_and_assignee_must_match_the_same_work_item_in_both_layouts() {
+    let (_dir, mut ui) = BoardWindow::given();
+    ui.sees("快速開 Task  #101");
+    ui.input("Area", "前端");
+    ui.sees("[FE] 時段選擇器");
+    ui.sees("1 / 5 組");
+    ui.input("指派人", "陳小明");
+    ui.sees("沒有符合的工作項目");
+    ui.replace("指派人", "LEE@");
+    ui.sees("1 / 5 組");
+    ui.click("依 Task 狀態");
+    ui.sees("Task  #202");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n).contains("Task  #201"))
+    );
+    ui.click("清除篩選");
+    ui.sees("Task  #201");
+    ui.input("指派人", "未指派");
+    ui.sees("Epic  #90");
+}
+
+#[test]
+fn choosing_a_type_and_cross_iteration_scope_updates_the_cards() {
+    let (_folder, mut ui) = BoardWindow::given();
+    ui.sees("快速開 Task  #101");
+    ui.click("全部類型");
+    ui.button("Feature");
+    ui.sees("Feature  #91");
+    ui.sees("1 / 5 組");
+    ui.click("Sprint 24");
+    ui.button("跨迭代 Epic / Feature");
+    ui.sees("2 / 2 組");
+    ui.click("查看 #90");
+    ui.sees("直接子項  ·  1");
+    ui.click("回到看板");
+    ui.click("跨迭代 Epic / Feature");
+    ui.click("Sprint 24");
+    ui.sees("快速開 Task  #101");
+}
+
+#[test]
+fn a_long_area_dropdown_shows_multiple_rows_and_a_whole_path_excludes_similar_siblings() {
+    let (folder, mut ui) = BoardWindow::given();
+    let mut items = Vec::new();
+    for i in 1..=80 {
+        let area = match i {
+            1 => r"澄河\00\Child".to_owned(),
+            2 => r"澄河\00X".to_owned(),
+            _ => format!(r"澄河\{:02}", i),
+        };
+        items.push(serde_json::json!({"id":i, "title":format!("Issue {i}"),"revision":1, "type":"Bug", "area":area,
+            "state":"Active", "tags":"", "iteration":r"澄河\Sprint 24", "assignedTo":"", "parent":null}));
+    }
+    std::fs::write(
+        folder.path().join("azure.mock.json"),
+        serde_json::to_vec(&items).unwrap(),
+    )
+    .unwrap();
+    ui.sees("80 / 80 組");
+    let first = ui.locate("Area", |n| n.role() == Role::ComboBox);
+    ui.act(first, Action::Click);
+    ui.sees(r"澄河\06");
+    let visible = ui
+        .nodes()
+        .iter()
+        .filter(|(_, n)| {
+            n.role() == Role::Button
+                && BoardWindow::name(n).starts_with(r"澄河\")
+                && n.bounds().is_some_and(|b| b.y0 >= 0. && b.y1 <= 750.)
+        })
+        .count();
+    assert!(
+        (8..=19).contains(&visible),
+        "visible dropdown rows: {visible}"
+    );
+    ui.button(r"澄河\00");
+    ui.sees("1 / 80 組");
+    ui.sees("快速開 Task  #1");
+}
+
+#[test]
+fn features_and_epics_can_be_queried_without_offering_task_creation() {
+    let (folder, mut ui) = BoardWindow::given();
+    ui.sees("快速開 Task  #101");
+    ui.input("單號", "91");
+    ui.click("查單");
+    ui.sees("Feature  #91");
+    ui.sees("直接子項");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n).contains("快速開 Task  #91"))
+    );
+    ui.click("回到看板");
+    ui.input("搜尋", "線上預約體驗");
+    ui.sees("Epic  #90");
+    ui.sees("1 / 5 組");
+    assert!(!folder.path().join("azure.mock.json").exists());
 }
 
 #[test]

@@ -95,12 +95,26 @@ impl crate::azure::Transport for Unsupported {
 impl Connection {
     /// Construct and drop the transport on the calling worker thread.
     pub fn open(&self) -> Result<Client> {
+        self.open_scoped(None)
+    }
+
+    /// A team selects the iteration calendar only. The desktop reads items across the project.
+    pub fn open_board(&self, calendar: &str) -> Result<Client> {
+        self.open_scoped(Some(calendar))
+    }
+
+    fn open_scoped(&self, calendar: Option<&str>) -> Result<Client> {
         self.unchanged()?;
         let source: Box<dyn Source> = if self.settings.mode == Mode::Mock {
             self.profile.record("AzureMock", Instant::now(), None, None);
             Box::new(Sample(self.profile.clone()))
         } else {
-            let endpoint = Endpoint::new(&self.settings)?;
+            let mut selection = self.settings.clone();
+            if let Some(team) = calendar {
+                selection.team = team.into();
+            }
+            let mut endpoint = Endpoint::new(&selection)?;
+            endpoint.project_query |= calendar.is_some();
             let token = self.token()?;
             #[cfg(windows)]
             let transport = crate::windows::WinHttp::open(&endpoint, &token)?;
@@ -132,7 +146,7 @@ impl Client {
         let sprint = iterations
             .iter()
             .find(|i| id.map_or(i.current, |id| i.id == id))
-            .ok_or("找不到指定迭代或沒有當期，請先選擇團隊迭代。")?
+            .ok_or("找不到指定迭代或沒有當期，請先選擇迭代。")?
             .clone();
         Ok((self.load_iteration(sprint)?, iterations))
     }
@@ -144,12 +158,24 @@ impl Client {
             items,
         })
     }
-    pub fn parent(&mut self, id: u32) -> Result<Parent> {
+    pub fn portfolio(&mut self) -> Result<Vec<Item>> {
+        self.source.portfolio()
+    }
+
+    pub fn inspect(&mut self, id: u32) -> Result<Parent> {
         if id == 0 || id > i32::MAX as u32 {
             return Err("請輸入正整數單號。".into());
         }
         let p = self.source.parent(id)?;
-        if !p.item.accepts_tasks() || p.item.id != id {
+        if p.item.id != id {
+            return Err("查單回覆與指定的單號不一致。".into());
+        }
+        Ok(p)
+    }
+
+    pub fn parent(&mut self, id: u32) -> Result<Parent> {
+        let p = self.inspect(id)?;
+        if !p.item.accepts_tasks() {
             return Err("只能在指定的 User Story 或 Bug 下建立 Task。".into());
         }
         Ok(p)

@@ -317,7 +317,8 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <section id="sprint-tasks" aria-labelledby="name-7">
 <p class="meta"><span class="number">08</span>桌面與 wb-sprint · Azure DevOps Server</p>
 <h2 id="name-7">用同一份範本補齊 Story 或 Bug 的 Task</h2>
-<p class="lead">預設離線模擬。使用者另行開啟實際連線才能操作 Azure DevOps。Rust 版可從父項或 Task 狀態欄進入。「本期無 Task」只涵蓋所選迭代，預覽仍會核對其他迭代及已關閉的直接子項。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。</p>
+<p class="lead">預設離線模擬。使用者另行開啟實際連線才能操作 Azure DevOps。看板可切換迭代來源，依 Area、指派人和類型篩選，或查跨迭代 Epic、Feature。查單可讀詳情，只有 Story、Bug 可快速開 Task。Rust 版可從父項或 Task 狀態欄進入。「本期無 Task」只涵蓋所選迭代，預覽仍會核對其他迭代及已關閉的直接子項。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。</p>
+<figure aria-label="測試 Azure 連線"><ol class="path" style="--n:3"><li><b>確認集合</b><span>輸入 URL、集合名稱與 PAT，自動列出可見專案。</span></li><li><b>選擇專案</b><span>連線設定只到專案。若無權列清單，可手動填專案。</span></li><li><b>測試連線</b><span>讀預設迭代。套用後同一工作區可沿用本次 PAT 至清除或程式結束。</span></li></ol></figure>
 <figure aria-label="預覽、送出與核對"><ol class="path" style="--n:3"><li><b>預覽</b><span>查父項修訂與所有直接子項，略過同名 Task。</span></li><li><b>確認</b><span>取得同版設定資料夾的寫入鎖並重讀。唯讀、過期或有未明結果時拒絕。</span></li><li><b>逐張建立</b><span>全批 validateOnly 通過，再核對父項與子項。每次建立前先標記待核對。</span></li></ol>
 <p class="guard">是否收到確定的結果？</p>
 <div class="split"><div><b>成功或明確拒絕</b><span>清除標記，列出編號或失敗項。遇到拒絕停止後續開單。</span></div><div><b>結果不明</b><span>保留標記並停止。重讀已有同名 Task 就略過。人工核對未建立後才能解除，解除不會開單。</span></div></div></figure>

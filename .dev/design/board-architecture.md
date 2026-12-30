@@ -125,6 +125,10 @@ flowchart LR
 
 ## 外部 Sprint 的連線與權限
 
+Windows 兩版桌面只設定集合、[專案](https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-rest-7.0)、API 版本與權限。輸入 PAT 後列專案，測試時省略團隊路徑。切換目的地會作廢舊請求。套用後未儲存的 PAT 屬於同一工作區的執行程序，關閉 Sprint 視窗仍可重用。程序結束、換用其他連線或手動清除後，不再提供這份 PAT 給其他看板。需要跨程序使用時，才選擇 Windows 認證管理員。
+
+在看板需要切換迭代來源時，才會用設定中的專案名稱解析 GUID，列出[團隊](https://learn.microsoft.com/en-us/rest/api/azure/devops/core/teams/get-teams?view=azure-devops-rest-7.1)。[團隊可包含多個 Area](https://learn.microsoft.com/en-us/azure/devops/organizations/settings/set-area-paths?view=azure-devops-2022)。桌面用[唯讀 WIQL](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1) 取得專案內指定迭代或跨迭代 Epic、Feature 的編號。每批至多 200 張，迭代查詢最多再追三層上層。所有請求都在指定集合內建構，不跟隨來源網址。Area、指派人和類型在本機套用相同篩選規則。上層參考可略過讀不到的項目，快速開 Task 核對時必須讀齊子項。
+
 Windows Rust 桌面和 [wb-sprint](../../src/Clients/WorkflowBoard.SprintCli.Rust) 共用 [sprint-sources](../../src/ExternalSources/Infrastructure/SprintSources.Rust)。範本展開與父項規則屬於 [SourceObservation](../../src/ExternalSources/DomainCore/ExternalSources.Rust/src/source_observation/sprints.rs)。外部讀寫走單次背景工作。獨立看板不開工作區，CLI 不載入 GUI、SQLite、Web 主機或 .NET。受託操作模式無外部看板入口。實際連線只在 Windows 支援 Azure DevOps Server。
 
 兩個語言版本共用[預設範本](../../src/BC-Contracts/Sprints/templates.json)與 [CLI 行為驗收](../../src/Tests/ExternalSources/sprint-azure.mjs)。設定、認證識別、鎖、待核對記錄及模擬工作彼此分開。不要透過不同版本或設定資料夾同時對同一個父項送單。

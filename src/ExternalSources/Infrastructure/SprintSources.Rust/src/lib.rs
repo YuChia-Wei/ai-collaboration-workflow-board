@@ -7,8 +7,9 @@ mod service;
 #[cfg(windows)]
 mod windows;
 
+pub use azure::DirectoryEntry;
 pub use external_sources::source_observation::sprints::{
-    Fields, Item, Parent, Selection, Template, normalize, templates,
+    Fields, Item, Parent, Selection, Template, WorkItemFilter, identity, normalize, templates,
 };
 pub use profile::{Connection, DEFAULT_TEMPLATES, Mode, Profile, Settings};
 use serde::Serialize;
@@ -85,6 +86,7 @@ pub struct Board {
 trait Source {
     fn iterations(&mut self) -> Result<Vec<Iteration>>;
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>>;
+    fn portfolio(&mut self) -> Result<Vec<Item>>;
     fn parent(&mut self, id: u32) -> Result<Parent>;
     fn validate(&mut self, parent: u32, task: &Fields) -> Result<()>;
     fn create(&mut self, parent: u32, task: &Fields) -> Result<u32>;

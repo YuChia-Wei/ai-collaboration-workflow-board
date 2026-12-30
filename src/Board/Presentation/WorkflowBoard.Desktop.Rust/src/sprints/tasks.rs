@@ -1,8 +1,4 @@
-use super::{
-    Action,
-    board::{item_line, person},
-    edit, field,
-};
+use super::{Action, board::item_line, edit, field, filters::identity};
 use crate::views::{MUTED, RED, TEAL, panel, primary};
 use eframe::egui::{self, RichText, Ui};
 use sprint_sources::{
@@ -150,6 +146,7 @@ impl Editor {
             } else {
                 let mut index = self.selected;
                 egui::ComboBox::from_id_salt("select-template")
+                    .height(super::filters::HEIGHT)
                     .width(200.)
                     .selected_text(&self.templates[index].name)
                     .show_ui(ui, |ui| {
@@ -187,7 +184,7 @@ impl Editor {
                 MUTED,
                 format!(
                     "{}  ·  {}  ·  {}  ·  修訂 {}",
-                    person(p),
+                    identity(p),
                     p.area,
                     p.iteration,
                     p.revision
@@ -225,6 +222,7 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             field(ui, "迭代", &mut self.iteration, width);
             egui::ComboBox::from_id_salt("choose-target")
+                .height(super::filters::HEIGHT)
                 .selected_text("選團隊迭代")
                 .show_ui(ui, |ui| {
                     for it in self.iterations.iter().filter(|i| !i.path.is_empty()) {

@@ -1,5 +1,7 @@
 //! Azure DevOps runs on demand, independently from the SQLite workspace.
 mod board;
+mod directory;
+mod filters;
 mod settings;
 mod tasks;
 
@@ -10,7 +12,10 @@ use crate::{
 use board::List;
 use eframe::egui::{self, Color32, Context, Key, RichText, TextEdit, Ui, ViewportCommand};
 use settings::{Form, Templates};
-use sprint_sources::{Board, Connection, Fault, Iteration, Mode, Outcome, Plan, Profile, Result};
+use sprint_sources::{
+    Board, Connection, DirectoryEntry, Fault, Item, Iteration, Mode, Outcome, Parent, Plan,
+    Profile, Result,
+};
 use std::{
     ffi::OsString,
     path::PathBuf,
@@ -26,12 +31,16 @@ enum Action {
     Error(Fault),
     Back,
     Load(Option<String>),
+    Calendar(String),
+    Calendars,
+    Portfolio,
     Open(u32),
     Preview,
     Apply,
     Resolve(String),
     Settings,
     SaveSettings,
+    ClearSession,
     Templates,
     SaveTemplates,
 }
@@ -41,10 +50,14 @@ enum Page {
     Settings(Box<Form>),
     Templates(Templates),
     Tasks(Box<Editor>),
+    Details(Box<Parent>, usize),
 }
 
 enum Response {
     Data(Option<Board>, Vec<Iteration>),
+    Calendars(Vec<DirectoryEntry>),
+    Portfolio(Vec<Item>),
+    Details(Box<Parent>),
     Editor(Box<Editor>),
     Plan(Plan),
     Results(Vec<Outcome>),
@@ -90,9 +103,12 @@ fn edit(ui: &mut Ui, name: &str, content: &mut String, height: usize) {
 
 impl Pane {
     pub fn open(directory: Option<PathBuf>) -> Result<Self> {
-        let profile = Profile::open(directory)?;
+        Self::from_profile(Profile::open(directory)?)
+    }
+
+    pub(crate) fn from_profile(profile: Profile) -> Result<Self> {
         let connection = profile.connection()?;
-        let initial = connection.settings().mode == Mode::Mock;
+        let initial = connection.settings().mode == Mode::Mock || profile.has_session();
         Ok(Self {
             profile,
             connection,
@@ -130,8 +146,9 @@ impl Pane {
     }
 
     fn load(&mut self, ctx: &Context, iteration: Option<String>) -> Result<()> {
+        let calendar = self.list.calendar.clone();
         self.run(ctx, move |connection| {
-            let mut client = connection.open()?;
+            let mut client = connection.open_board(&calendar)?;
             let iterations = client.iterations()?;
             let selected = iterations
                 .iter()
@@ -156,13 +173,21 @@ impl Pane {
         self.applying = false;
         match result {
             Ok(Response::Data(data, iterations)) => self.list.load(data, iterations),
+            Ok(Response::Calendars(rows)) => {
+                if rows.is_empty() {
+                    self.notice = Some("專案沒有可見的其他迭代來源。".into());
+                }
+                self.list.calendars = Some(rows);
+            }
+            Ok(Response::Portfolio(rows)) => self.list.load_portfolio(rows),
+            Ok(Response::Details(parent)) => self.page = Page::Details(parent, 0),
             Ok(Response::Editor(editor)) => self.page = Page::Tasks(editor),
             Ok(Response::Configured(connection)) => {
                 self.connection = connection;
                 self.list = List::default();
                 self.page = Page::List;
                 self.notice = Some("連線設定已套用。".into());
-                self.initial = self.connection.settings().mode == Mode::Mock;
+                self.initial = true;
             }
             Ok(Response::Plan(plan)) => {
                 if let Page::Tasks(editor) = &mut self.page {
@@ -206,20 +231,39 @@ impl Pane {
                 let refresh = matches!(&self.page,Page::Tasks(e) if e.results.is_some());
                 self.page = Page::List;
                 if refresh {
-                    self.load(ctx, self.list.selected())?
+                    if self.list.portfolio {
+                        self.run(ctx, |conn| {
+                            conn.open()?.portfolio().map(Response::Portfolio)
+                        })?;
+                    } else {
+                        self.load(ctx, self.list.selected())?;
+                    }
                 }
             }
             Action::Error(e) => return Err(e),
             Action::Load(id) => self.load(ctx, id)?,
+            Action::Calendars => self.run(ctx, |conn| conn.calendars().map(Response::Calendars))?,
+            Action::Calendar(team) => {
+                self.list.switch_calendar(team);
+                self.load(ctx, None)?;
+            }
+            Action::Portfolio => self.run(ctx, |conn| {
+                conn.open()?.portfolio().map(Response::Portfolio)
+            })?,
             Action::Open(id) => {
                 if id == 0 || id > i32::MAX as u32 {
                     return Err("請輸入正整數單號。".into());
                 }
                 let profile = self.profile.clone();
+                let calendar = self.list.calendar.clone();
                 self.run(ctx, move |connection| {
-                    let mut client = connection.open()?;
+                    let mut client = connection.open_board(&calendar)?;
+                    let parent = client.inspect(id)?;
+                    if !parent.item.accepts_tasks() {
+                        return Ok(Response::Details(Box::new(parent)));
+                    }
                     Ok(Response::Editor(Box::new(Editor::new(
-                        client.parent(id)?,
+                        parent,
                         client.iterations()?,
                         profile.templates()?,
                     )?)))
@@ -228,10 +272,16 @@ impl Pane {
             Action::Settings => {
                 self.page = Page::Settings(Box::new(Form::new(self.connection.settings())))
             }
+            Action::ClearSession => {
+                self.profile.clear_session()?;
+                self.list = List::default();
+                self.connection = self.profile.connection()?;
+                self.notice = Some("已清除本次 PAT，請在連線設定重新登入。".into());
+            }
             Action::SaveSettings => {
                 if let Page::Settings(form) = &mut self.page {
                     let profile = self.profile.clone();
-                    let settings = form.settings.clone();
+                    let settings = form.draft()?;
                     let pat = std::mem::take(&mut form.password);
                     let remember = form.remember;
                     self.run(ctx, move |_| {
@@ -313,7 +363,7 @@ impl Pane {
         let mode = self.connection.settings().mode;
         let home = matches!(self.page, Page::List);
         if home && ready && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F5)) {
-            action = Action::Load(self.list.selected());
+            action = self.list.refresh();
         }
         let id = ctx.viewport_id();
         egui::TopBottomPanel::top(egui::Id::new((id, "sprint-header")))
@@ -337,6 +387,10 @@ impl Pane {
                         ui.add_enabled_ui(ready, |ui| {
                             if ui.button("連線設定").clicked() {
                                 action = Action::Settings
+                            }
+                            if self.profile.has_session() && ui.button("清除本次 PAT").clicked()
+                            {
+                                action = Action::ClearSession;
                             }
                             if ui.button("編輯範本").clicked() {
                                 action = Action::Templates
@@ -366,14 +420,17 @@ impl Pane {
                 if mode != Mode::Mock {
                     ui.colored_label(
                         TEAL,
-                        format!(
-                            "{}  /  {}  /  {}   ·   API {}",
-                            s.collection, s.project, s.team, s.version
-                        ),
+                        format!("{}  /  {}   ·   API {}", s.collection, s.project, s.version),
                     );
                 }
                 ui.add_enabled_ui(ready, |ui| match &mut self.page {
-                    Page::List => self.list.tools(ui, &mut action),
+                    Page::List => self.list.tools(ui, &mut action, mode != Mode::Mock),
+                    Page::Details(..) => {
+                        if ui.button("回到看板").clicked() {
+                            action = Action::Back;
+                        }
+                        ui.label("工作項目 · 唯讀");
+                    }
                     Page::Settings(form) => form.tools(ui, &mut action),
                     Page::Templates(form) => form.tools(ui, &mut action),
                     Page::Tasks(editor) => editor.tools(ui, &mut action),
@@ -385,7 +442,7 @@ impl Pane {
                 } else if home && mode == Mode::Mock {
                     ui.colored_label(
                         MUTED,
-                        "可試 #101 Story、#102 Bug 或 #103 已有開發 Task。模擬開單只影響本機。",
+                        "模擬可試 #90 Epic、#91 Feature、#101 Story、#102 Bug。開單只影響本機。",
                     );
                 }
             });
@@ -398,6 +455,7 @@ impl Pane {
             .show(ctx, |ui| {
                 let key = match &self.page {
                     Page::List => ("board", self.list.selected().unwrap_or_default()),
+                    Page::Details(p, page) => ("inspect", format!("{}-{page}", p.item.id)),
                     Page::Settings(_) => ("settings", String::new()),
                     Page::Templates(_) => ("templates", String::new()),
                     Page::Tasks(e) => (
@@ -417,9 +475,15 @@ impl Pane {
                     .show(ui, |ui| {
                         ui.add_enabled_ui(ready, |ui| match &mut self.page {
                             Page::List => self.list.rows(ui, &mut action),
-                            Page::Settings(form) => {
-                                form.show(ui, &self.profile, &mut self.diagnostics)
+                            Page::Details(parent, page) => {
+                                board::details(ui, parent, page, &mut action)
                             }
+                            Page::Settings(form) => form.show(
+                                ui,
+                                &self.profile,
+                                &self.connection,
+                                &mut self.diagnostics,
+                            ),
                             Page::Templates(t) => t.show(ui),
                             Page::Tasks(editor) => editor.show(ui, &mut action),
                         });

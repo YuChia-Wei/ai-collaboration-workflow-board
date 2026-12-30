@@ -150,7 +150,7 @@ public sealed partial class MainWindow : Window
             if (_writing || OwnedWindows.Count != 0) return;
             try
             {
-                var profile = new SprintSources.Http.SprintProfile(_workspace.SprintFolder);
+                var profile = _workspace.SprintWindowProfile();
                 await new ExternalSprintWindow(profile).ShowDialog(this);
             }
             catch (SourceObservation.Applications.Sprints.SprintFault error) { _status.Text = error.Message; }

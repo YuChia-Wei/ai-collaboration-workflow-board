@@ -17,7 +17,7 @@ internal sealed class EditDialog : Window
     private Control? _focus;
     private bool _busy, _allowClose;
 
-    public EditDialog(string title, string action = "儲存")
+    public EditDialog(string title, string action = "儲存", double bodyHeight = 434)
     {
         Title = title;
         Width = 504;
@@ -60,7 +60,7 @@ internal sealed class EditDialog : Window
             Ui.Button("捨棄變更", "", "Discard", () => { _allowClose = true; Close(false); })));
         _discard.IsVisible = false;
         keep.Click += (_, _) => { _discard.IsVisible = false; _focus?.Focus(); };
-        var body = new ScrollViewer { Content = _fields, MaxHeight = 434, Padding = new Thickness(0, 0, 8, 0) };
+        var body = new ScrollViewer { Content = _fields, MaxHeight = bodyHeight, Padding = new Thickness(0, 0, 8, 0) };
         var panel = Down("Auto,*,Auto", Text(title, 21, bold: true), body, Column(8, _error, _discard, actions));
         body.Margin = new Thickness(0, 18, 0, 0);
         panel.Margin = new Thickness(24, 22);

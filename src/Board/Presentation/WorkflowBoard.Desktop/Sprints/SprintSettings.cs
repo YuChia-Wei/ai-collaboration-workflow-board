@@ -29,9 +29,9 @@ internal sealed partial class ExternalSprintWindow
     {
         try
         {
-            var dialog = new EditDialog(_git ? "GitHub 連線" : "Azure DevOps Server 連線", "套用設定")
+            var dialog = new EditDialog(_git ? "GitHub 連線" : "Azure DevOps Server 連線", "套用設定", _git ? 434 : 550)
                 { Width = 700, MinWidth = 650 };
-            dialog.Add(Paragraph("請先用唯讀模式確認目標。PAT 預設只供此視窗使用，請勿貼到 AI 對話或範本。", 13));
+            dialog.Add(Paragraph("請先用唯讀模式確認目標。未儲存的 PAT 在此工作區可沿用到程式關閉，也可在看板清除。", 13));
             var initial = _git ? _profile.GitHub.Mode : _profile.Azure.Mode;
             var modes = new List<Option<string>>
             {
@@ -71,24 +71,29 @@ internal sealed partial class ExternalSprintWindow
                 Pair(modeGroup, ConnectionField("GitHub.com 儲存庫", repo));
                 dialog.Add(ConnectionField("Project 網址（選填，留空只讀取 Issues）", url));
                 Pair(ConnectionField("狀態欄名", status), ConnectionField("迭代欄名", iteration));
+                dialog.Add(ConnectionField("個人存取權杖（PAT）", pat));
                 save = () => _profile.Save(new GitHubSettings(Mode(), Value(repo), Value(url), Value(status), Value(iteration)),
                     pat.Text ?? "", remember.IsChecked == true);
             }
             else
             {
                 var value = _profile.Azure;
+                if (value.Team != "" && value.Mode != "Mock") pat.PlaceholderText = "套用新版的專案連線時，請重新輸入 PAT";
+                else if (value.Saved || _profile.HasSession(false)) pat.PlaceholderText = "同一連線可留空沿用 PAT";
                 var collection = Field("https://server/tfs/DefaultCollection", "CollectionUrl", value.Collection);
-                var project = Field("專案名稱", "AzureProject", value.Project);
-                var team = Field("團隊名稱", "AzureTeam", value.Team);
+                var suffix = Field("網址已含集合可留空", "CollectionName");
                 var version = Choice(new[] { "7.0", "7.1", "6.0" }, "ApiVersion", "API 版本");
                 version.SelectedItem = value.Version;
                 Pair(modeGroup, ConnectionField("REST API 版本（Server 2022 可先試 7.0）", version));
-                dialog.Add(ConnectionField("集合網址（HTTPS，含原有虛擬目錄，不含專案或 _apis）", collection));
-                Pair(ConnectionField("專案名稱", project), ConnectionField("團隊名稱", team));
-                save = () => _profile.Save(new AzureSettings(Mode(), Value(collection), Value(project), Value(team),
-                    version.SelectedItem?.ToString() ?? ""), pat.Text ?? "", remember.IsChecked == true);
+                dialog.Add(Across("2*,14,*", ConnectionField("URL（HTTPS，含虛擬目錄）", collection),
+                    new Border(), ConnectionField("Collection（選填）", suffix)));
+                dialog.Add(ConnectionField("PAT · 輸入後自動讀取專案，僅使用上方網址", pat));
+                var picker = new AzurePicker(_profile, value, mode, version, collection, suffix, pat, remember);
+                dialog.Add(picker.View);
+                connectionFields.Add(picker.View);
+                dialog.Closed += (_, _) => picker.Close();
+                save = picker.Save;
             }
-            dialog.Add(ConnectionField("個人存取權杖（PAT）", pat));
             dialog.Add(remember);
             dialog.Add(Paragraph("取消勾選並套用會清除已存認證。CLI 連線需勾選保存。", 13));
             void ShowConnection()
@@ -106,6 +111,7 @@ internal sealed partial class ExternalSprintWindow
             if (saved)
             {
                 _iteration = null;
+                _criteria.Clear();
                 _number.Text = "";
                 _search.Text = "";
                 await LoadAsync();

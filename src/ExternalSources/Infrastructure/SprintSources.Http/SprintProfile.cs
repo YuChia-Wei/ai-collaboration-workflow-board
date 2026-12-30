@@ -13,15 +13,22 @@ public sealed record AzureSettings(string Mode = "Mock", string Collection = "",
 {
     public Uri Root()
     {
+        if (!Segment(Project) || (Team != "" && !Segment(Team))) throw new SprintFault("請確認專案名稱與迭代來源。");
+        return CollectionRoot();
+    }
+
+    internal Uri CollectionRoot()
+    {
         if (Mode is not ("ReadOnly" or "Write") || Version is not ("6.0" or "7.0" or "7.1") ||
             !Uri.TryCreate(Collection, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
             uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
-            Collection.Contains('\\') || !Segment(Project) || !Segment(Team))
-            throw new SprintFault("請填寫 HTTPS 集合網址（含 collection）、專案名稱、團隊及 API 版本。網址不可含帳密或查詢。");
+            Collection.Contains('\\') || Collection.Any(char.IsControl) ||
+            uri.Segments.Any(s => Uri.UnescapeDataString(s.Trim('/')).Equals("_apis", StringComparison.OrdinalIgnoreCase)))
+            throw new SprintFault("請填寫 HTTPS 集合網址及 API 版本。網址不可含帳密、_apis 或查詢。");
         return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 
-    private static bool Segment(string value) => !string.IsNullOrWhiteSpace(value) && value is not ("." or "..") &&
+    internal static bool Segment(string value) => !string.IsNullOrWhiteSpace(value) && value is not ("." or "..") &&
         !value.Any(c => c is '/' or '\\' || char.IsControl(c));
 }
 
@@ -113,7 +120,19 @@ public sealed class SprintProfile(string directory)
         return File.ReadAllText(TemplatePath);
     }
 
-    private readonly Dictionary<string, (string Scope, string Token)> _session = [];
+    // The workspace owns this dictionary. A new process or independently opened folder
+    // gets a different instance. Keep logs and their opt-in flag local to each view.
+    private sealed class SessionToken(string scope, string version, string token)
+    {
+        public object Stamp { get; } = new();
+        public string Scope { get; } = scope;
+        public string Version { get; } = version;
+        public string Value { get; } = token;
+    }
+    private System.Collections.Concurrent.ConcurrentDictionary<string, SessionToken> Session { get; init; } = new();
+    public SprintProfile ForWindow() => new(Folder) { Session = Session, Credentials = Credentials };
+    public bool HasSession(bool github) => Session.ContainsKey(github ? "github" : "azure");
+    public void ClearSession(bool github) => Session.TryRemove(github ? "github" : "azure", out _);
     internal ISprintCredentials Credentials { get; init; } = new WindowsCredentials();
     public bool Remembered(bool github) => github ? GitHub.Saved : Azure.Saved;
     private string Target(string key) => "WorkflowBoard/Sprints/" + key + "/" + Convert.ToHexStringLower(
@@ -132,12 +151,12 @@ public sealed class SprintProfile(string directory)
     {
         if (settings.Mode != "Mock")
         {
-            SaveToken("azure", Binding(settings), pat, remember);
+            SaveToken("azure", Binding(settings), pat, remember, settings.Version);
         }
         else
         {
             // Do not persist unvalidated form input when the connection is disabled.
-            settings = Azure with { Mode = "Mock" };
+            settings = Azure with { Mode = "Mock", Team = "" };
             Forget("azure");
         }
         Write("azure.json", settings with { Saved = settings.Mode != "Mock" && remember });
@@ -157,19 +176,72 @@ public sealed class SprintProfile(string directory)
         Write("github.json", settings with { Saved = settings.Mode != "Mock" && remember });
     }
 
-    public IAzureBoards OpenAzure()
+    private string AzureToken(AzureSettings settings, out Func<bool> current, out Func<string>? sessionPat)
+    {
+        var binding = Binding(settings);
+        if (Session.TryGetValue("azure", out var old) &&
+            (settings.Saved || old.Scope != binding || old.Version != settings.Version))
+            Session.TryRemove(new KeyValuePair<string, SessionToken>("azure", old));
+        var stamp = Session.GetValueOrDefault("azure")?.Stamp;
+        var token = Token("azure", binding, settings.Version);
+        sessionPat = settings.Saved ? null : () =>
+            Session.TryGetValue("azure", out var live) && ReferenceEquals(stamp, live.Stamp)
+                ? live.Value : throw new SprintFault("本次連線已變更，請重新整理。");
+        current = () =>
+        {
+            var cached = Session.GetValueOrDefault("azure");
+            if (!ReferenceEquals(stamp, cached?.Stamp)) return false;
+            if (Azure == settings) return true;
+            if (cached != null) Session.TryRemove(new KeyValuePair<string, SessionToken>("azure", cached));
+            return false;
+        };
+        return token;
+    }
+
+    public Task<AzureChoice[]> CalendarsAsync(CancellationToken token)
     {
         var settings = Azure;
-        if (settings.Mode == "Mock") { Log.Record(SprintOperation.AzureMock); return new SampleAzure(this); }
-        return new AzureBoards(settings, Token("azure", Binding(settings)), ProviderHttp.Client, Log,
-            () => Azure == settings);
+        var pat = AzureToken(settings, out var current, out _);
+        return AzureDirectory.ListAsync(settings, pat, null, ProviderHttp.Client, Log, token, current);
+    }
+
+    public IAzureBoards OpenAzure(string? calendar = null)
+    {
+        var settings = Azure;
+        if (settings.Mode == "Mock") { ClearSession(false); Log.Record(SprintOperation.AzureMock); return new SampleAzure(this); }
+        var pat = AzureToken(settings, out var current, out var sessionPat);
+        var selected = calendar == null ? settings : settings with { Team = calendar };
+        // Do not leave a copy of the PAT or Basic header in a second open window after logout.
+        return new AzureBoards(selected, settings.Saved ? pat : "", ProviderHttp.Client, Log, current,
+            projectQuery: calendar != null, sessionPat: sessionPat);
+    }
+
+    public async Task<int> TestAzureAsync(AzureSettings draft, string pat, CancellationToken token)
+    {
+        draft.Root();
+        if (pat.Length == 0)
+        {
+            var saved = Azure;
+            if (saved.Mode == "Mock" || saved.Version != draft.Version || Binding(saved) != Binding(draft))
+                throw new SprintFault("設定已變更，請重新輸入 PAT。");
+            pat = Token("azure", Binding(draft), draft.Version);
+        }
+        if (pat.Length > 1024 || pat.Any(c => c < 33 || c > 126))
+            throw new SprintFault("請輸入有效的 PAT，不含空白或換行。");
+        var read = new AzureBoards(draft with { Mode = "ReadOnly" }, pat, ProviderHttp.Client, Log);
+        return (await read.IterationsAsync(token)).Length;
     }
 
     public IGitHubBoards OpenGitHub()
     {
         var settings = GitHub;
-        if (settings.Mode == "Mock") { Log.Record(SprintOperation.GitHubMock); return new SampleGitHub(); }
-        return new GitHubBoards(settings, Token("github", Binding(settings)), ProviderHttp.Client, Log);
+        if (settings.Mode == "Mock") { ClearSession(true); Log.Record(SprintOperation.GitHubMock); return new SampleGitHub(); }
+        var binding = Binding(settings);
+        if (Session.TryGetValue("github", out var old) && (settings.Saved || old.Scope != binding))
+            Session.TryRemove(new KeyValuePair<string, SessionToken>("github", old));
+        var stamp = Session.GetValueOrDefault("github")?.Stamp;
+        return new GitHubBoards(settings, Token("github", binding), ProviderHttp.Client, Log,
+            () => GitHub == settings && ReferenceEquals(stamp, Session.GetValueOrDefault("github")?.Stamp));
     }
 
     public QuickTasks Tasks(IAzureBoards source) => new(source, new TaskAttempts(Folder));
@@ -192,29 +264,34 @@ public sealed class SprintProfile(string directory)
 
     private void Forget(string key)
     {
-        _session.Remove(key);
+        Session.TryRemove(key, out _);
         if (Remembered(key == "github")) Credentials.Remove(Target(key));
     }
 
-    private void SaveToken(string key, string scope, string pat, bool remember)
+    private void SaveToken(string key, string scope, string pat, bool remember, string version = "")
     {
-        if (string.IsNullOrEmpty(pat)) pat = Token(key, scope);
+        if (string.IsNullOrEmpty(pat))
+        {
+            if (key == "azure" && Azure.Version != version)
+                throw new SprintFault("變更 API 版本後請重新輸入 PAT。");
+            pat = Token(key, scope, version);
+        }
         if (pat.Length > 1024 || pat.Any(c => c < 33 || c > 126))
             throw new SprintFault("請輸入有效的 PAT，不含空白或換行。");
         if (!remember)
         {
             Forget(key);
-            _session[key] = (scope, pat);
+            Session[key] = new(scope, version, pat);
             return;
         }
         Credentials.Save(Target(key), scope, pat);
-        _session.Remove(key);
+        Session.TryRemove(key, out _);
     }
 
-    private string Token(string key, string scope)
+    private string Token(string key, string scope, string version = "")
     {
-        if (_session.TryGetValue(key, out var current) && current.Scope == scope) return current.Token;
-        const string missing = "請在桌面版的連線設定中輸入 PAT。切換專案、團隊、網址或讀寫模式後需要重新輸入。CLI 需先勾選保存在 Windows 認證管理員。";
+        if (Session.TryGetValue(key, out var current) && current.Scope == scope && current.Version == version) return current.Value;
+        const string missing = "請在桌面版的連線設定中輸入 PAT。切換專案、網址、版本或讀寫模式後需要重新輸入。CLI 需先勾選保存在 Windows 認證管理員。";
         if (!Remembered(key == "github")) throw new SprintFault(missing);
         return Credentials.Read(Target(key), scope) ?? throw new SprintFault(missing);
     }

@@ -75,3 +75,16 @@ test("A closed direct Task in another sprint still prevents a duplicate", t => {
   assert.equal(sprint.items.find(i => i.parent === 103).title, "[BE] 測試");
   assert.equal(whenRunning(profile, ["show", "103"]).parent.children.length, 2);
 });
+
+test("Board queries match the same item by area, assignee and type, while portfolio and show can read upper levels", t => {
+  const profile = givenOfflineProfile(t);
+  const ids = args => whenRunning(profile, args).items.map(i => i.id);
+  assert.deepEqual(ids(["board", "--area", "澄河\\預約服務", "--type", "Task", "--assignee", "LEE@"]), [202]);
+  assert.deepEqual(ids(["board", "--area", "前端", "--assignee", "陳小明"]), []);
+  assert.deepEqual(ids(["board", "--type", "Epic", "--assignee", "未指派"]), [90]);
+  assert.deepEqual(ids(["portfolio", "--type", "Feature"]), [91]);
+  assert.equal(whenRunning(profile, ["show", "90"]).parent.children[0].type, "Feature");
+  assert.equal(whenRunning(profile, ["show", "91"]).parent.children[0].type, "User Story");
+  whenRunning(profile, ["preview", "91"], 1);
+  assert.equal(whenRunning(profile, ["show", "202"]).parent.item.parent, 101);
+});

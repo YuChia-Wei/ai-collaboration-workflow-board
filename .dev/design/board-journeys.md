@@ -348,7 +348,21 @@ sequenceDiagram
     participant Q as 開單用例
     participant L as 同版桌面與 CLI 的設定資料夾
     participant A as Azure DevOps Server
-    U->>Q: 預覽父項與範本欄位
+    opt 桌面設定實際連線
+        U->>A: 以集合網址和輸入的 PAT 列出可見專案
+        U->>A: 選專案後測試讀取預設迭代
+        A-->>U: 顯示可讀數量或錯誤，尚未儲存設定
+    end
+    opt 查看看板
+        U->>U: 同一工作區可重用本次 PAT，清除或結束程序時失效
+        opt 切換迭代來源
+            U->>A: 以專案名稱解析 GUID 並列出團隊
+        end
+        U->>A: 查指定迭代或跨迭代的 Epic 和 Feature
+        A-->>U: 批次回傳有權讀取的項目
+        U->>U: 依 Area、指派人和類型篩選，可用單號查詳情
+    end
+    U->>Q: 預覽 Story 或 Bug 與範本欄位
     Q->>A: 查父項、直接子項與修訂
     Q-->>U: 列出新增、同名略過及待核對項
     U->>Q: 確認同一份內容

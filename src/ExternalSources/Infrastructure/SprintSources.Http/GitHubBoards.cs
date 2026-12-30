@@ -5,7 +5,8 @@ using SourceObservation.Applications.Sprints;
 
 namespace SprintSources.Http;
 
-internal sealed class GitHubBoards(GitHubSettings settings, string pat, HttpClient client, SprintLog? log = null) : IGitHubBoards
+internal sealed class GitHubBoards(GitHubSettings settings, string pat, HttpClient client, SprintLog? log = null,
+    Func<bool>? stillConfigured = null) : IGitHubBoards
 {
     private const int PageLimit = 20;
     private const string Query = """
@@ -28,6 +29,7 @@ internal sealed class GitHubBoards(GitHubSettings settings, string pat, HttpClie
 
     private Task<JsonElement> Send(string path, CancellationToken token, object? query = null)
     {
+        if (stillConfigured?.Invoke() == false) throw new SprintFault("GitHub 連線已變更，請重新整理。");
         var request = new HttpRequestMessage(query == null ? HttpMethod.Get : HttpMethod.Post, "https://api.github.com/" + path);
         request.Headers.UserAgent.ParseAdd("WorkflowBoard/1.0");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pat);

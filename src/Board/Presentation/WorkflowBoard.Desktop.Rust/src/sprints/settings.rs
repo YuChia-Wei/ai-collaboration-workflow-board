@@ -1,4 +1,4 @@
-use super::{Action, edit, field};
+use super::{Action, directory::Directory, edit, field};
 use crate::views::{MUTED, RED, TEAL, panel, primary};
 use eframe::egui::{self, RichText, Ui};
 use sprint_sources::{DEFAULT_TEMPLATES, Mode, Profile, Settings};
@@ -9,6 +9,9 @@ pub(super) struct Form {
     pub password: Zeroizing<String>,
     pub remember: bool,
     write_ack: bool,
+    manual: bool,
+    suffix: String,
+    directory: Directory,
 }
 
 impl Form {
@@ -18,6 +21,9 @@ impl Form {
             password: Zeroizing::new(String::with_capacity(1024)),
             remember: settings.saved,
             write_ack: false,
+            manual: false,
+            suffix: String::new(),
+            directory: Directory::default(),
         }
     }
 
@@ -28,12 +34,15 @@ impl Form {
             }
             let writing = self.settings.mode == Mode::Write;
             if ui
-                .add_enabled(!writing || self.write_ack, primary("套用連線設定"))
+                .add_enabled(
+                    (!writing || self.write_ack) && !self.directory.busy(),
+                    primary("套用連線設定"),
+                )
                 .clicked()
             {
                 *action = Action::SaveSettings
             }
-            ui.colored_label(MUTED, "套用後按「讀取看板」才會連線");
+            ui.colored_label(MUTED, "測試只讀取清單或迭代，不會儲存或開單。");
         });
     }
 
@@ -53,16 +62,13 @@ impl Form {
             return changed;
         }
         ui.horizontal_wrapped(|ui| {
-            changed |= field(ui, "集合網址", &mut s.collection, width).changed();
+            changed |= field(ui, "集合網址", &mut s.collection, (width - 215.).max(210.)).changed();
+            changed |= field(ui, "Collection", &mut self.suffix, 146.).changed();
         });
         ui.colored_label(
             MUTED,
-            "例如 https://server:8443/tfs/DefaultCollection，保留虛擬目錄與集合名稱。",
+            "可分填 https://server:8443/tfs 和集合名稱。網址已含集合時，Collection 留空。",
         );
-        ui.horizontal_wrapped(|ui| {
-            changed |= field(ui, "專案", &mut s.project, 186.).changed();
-            changed |= field(ui, "團隊", &mut s.team, 186.).changed();
-        });
         ui.horizontal_wrapped(|ui| {
             ui.label("API 版本");
             for version in ["6.0", "7.0", "7.1"] {
@@ -75,7 +81,30 @@ impl Form {
         changed
     }
 
-    fn credentials(&mut self, ui: &mut Ui, width: f32) {
+    pub fn draft(&self) -> sprint_sources::Result<Settings> {
+        let mut draft = self.settings.clone();
+        draft.team.clear();
+        let suffix = self.suffix.trim();
+        if draft.mode != Mode::Mock && !suffix.is_empty() {
+            if suffix.contains(['/', '\\', '?', '#', '%'])
+                || matches!(suffix, "." | "..")
+                || suffix.chars().any(char::is_control)
+            {
+                return Err("Collection 請只填集合名稱。完整網址請填在集合網址。".into());
+            }
+            draft.collection = format!("{}/{}", draft.collection.trim_end_matches('/'), suffix);
+        }
+        Ok(draft)
+    }
+
+    fn credentials(
+        &mut self,
+        ui: &mut Ui,
+        width: f32,
+        profile: &Profile,
+        connection: &sprint_sources::Connection,
+        diagnostics: bool,
+    ) {
         ui.horizontal_wrapped(|ui| {
             let label = ui.label("PAT");
             let response = ui
@@ -84,8 +113,8 @@ impl Form {
                         .password(true)
                         .desired_width(width)
                         .char_limit(1024)
-                        .hint_text(if self.settings.saved {
-                            "相同設定可留空沿用已儲存的 PAT"
+                        .hint_text(if self.settings.saved || profile.has_session() {
+                            "同一連線可留空沿用 PAT"
                         } else {
                             "輸入個人存取權杖"
                         }),
@@ -96,17 +125,77 @@ impl Form {
                 state.clear_undoer();
                 state.store(ui.ctx(), response.id);
             }
+            if response.changed() {
+                self.directory.reset();
+                self.write_ack = false;
+                if !self.manual {
+                    self.settings.project.clear();
+                    self.settings.team.clear();
+                    if !self.password.is_empty() && !self.settings.collection.is_empty() {
+                        self.directory.projects(&mut self.settings, true);
+                    }
+                }
+            }
+            if response.lost_focus()
+                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                && !self.manual
+            {
+                self.directory.projects(&mut self.settings, false);
+            }
         });
+        ui.colored_label(
+            MUTED,
+            "輸入 PAT 後自動讀取專案。Area 與指派人可在看板篩選。",
+        );
+        if !self.settings.team.is_empty() {
+            ui.colored_label(MUTED, "套用新版的專案連線時，請重新輸入 PAT。");
+        }
+        if self.manual {
+            ui.horizontal_wrapped(|ui| {
+                if field(ui, "專案", &mut self.settings.project, 360.).changed() {
+                    self.directory.invalidate();
+                    self.write_ack = false;
+                }
+            });
+        } else if self.directory.selectors(ui, &mut self.settings) {
+            self.write_ack = false;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("測試連線").clicked() {
+                self.directory.test(&mut self.settings, self.manual);
+            }
+            if !self.manual && ui.button("重新讀取專案").clicked() {
+                self.write_ack = false;
+                self.directory.projects(&mut self.settings, false);
+            }
+            if ui.checkbox(&mut self.manual, "手動輸入").changed() {
+                self.directory.reset();
+                self.write_ack = false;
+                if !self.manual && !self.password.is_empty() {
+                    self.directory.projects(&mut self.settings, false);
+                }
+            }
+        });
+        match self.draft() {
+            Ok(draft) => {
+                self.directory
+                    .tick(ui, profile, connection, &draft, &self.password, diagnostics);
+            }
+            Err(e) => {
+                self.directory.reset();
+                ui.colored_label(RED, e.to_string());
+            }
+        }
         ui.checkbox(
             &mut self.remember,
             "儲存至 Windows 認證管理員，允許本機同一使用者的 CLI 使用",
         );
         ui.colored_label(
             MUTED,
-            "未勾選時，PAT 只用於目前看板。更改伺服器、專案、團隊、版本或權限後須重新輸入。",
+            "未勾選時，同一工作區可沿用 PAT 到程式關閉，也可在看板清除。",
         );
         if self.settings.mode == Mode::Write {
-            ui.colored_label(RED, "開單會修改外部專案。請先在唯讀模式確認團隊及迭代。");
+            ui.colored_label(RED, "開單會修改外部專案。請先在唯讀模式確認專案及迭代。");
             ui.checkbox(
                 &mut self.write_ack,
                 "我確認此連線可建立 Task，送出前仍需逐次預覽確認",
@@ -116,19 +205,28 @@ impl Form {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, profile: &Profile, diagnostics: &mut bool) {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        profile: &Profile,
+        connection: &sprint_sources::Connection,
+        diagnostics: &mut bool,
+    ) {
         panel(ui).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.heading("Azure DevOps Server");
             let width = (ui.available_width() - 128.).clamp(212., 640.);
             if self.destination(ui, width) {
+                self.directory.reset();
+                self.settings.project.clear();
+                self.settings.team.clear();
                 self.password.zeroize();
                 self.settings.saved = false;
                 self.remember = false;
                 self.write_ack = false;
             }
             if self.settings.mode != Mode::Mock {
-                self.credentials(ui, width);
+                self.credentials(ui, width, profile, connection, *diagnostics);
             }
         });
         panel(ui).inner_margin(14).show(ui, |ui| {

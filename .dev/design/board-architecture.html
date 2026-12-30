@@ -129,7 +129,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <div class="node gateway"><strong>board-desktop、wb-sprint → sprint-sources → external-sources</strong><small>Rust 版直接呼叫來源觀察的範本規則。獨立看板不開工作區，Windows 以 WinHTTP 存取 Azure DevOps。RustSprints 保存本版設定、模擬資料及待核對標記。受託視窗不提供此入口。</small></div>
 <p>兩個版本共享範本格式，設定、Windows 認證、鎖及結果記錄各自獨立。GitHub Issues 與 Projects 由 .NET 版提供。</p>
 <div class="node gateway"><strong>WorkflowBoard.Desktop、WorkflowBoard.SprintCli → SprintSources.Http → ExternalSources.Applications</strong><small>編譯參考。CLI 不載入桌面、SQLite 或 Web 主機。</small></div>
-<ol class="steps"><li><strong>用例</strong>SourceObservation 的 Sprint 用例處理範本、預覽、重送與部分結果。</li><li><strong>連線選擇</strong>預設只使用模擬資料。真實 PAT 可留在視窗內，或選用 Windows 認證管理員。</li><li><strong>HTTPS</strong>Azure DevOps Server 可讀取或開子 Task。GitHub.com 僅讀取 Issues 與 Projects。</li><li><strong>結果</strong>來源決定開單結果。待核對標記僅阻擋重送，不改本機 SQLite 或觀察修訂。</li></ol>
+<ol class="steps"><li><strong>用例</strong>SourceObservation 的 Sprint 用例處理範本、預覽、重送與部分結果。</li><li><strong>連線選擇</strong>預設離線。集合與 PAT 列專案，測試預設迭代。PAT 預設留在執行中的工作區，可選擇存入 Windows 認證管理員。</li><li><strong>HTTPS</strong>Azure 看板按需切換迭代來源，以 WIQL 讀取迭代或跨迭代 Epic / Feature。Area、指派人和類型在本機篩選。只有 Story / Bug 可快速開 Task。GitHub.com 僅讀取 Issues 與 Projects。</li><li><strong>結果</strong>來源決定開單結果。待核對標記僅阻擋重送，不改本機 SQLite 或觀察修訂。</li></ol>
 <a href="board-journeys.html#sprint-tasks">核對未明結果</a></section>
 <section id="external-sources"><h2>ExternalSources 的兩個限界上下文</h2>
 <p>外部來源管理是獨立的支援子領域。以下是執行時的讀寫路徑，兩邊各自解讀原始資料，不會互相發布或推進修訂。</p>

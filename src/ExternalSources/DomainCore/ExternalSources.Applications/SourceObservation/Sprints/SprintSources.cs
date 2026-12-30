@@ -3,7 +3,7 @@ namespace SourceObservation.Applications.Sprints;
 // A live view of one external project. These IDs do not identify local backlog cards.
 public sealed record Iteration(string Id, string Name, string Path, bool Current, string? Start = null, string? Finish = null);
 public sealed record AzureItem(int Id, int Revision, string Type, string Title, string State,
-    string AssignedTo, string Iteration, string Area, string Tags = "", int? Parent = null);
+    string AssignedTo, string Iteration, string Area, string Tags = "", int? Parent = null, string? AssignedName = null);
 public sealed record AzureParent(AzureItem Item, AzureItem[] Children);
 public sealed record GitHubIssue(string Id, int Number, string Title, string State, string Assignees,
     string? ProjectStatus, string? Iteration, string Url, bool InProject);
@@ -15,6 +15,8 @@ public interface IAzureBoards
     bool CanWrite { get; }
     Task<Iteration[]> IterationsAsync(CancellationToken token);
     Task<AzureItem[]> SprintAsync(string iterationId, CancellationToken token);
+    Task<AzureItem[]> PortfolioAsync(CancellationToken token);
+    Task<AzureParent> InspectAsync(int id, CancellationToken token);
     Task<AzureParent> ParentAsync(int id, CancellationToken token);
     Task ValidateAsync(int parentId, TaskFields task, CancellationToken token);
     Task<int> CreateAsync(int parentId, TaskFields task, CancellationToken token);

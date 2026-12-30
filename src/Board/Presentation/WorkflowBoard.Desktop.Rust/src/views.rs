@@ -297,7 +297,7 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                         .on_hover_text("Azure DevOps · 查詢迭代及快速建立 Task")
                         .clicked()
                     {
-                        match crate::sprints::Pane::open(None) {
+                        match worker.open_sprints() {
                             Ok(pane) => {
                                 state.sprints = Some(Box::new(pane));
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Title(

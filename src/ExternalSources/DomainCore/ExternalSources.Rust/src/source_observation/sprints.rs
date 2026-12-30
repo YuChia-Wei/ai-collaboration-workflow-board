@@ -1,5 +1,8 @@
 //! Live work items have provider identifiers. They do not share revisions or
 //! write authority with the local backlog, observations or immutable replicas.
+mod filters;
+pub use filters::{WorkItemFilter, identity};
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -13,6 +16,8 @@ pub struct Item {
     pub title: String,
     pub state: String,
     pub assigned_to: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub assigned_name: String,
     pub iteration: String,
     pub area: String,
     pub tags: String,

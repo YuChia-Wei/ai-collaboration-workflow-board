@@ -103,6 +103,17 @@ try {
     $metrics.idleCpuMsOver2s = ($sprint.TotalProcessorTime - $startCpu).TotalMilliseconds
     $metrics.steadyWorkingSetMiB = [math]::Round($sprint.WorkingSet64 / 1MB,1)
     Assert-BoardStandalone $sprint
+    $null = Find-BoardControl $window '選擇Area'
+    $null = Find-BoardControl $window '選擇指派人'
+    $combos = [Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty,[Windows.Automation.ControlType]::ComboBox)
+    $typePicker = $window.FindAll($scope::Descendants,$combos) | Where-Object { $_.Current.Name -eq '類型' } | Select-Object -First 1
+    $typePicker.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Invoke-BoardControl $window 'Feature'
+    $null = Find-BoardControl $window '1 / 5 組'
+    Invoke-BoardControl $window '查看 #91'
+    $null = Find-BoardControl $window '直接子項  ·  1'
+    Invoke-BoardControl $window '回到看板'
+    Invoke-BoardControl $window '清除篩選'
     Invoke-BoardControl $window '依 Task 狀態'
     $null = Find-BoardControl $window '本期無 Task'
     Invoke-BoardControl $window '快速開 Task  #102'
@@ -130,6 +141,12 @@ try {
     $readonly = Find-BoardControl $window '實際連線 · 唯讀'
     $readonly.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $null = Find-BoardControl $window 'API 版本'
+    $null = Find-BoardControl $window '測試連線'
+    $null = Find-BoardControl $window '重新讀取專案'
+    $null = Find-BoardControl $window '手動輸入'
+    $null = Find-BoardControl $window 'Collection'
+    $team = [Windows.Automation.PropertyCondition]::new($element::NameProperty, '團隊')
+    if ($window.FindFirst($scope::Descendants,$team)) { throw 'Unexpected team field in connection settings' }
     $masked = [Windows.Automation.PropertyCondition]::new($element::IsPasswordProperty, $true)
     if (!$window.FindFirst($scope::Descendants, $masked)) { throw 'Expected a password field' }
     Invoke-BoardControl $window '取消'

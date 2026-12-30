@@ -8,9 +8,10 @@ use std::{
 use url::Url;
 use uuid::Uuid;
 
+mod query;
+
 const INVALID: &str = "來源資料不完整，無法安全判定工作項目或欄位。";
-const CONFIG: &str =
-    "請填完整的 HTTPS 集合網址、專案和團隊。不可含帳密、_apis、查詢、片段或相對路徑。";
+const CONFIG: &str = "請填完整的 HTTPS 集合網址。不可含帳密、_apis、查詢、片段或相對路徑。";
 const CHILD: &str = "System.LinkTypes.Hierarchy-Forward";
 const ITERATIONS: &str = "_apis/work/teamsettings/iterations";
 const MAX_ITEMS: usize = 10_000;
@@ -20,6 +21,7 @@ pub(super) struct Endpoint {
     pub root: Url,
     project: String,
     team: String,
+    pub(super) project_query: bool,
 }
 
 fn segment(s: &str) -> bool {
@@ -33,7 +35,7 @@ fn segment(s: &str) -> bool {
 }
 
 impl Endpoint {
-    pub fn new(settings: &Settings) -> Result<Self> {
+    pub(super) fn collection_url(settings: &Settings) -> Result<Url> {
         let raw = settings.collection.trim_end_matches('/');
         let Some(rest) = raw.strip_prefix("https://") else {
             return Err(CONFIG.into());
@@ -41,8 +43,6 @@ impl Endpoint {
         let (server, path) = rest.split_once('/').ok_or(CONFIG)?;
         if settings.mode == Mode::Mock
             || !matches!(settings.version.as_str(), "6.0" | "7.0" | "7.1")
-            || !segment(&settings.project)
-            || !segment(&settings.team)
             || server.is_empty()
             || server.contains(['@', '%'])
             || server.chars().any(char::is_whitespace)
@@ -70,20 +70,31 @@ impl Endpoint {
                 parts.push(&decoded);
             }
         }
+        Ok(root)
+    }
+
+    pub fn new(settings: &Settings) -> Result<Self> {
+        if !segment(&settings.project) || (!settings.team.is_empty() && !segment(&settings.team)) {
+            return Err("請核對專案名稱與迭代來源。".into());
+        }
+        let root = Self::collection_url(settings)?;
         let mut scope = root.clone();
         scope
             .path_segments_mut()
             .map_err(|_| CONFIG)?
             .push(&settings.project);
         let project = scope.path().to_owned();
-        scope
-            .path_segments_mut()
-            .map_err(|_| CONFIG)?
-            .push(&settings.team);
+        if !settings.team.is_empty() {
+            scope
+                .path_segments_mut()
+                .map_err(|_| CONFIG)?
+                .push(&settings.team);
+        }
         Ok(Self {
             root,
             project,
             team: scope.path().to_owned(),
+            project_query: settings.team.is_empty(),
         })
     }
     pub fn collection(&self) -> String {
@@ -103,6 +114,153 @@ pub(super) trait Transport {
     fn exchange(&mut self, path: &str, body: Option<&[u8]>, patch: bool) -> Result<(u16, Vec<u8>)>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirectoryEntry {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Only the typed collection and a project UUID contribute to the path, never a URL from the reply.
+#[cfg(any(windows, test))]
+pub(super) fn directory(
+    profile: &crate::Profile,
+    draft: &Settings,
+    project: Option<Uuid>,
+    transport: &mut impl Transport,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<DirectoryEntry>> {
+    let root = Endpoint::collection_url(draft)?;
+    let (resource, operation) = match project {
+        Some(id) => (format!("projects/{id}/teams"), "AzureTeams"),
+        None => ("projects".into(), "AzureProjects"),
+    };
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    let mut result = Vec::new();
+    while result.len() < MAX_ITEMS {
+        if cancelled() {
+            return Err("已取消讀取。".into());
+        }
+        let path = format!(
+            "{}/_apis/{resource}?$top=100&$skip={}&api-version={}",
+            root.path(),
+            result.len(),
+            draft.version
+        );
+        let start = Instant::now();
+        let mut status = None;
+        let page = (|| -> Result<usize> {
+            let value = draft_get(transport, &path, &mut status).map_err(|mut fault| {
+                if matches!(fault.http, Some(401 | 403)) {
+                    fault.error = "請核對 PAT 有效期限與讀取清單權限。專案名稱也可手動輸入。";
+                }
+                fault
+            })?;
+            let list = rows(&value["value"])?;
+            if list.len() > 100 {
+                return Err(INVALID.into());
+            }
+            for row in list {
+                let id = Uuid::parse_str(required(row, "id")?).map_err(|_| INVALID)?;
+                let name = required(row, "name")?;
+                if id.is_nil()
+                    || !ids.insert(id)
+                    || !segment(name)
+                    || !names.insert(name.to_lowercase())
+                {
+                    return Err(INVALID.into());
+                }
+                result.push(DirectoryEntry {
+                    id,
+                    name: name.to_owned(),
+                });
+            }
+            Ok(list.len())
+        })();
+        profile.record(operation, start, status, page.as_ref().err());
+        if page? < 100 {
+            result.sort_by_cached_key(|row| row.name.to_lowercase());
+            return Ok(result);
+        }
+    }
+    Err("清單過大，請改用手動輸入。".into())
+}
+
+// Resolve the configured name to a project id only if the board asks for another calendar.
+#[cfg(any(windows, test))]
+pub(super) fn calendars(
+    connection: &Connection,
+    transport: &mut impl Transport,
+) -> Result<Vec<DirectoryEntry>> {
+    let draft = &connection.settings;
+    let mut url = Endpoint::new(draft)?.root;
+    url.path_segments_mut()
+        .map_err(|_| CONFIG)?
+        .extend(["_apis", "projects", &draft.project]);
+    let path = format!("{}?api-version={}", url.path(), draft.version);
+    let start = Instant::now();
+    let mut status = None;
+    let project = draft_get(transport, &path, &mut status).and_then(|row| {
+        let id = Uuid::parse_str(required(&row, "id")?).map_err(|_| INVALID)?;
+        if id.is_nil() || required(&row, "name")?.to_lowercase() != draft.project.to_lowercase() {
+            return Err(INVALID.into());
+        }
+        Ok(id)
+    });
+    connection
+        .profile
+        .record("AzureProjects", start, status, project.as_ref().err());
+    directory(
+        &connection.profile,
+        draft,
+        Some(project?),
+        transport,
+        || connection.unchanged().is_err(),
+    )
+}
+
+#[cfg(any(windows, test))]
+fn draft_get(
+    transport: &mut impl Transport,
+    path: &str,
+    status: &mut Option<u16>,
+) -> Result<Value> {
+    let (code, data) = transport.exchange(path, None, false)?;
+    *status = Some(code);
+    if !(200..300).contains(&code) {
+        return Err(http_error(code));
+    }
+    if data.len() > RESPONSE_LIMIT {
+        return Err(INVALID.into());
+    }
+    serde_json::from_slice(&data).map_err(|_| "請檢查集合網址與 PAT，未收到 JSON。".into())
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn probe(
+    profile: &crate::Profile,
+    draft: &Settings,
+    transport: &mut impl Transport,
+) -> Result<usize> {
+    let endpoint = Endpoint::new(draft)?;
+    let path = format!(
+        "{}/{ITERATIONS}?api-version={}",
+        endpoint.team, draft.version
+    );
+    let start = Instant::now();
+    let mut status = None;
+    let result = draft_get(transport, &path, &mut status).and_then(|value| {
+        let list = iteration_rows(&value)?;
+        for row in list {
+            guid(row)?;
+            required(row, "name")?;
+        }
+        Ok(list.len())
+    });
+    profile.record("AzureTest", start, status, result.as_ref().err());
+    result
+}
+
 pub(super) struct Azure<T> {
     pub connection: Connection,
     pub endpoint: Endpoint,
@@ -113,6 +271,7 @@ pub(super) struct Azure<T> {
 enum Operation {
     Iterations,
     Sprint,
+    Query,
     Parent,
     Batch,
     Validate,
@@ -124,6 +283,7 @@ impl Operation {
         match self {
             Self::Iterations => "AzureIterations",
             Self::Sprint => "AzureSprint",
+            Self::Query => "AzureQuery",
             Self::Parent => "AzureParent",
             Self::Batch => "AzureBatch",
             Self::Validate => "AzureValidate",
@@ -137,7 +297,7 @@ fn http_error(code: u16) -> Fault {
         300..=399 => "已拒絕轉址，請核對集合網址及驗證方式。",
         400 | 422 => "請核對必填欄位、父子關聯、指派人、Area、迭代與 API 版本。",
         401 | 403 => "請核對 PAT、有效期限及工作項目的讀寫權限。",
-        404 => "請核對集合、專案、團隊、單號及 API 版本。",
+        404 => "請核對集合、專案、迭代來源、單號及 API 版本。",
         407 => "Proxy 需要驗證，請確認公司網路設定。",
         429 => "伺服器限制請求頻率，請稍後重試。",
         _ => "請確認伺服器狀態及連線設定。",
@@ -247,6 +407,7 @@ impl<T: Transport> Azure<T> {
             title: required(f, "System.Title")?.into(),
             state: required(f, "System.State")?.into(),
             assigned_to: assigned_to.into(),
+            assigned_name: assigned["displayName"].as_str().unwrap_or_default().into(),
             iteration: required(f, "System.IterationPath")?.into(),
             area: required(f, "System.AreaPath")?.into(),
             tags: f["System.Tags"].as_str().unwrap_or_default().into(),
@@ -255,21 +416,38 @@ impl<T: Transport> Azure<T> {
     }
 
     fn batch(&mut self, ids: BTreeSet<u32>) -> Result<Vec<Item>> {
+        self.read_batch(ids, false)
+    }
+
+    fn read_batch(&mut self, ids: BTreeSet<u32>, context: bool) -> Result<Vec<Item>> {
+        // Omit is restricted to optional cross-iteration context, never Task deduplication.
+        let policy = if context { "Omit" } else { "Fail" };
         let mut items = Vec::with_capacity(ids.len());
         let mut total = 0;
         for chunk in Vec::from_iter(ids).chunks(200) {
-            let request = json!({"ids":chunk,"errorPolicy":"Fail","fields":[
+            let request = json!({"ids":chunk,"errorPolicy":policy,"fields":[
                 "System.TeamProject","System.WorkItemType","System.Title","System.State",
                 "System.AssignedTo","System.IterationPath","System.AreaPath","System.Tags","System.Parent"]});
             let result = self.send(Operation::Batch, "_apis/wit/workitemsbatch", Some(request))?;
             let start = items.len();
+            let mut missing: HashSet<_> = chunk.iter().copied().collect();
             for row in rows(&result["value"])? {
+                if !missing.remove(&positive(&row["id"])?) {
+                    return Err(INVALID.into());
+                }
+                if context
+                    && required(&row["fields"], "System.TeamProject")?.to_lowercase()
+                        != self.connection.settings.project.to_lowercase()
+                {
+                    continue;
+                }
                 let item = self.item(row)?;
                 total += item.title.len()
                     + item.area.len()
                     + item.iteration.len()
                     + item.tags.len()
                     + item.assigned_to.len()
+                    + item.assigned_name.len()
                     + item.state.len()
                     + item.kind.len();
                 if total > 16 * 1024 * 1024 {
@@ -278,11 +456,7 @@ impl<T: Transport> Azure<T> {
                 items.push(item);
             }
             items[start..].sort_unstable_by_key(|i| i.id);
-            if !items[start..]
-                .iter()
-                .map(|i| i.id)
-                .eq(chunk.iter().copied())
-            {
+            if !context && !missing.is_empty() {
                 return Err(INVALID.into());
             }
         }
@@ -386,6 +560,9 @@ impl<T: Transport> Source for Azure<T> {
 
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>> {
         let id = Uuid::parse_str(&iteration.id).map_err(|_| INVALID)?;
+        if self.endpoint.project_query {
+            return self.project_sprint(id, &iteration.path);
+        }
         let data = self.send(
             Operation::Sprint,
             &format!("{ITERATIONS}/{id}/workitems"),
@@ -416,6 +593,10 @@ impl<T: Transport> Source for Azure<T> {
         Ok(items)
     }
 
+    fn portfolio(&mut self) -> Result<Vec<Item>> {
+        self.query_items("[System.WorkItemType] IN ('Epic', 'Feature')", None)
+    }
+
     fn parent(&mut self, id: u32) -> Result<Parent> {
         let data = self.send(
             Operation::Parent,
@@ -423,8 +604,8 @@ impl<T: Transport> Source for Azure<T> {
             None,
         )?;
         let item = self.item(&data)?;
-        if item.id != id || !item.accepts_tasks() {
-            return Err("請選取此專案的 User Story 或 Bug。".into());
+        if item.id != id {
+            return Err(INVALID.into());
         }
         let mut ids = BTreeSet::new();
         if !data["relations"].is_null() {
@@ -448,7 +629,7 @@ impl<T: Transport> Source for Azure<T> {
                 }
             }
         }
-        let mut children = self.batch(ids)?;
+        let mut children = self.read_batch(ids, !item.accepts_tasks())?;
         for child in &mut children {
             if child.parent.is_some_and(|p| p != id) {
                 return Err(INVALID.into());

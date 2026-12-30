@@ -7,7 +7,7 @@
 在解壓目錄執行 `.\board-desktop.exe --sprints`。選「依 Task 狀態」，找到「本期無 Task」的 #102 Bug，預覽兩筆 BE 工作，再按確認。由 `.\wb-sprint.exe show 102` 讀回實際編號與欄位。按相同範本再預覽時，兩筆都應略過。預設範本同時支援 User Story 和 Bug。詳見[使用指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)。
 
 - `board-desktop.exe` 可獨立開啟外部 Sprint，也可進入既有 Rust 工作區。`wb-sprint.exe` 給 AI 或命令列操作，讀同版設定與範本。兩者不需 .NET、Node、MCP 或 Web API 服務。
-- Windows 的連線使用 WinHTTP 與 HTTPS。預設為合成資料，第一次公司測試宜先選唯讀。集合中的虛擬路徑照填，REST `api-version` 預設 `7.0`。PAT 可只存於本次視窗。跨程序的實際連線須由使用者選擇 Windows 認證管理員。更換主機、專案、團隊、版本或權限會重新要求輸入。詳見 [Microsoft 的 API 版本表](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning)及[工作項目建立契約](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create)。
+- Windows 的連線使用 WinHTTP 與 HTTPS。預設為合成資料，第一次公司測試宜先選唯讀。集合中的虛擬路徑照填，REST `api-version` 預設 `7.0`。PAT 預設留在同一個執行中工作區，回工作區再開看板會沿用，清除或結束程式時失效。跨程序的實際連線須由使用者選擇 Windows 認證管理員。更換主機、專案、版本或權限會重新要求輸入。詳見 [Microsoft 的 API 版本表](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning)及[工作項目建立契約](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create)。
 - 預覽會檢查其他迭代與已關閉的直接子項。計畫變更即停止。全批驗證後再核對一次才依序送出，失敗時列出已建立、略過、拒絕、未明及未送出。遠端無跨單交易，不同機器、程式版本或設定資料夾也沒有共同鎖。不可在多處同時送出同一組工作。
 - `api\board-api.exe` 是獨立本機 API，供原有產品工作、HTTP 與 Gateway 驗收使用，不取得 Azure PAT。GitHub Issues 及 Projects 的唯讀功能保留在 [.NET 版](../../src/Clients/WorkflowBoard.SprintCli/README.md)。
 
@@ -32,7 +32,7 @@
 1. Cloud 基線在本機 32 個邏輯處理器的預設並行度下，8 項畫面案例在等待範例資料時逾時。同一測試檔限為四個測試執行緒後 68 項通過。整合後維持 `RUST_TEST_THREADS=4`、`CARGO_BUILD_JOBS=4`，未調高原斷言時限。Rust 開發和測試設定省略偵錯符號，停用增量建置。
 2. Node 22 和 24 的原生 `realpath` 對本機 RAM disk 的一般執行檔回傳 `EISDIR`。啟動時改以 [Node 解析路徑及辨認實體檔](../../src/Tests/Conformance/api-target.mjs)。再次驗證不能將同一程式當成兩個比較對象。
 3. 重啟後首筆撤權 POST 曾由 YARP 回 502。獨立重現 Windows 在尚有請求位元組時中斷連線。Rust 在核對 Gateway 身分後，對已拒絕且已知大小的小型內容限時丟棄，最多 64 KiB 和 250 ms，不解碼或執行。新[冷啟動測試](../../src/Tests/Board/WorkflowBoard.WebApi.Tests.Rust/gateway.mjs)及原撤權驗收均回 401。
-4. 已填 PAT 和寫入勾選在更換團隊後曾保留。以模擬輸入重現後，現在任何目的地或權限變動都會清除輸入及同意，重新核對。Win32 12002 逾時以離線替身重現，結果未明時保留待核對標記，後續任務不送出。
+4. 舊版曾在更換團隊後保留 PAT 與寫入勾選。本版連線僅選到專案，更換網址、集合、版本和權限會清空輸入及同意。看板切換迭代來源不改變連線。Win32 12002 逾時以離線替身重現，結果未明時保留待核對標記，後續任務不送出。
 
 ## Windows 資源與反應時間
 

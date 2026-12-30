@@ -169,12 +169,13 @@ pub struct WinHttp {
 
 impl WinHttp {
     pub fn open(endpoint: &Endpoint, token: &str) -> Result<Self> {
+        Self::open_root(&endpoint.root, token)
+    }
+
+    pub fn open_root(root: &url::Url, token: &str) -> Result<Self> {
         check_secret(token)?;
-        let host = wide(endpoint.root.host_str().ok_or("缺少主機名稱。")?);
-        let port = endpoint
-            .root
-            .port_or_known_default()
-            .ok_or("缺少連接埠。")?;
+        let host = wide(root.host_str().ok_or("缺少主機名稱。")?);
+        let port = root.port_or_known_default().ok_or("缺少連接埠。")?;
         let agent = wide("WorkflowBoard-Rust/0.1");
         // SAFETY: no async flag, no callbacks. WinHTTP copies the wide strings,
         // uses the Windows proxy resolver and the normal certificate chain checks.

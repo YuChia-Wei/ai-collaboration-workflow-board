@@ -4,7 +4,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard},
     time::Instant,
 };
 use zeroize::Zeroizing;
@@ -27,6 +27,7 @@ pub struct Settings {
     pub mode: Mode,
     pub collection: String,
     pub project: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub team: String,
     pub version: String,
     pub saved: bool,
@@ -66,16 +67,69 @@ impl Settings {
     }
 }
 
-/// The token cannot be debug formatted or serialized. A session is tied to the
-/// exact configuration the user acknowledged, including its write permission.
+// The process owns one session per opened profile, never a global cache by URL.
+// Connections do not retain an independent copy after the user signs out.
+#[derive(Default)]
+struct Session {
+    generation: u64,
+    cached: Option<(Settings, Arc<Zeroizing<String>>)>,
+}
+
+impl Session {
+    fn replace(&mut self, cached: Option<(Settings, Arc<Zeroizing<String>>)>) {
+        self.generation = self.generation.wrapping_add(1);
+        self.cached = cached;
+    }
+}
+
 #[derive(Clone)]
 pub struct Connection {
     pub(crate) profile: Profile,
     pub(crate) settings: Settings,
-    secret: Option<Arc<Zeroizing<String>>>,
+    generation: u64,
 }
 
 impl Connection {
+    pub fn test_azure(&self, draft: &Settings, pat: &str, diagnostics: bool) -> Result<usize> {
+        #[cfg(windows)]
+        {
+            let endpoint = Endpoint::new(draft)?;
+            let existing;
+            let token = if pat.is_empty() {
+                if self.settings != *draft {
+                    return Err("設定已變更，請重新輸入 PAT。".into());
+                }
+                self.unchanged()?;
+                existing = self.token()?;
+                existing.as_str()
+            } else {
+                pat
+            };
+            let mut transport = crate::windows::WinHttp::open(&endpoint, token)?;
+            let mut profile = self.profile.clone();
+            profile.diagnostics = diagnostics;
+            crate::azure::probe(&profile, draft, &mut transport)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (draft, pat, diagnostics);
+            Err("實際連線需要 Windows。".into())
+        }
+    }
+
+    pub fn calendars(&self) -> Result<Vec<crate::DirectoryEntry>> {
+        #[cfg(windows)]
+        {
+            self.unchanged()?;
+            let endpoint = Endpoint::new(&self.settings)?;
+            let secret = self.token()?;
+            let mut transport = crate::windows::WinHttp::open(&endpoint, &secret)?;
+            crate::azure::calendars(self, &mut transport)
+        }
+        #[cfg(not(windows))]
+        Err("實際連線需要 Windows。".into())
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -83,7 +137,12 @@ impl Connection {
         self.profile.diagnostics = enabled
     }
     pub(crate) fn unchanged(&self) -> Result<()> {
-        if self.profile.settings()? != self.settings {
+        let observed = self.profile.settings()?;
+        let mut session = self.profile.session()?;
+        if session.generation != self.generation || observed != self.settings {
+            if session.generation == self.generation && session.cached.is_some() {
+                session.replace(None);
+            }
             return Err("連線設定已變更，請重新載入連線並預覽。".into());
         }
         Ok(())
@@ -92,8 +151,16 @@ impl Connection {
         if self.settings.mode == Mode::Mock {
             return Err("模擬來源不使用憑證。".into());
         }
-        if let Some(secret) = &self.secret {
-            return Ok(Arc::clone(secret));
+        {
+            let session = self.profile.session()?;
+            if session.generation != self.generation {
+                return Err("本次連線已變更，請重新開啟看板。".into());
+            }
+            if let Some((scope, secret)) = &session.cached
+                && scope == &self.settings
+            {
+                return Ok(Arc::clone(secret));
+            }
         }
         if self.settings.saved {
             return Ok(Arc::new(self.profile.saved(&self.settings)?));
@@ -106,6 +173,7 @@ impl Connection {
 pub struct Profile {
     folder: PathBuf,
     diagnostics: bool,
+    session: Arc<Mutex<Session>>,
 }
 
 impl Profile {
@@ -129,20 +197,75 @@ impl Profile {
         Ok(Self {
             folder,
             diagnostics: false,
+            session: Arc::default(),
         })
     }
 
     pub fn folder(&self) -> &Path {
         &self.folder
     }
+
+    fn session(&self) -> Result<MutexGuard<'_, Session>> {
+        self.session
+            .lock()
+            .map_err(|_| "工作階段已中斷，請重開程式。".into())
+    }
+
+    pub fn has_session(&self) -> bool {
+        self.session().is_ok_and(|s| s.cached.is_some())
+    }
+
+    pub fn clear_session(&self) -> Result<()> {
+        self.session()?.replace(None);
+        Ok(())
+    }
+
+    /// Draft discovery never reads or persists credentials or modifies the configured connection.
+    pub fn directory(
+        &self,
+        draft: &Settings,
+        pat: &str,
+        project: Option<&crate::DirectoryEntry>,
+        diagnostics: bool,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Vec<crate::DirectoryEntry>> {
+        #[cfg(windows)]
+        {
+            let root = Endpoint::collection_url(draft)?;
+            let mut transport = crate::windows::WinHttp::open_root(&root, pat)?;
+            let mut profile = self.clone();
+            profile.diagnostics = diagnostics;
+            crate::azure::directory(
+                &profile,
+                draft,
+                project.map(|p| p.id),
+                &mut transport,
+                cancelled,
+            )
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (draft, pat, project, diagnostics, cancelled);
+            Err("實際連線需要 Windows。".into())
+        }
+    }
     pub fn template_path(&self) -> PathBuf {
         self.folder.join("templates.json")
     }
     pub fn connection(&self) -> Result<Connection> {
+        let settings = self.settings()?;
+        let mut session = self.session()?;
+        if session
+            .cached
+            .as_ref()
+            .is_some_and(|(prior, _)| *prior != settings)
+        {
+            session.replace(None);
+        }
         Ok(Connection {
             profile: self.clone(),
-            settings: self.settings()?,
-            secret: None,
+            settings,
+            generation: session.generation,
         })
     }
     pub fn settings(&self) -> Result<Settings> {
@@ -193,7 +316,9 @@ impl Profile {
             }
             clean.mode = Mode::Mock;
             clean.saved = false;
+            clean.team.clear();
             self.write(CONFIG, &clean)?;
+            self.clear_session()?;
             return self.connection();
         }
         let endpoint = Endpoint::new(&settings)?;
@@ -201,22 +326,26 @@ impl Profile {
         settings.saved = remember;
         let token = if token.is_empty() {
             let prior = self.settings()?;
-            if !prior.saved || prior.binding()? != settings.binding()? {
-                return Err(
-                    "請輸入 PAT。變更伺服器、專案、團隊、版本或讀寫權限後須重新輸入。".into(),
-                );
+            if prior.binding()? != settings.binding()? {
+                return Err("請輸入 PAT。變更集合、專案、版本或讀寫權限後須重新輸入。".into());
             }
-            self.saved(&prior)?
+            let previous = self.connection()?;
+            if previous.settings != prior {
+                return Err("連線設定已變更。".into());
+            }
+            previous.token()?.as_ref().clone()
         } else {
             token
         };
         check_secret(&token)?;
         self.enable(&settings, &token)?;
         self.write(CONFIG, &settings)?;
+        let mut session = self.session()?;
+        session.replace((!remember).then(|| (settings.clone(), Arc::new(token))));
         Ok(Connection {
             settings,
             profile: self.clone(),
-            secret: (!remember).then(|| Arc::new(token)),
+            generation: session.generation,
         })
     }
 

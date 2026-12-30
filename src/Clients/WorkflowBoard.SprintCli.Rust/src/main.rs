@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::json;
-use sprint_sources::{Draft, Profile, Result, Selection};
+use sprint_sources::{Draft, Item, Profile, Result, Selection, WorkItemFilter};
 use std::{
     collections::HashMap,
     env,
@@ -8,7 +8,8 @@ use std::{
     process::ExitCode,
 };
 
-const HELP:&str = "wb-sprint profile | templates | iterations | board [iteration-id] | show <id>
+const HELP:&str = "wb-sprint profile | templates | iterations | show <id>
+wb-sprint board [iteration-id] | portfolio  [--area <path>] [--assignee <name>] [--type <type>]
 wb-sprint preview <id> [--template be] [--assign <account>] [--area <path>] [--iteration <path>] [--only dev,test]
 wb-sprint apply <id> --confirm <confirmation> [與 preview 相同的選項]
 各命令可加 --profile <本機資料夾> 或 --diagnostics。預設離線模擬。請在 Windows 桌面版設定連線，切勿傳入 PAT。";
@@ -66,6 +67,25 @@ fn run(args: Vec<String>) -> Result<u8> {
             },
         });
     }
+    let mut filters = WorkItemFilter::default();
+    if matches!(
+        positional.as_slice(),
+        ["board"] | ["board", _] | ["portfolio"]
+    ) {
+        filters.area = options.remove("--area").unwrap_or_default().trim().into();
+        filters.assignee = options
+            .remove("--assignee")
+            .unwrap_or_default()
+            .trim()
+            .into();
+        filters.kind = options.remove("--type").unwrap_or_default().trim().into();
+    }
+    let mut filter = |rows: &mut Vec<Item>| {
+        if filters.active() {
+            filters.index(rows);
+            rows.retain(filters.predicate());
+        }
+    };
     if !options.is_empty() {
         return Err(USAGE.into());
     }
@@ -75,13 +95,26 @@ fn run(args: Vec<String>) -> Result<u8> {
             &json!({"folder":profile.folder(),"templatePath":profile.template_path(),"azure":profile.settings()?}),
         )?,
         ["templates"] => print(&profile.templates()?)?,
-        ["iterations"] | ["board"] | ["board", _] | ["show" | "preview" | "apply", _] => {
+        ["iterations"]
+        | ["portfolio"]
+        | ["board"]
+        | ["board", _]
+        | ["show" | "preview" | "apply", _] => {
             let mut connection = profile.connection()?;
             connection.diagnostics(diagnostics);
             let mut source = connection.open()?;
             match positional[0] {
                 "iterations" => print(&source.iterations()?)?,
-                "board" => print(&source.board(positional.get(1).copied())?.0)?,
+                "board" => {
+                    let mut board = source.board(positional.get(1).copied())?.0;
+                    filter(&mut board.items);
+                    print(&board)?;
+                }
+                "portfolio" => {
+                    let mut items = source.portfolio()?;
+                    filter(&mut items);
+                    print(&json!({"scope":source.scope,"items":items}))?;
+                }
                 _ => {
                     let id = positional[1]
                         .parse::<u32>()
@@ -98,7 +131,7 @@ fn run(args: Vec<String>) -> Result<u8> {
                             print(&source.preview(id, &draft)?)?
                         }
                     } else {
-                        let parent = source.parent(id)?;
+                        let parent = source.inspect(id)?;
                         print(&json!({"scope":source.scope,"parent":parent}))?
                     }
                 }

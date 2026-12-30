@@ -234,6 +234,8 @@ public sealed class QuickTaskTests : IDisposable
         public Task<AzureParent> ParentAsync(int id, CancellationToken token) => Task.FromResult(new AzureParent(
             new(id, Revision, "Bug", "case", "New", "sam", "current", "api"), [.. Children]));
         public Task<Iteration[]> IterationsAsync(CancellationToken token) => throw new NotSupportedException();
+        public Task<AzureItem[]> PortfolioAsync(CancellationToken token) => throw new NotSupportedException();
+        public Task<AzureParent> InspectAsync(int id, CancellationToken token) => throw new NotSupportedException();
         public Task<AzureItem[]> SprintAsync(string iterationId, CancellationToken token) => throw new NotSupportedException();
         public Task ValidateAsync(int parentId, TaskFields task, CancellationToken token)
         {

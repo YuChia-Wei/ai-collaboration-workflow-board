@@ -13,14 +13,37 @@ public sealed class SprintCredentialTests : IDisposable
     public void Dispose() => _folder.Delete(true);
 
     [Fact]
-    public void Session_token_is_not_persisted_and_cannot_be_reused_after_reopening()
+    public void Session_token_survives_reopening_the_board_only_in_the_same_running_workspace()
     {
         var profile = GivenIsolatedProfile();
         profile.Save(ReadOnly, Secret);
         var failure = WhenOpeningFromAnotherProcess();
         ThenCredentialNotAvailable(failure);
         Assert.False(profile.OpenAzure().CanWrite);
+        var anotherWindow = profile.ForWindow();
+        Assert.False(anotherWindow.OpenAzure().CanWrite);
+        Assert.Throws<SprintFault>(() => { anotherWindow.Save(ReadOnly with { Version = "6.0" }); });
+        Assert.Throws<SprintFault>(() => { anotherWindow.Save(ReadOnly with { Mode = "Write" }); });
+        Assert.Throws<SprintFault>(() => { anotherWindow.Save(ReadOnly with { Project = "another" }); });
+        Assert.False(profile.OpenAzure().CanWrite);
+        anotherWindow.ClearSession(false);
+        Assert.Throws<SprintFault>(() => profile.OpenAzure());
+        ThenNoSecretWasStored();
         Assert.Empty(_vault.Items);
+    }
+
+    [Fact]
+    public void Changing_the_active_scope_drops_the_in_memory_token_even_if_the_file_is_later_restored()
+    {
+        var original = GivenIsolatedProfile();
+        original.Save(ReadOnly, Secret);
+        var other = GivenIsolatedProfile();
+        other.Save(ReadOnly with { Project = "Other" }, "synthetic-other");
+        Assert.Throws<SprintFault>(() => original.OpenAzure());
+        other.Save(ReadOnly, "synthetic-other");
+        Assert.Throws<SprintFault>(() => original.OpenAzure());
+        Assert.False(original.HasSession(false));
+        ThenNoSecretWasStored();
     }
 
     [Fact]

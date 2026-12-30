@@ -17,7 +17,8 @@ internal static class SprintCommand
     };
 
     private const string Usage = """
-        wb-sprint profile | templates | iterations | board [iteration-id] | show <id> | github
+        wb-sprint profile | templates | iterations | show <id> | github
+        wb-sprint board [iteration-id] | portfolio  [--area <path>] [--assignee <name>] [--type <type>]
         wb-sprint preview <id> [--template be] [--assign <account>] [--area <path>] [--iteration <path>] [--only dev,test]
         wb-sprint apply <id> --confirm <confirmation> [與 preview 相同的選項]
         可在命令後加 --profile <資料夾>。預設離線模擬。連線與 PAT 請從 Windows 桌面版設定。
@@ -60,13 +61,23 @@ internal static class SprintCommand
 
             var source = profile.OpenAzure();
             if (positional is ["iterations"]) { Check(); Print(await source.IterationsAsync(token)); return 0; }
-            if (positional is ["board"] or ["board", _])
+            if (positional is ["board"] or ["board", _] or ["portfolio"])
             {
+                var path = Take("--area")?.Trim() ?? "";
+                var who = Take("--assignee")?.Trim() ?? "";
+                var kind = Take("--type")?.Trim() ?? "";
                 Check();
+                IEnumerable<AzureItem> Filter(AzureItem[] rows) => path == "" && who == "" && kind == ""
+                    ? rows : rows.Where(new SprintFilterIndex(rows).Predicate(path, who, kind));
+                if (positional[0] == "portfolio")
+                {
+                    Print(new { source.Scope, items = Filter(await source.PortfolioAsync(token)) });
+                    return 0;
+                }
                 var iterations = await source.IterationsAsync(token);
                 var sprint = iterations.FirstOrDefault(i => positional.Count == 1 ? i.Current : i.Id == positional[1])
                     ?? throw new SprintFault("未找到迭代。請用 iterations 取得迭代識別。");
-                Print(new { source.Scope, sprint, items = await source.SprintAsync(sprint.Id, token) });
+                Print(new { source.Scope, sprint, items = Filter(await source.SprintAsync(sprint.Id, token)) });
                 return 0;
             }
             if (positional is not ["show" or "preview" or "apply", var raw] || !int.TryParse(raw, out int id) || id <= 0)
@@ -74,7 +85,7 @@ internal static class SprintCommand
             if (positional[0] == "show")
             {
                 Check();
-                Print(new { source.Scope, parent = await source.ParentAsync(id, token) });
+                Print(new { source.Scope, parent = await source.InspectAsync(id, token) });
                 return 0;
             }
 

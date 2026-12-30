@@ -4,22 +4,46 @@
 
 ## 先試離線模擬
 
-1. Azure DevOps 與 GitHub 各自預設為「離線模擬」。不需要 PAT。可選團隊迭代、輸入單號查單，或搜尋當期標題及指派人。F5 重新讀取。
+1. Azure DevOps 與 GitHub 各自預設為「離線模擬」。不需要 PAT。可選迭代、輸入單號查單，或搜尋當期標題及指派人。F5 重新讀取。
 2. 在 #101 User Story 或 #102 Bug 按「快速開 Task」。預設有 `[BE] 開發`、`[BE] 測試`，兩張都帶 `BE`。#103 已有開發項目，適合試驗略過同名子項。
-3. 迭代優先選團隊當期，沒有當期時沿用父項。Area 和指派人沿用父項。可改迭代和 Area、統一指派、分別修改指派人、標題、標籤及剩餘工時，或取消勾選不需要的列。空白指派人會省略該欄，由來源規則決定。
+3. 迭代優先選目前迭代來源的當期，沒有當期時沿用父項。Area 和指派人沿用父項。可改迭代和 Area、統一指派、分別修改指派人、標題、標籤及剩餘工時，或取消勾選不需要的列。空白指派人會省略該欄，由來源規則決定。
 4. 預覽後確認父項、目標來源和欄位。按「確認建立」後逐列核對編號，關閉視窗或按 F5 更新看板。只有符合所選迭代的 Task 才會列在該期。開單預覽會核對父項的所有直接子 Task，包含不同迭代及已關閉項目。以去除首尾空白、忽略大小寫的完整標題比對，略過同名項，保留原欄位。
 5. 切換「GitHub Issues / Projects」可按迭代或文字篩選。Issue 開關與 Project 狀態分開顯示。此版本只讀取 GitHub，不建立或更新 Issue、子 Issue 或 Project 欄位。
 
 ## 在公司先確認可讀再開單
 
-- 選 Azure DevOps → 連線設定 → 實際連線 · 唯讀。填集合網址，例如 `https://server:8443/tfs/DefaultCollection`。保留既有虛擬目錄和集合名稱，勿填專案、`_apis`、查詢字串或帳密。專案與團隊填名稱。Server 2022 先試 `7.0`。也可選 `6.0` 或 `7.1`，須由伺服器支援。網址內的 `v2` 與 API 的版本參數彼此獨立。
-- 使用限期、最小權限 PAT。唯讀先用 Work Items Read。核對團隊、迭代、Story 與 Bug 的編號、Area、指派人、既有子項及預覽。若無法讀取，先確認公司端 PAT 政策、Proxy、受信任 HTTPS 憑證和團隊權限。用戶端沿用 .NET 預設代理設定，拒絕轉址，不略過憑證驗證。
+先在「連線設定」選「實際連線 · 唯讀」。有兩種集合網址填法，只需擇一。
+
+| URL 或集合網址 | Collection |
+| --- | --- |
+| `https://server:8443/tfs` | `DefaultCollection` |
+| `https://server:8443/tfs/DefaultCollection` | 留空 |
+
+保留公司原本的虛擬路徑，不要加專案、`_apis`、帳密或查詢參數。路徑中的 `v2` 與 REST 版本分開。Server 2022 可先試 `7.0`，也可選 `6.0` 或 `7.1`。
+
+1. 確認網址後再輸入 PAT。程式會以 HTTPS 自動讀取可見專案。尚未選專案時按「測試連線」會立即檢查集合與專案清單。
+2. 選好專案後按「測試連線」。程式只會讀取專案預設迭代，顯示迭代數量或錯誤。零筆表示可讀取但尚無迭代。測試不會儲存設定、取得寫入權限或開單。
+3. 如果沒有列舉專案的權限，勾「手動輸入」填專案名稱後測試。套用前請核對集合與專案，連線設定無需指定團隊。舊版曾選團隊的設定，首次重新套用時請再輸入 PAT。
+4. 修改網址、集合、版本或連線模式會清掉正在輸入的 PAT。舊連線的 PAT 不會自動拿去列出其他專案。
+
+### 在看板找工作項目
+
+- **迭代與 Area**　預設讀取專案的當期迭代。若找不到要看的 Sprint，按「其他迭代來源」才會載入團隊，選取後只切換迭代清單。團隊可以對應多個 Area。看板依所選迭代的完整路徑讀取同一專案中有權查看的項目，查詢用的 WIQL POST 不會修改資料。
+- **組合篩選**　可輸入部分 Area、指派人的顯示名稱、帳號或「未指派」，也可以從下拉清單選。選完整 Area 會包含子區域。每張單都要同時符合類型、Area、指派人與搜尋文字。子 Task 符合時會保留 Story 或 Bug 作為參考，隱藏不符合的其他 Task。「清除篩選」會回到完整清單。篩選在本機執行，按 F5 才重新讀取。
+- **Epic 和 Feature**　當期看板會補讀最多三層可見上層，並標出不同迭代的上層。迭代下拉選「跨迭代 Epic / Feature」可獨立讀取專案內這兩種類型。一次最多 10,000 張，超出時請改查單號。「查單」也支援 Task。Epic、Feature 和 Task 的詳情是唯讀，快速開 Task 仍限 User Story 和 Bug。
+- **離線練習**　新模擬資料中，查 #90 可看到 Epic 的子項 #91 Feature。搜尋 Area「前端」及指派人「lee」會找到 #202 和它的父項 #101。曾經在舊版模擬開單的資料夾會保留原資料。
+- **本次 PAT**　未勾選儲存時，套用的 PAT 只留在同一個執行中工作區的記憶體。回工作區再開看板可沿用。切換連線須重新輸入，關閉程式即失效。共用電腦可先按「清除本次 PAT」，已送出的請求仍可能完成。這不會撤銷伺服器權杖。另開的程序、另一個版本與 CLI 不能取用這份記憶體。
+
+### 權限與安全
+- 使用限期、最小權限 PAT。唯讀先用 Work Items Read。核對專案、迭代、Story 與 Bug 的編號、Area、指派人、既有子項及預覽。若無法讀取，先確認公司端 PAT 政策、Proxy、受信任 HTTPS 憑證和團隊權限。用戶端沿用 .NET 預設代理設定，拒絕轉址，不略過憑證驗證。
 - 在指定測試專案中選「可建立 Task」，重新輸入具 Work Items Read & Write 的 PAT。先勾一張測試 Task，確認後在 Azure DevOps 核對父子關聯、Tag、Area、迭代與指派人。再試另一張及重複預覽。實際建立會觸發來源正常規則與通知，無整批復原功能。公司自訂工作類型或其他必填欄位可能使驗證遭拒。
 - GitHub.com 另有獨立設定。填 `owner/repository` 和有權讀取該 repository Issues 的 token。若有 Project，填 `https://github.com/orgs/OWNER/projects/1` 或 `https://github.com/users/OWNER/projects/1`，移除查詢參數和錨點。請確認有 Projects 讀取權限，欄名符合實際的單選狀態與迭代欄位。留空 Project 網址可只看 Issues。變更儲存庫或 Project 後須重新輸入 token。排除 PR 和草稿。只顯示該儲存庫中取得的 Issue，每項來源查詢上限 20 頁、每頁 100 筆。遇到截斷會標示範圍不完整。
-- PAT 預設僅在此外部看板視窗使用。需要 CLI 時，勾選「為 CLI 保存在 Windows 認證管理員」。這會在目前 Windows 使用者的本機一般認證建立 `WorkflowBoard/Sprints/...` 項目。同一登入帳戶執行的其他程式也可能讀取，請使用可信任的帳戶與 AI 執行環境。變更 Azure 集合、專案、團隊或讀寫模式時，請重新輸入 PAT。改回模擬或取消勾選並儲存會清除此來源的已存認證。要停用已發出的 PAT，請在來源撤銷並關閉已開啟的看板。
+- 需要 CLI 時，勾選「為 CLI 保存在 Windows 認證管理員」。這會在目前 Windows 使用者的本機一般認證建立 `WorkflowBoard/Sprints/...` 項目。同一登入帳戶執行的其他程式也可能讀取，請使用可信任的帳戶與 AI 執行環境。已儲存的 PAT 僅可沿用於相同集合、專案與讀寫模式。改回模擬或取消勾選並儲存會清除此來源的已存認證。要停用已發出的 PAT，請在來源撤銷並關閉已開啟的看板。
 - 不要將 PAT 放到命令列、範本、對話或附件中。CLI 標準輸出可能含公司資料。使用外部 AI 前請確認公司允許分享的範圍。
 
 ## AI 或人工使用 CLI
+
+`board` 和 `portfolio` 可加 `--area`、`--assignee`、`--type`。CLI 只輸出直接符合的項目，不附帶未命中的父項。`show` 可讀取單一項目與可見直接子項。建立 Task 的指派參數仍用 `--assign`。
 
 在解壓目錄開啟 PowerShell。每次執行獨立結束，命令輸出一份 UTF-8 JSON。先讀 `profile` 確認目標。下例為模擬單號，正式連線請改為已核准的測試單。
 
@@ -27,6 +51,9 @@
 .\wb-sprint.exe profile
 .\wb-sprint.exe iterations
 .\wb-sprint.exe board
+.\wb-sprint.exe board --area '澄河\預約服務' --assignee 'lee' --type Task
+.\wb-sprint.exe portfolio --type Feature
+.\wb-sprint.exe show 91
 .\wb-sprint.exe show 101
 .\wb-sprint.exe templates
 .\wb-sprint.exe github
@@ -74,10 +101,10 @@ $plan | ConvertTo-Json -Depth 6
 
 | 診斷行 | 優先核對 |
 | --- | --- |
-| `AzureIterations` 或 `AzureSprint` 回傳 404 | 集合與虛擬目錄、專案、團隊、API 版本及權限。試用單號查詢以隔離迭代問題。 |
+| `AzureIterations`、`AzureQuery` 或 `AzureSprint` 回傳 404 | 集合與虛擬目錄、專案、迭代來源、API 版本及權限。試用單號查詢以隔離迭代問題。 |
 | `SecureConnectionError`、`ProxyTunnelError` 或 407 | 公司憑證信任鏈與 Proxy 設定。請保留 HTTPS 驗證。 |
 | 401、403 或轉址 | PAT 是否過期、可用範圍、專案權限與伺服器驗證方式。 |
 | `AzureValidate` 回傳 400 | 檢查 Task 的自訂必填欄位、帳號、Area 及迭代。驗證失敗時不送出整批建立。 |
 | `AzureMissingTaskId`、建立時逾時或收到 5xx | 已送出的要求可能成功。請到 Azure DevOps 查詢父項並核對已建立的 Task，避免重複送出。 |
 
-[地端 API 版本](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning) · [團隊迭代工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/work/iterations/get-iteration-work-items?tabs=HTTP&view=azure-devops-rest-7.0) · [Azure 建立工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create) · [GitHub Issues](https://docs.github.com/en/rest/issues/issues) · [GitHub Projects](https://docs.github.com/en/graphql/reference/projects)
+[地端 API 版本](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning) · [WIQL 查詢](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1) · [團隊迭代工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/work/iterations/get-iteration-work-items?tabs=HTTP&view=azure-devops-rest-7.0) · [Azure 建立工作項目](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create) · [GitHub Issues](https://docs.github.com/en/rest/issues/issues) · [GitHub Projects](https://docs.github.com/en/graphql/reference/projects)

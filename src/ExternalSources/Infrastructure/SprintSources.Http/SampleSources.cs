@@ -16,12 +16,14 @@ internal sealed class SampleAzure(SprintProfile profile) : IAzureBoards
     ];
     private static readonly AzureItem[] Seed =
     [
-        new(101, 3, "User Story", "查詢可預約的時段", "Active", "alex@example.test", Current, Area),
+        new(101, 3, "User Story", "查詢可預約的時段", "Active", "alex@example.test", Current, Area, Parent: 91, AssignedName: "陳小明"),
         new(102, 2, "Bug", "取消預約後仍占用名額", "New", "sam@example.test", Current, Area),
-        new(103, 5, "User Story", "寄送預約確認通知", "Resolved", "alex@example.test", Current, Area),
+        new(103, 5, "User Story", "寄送預約確認通知", "Resolved", "alex@example.test", Current, Area, AssignedName: "陳小明"),
         new(104, 1, "User Story", "匯出每日預約清單", "New", "", Next, Area),
-        new(201, 2, "Task", "[BE] 開發", "Closed", "alex@example.test", Current, Area, "BE", 103),
-        new(202, 1, "Task", "[FE] 時段選擇器", "Active", "lee@example.test", Current, Area, "FE", 101)
+        new(201, 2, "Task", "[BE] 開發", "Closed", "alex@example.test", Current, @"澄河\通知服務", "BE", 103, "陳小明"),
+        new(202, 1, "Task", "[FE] 時段選擇器", "Active", "lee@example.test", Current, @"澄河\預約服務\前端", "FE", 101),
+        new(90, 1, "Epic", "線上預約體驗", "Active", "", "澄河", Area),
+        new(91, 1, "Feature", "時段管理", "Active", "alex@example.test", "澄河", Area, Parent: 90, AssignedName: "陳小明")
     ];
 
     public string Scope => "mock://澄河/預約服務";
@@ -34,16 +36,27 @@ internal sealed class SampleAzure(SprintProfile profile) : IAzureBoards
     {
         var sprint = Iterations.SingleOrDefault(i => i.Id == iterationId) ?? throw new SprintFault("查無此迭代。");
         var all = All();
-        var rows = all.Where(i => i.Iteration == sprint.Path).ToArray();
-        var parents = rows.Select(c => c.Parent).ToHashSet();
-        return Task.FromResult(rows.Union(all.Where(p => parents.Contains(p.Id))).ToArray());
+        var selected = all.Where(i => i.Iteration == sprint.Path).Select(i => i.Id).ToHashSet();
+        for (int depth = 0; depth < 3; depth++)
+            selected.UnionWith(all.Where(i => selected.Contains(i.Id) && i.Parent.HasValue).Select(i => i.Parent!.Value).ToArray());
+        return Task.FromResult(all.Where(i => selected.Contains(i.Id)).ToArray());
     }
 
-    public Task<AzureParent> ParentAsync(int id, CancellationToken token)
+    public Task<AzureItem[]> PortfolioAsync(CancellationToken token) =>
+        Task.FromResult(All().Where(i => i.Type is "Epic" or "Feature").ToArray());
+
+    public async Task<AzureParent> ParentAsync(int id, CancellationToken token)
+    {
+        var found = await InspectAsync(id, token);
+        if (!TaskTemplates.IsParent(found.Item.Type)) throw new SprintFault("請選取此專案的 User Story 或 Bug。");
+        return found;
+    }
+
+    public Task<AzureParent> InspectAsync(int id, CancellationToken token)
     {
         var all = All();
-        var parent = all.SingleOrDefault(r => r.Id == id && TaskTemplates.IsParent(r.Type))
-            ?? throw new SprintFault("查無這張 User Story 或 Bug。請試用 #101 或 #102。");
+        var parent = all.SingleOrDefault(r => r.Id == id)
+            ?? throw new SprintFault("查無此工作項目。模擬可試 #90、#91、#101 或 #102。");
         return Task.FromResult(new AzureParent(parent, all.Where(c => c.Parent == id).ToArray()));
     }
 

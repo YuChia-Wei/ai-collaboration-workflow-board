@@ -49,9 +49,12 @@ fn server(mode: Mode) -> Settings {
 }
 
 fn given(mode: Mode) -> (TempDir, Client, Script) {
+    given_settings(server(mode))
+}
+
+fn given_settings(settings: Settings) -> (TempDir, Client, Script) {
     let dir = tempdir().unwrap();
     let profile = Profile::open(Some(dir.path().into())).unwrap();
-    let settings = server(mode);
     profile.write("azure.json", &settings).unwrap();
     let mut connection = profile.connection().unwrap();
     connection.diagnostics(true);
@@ -70,6 +73,93 @@ fn given(mode: Mode) -> (TempDir, Client, Script) {
 }
 
 const SPRINT: &str = "22222222-2222-2222-2222-222222222224";
+
+#[test]
+fn testing_a_write_draft_only_reads_iterations_and_leaves_no_configuration() {
+    let dir = tempdir().unwrap();
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut draft = server(Mode::Write);
+    let mut script = Script::default();
+    script.answer(json!({"value":[]}));
+    assert_eq!(azure::probe(&profile, &draft, &mut script).unwrap(), 0);
+    draft.team.clear();
+    script.answer(json!({"value":[{"id":SPRINT,"name":"第一期"}]}));
+    assert_eq!(azure::probe(&profile, &draft, &mut script).unwrap(), 1);
+    let data = script.0.borrow();
+    assert!(
+        data.calls[0]
+            .0
+            .contains("/Test%20Project/Team%201/_apis/work/teamsettings/iterations?")
+    );
+    assert!(
+        data.calls[1]
+            .0
+            .contains("/Test%20Project/_apis/work/teamsettings/iterations?")
+    );
+    assert!(
+        data.calls
+            .iter()
+            .all(|(_, body, patch)| body.is_none() && !patch)
+    );
+    assert!(!dir.path().join("azure.json").exists());
+}
+
+#[test]
+fn discovery_before_save_uses_collection_and_selected_guid_only() {
+    let dir = tempdir().unwrap();
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut draft = server(Mode::ReadOnly);
+    draft.project.clear();
+    draft.team.clear();
+    let mut script = Script::default();
+    script
+        .answer(json!({"value":[{"name":"測試 A","id":SPRINT,"url":"https://untrusted.invalid"}]}));
+    script.answer(json!({"value":[{"name":"平台組","id":SPRINT}]}));
+    let projects = azure::directory(&profile, &draft, None, &mut script, || false).unwrap();
+    let teams = azure::directory(&profile, &draft, Some(projects[0].id), &mut script, || {
+        false
+    })
+    .unwrap();
+    assert_eq!(projects[0].name, "測試 A");
+    assert_eq!(teams[0].name, "平台組");
+    let data = script.0.borrow();
+    let base = "/tfs/v2/Default%20Collection/_apis/projects";
+    assert_eq!(data.calls.len(), 2);
+    assert!(data.calls[0].0.starts_with(&format!("{base}?")));
+    assert!(
+        data.calls[1]
+            .0
+            .starts_with(&format!("{base}/{SPRINT}/teams?"))
+    );
+    assert!(
+        data.calls
+            .iter()
+            .all(|(path, body, patch)| path.contains("api-version=7.0")
+                && body.is_none()
+                && !patch)
+    );
+    assert!(!dir.path().join("azure.json").exists());
+}
+
+#[test]
+fn directory_paging_stops_on_duplicates_cancellation_and_access_denial() {
+    let dir = tempdir().unwrap();
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let draft = server(Mode::ReadOnly);
+    let mut script = Script::default();
+    let page = (1..=100)
+        .map(|i| json!({"name":format!("Project {i}"),"id":uuid::Uuid::from_u128(i).to_string()}))
+        .collect::<Vec<_>>();
+    script.answer(json!({"value":page}));
+    script.answer(json!({"value":page}));
+    assert!(azure::directory(&profile, &draft, None, &mut script, || false).is_err());
+    assert!(script.0.borrow().calls[1].0.contains("$skip=100"));
+    assert!(azure::directory(&profile, &draft, None, &mut script, || true).is_err());
+    script.push(403, json!({"message":"SECRET"}));
+    let fault = azure::directory(&profile, &draft, None, &mut script, || false).unwrap_err();
+    assert_eq!(fault.http, Some(403));
+    assert!(!fault.to_string().contains("SECRET"));
+}
 fn item(id: u32, kind: &str, title: &str) -> Value {
     json!({"id":id,"rev":3,"fields":{
         "System.TeamProject":"Test Project","System.WorkItemType":kind,
@@ -88,6 +178,7 @@ fn draft() -> Draft {
         title: "private title".into(),
         state: "Active".into(),
         assigned_to: "private@example.test".into(),
+        assigned_name: String::new(),
         iteration: r"Test Project\old".into(),
         area: r"Test Project\Area".into(),
         tags: String::new(),
@@ -139,6 +230,132 @@ fn reject_credentials_downgrades_path_confusion_and_bad_identifiers() {
     cfg.version = "2.0".into();
     assert!(Endpoint::new(&cfg).is_err());
     assert!(profile::check_secret("bad\r\nsecret").is_err());
+}
+
+#[test]
+fn project_sprint_keeps_the_iteration_across_areas_and_follows_visible_parents_in_batches() {
+    let mut cfg = server(Mode::ReadOnly);
+    cfg.team.clear();
+    let (_dir, mut client, net) = given_settings(cfg);
+    let path = r"Test Project\Release's\Sprint 24";
+    net.answer(json!({"value":[{"id":SPRINT,"path":path,"name":"24","attributes":{"timeFrame":"current"}}]}));
+    net.answer(json!({"workItems":[{"id":17},{"id":18}]}));
+    let mut story = story();
+    story["fields"]["System.Parent"] = json!(9);
+    story["fields"]["System.IterationPath"] = json!(path);
+    let mut task = item(18, "Task", "demo");
+    task["fields"]["System.Parent"] = json!(17);
+    task["fields"]["System.IterationPath"] = json!(path);
+    task["fields"]["System.AreaPath"] = json!(r"Test Project\Other");
+    net.answer(json!({"value":[task, story]}));
+    let mut feature = item(9, "Feature", "Feature");
+    feature["fields"]["System.Parent"] = json!(5);
+    net.answer(json!({"value":[feature]}));
+    net.answer(json!({"value":[item(5, "Epic", "Epic")]}));
+    let (board, _) = client.board(None).unwrap();
+    assert_eq!(
+        board.items.iter().map(|i| i.id).collect::<Vec<_>>(),
+        [17, 18, 9, 5]
+    );
+    let data = net.0.borrow();
+    let query = &data.calls[1];
+    assert!(
+        query
+            .0
+            .ends_with("/Test%20Project/_apis/wit/wiql?$top=10001&api-version=7.0")
+    );
+    let text = query.1.as_ref().unwrap()["query"].as_str().unwrap();
+    assert!(text.contains("[System.TeamProject] = @project") && text.contains(path));
+    assert_eq!(data.calls[3].1.as_ref().unwrap()["errorPolicy"], "Omit");
+    assert!(!data.calls.iter().any(|c| c.2));
+}
+
+#[test]
+fn omitted_and_foreign_ancestors_do_not_hide_local_work_or_leak_into_the_board() {
+    let mut cfg = server(Mode::ReadOnly);
+    cfg.team.clear();
+    let (_dir, mut client, net) = given_settings(cfg);
+    net.answer(json!({"value":[{"id":SPRINT,"path":"Test Project\\old","name":"24","attributes":{"timeFrame":"current"}}]}));
+    net.answer(json!({"workItems":[{"id":17},{"id":18}]}));
+    let mut first = story();
+    first["fields"]["System.Parent"] = json!(9);
+    first["fields"]["System.AssignedTo"]["displayName"] = json!("林小明");
+    let mut other = item(18, "Bug", "issue");
+    other["fields"]["System.Parent"] = json!(8);
+    net.answer(json!({"value":[first, other]}));
+    let mut foreign = item(8, "Feature", "private");
+    foreign["fields"]["System.TeamProject"] = json!("Other");
+    net.answer(json!({"value":[foreign]}));
+    let (board, _) = client.board(None).unwrap();
+    assert_eq!(board.items.len(), 2);
+    assert_eq!(board.items[0].assigned_name, "林小明");
+    assert_eq!(
+        net.0.borrow().calls[3].1.as_ref().unwrap()["ids"],
+        json!([8, 9])
+    );
+}
+
+#[test]
+fn cross_iteration_portfolio_and_inspection_are_read_only() {
+    let (_dir, mut client, net) = given(Mode::Write);
+    net.answer(json!({"workItems":[{"id":1},{"id":2}]}));
+    net.answer(json!({"value":[item(1,"Epic","one"), item(2,"Feature","two")]}));
+    let portfolio = client.portfolio().unwrap();
+    assert_eq!(portfolio.len(), 2);
+    let query = net.0.borrow().calls[0].1.clone().unwrap();
+    assert!(
+        query["query"]
+            .as_str()
+            .unwrap()
+            .contains("IN ('Epic', 'Feature')")
+    );
+    assert!(!query["query"].as_str().unwrap().contains("IterationPath"));
+    net.answer(item(2, "Feature", "two"));
+    assert_eq!(client.inspect(2).unwrap().item.kind, "Feature");
+    net.answer(item(2, "Feature", "two"));
+    assert!(client.preview(2, &draft()).is_err());
+    assert!(!net.0.borrow().calls.iter().any(|c| c.2));
+}
+
+#[test]
+fn calendars_are_resolved_on_demand_and_never_follow_server_links() {
+    let (_dir, client, mut net) = given(Mode::ReadOnly);
+    net.answer(json!({"id":SPRINT,"name":"Test Project","url":"https://other.invalid"}));
+    net.answer(json!({"value":[{"id":uuid::Uuid::from_u128(7).to_string(),"name":"另一組"}]}));
+    let rows = azure::calendars(&client.connection, &mut net).unwrap();
+    assert_eq!(rows[0].name, "另一組");
+    let calls = &net.0.borrow().calls;
+    assert!(
+        calls[0]
+            .0
+            .ends_with("/_apis/projects/Test%20Project?api-version=7.0")
+    );
+    assert!(
+        calls[1]
+            .0
+            .contains(&format!("/_apis/projects/{SPRINT}/teams?"))
+    );
+    assert!(
+        calls
+            .iter()
+            .all(|c| c.0.starts_with("/tfs/v2/Default%20Collection/") && c.1.is_none())
+    );
+}
+
+#[test]
+fn unsafe_iteration_names_do_not_become_wiql() {
+    for path in [
+        "Other\\24",
+        "Test Project\\a\" OR 1=1",
+        "Test Project\\a\nb",
+    ] {
+        let mut cfg = server(Mode::ReadOnly);
+        cfg.team.clear();
+        let (_dir, mut client, net) = given_settings(cfg);
+        net.answer(json!({"value":[{"id":SPRINT,"path":path,"name":"24","attributes":{"timeFrame":"current"}}]}));
+        assert!(client.board(None).is_err());
+        assert_eq!(net.0.borrow().calls.len(), 1);
+    }
 }
 
 #[test]
@@ -483,12 +700,34 @@ fn session_secrets_never_reach_files_or_another_process_and_windows_handles_open
         .unwrap();
     let json = std::fs::read_to_string(dir.path().join("azure.json")).unwrap();
     assert!(!json.contains(token));
-    assert!(profile.connection().unwrap().open().is_err());
+    // Returning from the workspace reuses only this process' profile. A separately opened
+    // profile (including the CLI) cannot get the in-memory credential, even at the same path.
+    let reopened = profile.clone().connection().unwrap();
+    assert_eq!(reopened.token().unwrap().as_str(), token);
+    let separate = Profile::open(Some(dir.path().into())).unwrap();
+    assert!(separate.connection().unwrap().token().is_err());
+    assert!(
+        profile
+            .configure(server(Mode::Write), Zeroizing::default(), false)
+            .is_err()
+    );
     // WinHttpConnect only sets up a session. No request to any server is sent.
     drop(conn.open().unwrap());
+    profile.clear_session().unwrap();
+    assert!(conn.open().is_err());
+    assert!(reopened.token().is_err());
+    assert!(profile.connection().unwrap().token().is_err());
+    let conn = profile
+        .configure(server(Mode::ReadOnly), Zeroizing::new(token.into()), false)
+        .unwrap();
     let mut different = server(Mode::Write);
     different.collection = "https://different.invalid/collection".into();
     profile.write("azure.json", &different).unwrap();
     assert!(conn.open().is_err());
+    assert!(profile.connection().unwrap().token().is_err());
+    profile
+        .write("azure.json", &server(Mode::ReadOnly))
+        .unwrap();
+    assert!(profile.connection().unwrap().token().is_err());
     assert!(Profile::open(Some(r"\\invalid.example.test\share".into())).is_err());
 }

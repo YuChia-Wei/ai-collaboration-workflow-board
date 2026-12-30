@@ -86,6 +86,8 @@ impl<T> InFlight<T> {
 type Call = Box<dyn FnOnce(&Workspace) + Send>;
 
 pub struct Worker {
+    #[cfg(feature = "gui")]
+    sprint_profile: std::sync::OnceLock<sprint_sources::Profile>,
     queue: Option<Sender<Call>>,
     handle: Option<thread::JoinHandle<()>>,
 }
@@ -98,10 +100,24 @@ impl Worker {
             }
         });
         Self {
+            #[cfg(feature = "gui")]
+            sprint_profile: std::sync::OnceLock::new(),
             queue: Some(queue),
             handle: Some(handle),
         }
     }
+    #[cfg(feature = "gui")]
+    pub(crate) fn open_sprints(&self) -> sprint_sources::Result<crate::sprints::Pane> {
+        let profile = match self.sprint_profile.get() {
+            Some(profile) => profile,
+            None => {
+                let profile = sprint_sources::Profile::open(None)?;
+                self.sprint_profile.get_or_init(|| profile)
+            }
+        };
+        crate::sprints::Pane::from_profile(profile.clone())
+    }
+
     fn run(&self, task: Task) -> Receiver<Report> {
         self.schedule(move |workspace| workspace.perform(task))
     }
@@ -120,6 +136,10 @@ impl Worker {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
+        #[cfg(feature = "gui")]
+        if let Some(profile) = self.sprint_profile.get() {
+            let _ = profile.clear_session();
+        }
         self.queue.take();
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
@@ -368,6 +388,37 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(windows, feature = "gui"))]
+    #[test]
+    fn sprint_window_reentry_reuses_the_workspace_session_until_shutdown() {
+        use sprint_sources::{Mode, Profile, Settings};
+        let dir = tempfile::tempdir().unwrap();
+        let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+        let session_dir = tempfile::tempdir().unwrap();
+        let profile = Profile::open(Some(session_dir.path().into())).unwrap();
+        assert!(worker.sprint_profile.set(profile.clone()).is_ok());
+        let first = worker.open_sprints().unwrap();
+        let settings = Settings {
+            mode: Mode::ReadOnly,
+            collection: "https://example.invalid/tfs/collection".into(),
+            project: "P".into(),
+            ..Default::default()
+        };
+        profile
+            .configure(
+                settings,
+                zeroize::Zeroizing::new("synthetic-only".into()),
+                false,
+            )
+            .unwrap();
+        drop(first);
+        let reopened = worker.open_sprints().unwrap();
+        assert!(profile.has_session());
+        drop(reopened);
+        drop(worker);
+        assert!(!profile.has_session());
+    }
+
     #[test]
     fn stale_window_keeps_draft_until_user_accepts_new_revision() {
         let dir = tempfile::tempdir().unwrap();
