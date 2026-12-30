@@ -8,7 +8,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 ## 兩個 Rust 入口共用哪一層
 
-[Cargo Workspace](../../src/Cargo.toml) 內有 17 個產品 crate，另有 6 個測試 crate 與 1 個桌面量測程式。下圖實線表示直接編譯參考，省略通用型別與第三方套件。虛線表示執行時的資料路徑。
+[Cargo Workspace](../../src/Cargo.toml) 內有 19 個產品 crate、6 個測試 crate 與 2 個量測 crate。下圖實線表示直接編譯參考，省略通用型別與第三方套件。虛線表示執行時的資料路徑。
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,11 @@ flowchart LR
   I["受管工作站設定"] -. "選用 · 限定工作與角色" .-> D
   A --> C["board-composition"]
   D --> C
+  D --> R["sprint-sources"]
+  CLI["wb-sprint"] --> R
+  R -->|"僅 ExternalSources"| K
+  R -. "選用 WinHTTP · PAT" .-> AZ["Azure DevOps Server"]
+  R -. "模擬、設定及未明標記" .-> L["RustSprints"]
   C --> F["archive-files"]
   F -. "唯讀" .-> P["固定目錄"]
   F -->|"僅 ExternalSources"| K["五個 DomainCore<br/>Application 與 Domain"]
@@ -120,9 +125,13 @@ flowchart LR
 
 ## 外部 Sprint 的連線與權限
 
-桌面與獨立 CLI 共用 [SourceObservation 的 Sprint 用例](../../src/ExternalSources/DomainCore/ExternalSources.Applications/SourceObservation/Sprints)。兩個程序都能呼叫 [SprintSources.Http](../../src/ExternalSources/Infrastructure/SprintSources.Http)。選用獨立專案讓 CLI 只需引用此配接器，不載入 Avalonia、BoardStorage 或 SQLite，並以架構檢查限制引用。若將 HTTP 與憑證放進桌面組件，CLI 會連帶引入 UI，若放進 Applications 則核心需處理 Windows 認證。日後若改由多人服務共用，必須重審身分、鎖定範圍及失敗後的對帳。
+Windows Rust 桌面和 [wb-sprint](../../src/Clients/WorkflowBoard.SprintCli.Rust) 共用 [sprint-sources](../../src/ExternalSources/Infrastructure/SprintSources.Rust)。範本展開與父項規則屬於 [SourceObservation](../../src/ExternalSources/DomainCore/ExternalSources.Rust/src/source_observation/sprints.rs)。外部讀寫走單次背景工作。獨立看板不開工作區，CLI 不載入 GUI、SQLite、Web 主機或 .NET。受託操作模式無外部看板入口。實際連線只在 Windows 支援 Azure DevOps Server。
 
-預設模擬使用本機資料。實際連線由使用者分別啟用，HTTPS 直接到 Azure DevOps Server 或 GitHub.com，GitHub 限唯讀。Windows 認證管理員可選用。開單意圖與待核對標記不進原生 SQLite 交易，亦不產生本機工作流或變更來源觀察修訂。詳見[外部開單流程](board-journeys.md#sprint-tasks)。
+兩個語言版本共用[預設範本](../../src/BC-Contracts/Sprints/templates.json)與 [CLI 行為驗收](../../src/Tests/ExternalSources/sprint-azure.mjs)。設定、認證識別、鎖、待核對記錄及模擬工作彼此分開。不要透過不同版本或設定資料夾同時對同一個父項送單。
+
+.NET 桌面與獨立 CLI 共用 [SourceObservation 的 Sprint 用例](../../src/ExternalSources/DomainCore/ExternalSources.Applications/SourceObservation/Sprints)。兩個程序都能呼叫 [SprintSources.Http](../../src/ExternalSources/Infrastructure/SprintSources.Http)。選用獨立專案讓 CLI 只需引用此配接器，不載入 Avalonia、BoardStorage 或 SQLite，並以架構檢查限制引用。若將 HTTP 與憑證放進桌面組件，CLI 會連帶引入 UI，若放進 Applications 則核心需處理 Windows 認證。日後若改由多人服務共用，必須重審身分、鎖定範圍及失敗後的對帳。
+
+預設模擬使用本機資料。實際連線由使用者啟用，兩版均以 HTTPS 直接連到 Azure DevOps Server，.NET 另可唯讀連到 GitHub.com。Windows 認證管理員可選用。開單意圖與待核對標記不進原生 SQLite 交易，亦不產生本機工作流或變更來源觀察修訂。詳見[外部開單流程](board-journeys.md#sprint-tasks)。
 
 ## ExternalSources 的邊界與相容性
 

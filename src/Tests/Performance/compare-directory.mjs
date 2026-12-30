@@ -2,7 +2,8 @@
 // Both executables validate all identities and the projected directory internally.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { distinctExecutables } from "../Conformance/api-target.mjs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,7 +16,7 @@ const { values } = parseArgs({ options: {
   rounds: { type: "string", default: "1" }, scratch: { type: "string", default: tmpdir() },
 } });
 assert.ok(values.core?.length === 1 && values.core[0].trim(), "Supply --core with the Rust directory-allocations example");
-const executable = await realpath(values.core[0]);
+const [executable] = distinctExecutables(values.core[0]);
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0);
 for (const key of Object.keys(process.env)) {

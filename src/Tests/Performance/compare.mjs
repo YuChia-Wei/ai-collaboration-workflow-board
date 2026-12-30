@@ -2,11 +2,12 @@
 // Print one JSON document only after both sides finish all requested checks.
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { availableParallelism, cpus, release, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { launchApi, startBoard } from "../../Tooling/Local/run.mjs";
+import { distinctExecutables } from "../Conformance/api-target.mjs";
 import { products, seed } from "./fixture.mjs";
 import { client, measure, profile, repeatReads } from "./http.mjs";
 import { latency, outcome } from "./measurements.mjs";
@@ -24,15 +25,13 @@ assert.ok(Number.isSafeInteger(rounds) && rounds > 0, "Supply a positive number 
 assert.equal(process.env.npm_config_api, undefined, "Run the Node entry point directly");
 // Resolve the system tick rate outside the first application's startup window.
 snapshot({});
-const targets = [];
-for (const key of values.reference ? ["reference", "api"] : ["api"]) {
+const keys = values.reference ? ["reference", "api"] : ["api"];
+const files = distinctExecutables(...keys.map(key => {
   const paths = values[key];
   assert.ok(paths?.length === 1 && paths[0].trim(), "Supply exactly one --" + key + " executable");
-  const executable = await realpath(paths[0]);
-  assert.ok((await stat(executable)).isFile() && !targets.some(t => t.executable === executable),
-    "Use distinct standalone executables");
-  targets.push({ key, executable });
-}
+  return paths[0];
+}));
+const targets = keys.map((key, i) => ({ key, executable: files[i] }));
 for (const key of Object.keys(process.env)) if (/^Board__/i.test(key)) delete process.env[key];
 process.env.Board__Access = "Planner";
 process.env.Board__ContainerNetwork = "false";

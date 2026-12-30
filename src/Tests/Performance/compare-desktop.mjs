@@ -2,12 +2,13 @@
 // isolated subdirectories. Only the verifier opens their databases and always read-only.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { availableParallelism, cpus, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, promisify } from "node:util";
 import { verifyAllocations } from "./pairs.mjs";
+import { distinctExecutables } from "../Conformance/api-target.mjs";
 import { latency } from "./measurements.mjs";
 
 const { values } = parseArgs({ options: {
@@ -23,11 +24,8 @@ const dataset = large ? { products: 2, itemsPerProduct: 1000 } : { products: 12,
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0);
 assert.ok(values.desktop?.trim() && values.reference?.trim(), "Supply --desktop and --reference performance executables");
-const runners = [
-  ["reference", await realpath(values.reference)],
-  ["desktop", await realpath(values.desktop)],
-];
-assert.notEqual(runners[0][1], runners[1][1]);
+const [reference, desktop] = distinctExecutables(values.reference, values.desktop);
+const runners = [["reference", reference], ["desktop", desktop]];
 
 function verify(report, rust) {
   assert.equal(report.version, "board-desktop-v1");

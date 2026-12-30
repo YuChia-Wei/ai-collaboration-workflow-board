@@ -51,7 +51,9 @@ cargo run --locked --release -p board-desktop
 
 桌面會直接開啟本機工作區。若只使用 API，可省略第二個 Cargo 命令，依[後端啟動說明](src/README.md#rust-web-api)設定金鑰與權限。也可用 Node 直接執行 `node Tests/Conformance/ProductRegistry/run.mjs --api ./target/release/board-api`，在 Windows 請加 `.exe`。網站整合仍使用既有 YARP 與 React。
 
-目前提供未簽章的本機測試封裝。已在 Linux 操作視窗，Windows 與 macOS 的實機驗收待完成。詳見[平台指令及實機清單](.dev/guides/rust-development.md#兩個平台的實機清單)與[功能驗證紀錄](.dev/design/rust-board.md)。
+Windows x64 的 [Rust 外部 Sprint 看板與 CLI](src/Clients/WorkflowBoard.SprintCli.Rust/README.md)預設使用離線模擬。解壓後執行 `.\board-desktop.exe --sprints`，從 #102 Bug 預覽 `[BE] 開發`、`[BE] 測試`，再確認開單。也可在工作區選「外部 Sprint」。需要交給 AI 操作時使用同一份範本的 `wb-sprint.exe`。實際連線支援 Azure DevOps Server，GitHub Issues 與 Projects 的唯讀連線請用 .NET 版。
+
+目前提供未簽章的本機測試封裝。Linux 與 Windows 已分別驗證原生視窗。Windows 的公司連線、人工輸入法與讀屏、macOS 實機等範圍請見 [Windows 驗收紀錄](.dev/design/rust-windows.md)、[平台指令](.dev/guides/rust-development.md#兩個平台的實機清單)與 [Linux 驗證紀錄](.dev/design/rust-board.md)。
 
 ## 開發入口
 

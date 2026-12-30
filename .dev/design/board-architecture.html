@@ -68,13 +68,14 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </figure></section>
 
 <section id="rust"><h2>兩個 Rust 入口共用哪一層</h2>
-<div class="counts"><span><strong>17</strong> 產品 crate</span><span><strong>6</strong> 測試 crate</span><span><strong>1</strong> 桌面量測</span></div>
+<div class="counts"><span><strong>19</strong> 產品 crate</span><span><strong>6</strong> 測試 crate</span><span><strong>2</strong> 量測 crate</span></div>
 <figure aria-label="Rust 直接編譯參考">
 <div class="layers">
 <div><code>board-api · Axum</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>五個 DomainCore</code></div>
 <div><code>board-desktop · egui</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code></div>
 <div><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code><span aria-hidden="true">→</span><code>僅同組 DomainCore</code></div>
 <div><code>board-composition</code><span aria-hidden="true">→</span><code>archive-files</code><span aria-hidden="true">→</span><code>external-sources</code></div>
+<div><code>board-desktop、wb-sprint</code><span aria-hidden="true">→</span><code>sprint-sources</code><span aria-hidden="true">→</span><code>external-sources</code></div>
 </div>
 <figcaption class="note">箭頭表示編譯參考。兩個入口都指向同一個組裝層，組裝與五組 adapter 另參考 <code>sqlite-support</code>。各組 Application 和 Domain 不依賴彼此的專案。共用型別和契約編碼由 <code>board-operations</code>、<code>board-wire</code> 提供。</figcaption>
 </figure>
@@ -125,6 +126,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </section>
 
 <section id="sprint"><h2>外部 Sprint 的連線與權限</h2>
+<div class="node gateway"><strong>board-desktop、wb-sprint → sprint-sources → external-sources</strong><small>Rust 版直接呼叫來源觀察的範本規則。獨立看板不開工作區，Windows 以 WinHTTP 存取 Azure DevOps。RustSprints 保存本版設定、模擬資料及待核對標記。受託視窗不提供此入口。</small></div>
+<p>兩個版本共享範本格式，設定、Windows 認證、鎖及結果記錄各自獨立。GitHub Issues 與 Projects 由 .NET 版提供。</p>
 <div class="node gateway"><strong>WorkflowBoard.Desktop、WorkflowBoard.SprintCli → SprintSources.Http → ExternalSources.Applications</strong><small>編譯參考。CLI 不載入桌面、SQLite 或 Web 主機。</small></div>
 <ol class="steps"><li><strong>用例</strong>SourceObservation 的 Sprint 用例處理範本、預覽、重送與部分結果。</li><li><strong>連線選擇</strong>預設只使用模擬資料。真實 PAT 可留在視窗內，或選用 Windows 認證管理員。</li><li><strong>HTTPS</strong>Azure DevOps Server 可讀取或開子 Task。GitHub.com 僅讀取 Issues 與 Projects。</li><li><strong>結果</strong>來源決定開單結果。待核對標記僅阻擋重送，不改本機 SQLite 或觀察修訂。</li></ol>
 <a href="board-journeys.html#sprint-tasks">核對未明結果</a></section>

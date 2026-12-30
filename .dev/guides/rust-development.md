@@ -4,6 +4,10 @@
 
 ## 交付狀態與實機接手
 
+Windows 已從 `feat/rust-board` 的 `e553780c` 接手，完成本機 MSVC 建置、解壓實測和 Azure Sprint 的離線驗證。請先看 [Windows 驗收紀錄](../design/rust-windows.md)和 [Sprint 使用指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)。下方的 Cloud 與 Linux 數字保留原版本範圍。
+
+### Cloud 交付範圍
+
 本輪產品內容位於 `356162d4ff473f5dcfb1d1084ff2f8054fb65ef4`。後續提交整理交接資料。保留 .NET 入口、原有預設行為與 CI。Rust 的兩個入口皆以 SQLite 獨立運作，桌面不開 HTTP，API 不需要 GUI。YARP、React、CLI 和 MCP 用戶端仍由現有專案提供。Rust 主機直接處理業務及 MCP 請求。[領域及桌面實測](../design/rust-board.md)列出交易、回條與恢復的判定邊界。
 
 | 功能 | .NET 對照 | Rust 入口與證據 |
@@ -59,10 +63,15 @@ New-Item -ItemType Directory -Path $run | Out-Null
 $api = (Resolve-Path .\target\release\board-api.exe).Path
 node Tests/Conformance/ProductRegistry/run.mjs --api $api
 .\target\release\board-desktop.exe --data-dir "$run\work"
-node Tooling/Desktop/rust-package.mjs --output "$run\pkg"
+node Tooling/Desktop/rust-package.mjs --output "$run\pkg" --with-api
 $pkg = "WorkflowBoard-Rust-x86_64-pc-windows-msvc"
 Expand-Archive "$run\pkg\$pkg.zip" "$run\unpacked"
-& "$run\unpacked\$pkg\board-desktop.exe" --data-dir "$run\unpacked-work"
+$root = Join-Path "$run\unpacked" $pkg
+$env:BOARD_TEST_SPRINT_EXE = "$root\wb-sprint.exe"
+node --test Tests/ExternalSources/ExternalSources.Tests.Rust/sprint-cli.mjs
+node Tests/Conformance/ProductRegistry/run.mjs --api "$root\api\board-api.exe"
+.\Tests\Board\WorkflowBoard.Desktop.Tests.Rust\windows-native.ps1 -Package $root -Scratch $run
+& "$root\board-desktop.exe" --data-dir "$run\unpacked-work"
 ```
 
 **macOS Apple Silicon**。在原生 ARM64 終端及 Xcode Command Line Tools 環境執行。確認應用程式結構與權限後，另以 Finder 驗證啟動和結束。
@@ -105,12 +114,13 @@ lipo "$app/MacOS/board-desktop" -verify_arch arm64
 | 本機資料存取 | `src/ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust/` |
 | 跨領域交易組裝 | `src/Board/Composition/WorkflowBoard.Composition.Rust/` |
 | HTTP 主機及原生桌面入口 | `src/Board/Presentation/WorkflowBoard.WebApi.Rust/`、`src/Board/Presentation/WorkflowBoard.Desktop.Rust/` |
+| Windows Sprint、Azure REST 與 CLI | `src/ExternalSources/Infrastructure/SprintSources.Rust/`、`src/Clients/WorkflowBoard.SprintCli.Rust/`。兩個語言版本共用 `src/BC-Contracts/Sprints/templates.json`，各自使用獨立的使用者設定 |
 | 其他領域 | `src/{ExternalSources,Delivery,WorkflowCollaboration,WorkRecords}/{DomainCore,Infrastructure}` 各自的 `.Rust` 目錄 |
 | 共用支援 | `src/BuildingBlocks/{BoardOperations,BoardWire,SqliteSupport}.Rust`，分別保存共用操作型別、編碼規則及 SQLite 連線／交易 |
 | 其他整合與量測 | `src/Tests/<業務範圍>/*.Tests.Rust`、`src/Tests/Board/*.Tests.Rust`、`src/Tests/Performance/Board*.Performance.Rust` |
 | Rust 整合測試與共同資料 | `src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/`、[Tests/Conformance](../../src/Tests/Conformance) |
 
-Workspace 有 17 個產品 crate、6 個測試 crate、2 個量測 crate。API 黑箱測試另有 Node 入口。用 `node Tooling/Architecture/rust.mjs` 確認依賴。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
+Workspace 有 19 個產品 crate、6 個測試 crate、2 個量測 crate。API 黑箱測試另有 Node 入口。用 `node Tooling/Architecture/rust.mjs` 確認依賴。維持各自的寫入權、修訂與回條。桌面、API、各版本都使用獨立資料位置，不碰既有使用者資料或共用 .NET 資料庫。先用相同儲存引擎與條件比較才容易判讀差異。
 
 ## Web API 的測試介面
 

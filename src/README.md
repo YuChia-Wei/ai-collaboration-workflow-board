@@ -188,6 +188,16 @@ Windows 將執行檔加 `.exe`。預設入口為 <http://127.0.0.1:5180>，可�
 
 ### Rust 原生桌面
 
+Windows 使用外部 Sprint 看板時，可在 `src` 下執行以下命令。首次為離線模擬，CLI 與桌面預設共用 `%LOCALAPPDATA%\WorkflowBoard\RustSprints`，不需啟動後端。詳見[開單、連線及診斷指南](Clients/WorkflowBoard.SprintCli.Rust/README.md)與 [Windows 測試範圍](../.dev/design/rust-windows.md)。
+
+~~~powershell
+cargo build --release --locked -p board-desktop -p wb-sprint
+.\target\release\board-desktop.exe --sprints
+.\target\release\wb-sprint.exe preview 102
+~~~
+
+啟動完整產品工作區請省略 `--sprints`。
+
 ```sh
 cargo run --locked --release -p board-desktop
 ```
@@ -251,7 +261,11 @@ node Tooling/Desktop/rust-package.mjs --output target/packages
 
 封裝會檢查實際編譯的相依套件，將授權文字與字型聲明放在 `THIRD-PARTY.txt`。上游只在工作區根目錄提供的文字依[名稱、版本及來源修訂](Tooling/Desktop/notices/sources.json)比對，封裝時檢查 Git blob 編號，無法比對的項目保留在輸出的 `licenseReview`。升級時請重新核對來源和權利聲明。清單為空仍需在正式散布前人工審核。
 
-Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。要驗證版本替換，另加 `--upgrade-from "<較舊結構版本的本機 ZIP>"`，使用[預先建立的兩份測試包](../.dev/design/rust-board.md#dt-10-linux-安裝升級與移除)。Windows ZIP 包含 `board-desktop.exe`，macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、依賴授權審查和 Windows／macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
+Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`SPRINT-README.md` 與授權文件。需要一併驗證獨立 Web API 時，在上述封裝命令加上 `--with-api`，產物另有 `api\board-api.exe`。MSVC 版本靜態連結 C 執行階段。工作區與外部 Sprint 都不會啟動這個 API。
+
+Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。要驗證版本替換，另加 `--upgrade-from "<較舊結構版本的本機 ZIP>"`，使用[預先建立的兩份測試包](../.dev/design/rust-board.md#dt-10-linux-安裝升級與移除)。
+
+macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、正式授權審查和 macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
 
 ## 驗證
 

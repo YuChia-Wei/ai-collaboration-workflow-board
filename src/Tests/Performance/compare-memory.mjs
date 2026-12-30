@@ -2,7 +2,8 @@
 // the production Rust binary or feed these intervals into the timing report.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { distinctExecutables } from "../Conformance/api-target.mjs";
 import { availableParallelism, cpus, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -19,7 +20,7 @@ const { values } = parseArgs({ options: {
 } });
 assert.equal(process.env.npm_config_api, undefined, "Run the Node entry point directly");
 assert.ok(values.api?.length === 1 && values.api[0].trim(), "Use --api with the Rust api-allocations example");
-const apiExecutable = await realpath(values.api[0]);
+const [apiExecutable] = distinctExecutables(values.api[0]);
 const rounds = Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds) && rounds > 0, "Supply a positive number of rounds");
 for (const key of Object.keys(process.env)) {

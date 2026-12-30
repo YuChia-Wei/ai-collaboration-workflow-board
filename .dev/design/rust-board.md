@@ -1,5 +1,7 @@
 # Rust 版開發與驗收紀錄
 
+Windows x64 MSVC 實機結果及外部 Sprint 增補另見 [Windows 驗收](rust-windows.md)。下文的 Linux、交叉建置與 Wine 觀察維持當時的環境和限制。
+
 [開發交接](../guides/rust-development.md) · [配對量測](rust-performance.md) · [共用案例](../specs/tests/product-registry-conformance.test-spec.md) · [資料歸屬](../specs/domain-map.md)
 
 ## 開發起點與責任

@@ -340,13 +340,13 @@ flowchart TD
 
 ## 08　用同一份範本補齊 Story 或 Bug 的 Task
 
-預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。GitHub Issues 與 Projects 僅供查閱。工作區內的原生 Sprint 不受影響。
+預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。Rust 視窗可從父項或本期 Task 狀態欄開啟同一張單。「本期無 Task」只涵蓋所選迭代。開始預覽後，兩個語言版本都必須核對其他迭代及已關閉的直接子項。工作區內的原生 Sprint 不受影響。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。
 
 ```mermaid
 sequenceDiagram
     participant U as 桌面或 wb-sprint
-    participant Q as QuickTasks
-    participant L as 共用資料夾
+    participant Q as 開單用例
+    participant L as 同版桌面與 CLI 的設定資料夾
     participant A as Azure DevOps Server
     U->>Q: 預覽父項與範本欄位
     Q->>A: 查父項、直接子項與修訂
@@ -358,6 +358,7 @@ sequenceDiagram
         Q-->>U: 拒絕開單
     else 比對相符
         Q->>A: 逐筆 validateOnly
+        Q->>A: 再次核對父項修訂與所有直接子項
         loop 全部驗證通過才依序執行
             Q->>L: 標記待核對
             Q->>A: 建立子 Task
@@ -371,7 +372,7 @@ sequenceDiagram
     end
 ```
 
-任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見[桌面及 CLI 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)與[重送案例](../../src/Tests/ExternalSources/SourceObservation.Tests/QuickTaskTests.cs)。
+任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見 [Rust 指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)、[.NET 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)、[跨語言 CLI 案例](../../src/Tests/ExternalSources/sprint-azure.mjs)與 [Rust 失敗案例](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/support/connector.rs)。
 
 <a id="rust-recovery"></a>
 
