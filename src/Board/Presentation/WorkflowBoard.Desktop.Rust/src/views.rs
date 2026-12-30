@@ -132,7 +132,10 @@ pub(crate) fn show_window(
 }
 
 fn is_editing(state: &Window) -> bool {
-    state.editor.is_some() || state.planning.editing() || state.product.editing()
+    state.sprints.is_some()
+        || state.editor.is_some()
+        || state.planning.editing()
+        || state.product.editing()
 }
 
 fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> bool {
@@ -143,7 +146,11 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
     contrast_shortcut(ctx, state.composing);
     let close = ctx.input(|i| i.viewport().close_requested());
     let shortcut = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
-    if close || shortcut {
+    if (close || shortcut) && state.sprints.as_ref().is_some_and(|p| p.applying()) {
+        if close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose)
+        }
+    } else if close || shortcut {
         if peers > 0
             || state.busy()
             || is_editing(state)
@@ -193,6 +200,14 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                 }
             })
         });
+        return false;
+    }
+    if let Some(pane) = &mut state.sprints {
+        if pane.show(ctx, true) {
+            state.sprints = None;
+            state.caption.clear();
+            ctx.request_repaint();
+        }
         return false;
     }
     state.poll(worker);
@@ -277,6 +292,22 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                         .button("另開視窗")
                         .on_hover_text("Ctrl / ⌘ + Shift + N")
                         .clicked();
+                    if ui
+                        .add_enabled(enabled, Button::new("外部 Sprint"))
+                        .on_hover_text("Azure DevOps · 查詢迭代及快速建立 Task")
+                        .clicked()
+                    {
+                        match crate::sprints::Pane::open(None) {
+                            Ok(pane) => {
+                                state.sprints = Some(Box::new(pane));
+                                ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                                    "Workflow Board · 外部 Sprint".into(),
+                                ));
+                                ctx.request_repaint();
+                            }
+                            Err(e) => state.error = Some(e.to_string()),
+                        }
+                    }
                     if ui
                         .add_enabled(
                             enabled,

@@ -156,6 +156,8 @@ impl Editor {
 #[derive(Default)]
 pub struct Window {
     #[cfg(feature = "gui")]
+    pub(crate) sprints: Option<Box<crate::sprints::Pane>>,
+    #[cfg(feature = "gui")]
     pub(crate) widgets: Option<eframe::egui::util::IdTypeMap>,
     #[cfg(feature = "gui")]
     pub planning: crate::planning::Pane,

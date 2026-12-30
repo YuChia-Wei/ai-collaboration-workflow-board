@@ -61,6 +61,12 @@ impl eframe::App for Blocked {
 }
 
 fn run() -> eframe::Result<ExitCode> {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--sprints")
+    {
+        return board_desktop::sprints::standalone(std::env::args_os().skip(2).collect());
+    }
     let options = platform::launch();
     let participant = options.as_ref().is_ok_and(|o| o.participant);
     let work = options

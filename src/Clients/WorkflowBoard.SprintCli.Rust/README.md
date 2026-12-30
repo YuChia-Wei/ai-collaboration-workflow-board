@@ -1,0 +1,65 @@
+# Workflow Board · Windows x64 測試版
+
+請在符合公司政策的本機資料夾解壓整個 ZIP。這是未簽章的測試版本，遇到系統或公司政策封鎖，請保留提示交由管理者確認。請勿停用安全防護。沒有安裝程式，也不需要 .NET、Node、MCP 或常駐服務。原生視窗需要可用的 OpenGL 驅動。
+
+本版支援地端 Azure DevOps Server，開發與驗收使用合成資料。GitHub Issues 與 Projects 的唯讀連線目前在 .NET 版。若電腦資源有限，可單獨使用 Sprint 視窗，或只在需要時呼叫 CLI。兩者都不會在背景定時同步。
+
+## 從模擬看板開始
+
+雙擊 `board-desktop.exe`，在工作區上方選「外部 Sprint」。只需要 Azure DevOps 時，在解壓後的資料夾使用 PowerShell 執行以下指令，便能省去開啟本機產品工作區和 SQLite 的步驟。
+
+~~~powershell
+.\board-desktop.exe --sprints
+~~~
+
+1. 看到「離線模擬」後，選 #101 User Story 或 #102 Bug 的「快速開 Task」。也可以在單號欄查 #104，核對跨迭代的情況。看板搜尋支援標題、編號、狀態、指派人和標籤。按 F5 重新讀取。
+2. 預設 `be` 範本有 `[BE] 開發` 和 `[BE] 測試`，兩筆都帶 `BE`。開單優先採團隊當期，沒有當期才沿用父項。Area 沿用父項，指派人可在範本指定，否則沿用父項。可統一指派、逐筆修改欄位、填工時或取消勾選。指派人留白會省略該欄位。
+3. 按「預覽 Task」核對目標、父項、迭代、Area 與欄位。確認後才會建立。試 #103 可以看到已關閉的開發工作仍會略過。篩選只影響當期看板，判重會讀取父項的全部直接子 Task，含其他迭代，移除首尾空白並忽略大小寫。已有的子項保持原值。
+4. 「編輯範本」可修改 `templates.json`。範本代號 `id` 和各列的 `key` 須唯一，使用英數、連字號或底線。每份可有 1 到 20 列，`parentTypes` 支援 `User Story` 和 `Bug`。標題及說明可使用 `{id}`、`{title}`。選填欄位為 `assignedTo`、`remainingWork`、`activity` 和 `description`，說明以純文字輸入。範本不應包含任何密碼。
+
+切換到「依 Task 狀態」可按來源實際狀態分欄，從卡片直接開啟父項。「本期無 Task」只反映所選迭代，該父項可能在別期已有工作。只有開單預覽會核對所有迭代。
+
+## 公司環境先用唯讀
+
+1. 在「連線設定」選「實際連線 · 唯讀」。使用公司核准的 HTTPS 集合網址，例如 `https://server:8443/tfs/DefaultCollection`。保留實際的虛擬目錄與集合，專案和團隊另填名稱。網址的 `v2` 路徑與 REST 的 `api-version` 分開。Azure DevOps Server 2022 先試 `7.0`，另支援手動選擇 `6.0` 或 `7.1`。
+2. 使用限期、最小權限的個人存取權杖（PAT）。唯讀先用 Work Items Read。預設只在本次看板保留。若要讓同一個 Windows 帳號的 CLI 存取，可以勾選「儲存至 Windows 認證管理員」。其他在該帳號下執行的軟體也可能使用其憑證，請依公司政策決定。變更主機、專案、團隊、版本或讀寫權限後需重填。選回模擬並套用可移除儲存的認證，撤銷權杖仍需至 Azure DevOps 辦理。
+3. 套用後按「讀取看板」，核對當期、Story 和 Bug 的編號、直接子項與預覽。應用程式使用 Windows WinHTTP 自動 Proxy、正常 HTTPS 憑證驗證，拒絕自動轉址。若公司僅接受 HTTP、登入頁轉址或需要額外的 Proxy 憑證，請先詢問管理者。
+4. 在獲准的測試專案才切換「可建立 Task」，重新輸入具 Work Items Read & Write 權限的 PAT 並明確勾選。先只選一筆，確認父子關聯、指派、Area、迭代和標籤。自訂工作項目類型及額外必填欄位可能讓伺服器拒絕驗證。
+
+## 用 CLI 套用相同範本
+
+只把必要的單號和選項交給 AI。請確認公司允許資料離開本機的範圍。CLI 會輸出實際工作項目、路徑和人員資料，切勿把含敏感資料的輸出直接貼到外部服務。此工具本身不呼叫 AI。
+
+~~~powershell
+.\wb-sprint.exe profile
+.\wb-sprint.exe templates
+.\wb-sprint.exe iterations
+.\wb-sprint.exe board
+.\wb-sprint.exe show 102
+$selection = @('102', '--only', 'test', '--template', 'be')
+$preview = .\wb-sprint.exe preview @selection | ConvertFrom-Json
+$preview | ConvertTo-Json -Depth 8
+~~~
+
+請核對 `scope`、`parent` 和 `tasks` 並確認 `canWrite`。若有 `needsReview`，先按下方說明處理。完成核對後，沿用相同參數並提供這次預覽的確認碼。改動資料後請重新預覽。
+
+~~~powershell
+.\wb-sprint.exe apply @selection --confirm $preview.confirmation
+.\wb-sprint.exe show 102
+~~~
+
+`--only dev,test` 可依代號選列，也可使用 `--assign`、`--area`、`--iteration` 指定欄位。`board <iteration-id>` 使用團隊迭代 GUID，開單的 `--iteration` 使用完整迭代路徑。禁止以參數、環境變數、範本或聊天傳入 PAT。CLI 預覽以外的寫入必須有確認碼，這個碼用於核對內容，不是身分驗證。CLI 不會解除待核對標記。
+
+程序退出碼 `0` 代表成功或已存在，`1` 表示輸入、讀取、設定或驗證失敗，`2` 表示請檢查每筆結果。`created` 與 `existing` 附單號，`rejected` 表示拒絕，`notSent` 表示未送出，`unknown` 表示結果未明。完整驗證之後才逐筆建立，無法跨單回滾。看板與 CLI 共用同一資料夾的鎖，不同電腦或其他用戶端仍可能同時開單。
+
+## 問題排查
+
+回報時請附版本或 ZIP 雜湊、作業系統、模擬或實際連線、API 版本、當時按鈕或指令名稱、狀態碼與發生時間。請以範例代稱實際公司、專案、單號與人員。
+
+- 出現結果未明或寫入途中關閉時，請先到 Azure DevOps 核對所有直接子項，再重新查單預覽。若已出現同名 Task，預覽會略過。只有人工確認不存在後，才在預覽中解除對應標記並重新預覽。請勿刪除標記、切換資料夾或自動重送來繞過核對。
+- 勾選「本次看板啟用診斷記錄」或在單次 CLI 指令加 `--diagnostics`。`sprint.log` 只記錄時間、操作、HTTP 與 Win32 狀態碼、耗時及成功與否。超過約 256 KiB 輪替為 `sprint.previous.log`。回報前仍請人工檢查。請勿傳送 PAT、設定目錄或整份工作項目。
+- HTTP 401 / 403 請查 PAT、授權與到期日，404 查集合、團隊、專案、單號及版本，407 查 Proxy，400 / 422 查必填欄位與人員格式。建立時逾時或 5xx 請先依結果未明處理。
+- 外部設定放在 `%LOCALAPPDATA%\WorkflowBoard\RustSprints`，包含非機密設定、範本、模擬工作與待核對標記。`--sprints --profile <本機資料夾>` 與 CLI 的 `--profile <本機資料夾>` 可指定同一份隔離設定。Rust 桌面工作區在 `%LOCALAPPDATA%\WorkflowBoard\RustDesktop`。請勿混用 .NET 或 Rust 資料庫、設定或備份。
+- Windows 套件若另附 `api\board-api.exe`，它是獨立本機 Web API 驗證用程式。Sprint 看板不需要執行它。請參閱原始碼 `src/README.md` 的 Rust Web API 章節，使用獨立資料夾和臨時本機金鑰。Azure 憑證不交給這個程序。
+
+[Microsoft 版本對照](https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rest-api-versioning) · [工作項目建立與驗證](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create) · [WinHTTP 自動 Proxy](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpopen)

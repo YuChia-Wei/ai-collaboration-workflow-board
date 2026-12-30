@@ -69,7 +69,7 @@ export function check(metadata) {
   requireCrate("board-composition", "Board/Composition", bound, [...bound, ...shared], noUi);
   const ports = ["board-composition", ...shared];
   requireCrate("board-api", "Board/Presentation", ["board-composition"], ports, [...storage, ...gui]);
-  requireCrate("board-desktop", "Board/Presentation", ["board-composition"], ports, [...storage, ...http]);
+  requireCrate("board-desktop", "Board/Presentation", ["board-composition", "sprint-sources"], [...ports, "sprint-sources"], [...storage, ...http]);
   for (const [name, pkg] of packages) {
     if (!production.has(name)) assert.equal(relative(metadata.workspace_root, pkg.manifest_path).split(sep)[0], "Tests", name);
   }
@@ -89,7 +89,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   tree(domains, [...gui, ...storage, ...http]);
   tree(["board-api"], [...gui, "board-desktop", "sprint-sources", "stats_alloc", "board-performance"]);
   tree(["board-desktop"], [...http, "board-api", "tauri", "wry", "stats_alloc", "board-performance"]);
-  tree(["board-desktop"], gui, ["--no-default-features"]);
+  tree(["board-desktop"], [...gui, "sprint-sources"], ["--no-default-features"]);
   tree(["wb-sprint"], [...gui, ...storage, ...http, "board-desktop", "board-api"]);
   console.log("PASS Rust dependencies,", count, "product crates, five domains and five independent Cargo trees");
 }

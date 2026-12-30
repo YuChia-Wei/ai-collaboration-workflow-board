@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { archive } from "./zip.mjs";
@@ -13,9 +14,9 @@ const app = "board-desktop";
 const macBundle = "Workflow Board Rust.app";
 const supported = /^(x86_64|aarch64)-(apple-darwin|unknown-linux-gnu|pc-windows-msvc)$|^x86_64-pc-windows-gnu$/;
 
-function run(program, args) {
+function run(program, args, env = process.env) {
   return execFileSync(program, args, {
-    cwd: src, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024
+    cwd: src, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024
   });
 }
 
@@ -109,12 +110,39 @@ export function notices(packages) {
   return { text: lines.join("\n") + "\n", missing };
 }
 
+export function binaries(target, includeApi = false) {
+  if (!target.includes("windows")) {
+    if (includeApi) throw new Error("--with-api requires a Windows target");
+    return [app];
+  }
+  return includeApi ? [app, "wb-sprint", "board-api"] : [app, "wb-sprint"];
+}
+
+export function msvcEnvironment(metadata, env) {
+  const flags = env.CARGO_ENCODED_RUSTFLAGS?.split("\x1f") ?? env.RUSTFLAGS?.split(/\s+/u) ?? [];
+  // Apply to target executables only. The host still needs dynamic proc macros.
+  flags.push("-Ctarget-feature=+crt-static", "-Cstrip=symbols", "-Clink-arg=/PDBALTPATH:%_PDB%");
+  const paths = [
+    [metadata.workspace_root, "src"],
+    [metadata.target_directory, "target"],
+    [env.CARGO_HOME ?? join(homedir(), ".cargo"), "cargo"],
+  ];
+  for (const [root, name] of paths) {
+    for (const prefix of new Set([root, root.replaceAll("\\", "/")])) {
+      flags.push("--remap-path-prefix=" + prefix + "=" + name);
+    }
+  }
+  return { ...env, CARGO_ENCODED_RUSTFLAGS: flags.filter(Boolean).join("\x1f") };
+}
+
 function packageDesktop() {
-  const { values } = parseArgs({ options: { output: { type: "string" }, target: { type: "string" } } });
+  const { values } = parseArgs({ options: {
+    output: { type: "string" }, target: { type: "string" }, "with-api": { type: "boolean" }
+  } });
   const host = run("rustc", ["-vV"]).match(/^host: (\S+)$/m)?.[1];
   const target = values.target ?? process.env.CARGO_BUILD_TARGET ?? host;
   if (!values.output?.trim() || !supported.test(target)) {
-    throw new Error("Usage: node Tooling/Desktop/rust-package.mjs --output <new directory> [--target <Rust target>]");
+    throw new Error("Usage: node Tooling/Desktop/rust-package.mjs --output <new directory> [--target <Rust target>] [--with-api]");
   }
   const mac = target.includes("darwin");
   const windows = target.includes("windows");
@@ -124,14 +152,22 @@ function packageDesktop() {
   if (existsSync(release) || existsSync(zip)) throw new Error("Choose an unused package destination.");
   const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--format-version", "1", "--filter-platform", target]));
   const desktop = metadata.packages.find(p => p.name === app && metadata.workspace_members.includes(p.id));
-  const args = ["build", "--locked", "--release", "-p", app, "--bin", app, "--message-format=json-render-diagnostics"];
-  if (values.target) args.push("--target", target);
-  const artifacts = run("cargo", args).trim().split("\n").map(line => JSON.parse(line))
+  const names = binaries(target, values["with-api"]);
+  const args = ["build", "--locked", "--release", ...names.flatMap(name => ["-p", name]),
+    ...names.flatMap(name => ["--bin", name]), "--message-format=json-render-diagnostics"];
+  const msvc = target.endsWith("-windows-msvc");
+  if (values.target || msvc) args.push("--target", target);
+  const artifacts = run("cargo", args, msvc ? msvcEnvironment(metadata, process.env) : process.env)
+    .trim().split("\n").map(line => JSON.parse(line))
     .filter(message => message.reason === "compiler-artifact");
-  const built = artifacts.find(a => a.package_id === desktop.id && a.target.name === app && a.executable);
-  if (!built) throw new Error("Missing the desktop binary.");
-  const bytes = readFileSync(built.executable);
-  verifyTarget(target, bytes);
+  const programs = names.map(name => {
+    const pkg = metadata.packages.find(p => p.name === name && metadata.workspace_members.includes(p.id));
+    const built = artifacts.find(a => a.package_id === pkg?.id && a.target.name === name && a.executable);
+    if (!built) throw new Error("Missing executable " + name);
+    const bytes = readFileSync(built.executable);
+    verifyTarget(target, bytes);
+    return { name, path: built.executable, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  });
   const ids = new Set(artifacts.map(a => a.package_id));
   const inventory = metadata.packages.filter(p => p.source && ids.has(p.id));
   if (!inventory.length || ids.size !== inventory.length + metadata.workspace_members.filter(id => ids.has(id)).length) {
@@ -146,13 +182,24 @@ function packageDesktop() {
   mkdirSync(folder, { recursive: true });
   mkdirSync(data, { recursive: true });
   const executable = join(folder, app + (windows ? ".exe" : ""));
-  copyFileSync(built.executable, executable, constants.COPYFILE_EXCL);
+  for (const program of programs) {
+    const destination = program.name === "board-api" ? join(folder, "api") : folder;
+    mkdirSync(destination, { recursive: true });
+    const file = join(destination, program.name + (windows ? ".exe" : ""));
+    copyFileSync(program.path, file, constants.COPYFILE_EXCL);
+    if (createHash("sha256").update(readFileSync(file)).digest("hex") !== program.sha256) throw new Error("Executable changed during packaging");
+  }
+  if (windows) {
+    copyFileSync(join(src, "Clients/WorkflowBoard.SprintCli.Rust/README.md"),
+      join(data, "SPRINT-README.md"), constants.COPYFILE_EXCL);
+  }
   if (!windows && process.platform !== "win32") chmodSync(executable, 0o755);
   copyFileSync(join(src, "..", "LICENSE"), join(data, "LICENSE"), constants.COPYFILE_EXCL);
   writeFileSync(join(data, "THIRD-PARTY.txt"), licenses.text, { flag: "wx" });
   if (mac) writeFileSync(join(root, "Contents", "Info.plist"), plist(desktop.version), { flag: "wx" });
   const report = archive(root, zip, executable);
-  console.log(JSON.stringify({ target, version: desktop.version, executable, executableBytes: bytes.length,
+  console.log(JSON.stringify({ target, version: desktop.version, executable, executableBytes: programs[0].size,
+    programs: programs.map(({ name, size, sha256 }) => ({ name, size, sha256 })),
     zip, ...report, thirdPartyPackages: inventory.length, licenseReview: licenses.missing }));
 }
 

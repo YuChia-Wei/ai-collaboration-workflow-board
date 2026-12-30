@@ -142,7 +142,7 @@ fn system_fonts() -> Vec<(PathBuf, u32)> {
 
 const FALLBACK: &[u8] = include_bytes!("../assets/BoardTC-Regular.otf");
 
-fn system_face(path: PathBuf, preferred: u32) -> Option<FontData> {
+fn system_face(path: PathBuf, preferred: u32) -> Option<(Vec<u8>, u32)> {
     use ab_glyph::{Font, FontRef};
     let bytes = std::fs::read(path).ok()?;
     // egui assumes a valid font and collection index. Skip an unsupported
@@ -155,12 +155,26 @@ fn system_face(path: PathBuf, preferred: u32) -> Option<FontData> {
             })
         })
     })?;
-    let mut data = FontData::from_owned(bytes);
-    data.index = index;
+    Some((bytes, index))
+}
+
+fn read_face(candidates: impl IntoIterator<Item = (PathBuf, u32)>) -> Option<(Vec<u8>, u32)> {
+    candidates
+        .into_iter()
+        .find_map(|(file, index)| system_face(file, index))
+}
+
+fn installed_face() -> Option<FontData> {
+    // epaint clones owned font bytes when it constructs a face. Keep a single
+    // validated system collection for all windows, borrowed by each rasterizer.
+    static FACE: std::sync::OnceLock<Option<(Vec<u8>, u32)>> = std::sync::OnceLock::new();
+    let (bytes, index) = FACE.get_or_init(|| read_face(system_fonts())).as_ref()?;
+    let mut data = FontData::from_static(bytes);
+    data.index = *index;
     Some(data)
 }
 
-fn desktop_fonts(candidates: impl IntoIterator<Item = (PathBuf, u32)>) -> FontDefinitions {
+fn desktop_fonts(face: Option<FontData>) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let mut register = |name: &str, data: FontData| {
         fonts.font_data.insert(name.into(), data.into());
@@ -168,10 +182,7 @@ fn desktop_fonts(candidates: impl IntoIterator<Item = (PathBuf, u32)>) -> FontDe
             fonts.families.entry(family).or_default().push(name.into());
         }
     };
-    if let Some(data) = candidates
-        .into_iter()
-        .find_map(|(file, index)| system_face(file, index))
-    {
+    if let Some(data) = face {
         register("CJK", data);
     }
     register("Board TC", FontData::from_static(FALLBACK));
@@ -179,7 +190,7 @@ fn desktop_fonts(candidates: impl IntoIterator<Item = (PathBuf, u32)>) -> FontDe
 }
 
 pub fn style(ctx: &egui::Context) {
-    ctx.set_fonts(desktop_fonts(system_fonts()));
+    ctx.set_fonts(desktop_fonts(installed_face()));
     ctx.set_theme(egui::Theme::Light);
     set_contrast(ctx, false);
     ctx.style_mut(|s| {
@@ -436,7 +447,9 @@ mod tests {
         std::fs::write(&broken, b"not a collection").unwrap();
         std::fs::write(&single, FALLBACK).unwrap();
         assert!(system_face(broken.clone(), 0).is_none());
-        let fonts = desktop_fonts([(broken, 0), (single, 3)]);
+        let (bytes, index) = read_face([(broken, 0), (single, 3)]).unwrap();
+        assert_eq!(index, 0);
+        let fonts = desktop_fonts(Some(FontData::from_owned(bytes)));
         assert_eq!(fonts.font_data["CJK"].index, 0);
         for names in fonts.families.values() {
             assert_eq!(&names[names.len() - 2..], &["CJK", "Board TC"]);
@@ -444,9 +457,19 @@ mod tests {
     }
 
     #[test]
+    fn windows_borrow_the_same_validated_font_bytes() {
+        if let Some(first) = installed_face() {
+            let other = installed_face().unwrap();
+            assert!(matches!(first.font, std::borrow::Cow::Borrowed(_)));
+            assert_eq!(first.font.as_ptr(), other.font.as_ptr());
+            assert_eq!(first.index, other.index);
+        }
+    }
+
+    #[test]
     fn the_chinese_interface_has_outlines_without_a_system_font() {
         let ctx = egui::Context::default();
-        ctx.set_fonts(desktop_fonts([]));
+        ctx.set_fonts(desktop_fonts(None));
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             ctx.fonts_mut(|fonts| {
                 let text = "建立範例產品另開視窗重新整理排班早診晚診你好臺灣ㄓㄨㄥˊˇˋ˙";

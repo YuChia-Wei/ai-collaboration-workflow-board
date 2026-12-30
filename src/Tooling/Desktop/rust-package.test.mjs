@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { notices, plist, verifyTarget } from "./rust-package.mjs";
+import { binaries, msvcEnvironment, notices, plist, verifyTarget } from "./rust-package.mjs";
 import supplements from "./notices/sources.json" with { type: "json" };
 
 function givenNativeHeaders() {
@@ -44,11 +44,32 @@ test("A cached binary for another OS or CPU cannot become the desktop package", 
   thenOnlyTheMatchingBuildIsAccepted(headers);
 });
 
+test("The Windows bundle includes the Rust CLI and only adds the API on request", () => {
+  const windows = "x86_64-pc-windows-msvc";
+  assert.deepEqual(binaries(windows), ["board-desktop", "wb-sprint"]);
+  assert.deepEqual(binaries(windows, true), ["board-desktop", "wb-sprint", "board-api"]);
+  for (const target of ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]) {
+    assert.deepEqual(binaries(target), ["board-desktop"]);
+    assert.throws(() => binaries(target, true), /requires a Windows target/);
+  }
+});
+
 function thenMacIdentityIsSeparate(xml) {
   assert.match(xml, /<key>CFBundleExecutable<\/key><string>board-desktop<\/string>/);
   assert.match(xml, /<key>CFBundleIdentifier<\/key><string>io\.github\.yuchia-wei\.workflowboard\.rust-desktop<\/string>/);
   assert.equal(xml.match(/<string>0\.1\.0<\/string>/g)?.length, 2);
 }
+
+test("MSVC test packages keep existing target flags, remap private paths and link the VC runtime statically", () => {
+  const env = { CARGO_HOME: "F:\\cargo store", RUSTFLAGS: "--cfg application" };
+  const result = msvcEnvironment({ workspace_root: "C:\\source path", target_directory: "F:\\artifacts" }, env);
+  const flags = result.CARGO_ENCODED_RUSTFLAGS.split("\x1f");
+  assert.deepEqual(flags.slice(0, 2), ["--cfg", "application"]);
+  assert.ok(flags.includes("-Ctarget-feature=+crt-static"));
+  assert.ok(flags.includes("--remap-path-prefix=C:/source path=src"));
+  assert.ok(flags.includes("--remap-path-prefix=F:\\cargo store=cargo"));
+  assert.equal(env.CARGO_ENCODED_RUSTFLAGS, undefined);
+});
 
 test("The Mac bundle has its own identity and a numeric version", () => {
   const metadata = plist("0.1.0");

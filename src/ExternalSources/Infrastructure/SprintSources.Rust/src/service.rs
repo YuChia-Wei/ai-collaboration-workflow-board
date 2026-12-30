@@ -134,15 +134,15 @@ impl Client {
             .find(|i| id.map_or(i.current, |id| i.id == id))
             .ok_or("找不到指定迭代或沒有當期，請先選擇團隊迭代。")?
             .clone();
+        Ok((self.load_iteration(sprint)?, iterations))
+    }
+    pub fn load_iteration(&mut self, sprint: Iteration) -> Result<Board> {
         let items = self.source.sprint(&sprint)?;
-        Ok((
-            Board {
-                scope: self.scope.clone(),
-                sprint,
-                items,
-            },
-            iterations,
-        ))
+        Ok(Board {
+            scope: self.scope.clone(),
+            sprint,
+            items,
+        })
     }
     pub fn parent(&mut self, id: u32) -> Result<Parent> {
         if id == 0 || id > i32::MAX as u32 {

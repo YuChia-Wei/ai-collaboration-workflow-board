@@ -77,6 +77,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool xfwm4 weston at-spi2-core dbus-daemon dbus-bin systemd fonts-noto-cjk libgl1-mesa-dri libgl1 libegl1 libxkbcommon-x11-0 libwayland-dev
       - name: Compile all targets and test the workspace
+        env:
+          # Bound concurrent GUI fixtures on hosts with many logical CPUs.
+          RUST_TEST_THREADS: '4'
         run: |
           rustc -vV
           cargo check --workspace --locked
@@ -86,7 +89,11 @@ jobs:
           cargo build -p board-desktop --examples --release --locked
           cargo build -p desktop-tests --features native --example selection_window --release --locked
       - name: Create an unsigned local test package
+        if: runner.os != 'Windows'
         run: node Tooling/Desktop/rust-package.mjs --output target/packages
+      - name: Package Windows desktop, Sprint CLI and independent API
+        if: runner.os == 'Windows'
+        run: node Tooling/Desktop/rust-package.mjs --output target/packages --with-api
       - name: Drive native Linux windows and unpacked desktop
         if: runner.os == 'Linux'
         env:
@@ -110,15 +117,26 @@ jobs:
           lipo "$app/MacOS/board-desktop" -verify_arch "$(uname -m)"
           test -x "$app/MacOS/board-desktop"
           test -s "$app/Resources/THIRD-PARTY.txt"
-      - name: Check Windows executable and notices
+      - name: Verify the extracted Windows package and exercise both command line adapters
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $name = "WorkflowBoard-Rust-x86_64-pc-windows-msvc"
           Expand-Archive -LiteralPath "target/packages/$name.zip" -DestinationPath "target/unpacked"
-          foreach ($file in 'board-desktop.exe', 'THIRD-PARTY.txt', 'LICENSE') {
+          foreach ($file in 'board-desktop.exe', 'wb-sprint.exe', 'api/board-api.exe', 'SPRINT-README.md', 'THIRD-PARTY.txt', 'LICENSE') {
             if ((Get-Item -LiteralPath "target/unpacked/$name/$file").Length -eq 0) { throw "Empty $file" }
           }
+          $env:BOARD_TEST_SPRINT_EXE = (Resolve-Path "target/unpacked/$name/wb-sprint.exe").Path
+          node --test Tests/ExternalSources/ExternalSources.Tests.Rust/sprint-cli.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node Tests/Conformance/ProductRegistry/run.mjs --api "target/unpacked/$name/api/board-api.exe"
+      - name: Drive the unpacked Windows application via UI Automation
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && inputs.platform_windows
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          ./Tests/Board/WorkflowBoard.Desktop.Tests.Rust/windows-native.ps1 `
+            -Package "target/unpacked/WorkflowBoard-Rust-x86_64-pc-windows-msvc" -Scratch $env:RUNNER_TEMP
       - name: Drive live platform windows when requested
         if: runner.os != 'Linux' && github.event_name == 'workflow_dispatch' && inputs.platform_windows
         timeout-minutes: 5
@@ -127,6 +145,7 @@ jobs:
           cargo run --release --locked -p board-desktop --example registry_check
           cargo run --release --locked -p desktop-tests --features native --example selection_window
           cargo run --release --locked -p board-desktop --example usage_check
+          cargo run --release --locked -p board-desktop --example viewport_lifetime -- --workspace 32
 
   integration:
     name: Rust API with reference clients and Gateway

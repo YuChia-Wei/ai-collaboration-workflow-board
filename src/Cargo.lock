@@ -654,6 +654,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sprint-sources",
  "subtle",
  "tempfile",
  "thiserror 2.0.27",

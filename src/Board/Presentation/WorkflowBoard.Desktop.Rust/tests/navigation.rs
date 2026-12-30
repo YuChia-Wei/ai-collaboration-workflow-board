@@ -21,6 +21,8 @@ use transfer::given_record;
 #[path = "support/usage.rs"]
 mod usage;
 use usage::{Controls, fixture};
+#[path = "support/sprints.rs"]
+mod sprints;
 
 /// Drive the actual egui rendering entry by accessibility names, including labelled text fields.
 struct Screen<'w> {
