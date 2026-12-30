@@ -10,7 +10,7 @@ chrono.workspace = true
 board-wire.workspace = true
 board-composition.workspace = true
 axum.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
 subtle.workspace = true
 serde.workspace = true
 percent-encoding.workspace = true

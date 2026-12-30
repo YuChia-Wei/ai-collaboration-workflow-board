@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { copyFile, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import { launchApi } from "../../../Tooling/Local/run.mjs";
+import { distinctExecutables } from "../../Conformance/api-target.mjs";
 import history from "../../Conformance/ProductRegistry/rename-recovery.json" with { type: "json" };
 import { registryClient } from "../../Conformance/ProductRegistry/http.mjs";
 
@@ -16,13 +17,11 @@ const { values } = parseArgs({ options: {
   api: { type: "string", multiple: true }, reference: { type: "string", multiple: true },
 } });
 assert.equal(process.env.npm_config_api, undefined, "Use node directly");
-async function selected(key) {
+function selected(key) {
   assert.ok(values[key]?.length === 1 && values[key][0].trim(), "Supply one --" + key + " executable");
-  return realpath(values[key][0]);
+  return values[key][0];
 }
-const target = await selected("api");
-const reference = await selected("reference");
-assert.notEqual(reference, target);
+const [target, reference] = distinctExecutables(selected("api"), selected("reference"));
 for (const name of Object.keys(process.env)) if (/^Board__/i.test(name)) delete process.env[name];
 const folder = await mkdtemp(join(tmpdir(), "board-isolation-"));
 const key = randomBytes(32).toString("hex");

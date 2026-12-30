@@ -1,5 +1,27 @@
-import { resolve } from "node:path";
+import { realpathSync, statSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+
+// The native realpath binding can report EISDIR for regular files on a Windows RAM drive.
+// Resolve links in Node at test startup and still reject aliases of the same adapter.
+export function distinctExecutables(...paths) {
+  const seen = [];
+  return paths.map(path => {
+    const file = realpathSync(path);
+    const { dev, ino } = validateFile(file);
+    if (seen.some(entry => !relative(entry.file, file) ||
+      (ino !== 0n && entry.ino === ino && entry.dev === dev)))
+      throw new Error("Use distinct executables");
+    seen.push({ file, dev, ino });
+    return file;
+  });
+}
+
+function validateFile(file) {
+  const info = statSync(file, { bigint: true });
+  if (!info.isFile()) throw new Error("Expected an executable file");
+  return info;
+}
 
 // No implicit fallback when the caller asks for a particular build.
 export function resolveApi(args, env) {

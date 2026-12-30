@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import examples from "../../../BC-Contracts/Collaboration/examples.json" with { type: "json" };
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { distinctExecutables } from "../api-target.mjs";
 import { ordinalSearch, personalCommands, recordPages } from "../LocalRecords/commands.mjs";
 import { directoryPages, routeValues } from "./route-values.mjs";
 import { queryParameters } from "./query-parameters.mjs";
@@ -20,14 +21,12 @@ const { values } = parseArgs({ options: {
   api: { type: "string", multiple: true }, reference: { type: "string", multiple: true },
 } });
 assert.equal(process.env.npm_config_api, undefined, "Use node directly");
-async function selected(key) {
+function selected(key) {
   const paths = values[key];
   assert.ok(paths?.length === 1 && paths[0].trim(), "Supply one --" + key + " executable");
-  return realpath(paths[0]);
+  return paths[0];
 }
-const reference = await selected("reference");
-const target = await selected("api");
-assert.notEqual(reference, target);
+const [reference, target] = distinctExecutables(selected("reference"), selected("api"));
 for (const name of Object.keys(process.env)) if (/^Board__/i.test(name)) delete process.env[name];
 const folder = await mkdtemp(join(tmpdir(), "board-contract-"));
 const hosts = [];

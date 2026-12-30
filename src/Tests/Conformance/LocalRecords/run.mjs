@@ -1,16 +1,16 @@
 // Exercise both transfer directions, with no access to either implementation's tables.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { distinctExecutables } from "../api-target.mjs";
 import { canonical, desktopCalls, givenEndpoint, parse, sha, stringify, token } from "./endpoints.mjs";
 
 const { values } = parseArgs({ options: { api: {type:"string"}, reference: {type:"string"}, desktop: {type:"string"} } });
 if (!values.api || !values.reference) throw new Error("Pass --api <candidate> --reference <reference>.");
-const files = await Promise.all([values.reference, values.api].map(file => realpath(file)));
-assert.notEqual(files[0], files[1], "Use distinct executables");
+const files = distinctExecutables(values.reference, values.api);
 const scratch = resolve(process.env.BOARD_TEST_SCRATCH || tmpdir());
 await mkdir(scratch, { recursive:true });
 
@@ -181,8 +181,7 @@ async function thenDesktopContinues(reference, desktop, archive) {
 }
 
 if (values.desktop) {
-  const adapter = await realpath(values.desktop);
-  assert.ok(!files.includes(adapter));
+  const [, , adapter] = distinctExecutables(...files, values.desktop);
   for (const fromDesktop of [false,true]) {
     const dir = await mkdtemp(join(scratch,"records-desktop-"));
     const product = randomUUID();

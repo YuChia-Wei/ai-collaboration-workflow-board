@@ -1,6 +1,7 @@
 use crate::{ApiResult, App, Failure};
 use axum::{
     Extension, Json,
+    body::{HttpBody, to_bytes},
     extract::{MatchedPath, OriginalUri, Request, State},
     http::{HeaderMap, Method, StatusCode},
     middleware::Next,
@@ -10,7 +11,10 @@ use board_composition::collaboration::{Access, RIGHTS};
 use board_wire::{Fault, digest, identifier};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 use subtle::ConstantTimeEq;
 
 type Binding = BTreeMap<String, String>;
@@ -115,6 +119,24 @@ impl Bindings {
     }
 }
 
+// On Windows an early close with unread request bytes can reset the connection
+// and turn a 401/403 into a YARP 502. Only discard small, bounded requests from
+// the authenticated Gateway. Never decode the rejected payload or run a handler.
+async fn discard_denied_body(request: Request) {
+    const LIMIT: usize = 64 * 1024;
+    let Some(size) = request.body().size_hint().exact() else {
+        return;
+    };
+    if size == 0 || size > LIMIT as u64 || request.headers().contains_key("expect") {
+        return;
+    }
+    let _ = tokio::time::timeout(
+        Duration::from_millis(250),
+        to_bytes(request.into_body(), LIMIT),
+    )
+    .await;
+}
+
 pub(super) async fn authorize(
     State(app): State<App>,
     mut request: Request,
@@ -140,7 +162,13 @@ pub(super) async fn authorize(
     let access = if records {
         Access::local(app.planner)
     } else {
-        app.bindings.resolve(request.headers(), app.planner)?
+        match app.bindings.resolve(request.headers(), app.planner) {
+            Ok(access) => access,
+            Err(error) => {
+                discard_denied_body(request).await;
+                return Err(error.into());
+            }
+        }
     };
     // Endpoint routing ignores a final slash. The reference permission check
     // compares the original path, including that slash, for POST exceptions.
@@ -162,6 +190,7 @@ pub(super) async fn authorize(
                     || (!exact || path != "/api/local/collaboration/commands")
                         && !access.can("plan"))))
     {
+        discard_denied_body(request).await;
         return Err(Failure(
             StatusCode::FORBIDDEN,
             json!({"error":"plan_required","category":"forbidden","details":{}}),
