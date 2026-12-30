@@ -91,7 +91,8 @@ internal sealed partial class ExternalSprintWindow
         foot.Margin = new Thickness(22, 0, 22, 5);
         var toolbar = new Border { Background = Brushes.White, Child = commands,
             BorderBrush = Paint(Rule), BorderThickness = new Thickness(0, 0, 0, 1) };
-        var body = Down("Auto,*,Auto", toolbar, _scroll, foot);
+        _listing = Down("Auto,*", toolbar, _scroll);
+        var body = Down("*,Auto", new Grid { Children = { _listing, _inspection } }, foot);
         var shell = Across("Auto,*", _navigation, body);
         shell.RowDefinitions = new RowDefinitions("Auto,*");
         Grid.SetRow(body, 1);
@@ -141,7 +142,7 @@ internal sealed partial class ExternalSprintWindow
 
     private async Task NavigateAzureAsync(bool portfolio)
     {
-        if (!_git && (_iteration == PortfolioId) == portfolio) return;
+        if (!_git && (_iteration == PortfolioId) == portfolio) { CloseInspection(); return; }
         _git = false;
         if ((_iteration == PortfolioId) != portfolio)
         {

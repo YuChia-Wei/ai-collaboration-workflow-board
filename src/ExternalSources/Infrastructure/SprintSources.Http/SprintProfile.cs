@@ -209,7 +209,7 @@ public sealed class SprintProfile(string directory)
         return AzureDirectory.ListAsync(settings, pat, null, ProviderHttp.Client, Log, token, current);
     }
 
-    public IAzureBoards OpenAzure(string? calendar = null)
+    public IAzureSprintBoard OpenAzure(string? calendar = null)
     {
         var settings = Azure;
         if (settings.Mode == "Mock") { ClearSession(false); Log.Record(SprintOperation.AzureMock); return new SampleAzure(this); }

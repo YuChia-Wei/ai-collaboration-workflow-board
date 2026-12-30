@@ -167,6 +167,36 @@ fn item(id: u32, kind: &str, title: &str) -> Value {
         "System.IterationPath":"Test Project\\old","System.AreaPath":"Test Project\\Area"
     }})
 }
+#[test]
+fn card_text_and_discussion_are_scoped_plain_text_and_deleted_comments_are_hidden() {
+    let (_dir, mut client, script) = given(Mode::ReadOnly);
+    let mut bug = item(17, "Bug", "取消預約");
+    bug["fields"]["System.Description"] = json!(
+        "<p>取消 &amp; 重試</p><div>空位 &lt; 1</div><img src='https://invalid.example/image'>"
+    );
+    bug["fields"]["Microsoft.VSTS.TCM.ReproSteps"] = json!("A<br>B");
+    script.answer(bug);
+    script.answer(json!({"comments":[
+        {"workItemId":17,"text":"<div>請確認</div>","createdBy":{"displayName":"阿明"},"createdDate":"2026-10-01T01:15:00Z"},
+        {"workItemId":17,"isDeleted":true,"text":"隱藏"}],
+        "continuationToken":"x&y#z","nextPage":"https://invalid.example/unsafe"}));
+    script.answer(json!({"comments":[{"workItemId":18,"text":"禁止越界"}]}));
+    let card = client.card(17).unwrap();
+    assert_eq!(card.description, "取消 & 重試\n空位 < 1");
+    assert_eq!(card.repro_steps, "A\nB");
+    let page = client.comments(17, None).unwrap();
+    assert_eq!(page.comments.len(), 1);
+    assert_eq!(page.comments[0].author, "阿明");
+    assert_eq!(page.comments[0].text, "請確認");
+    assert!(client.comments(17, page.next.as_deref()).is_err());
+    let data = script.0.borrow();
+    assert_eq!(data.calls.len(), 3);
+    assert!(data.calls.iter().all(|c| c.1.is_none()));
+    let next = &data.calls[2].0;
+    assert!(next.contains("Project/_apis/wit/workitems/17/comments?"));
+    assert!(next.contains("continuationToken=x%26y%23z"));
+    assert!(next.contains("api-version=7.0-preview.3"));
+}
 fn story() -> Value {
     item(17, "User Story", "private title")
 }

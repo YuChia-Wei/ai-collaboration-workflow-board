@@ -1,4 +1,7 @@
-use crate::{Connection, Fault, Fields, Item, Iteration, Mode, Parent, Result, Settings, Source};
+use crate::{
+    Card, Comment, CommentPage, Connection, Fault, Fields, Item, Iteration, Mode, Parent, Result,
+    Settings, Source, discussion::plain,
+};
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use std::{
@@ -273,6 +276,7 @@ enum Operation {
     Sprint,
     Query,
     Parent,
+    Comments,
     Batch,
     Validate,
     Create,
@@ -285,6 +289,7 @@ impl Operation {
             Self::Sprint => "AzureSprint",
             Self::Query => "AzureQuery",
             Self::Parent => "AzureParent",
+            Self::Comments => "AzureComments",
             Self::Batch => "AzureBatch",
             Self::Validate => "AzureValidate",
             Self::Create => "AzureCreate",
@@ -349,10 +354,13 @@ impl<T: Transport> Azure<T> {
             &self.endpoint.project
         };
         let delimiter = if suffix.contains('?') { '&' } else { '?' };
-        let path = format!(
-            "{base}/{suffix}{delimiter}api-version={}",
-            self.connection.settings.version
-        );
+        let version = &self.connection.settings.version;
+        let preview = match op {
+            Operation::Comments if version == "7.1" => "-preview.4",
+            Operation::Comments => "-preview.3",
+            _ => "",
+        };
+        let path = format!("{base}/{suffix}{delimiter}api-version={version}{preview}");
         let bytes = body.as_ref().map(serde_json::to_vec).transpose()?;
         let start = Instant::now();
         let mut status = None;
@@ -597,7 +605,7 @@ impl<T: Transport> Source for Azure<T> {
         self.query_items("[System.WorkItemType] IN ('Epic', 'Feature')", None)
     }
 
-    fn parent(&mut self, id: u32) -> Result<Parent> {
+    fn card(&mut self, id: u32) -> Result<Card> {
         let data = self.send(
             Operation::Parent,
             &format!("_apis/wit/workitems/{id}?$expand=Relations"),
@@ -636,7 +644,53 @@ impl<T: Transport> Source for Azure<T> {
             }
             child.parent = Some(id);
         }
-        Ok(Parent { item, children })
+        let text = |key: &str| plain(data["fields"][key].as_str().unwrap_or_default(), 32_768);
+        Ok(Card {
+            parent: Parent { item, children },
+            description: text("System.Description"),
+            repro_steps: text("Microsoft.VSTS.TCM.ReproSteps"),
+            acceptance: text("Microsoft.VSTS.Common.AcceptanceCriteria"),
+        })
+    }
+
+    fn comments(&mut self, id: u32, cursor: Option<&str>) -> Result<CommentPage> {
+        let mut suffix =
+            format!("_apis/wit/workitems/{id}/comments?$top=20&order=desc&includeDeleted=false");
+        // Never trust the absolute nextPage URL returned by a server.
+        if let Some(token) = cursor {
+            suffix.push_str("&continuationToken=");
+            suffix.extend(url::form_urlencoded::byte_serialize(token.as_bytes()));
+        }
+        let data = self.send(Operation::Comments, &suffix, None)?;
+        let page = rows(&data["comments"])?;
+        if page.len() > 20 {
+            return Err(INVALID.into());
+        }
+        let mut comments = Vec::new();
+        for row in page {
+            if positive(&row["workItemId"])? != id {
+                return Err(INVALID.into());
+            }
+            if row["isDeleted"] == true {
+                continue;
+            }
+            comments.push(Comment {
+                author: plain(
+                    row["createdBy"]["displayName"].as_str().unwrap_or_default(),
+                    256,
+                ),
+                created: plain(row["createdDate"].as_str().unwrap_or_default(), 64),
+                text: plain(row["text"].as_str().unwrap_or_default(), 8192),
+            });
+        }
+        let next = data["continuationToken"].as_str().filter(|x| !x.is_empty());
+        if next.is_some_and(|s| s.len() > 1024 || Some(s) == cursor) {
+            return Err(INVALID.into());
+        }
+        Ok(CommentPage {
+            comments,
+            next: next.map(str::to_owned),
+        })
     }
 
     fn validate(&mut self, parent: u32, task: &Fields) -> Result<()> {

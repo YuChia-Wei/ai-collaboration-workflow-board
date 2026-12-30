@@ -162,6 +162,20 @@ impl Client {
         self.source.portfolio()
     }
 
+    pub fn card(&mut self, id: u32) -> Result<crate::Card> {
+        if !(1..=i32::MAX as u32).contains(&id) {
+            return Err("請輸入正整數單號。".into());
+        }
+        self.source.card(id)
+    }
+
+    pub fn comments(&mut self, id: u32, cursor: Option<&str>) -> Result<crate::CommentPage> {
+        if !(1..=i32::MAX as u32).contains(&id) || cursor.is_some_and(|v| v.len() > 1024) {
+            return Err("查詢討論的單號或分頁無效。".into());
+        }
+        self.source.comments(id, cursor)
+    }
+
     pub fn inspect(&mut self, id: u32) -> Result<Parent> {
         if id == 0 || id > i32::MAX as u32 {
             return Err("請輸入正整數單號。".into());

@@ -22,6 +22,16 @@ public interface IAzureBoards
     Task<int> CreateAsync(int parentId, TaskFields task, CancellationToken token);
 }
 
+public sealed record AzureCard(AzureParent Parent, string Description, string ReproSteps, string AcceptanceCriteria);
+public sealed record AzureComment(string Author, string Created, string Text);
+public sealed record CommentPage(AzureComment[] Comments, string? Next);
+
+public interface IAzureSprintBoard : IAzureBoards
+{
+    Task<AzureCard> CardAsync(int id, CancellationToken token);
+    Task<CommentPage> CommentsAsync(int id, string? cursor, CancellationToken token);
+}
+
 public interface IGitHubBoards
 {
     Task<GitHubBoard> ReadAsync(CancellationToken token);

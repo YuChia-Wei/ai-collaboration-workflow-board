@@ -3,7 +3,7 @@ using SourceObservation.Applications.Sprints;
 namespace SprintSources.Http;
 
 // Both processes read this same synthetic project. No HTTP client or token is constructed in mock mode.
-internal sealed class SampleAzure(SprintProfile profile) : IAzureBoards
+internal sealed class SampleAzure(SprintProfile profile) : IAzureSprintBoard
 {
     private const string FileName = "azure.mock.json";
     private const string Current = @"澄河\Sprint 24";
@@ -58,6 +58,38 @@ internal sealed class SampleAzure(SprintProfile profile) : IAzureBoards
         var parent = all.SingleOrDefault(r => r.Id == id)
             ?? throw new SprintFault("查無此工作項目。模擬可試 #90、#91、#101 或 #102。");
         return Task.FromResult(new AzureParent(parent, all.Where(c => c.Parent == id).ToArray()));
+    }
+
+    public async Task<AzureCard> CardAsync(int id, CancellationToken token)
+    {
+        var parent = await InspectAsync(id, token);
+        var description = id switch
+        {
+            90 => "從查詢空位、完成預約到取消，讓顧客隨時掌握名額。",
+            91 => "依日期顯示營業時段，並在預約異動時更新剩餘名額。",
+            101 => "顧客選擇日期後，可以查看當天可預約的時段與剩餘名額。",
+            102 => "取消已成立的預約後，時段清單仍顯示額滿。",
+            103 => "預約成立時寄出日期、時段與取消連結。",
+            104 => "提供櫃台人員下載指定日期的預約明細。",
+            201 => "在預約成立的交易完成後，排入寄送通知的工作。",
+            202 => "依本地時間排列時段，額滿時停用選取並加上文字提示。",
+            _ => ""
+        };
+        return new(parent, description, id == 102 ? "預約最後一席，再取消預約。重新開啟同一天的時段清單。" : "",
+            id == 101 ? "時段依時間排序。額滿的時段不可選取，並顯示「已額滿」。" : "");
+    }
+
+    public async Task<CommentPage> CommentsAsync(int id, string? cursor, CancellationToken token)
+    {
+        await InspectAsync(id, token);
+        AzureComment[] comments = id switch
+        {
+            101 or 202 => [new("李小華", "2026-09-18T06:30:00Z", "已補上額滿提示。請再確認無可用時段的畫面。"),
+                new("陳小明", "2026-09-18T01:05:00Z", "查詢已回傳剩餘名額，前端可以直接使用。")],
+            102 => [new("王小安", "2026-09-17T08:10:00Z", "重新整理後仍可重現，請一併檢查取消時的快取更新。")],
+            _ => []
+        };
+        return new(comments, null);
     }
 
     public Task ValidateAsync(int parentId, TaskFields task, CancellationToken token)

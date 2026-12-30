@@ -16,7 +16,7 @@ internal sealed partial class ExternalSprintWindow
         var text = parent ? _source?.CanWrite == true ? "＋ 快速開 Task" : "查看與預覽" : $"查看 #{item.Id}";
         if (fromTask) text += "  ·  父項 #" + item.Id;
         var button = Ui.Button(text, parent ? "sprintQuick" : "", (parent ? "Quick-" : "Inspect-") + item.Id,
-            () => _ = OpenParentAsync(item.Id));
+            () => _ = parent ? OpenParentAsync(item.Id) : InspectAsync(item.Id));
         if (parent && !fromTask) Identify(button, "Quick-" + item.Id, text + "  #" + item.Id);
         ToolTip.SetTip(button, item.Title);
         return button;
@@ -30,7 +30,10 @@ internal sealed partial class ExternalSprintWindow
         if (outside) heading.Children.Add(Tag("跨迭代上層", "#76500D", "#FFF0CE"));
         var title = Paragraph(item.Title, 18, Ink);
         title.FontWeight = FontWeight.SemiBold;
-        var info = Column(6, Across("*,Auto", heading, WorkAction(item)), title);
+        var commands = Row(8);
+        if (TaskTemplates.IsParent(item.Type)) commands.Children.Add(DetailsButton(item));
+        commands.Children.Add(WorkAction(item));
+        var info = Column(6, Across("*,Auto", heading, commands), LinkedTitle(title, item));
         if (item.Parent != null) info.Children.Add(Paragraph(Ancestors(item, byId), 13, Purple));
         var location = item.Area + (outside || _iteration == PortfolioId ? "   ·   " + item.Iteration : "");
         if (item.Tags.Length > 0) location += "   ·   " + item.Tags;
@@ -44,9 +47,22 @@ internal sealed partial class ExternalSprintWindow
         return Section(info);
     }
 
+    private Button DetailsButton(AzureItem item) =>
+        Ui.Button($"查看 #{item.Id}", "link", "Inspect-" + item.Id, () => _ = InspectAsync(item.Id));
+
+    private Button LinkedTitle(TextBlock title, AzureItem item)
+    {
+        var link = Ui.Button(item.Title, "link", "Title-" + item.Id, () => _ = InspectAsync(item.Id));
+        link.Content = title;
+        link.HorizontalAlignment = HorizontalAlignment.Stretch;
+        link.HorizontalContentAlignment = HorizontalAlignment.Left;
+        link.Padding = new Thickness(0);
+        return link;
+    }
+
     private Button TaskLink(AzureItem task)
     {
-        var details = Ui.Button("Task  #" + task.Id, "link", "Inspect-" + task.Id, () => _ = OpenParentAsync(task.Id));
+        var details = Ui.Button("Task  #" + task.Id, "link", "Inspect-" + task.Id, () => _ = InspectAsync(task.Id));
         details.Padding = new Thickness(4);
         details.MinHeight = 27;
         ToolTip.SetTip(details, "查看 Task 詳情");
@@ -71,7 +87,7 @@ internal sealed partial class ExternalSprintWindow
                 var person = Text(SprintFilterIndex.Identity(task), 13, Muted);
                 ToolTip.SetTip(person, person.Text);
                 rows.Children.Add(Across("Auto,8,2*,10,Auto,10,*,10,*",
-                    details, new Border(), title, new Border(), State(task.State), new Border(), person, new Border(), location));
+                    details, new Border(), LinkedTitle(title, task), new Border(), State(task.State), new Border(), person, new Border(), location));
             }
         }
         var block = Column(6, rows);
@@ -128,7 +144,8 @@ internal sealed partial class ExternalSprintWindow
                 content.Children.Add(entry.Parent == null ? TypeLabel(card) : TaskLink(card));
                 var name = Paragraph(card.Title, 16, Ink);
                 name.FontWeight = FontWeight.SemiBold;
-                content.Children.Add(name);
+                content.Children.Add(LinkedTitle(name, card));
+                if (card.Type is "User Story" or "Bug") content.Children.Add(DetailsButton(card));
                 content.Children.Add(Assignee(card));
                 content.Children.Add(Paragraph(card.Area, 12));
                 if (!string.IsNullOrWhiteSpace(card.Tags)) content.Children.Add(Paragraph(card.Tags, 12, Green));

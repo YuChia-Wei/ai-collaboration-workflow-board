@@ -30,7 +30,7 @@ internal sealed partial class ExternalSprintWindow : Window
     private AzureChoice[]? _calendars;
     private AzureSettings? _active;
     private Iteration[] _iterations = [];
-    private IAzureBoards? _source;
+    private IAzureSprintBoard? _source;
     private readonly TextBox _search = Field("搜尋標題、單號、狀態或標籤", "RemoteSearch");
     private readonly TextBox _number = Field("工作項目單號", "ParentNumber");
 
@@ -53,7 +53,7 @@ internal sealed partial class ExternalSprintWindow : Window
         {
             if (e.Handled || _busy) return;
             if (e.Key == Key.F5) { e.Handled = true; _ = LoadAsync(); }
-            if (e.Key == Key.Escape) Close();
+            if (e.Key == Key.Escape) { e.Handled = true; if (!BackInspection()) Close(); }
         };
         Opened += async (_, _) => await LoadAsync();
         Closing += (_, e) => { if (OwnedWindows.Count > 0) e.Cancel = true; };
@@ -78,6 +78,7 @@ internal sealed partial class ExternalSprintWindow : Window
 
     private Task LoadAsync() => RunAsync(async () =>
     {
+        CloseInspection();
         _azure.Classes.Set("current", !_git && _iteration != PortfolioId);
         _portfolio.Classes.Set("current", !_git && _iteration == PortfolioId);
         _github.Classes.Set("current", _git);
@@ -220,45 +221,25 @@ internal sealed partial class ExternalSprintWindow : Window
             Status("請輸入工作項目的正整數編號。", true);
             return Task.CompletedTask;
         }
-        return OpenParentAsync(id);
+        return InspectAsync(id);
     }
 
     private async Task OpenParentAsync(int id)
     {
-        if (_source == null || _busy) return;
-        var source = _source;
-        while (!_lifetime.IsCancellationRequested)
+        if (_source is not { } source || _busy) return;
+        QuickTaskWindow? dialog = null;
+        await RunAsync(async () =>
         {
-            Window? dialog = null;
-            await RunAsync(async () =>
-            {
-                Status($"正在核對 #{id} 的子項…");
-                var parent = await Task.Run(() => source.InspectAsync(id, _lifetime.Token));
-                if (_lifetime.IsCancellationRequested) return;
-                if (!TaskTemplates.IsParent(parent.Item.Type))
-                {
-                    dialog = ReadOnlyDetails(parent);
-                    return;
-                }
-                var templates = _profile.Templates().Where(t => t.ParentTypes.Contains(parent.Item.Type)).ToArray();
-                if (templates.Length == 0) throw new SprintFault("沒有適用範本，請開啟「編輯範本」調整父項類型。");
-                dialog = new QuickTaskWindow(_profile, source, parent, _iterations, templates);
-            });
-            if (dialog == null || _lifetime.IsCancellationRequested) return;
-            if (dialog is QuickTaskWindow)
-            {
-                await dialog.ShowDialog(this);
-                if (!_lifetime.IsCancellationRequested) await LoadAsync();
-                return;
-            }
-            // Navigate one read-only relation at a time, without stacking modal windows.
-            if (await dialog.ShowDialog<int?>(this) is not int next)
-            {
-                Status($"已查看 #{id}   ·   唯讀，未修改工作項目。");
-                return;
-            }
-            id = next;
-        }
+            Status($"正在核對 #{id} 的子項…");
+            var parent = await Task.Run(() => source.ParentAsync(id, _lifetime.Token));
+            if (_lifetime.IsCancellationRequested) return;
+            var templates = _profile.Templates().Where(t => t.ParentTypes.Contains(parent.Item.Type)).ToArray();
+            if (templates.Length == 0) throw new SprintFault("沒有適用範本，請開啟「編輯範本」調整父項類型。");
+            dialog = new QuickTaskWindow(_profile, source, parent, _iterations, templates);
+        });
+        if (dialog == null || _lifetime.IsCancellationRequested) return;
+        await dialog.ShowDialog(this);
+        if (!_lifetime.IsCancellationRequested) await LoadAsync();
     }
 
     private void ShowAzure(Iteration? current, AzureItem[] rows)

@@ -295,7 +295,7 @@ impl List {
                     .trim_start_matches('#')
                     .parse()
                     .unwrap_or(0);
-                *action = Action::Open(id);
+                *action = Action::Inspect(id);
             }
         });
     }
@@ -505,12 +505,13 @@ impl List {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if root.accepts_tasks() {
                                 quick(ui, root.id, read_only, false, action);
-                            } else if ui.button(format!("查看 #{}", root.id)).clicked() {
-                                *action = Action::Open(root.id);
+                            }
+                            if ui.button(format!("查看 #{}", root.id)).clicked() {
+                                *action = Action::Inspect(root.id);
                             }
                         });
                     });
-                    ui.label(RichText::new(&root.title).color(INK).strong().size(18.));
+                    title_link(ui, root, 18., action);
                     if !ancestors.is_empty() {
                         ui.label(RichText::new(&ancestors).size(13.).color(rgb(89, 82, 146)));
                     }
@@ -543,7 +544,7 @@ impl List {
                                     let item = &group.children[pos];
                                     ui.horizontal_wrapped(|ui| {
                                         task_link(ui, item, action);
-                                        ui.label(RichText::new(&item.title).color(INK).size(15.));
+                                        title_link(ui, item, 15., action);
                                         state_label(ui, &item.state);
                                         ui.label(
                                             RichText::new(identity(item)).color(MUTED).size(13.),
@@ -593,6 +594,17 @@ impl List {
     }
 }
 
+fn title_link(ui: &mut Ui, item: &Item, size: f32, action: &mut Action) {
+    let text = RichText::new(&item.title).color(INK).strong().size(size);
+    if ui
+        .add(egui::Link::new(text))
+        .on_hover_text("查看說明與討論")
+        .clicked()
+    {
+        *action = Action::Inspect(item.id);
+    }
+}
+
 fn task_link(ui: &mut Ui, item: &Item, action: &mut Action) {
     let link = egui::Button::new(
         RichText::new(format!("Task  #{}", item.id))
@@ -602,11 +614,11 @@ fn task_link(ui: &mut Ui, item: &Item, action: &mut Action) {
     )
     .frame(false);
     if ui.add(link).on_hover_text("查看 Task 詳情").clicked() {
-        *action = Action::Open(item.id);
+        *action = Action::Inspect(item.id);
     }
 }
 
-fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, action: &mut Action) {
+pub(super) fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, action: &mut Action) {
     let label = if read_only {
         "查看與預覽"
     } else {
@@ -673,8 +685,7 @@ fn person(ui: &mut Ui, item: &Item) {
     ui.label(RichText::new(name).size(14.).color(MUTED));
 }
 
-pub(super) fn details(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &mut Action) {
-    let item = &parent.item;
+pub(super) fn details(ui: &mut Ui, item: &Item, action: &mut Action) {
     panel(ui).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal(|ui| {
@@ -691,9 +702,12 @@ pub(super) fn details(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &m
         if let Some(id) = item.parent
             && ui.button(format!("查看上層 #{id}")).clicked()
         {
-            *action = Action::Open(id);
+            *action = Action::Inspect(id);
         }
     });
+}
+
+pub(super) fn children(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &mut Action) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!("直接子項  ·  {}", parent.children.len()));
         let count = parent.children.len().div_ceil(PAGE);
@@ -716,7 +730,7 @@ pub(super) fn details(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &m
     for child in parent.children.iter().skip(*page * PAGE).take(PAGE) {
         ui.horizontal_wrapped(|ui| {
             if ui.button(format!("查看 #{}", child.id)).clicked() {
-                *action = Action::Open(child.id);
+                *action = Action::Inspect(child.id);
             }
             item_line(ui, child);
         });
@@ -819,13 +833,13 @@ impl List {
                                 } else {
                                     ui.horizontal(|ui| type_label(ui, card));
                                 }
-                                ui.label(RichText::new(&card.title).size(17.).strong());
+                                title_link(ui, card, 17., action);
                                 ui.colored_label(MUTED, identity(card));
                                 ui.colored_label(MUTED, &card.area);
-                                if !group.root.accepts_tasks()
+                                if child.is_none()
                                     && ui.button(format!("查看 #{}", card.id)).clicked()
                                 {
-                                    *action = Action::Open(card.id);
+                                    *action = Action::Inspect(card.id);
                                 }
                                 if !card.tags.is_empty() {
                                     ui.label(&card.tags);

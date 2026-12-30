@@ -472,6 +472,29 @@ public sealed class SprintTransportTests
         Assert.DoesNotContain("mutation", transport.Calls[2].Body);
     }
 
+    [Fact]
+    public async Task Opening_a_bug_reads_safe_text_and_pages_only_the_selected_items_discussion()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var transport = GivenResponses(
+            """{"id":17,"rev":4,"fields":{"System.TeamProject":"Board A","System.WorkItemType":"Bug","System.Title":"取消預約","System.State":"Active","System.AreaPath":"Board A","System.IterationPath":"Board A","System.Description":"<p>取消 &amp; 重試</p><div>空位 &lt; 1</div><img src='https://invalid.example/image'>","Microsoft.VSTS.TCM.ReproSteps":"A<br>B"}}""",
+            """{"comments":[{"workItemId":17,"text":"<div>請確認</div>","createdBy":{"displayName":"阿明"},"createdDate":"2026-10-01T01:15:00Z"},{"workItemId":17,"isDeleted":true,"text":"隱藏"}],"continuationToken":"x&y#z","nextPage":"https://invalid.example/unsafe"}""",
+            """{"comments":[{"workItemId":18,"text":"禁止越界"}]}""");
+        var source = new AzureBoards(Settings with { Mode = "ReadOnly" }, FakePat, transport);
+        var card = await source.CardAsync(17, token);
+        Assert.Equal("取消 & 重試\n空位 < 1", card.Description);
+        Assert.Equal("A\nB", card.ReproSteps);
+        var page = await source.CommentsAsync(17, null, token);
+        Assert.Equal("阿明", Assert.Single(page.Comments).Author);
+        Assert.Equal("請確認", page.Comments[0].Text);
+        await Assert.ThrowsAsync<SprintFault>(() => source.CommentsAsync(17, page.Next, token));
+        Assert.Equal(3, transport.Calls.Count);
+        Assert.All(transport.Calls, c => Assert.Equal("GET", c.Method));
+        Assert.Contains("Board%20A/_apis/wit/workitems/17/comments?", transport.Calls[2].Url);
+        Assert.Contains("continuationToken=x%26y%23z", transport.Calls[2].Url);
+        Assert.Contains("api-version=7.0-preview.3", transport.Calls[2].Url);
+    }
+
     private static FakeClient GivenResponses(params string[] json) => new(new FakeHandler(json));
 
     private sealed record Call(string Method, string Url, string Auth, string MediaType, string Body);

@@ -8,7 +8,7 @@ using SourceObservation.Applications.Sprints;
 namespace SprintSources.Http;
 
 internal sealed partial class AzureBoards(AzureSettings settings, string pat, HttpClient client, SprintLog? log = null,
-    Func<bool>? stillConfigured = null, bool projectQuery = false, Func<string>? sessionPat = null) : IAzureBoards
+    Func<bool>? stillConfigured = null, bool projectQuery = false, Func<string>? sessionPat = null) : IAzureSprintBoard
 {
     private readonly Uri _root = settings.Root();
     private readonly string _project = Uri.EscapeDataString(settings.Project);
@@ -21,10 +21,10 @@ internal sealed partial class AzureBoards(AzureSettings settings, string pat, Ht
     public string Scope => _root.AbsoluteUri + _project;
     public bool CanWrite => settings.Mode == "Write";
 
-    private Task<JsonElement> Send(SprintOperation operation, string path, CancellationToken token, HttpContent? body = null)
+    private Task<JsonElement> Send(SprintOperation operation, string path, CancellationToken token, HttpContent? body = null, string? version = null)
     {
         if (stillConfigured?.Invoke() == false) throw new SprintFault("連線已變更，請重新整理。");
-        var url = new Uri(_root, $"{_project}/{path}{(path.Contains('?') ? '&' : '?')}api-version={settings.Version}");
+        var url = new Uri(_root, $"{_project}/{path}{(path.Contains('?') ? '&' : '?')}api-version={version ?? settings.Version}");
         var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url) { Content = body };
         request.Headers.Authorization = _auth ?? Basic(sessionPat!());
         request.Headers.Accept.ParseAdd("application/json");
@@ -106,7 +106,10 @@ internal sealed partial class AzureBoards(AzureSettings settings, string pat, Ht
         return result;
     }
 
-    public async Task<AzureParent> InspectAsync(int id, CancellationToken token)
+    public async Task<AzureParent> InspectAsync(int id, CancellationToken token) =>
+        (await CardAsync(id, token)).Parent;
+
+    public async Task<AzureCard> CardAsync(int id, CancellationToken token)
     {
         if (id <= 0) throw new SprintFault("單號必須是正整數。");
         var response = await Send(SprintOperation.AzureParent, $"_apis/wit/workitems/{id}?$expand=Relations", token);
@@ -126,7 +129,11 @@ internal sealed partial class AzureBoards(AzureSettings settings, string pat, Ht
             }
         }
         if (ids.Count > 2000) throw new SprintFault("此父項超過 2,000 個子項，無法完整核對，已停止開單。");
-        return new(item, await Batch(ids, token, context: !TaskTemplates.IsParent(item.Type)));
+        var parent = new AzureParent(item, await Batch(ids, token, context: !TaskTemplates.IsParent(item.Type)));
+        var fields = response.At("fields");
+        return new(parent, PlainText(fields.Text("System.Description")),
+            PlainText(fields.Text("Microsoft.VSTS.TCM.ReproSteps")),
+            PlainText(fields.Text("Microsoft.VSTS.Common.AcceptanceCriteria")));
     }
 
     private async Task<AzureItem[]> Batch(IEnumerable<int> ids, CancellationToken token, bool context = false)

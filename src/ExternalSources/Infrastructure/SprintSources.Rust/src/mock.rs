@@ -1,4 +1,4 @@
-use crate::{Fields, Item, Iteration, Parent, Profile, Result, Source};
+use crate::{Card, Comment, CommentPage, Fields, Item, Iteration, Parent, Profile, Result, Source};
 use std::collections::HashSet;
 
 pub struct Sample(pub Profile);
@@ -176,16 +176,74 @@ impl Source for Sample {
             .filter(|i| matches!(i.kind.as_str(), "Epic" | "Feature"))
             .collect())
     }
-    fn parent(&mut self, id: u32) -> Result<Parent> {
+    fn card(&mut self, id: u32) -> Result<Card> {
         let all = self.all()?;
         let item = all
             .iter()
             .find(|i| i.id == id)
             .ok_or("查無此工作項目。模擬可試 #90、#91、#101 或 #102。")?
             .clone();
-        Ok(Parent {
-            item,
-            children: all.into_iter().filter(|i| i.parent == Some(id)).collect(),
+        let description = match id {
+            90 => "從查詢空位、完成預約到取消，讓顧客隨時掌握名額。",
+            91 => "依日期顯示營業時段，並在預約異動時更新剩餘名額。",
+            101 => "顧客選擇日期後，可以查看當天可預約的時段與剩餘名額。",
+            102 => "取消已成立的預約後，時段清單仍顯示額滿。",
+            103 => "預約成立時寄出日期、時段與取消連結。",
+            104 => "提供櫃台人員下載指定日期的預約明細。",
+            201 => "在預約成立的交易完成後，排入寄送通知的工作。",
+            202 => "依本地時間排列時段，額滿時停用選取並加上文字提示。",
+            _ => "",
+        };
+        Ok(Card {
+            parent: Parent {
+                item,
+                children: all.into_iter().filter(|i| i.parent == Some(id)).collect(),
+            },
+            description: description.into(),
+            repro_steps: if id == 102 {
+                "預約最後一席，再取消預約。重新開啟同一天的時段清單。"
+            } else {
+                ""
+            }
+            .into(),
+            acceptance: if id == 101 {
+                "時段依時間排序。額滿的時段不可選取，並顯示「已額滿」。"
+            } else {
+                ""
+            }
+            .into(),
+        })
+    }
+    fn comments(&mut self, id: u32, _: Option<&str>) -> Result<CommentPage> {
+        self.card(id)?;
+        let entry = |author: &str, created: &str, text: &str| Comment {
+            author: author.into(),
+            created: created.into(),
+            text: text.into(),
+        };
+        let comments = match id {
+            101 | 202 => vec![
+                entry(
+                    "李小華",
+                    "2026-09-18T06:30:00Z",
+                    "已補上額滿提示。請再確認無可用時段的畫面。",
+                ),
+                entry(
+                    "陳小明",
+                    "2026-09-18T01:05:00Z",
+                    "查詢已回傳剩餘名額，前端可以直接使用。",
+                ),
+            ],
+            102 => vec![entry(
+                "王小安",
+                "2026-09-17T08:10:00Z",
+                "重新整理後仍可重現，請一併檢查取消時的快取更新。",
+            )],
+            _ => Vec::new(),
+        };
+        Ok(CommentPage {
+            comments,
+            next: None,
         })
     }
     fn validate(&mut self, _: u32, task: &Fields) -> Result<()> {

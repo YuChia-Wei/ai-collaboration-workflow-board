@@ -3,6 +3,8 @@ mod board;
 mod chrome;
 mod directory;
 mod filters;
+mod inspection;
+use inspection::Inspection;
 mod settings;
 mod tasks;
 mod templates;
@@ -15,8 +17,7 @@ use board::List;
 use eframe::egui::{self, Color32, Context, Key, TextEdit, Ui, ViewportCommand};
 use settings::Form;
 use sprint_sources::{
-    Board, Connection, DirectoryEntry, Fault, Item, Iteration, Mode, Outcome, Parent, Plan,
-    Profile, Result,
+    Board, Connection, DirectoryEntry, Fault, Item, Iteration, Mode, Outcome, Plan, Profile, Result,
 };
 use std::{
     ffi::OsString,
@@ -38,6 +39,9 @@ enum Action {
     Calendars,
     Portfolio,
     Open(u32),
+    Inspect(u32),
+    PreviousCard,
+    Comments(usize),
     Preview,
     Apply,
     Resolve(String),
@@ -53,14 +57,15 @@ enum Page {
     Settings(Box<Form>),
     Templates(Templates),
     Tasks(Box<Editor>),
-    Details(Box<Parent>, usize),
+    Details(Box<Inspection>),
 }
 
 enum Response {
     Data(Option<Board>, Vec<Iteration>),
     Calendars(Vec<DirectoryEntry>),
     Portfolio(Vec<Item>),
-    Details(Box<Parent>),
+    Details(Box<sprint_sources::Card>, bool),
+    Comments(Result<sprint_sources::CommentPage>),
     Editor(Box<Editor>),
     Plan(Plan),
     Results(Vec<Outcome>),
@@ -74,6 +79,7 @@ pub struct Pane {
     profile: Profile,
     connection: Connection,
     page: Page,
+    visited: Vec<u32>,
     list: List,
     pending: Option<Receiver<Result<Response>>>,
     applying: bool,
@@ -117,6 +123,7 @@ impl Pane {
             profile,
             connection,
             page: Page::List,
+            visited: Vec::new(),
             list: List::default(),
             pending: None,
             applying: false,
@@ -184,8 +191,29 @@ impl Pane {
                 self.list.calendars = Some(rows);
             }
             Ok(Response::Portfolio(rows)) => self.list.load_portfolio(rows),
-            Ok(Response::Details(parent)) => self.page = Page::Details(parent, 0),
-            Ok(Response::Editor(editor)) => self.page = Page::Tasks(editor),
+            Ok(Response::Details(card, previous)) => {
+                if previous {
+                    self.visited.pop();
+                } else if let Page::Details(old) = &self.page {
+                    if self.visited.len() >= 24 {
+                        self.visited.remove(0);
+                    }
+                    self.visited.push(old.id());
+                }
+                self.page = Page::Details(Box::new(Inspection::new(*card)));
+                if let Err(e) = self.discuss(ctx, 0) {
+                    self.error = Some(e.to_string());
+                }
+            }
+            Ok(Response::Comments(page)) => {
+                if let Page::Details(view) = &mut self.page {
+                    view.received(page);
+                }
+            }
+            Ok(Response::Editor(editor)) => {
+                self.visited.clear();
+                self.page = Page::Tasks(editor);
+            }
             Ok(Response::Configured(connection)) => {
                 self.connection = connection;
                 self.list = List::default();
@@ -231,7 +259,15 @@ impl Pane {
         self.error = None;
         self.notice = None;
         match action {
+            Action::PreviousCard => {
+                if let Some(&id) = self.visited.last() {
+                    self.inspect(ctx, id, true)?;
+                }
+            }
+            Action::Inspect(id) => self.inspect(ctx, id, false)?,
+            Action::Comments(index) => self.discuss(ctx, index)?,
             Action::Back => {
+                self.visited.clear();
                 let refresh = matches!(&self.page,Page::Tasks(e) if e.results.is_some());
                 self.page = Page::List;
                 if refresh {
@@ -262,10 +298,7 @@ impl Pane {
                 let calendar = self.list.calendar.clone();
                 self.run(ctx, move |connection| {
                     let mut client = connection.open_board(&calendar)?;
-                    let parent = client.inspect(id)?;
-                    if !parent.item.accepts_tasks() {
-                        return Ok(Response::Details(Box::new(parent)));
-                    }
+                    let parent = client.parent(id)?;
                     Ok(Response::Editor(Box::new(Editor::new(
                         parent,
                         client.iterations()?,
@@ -363,7 +396,7 @@ impl Pane {
             }
         }
         let mut action = Action::None;
-        let ready = self.pending.is_none();
+        let ready = self.pending.is_none() || matches!(&self.page, Page::Details(x) if x.loading);
         let mode = self.connection.settings().mode;
         let home = matches!(self.page, Page::List);
         if home && ready && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F5)) {
@@ -398,11 +431,12 @@ impl Pane {
                 }
                 ui.add_enabled_ui(ready, |ui| match &mut self.page {
                     Page::List => self.list.tools(ui, &mut action, mode != Mode::Mock, wide),
-                    Page::Details(..) => {
-                        if ui.button("回到看板").clicked() {
-                            action = Action::Back;
-                        }
-                    }
+                    Page::Details(view) => view.tools(
+                        ui,
+                        self.visited.last().copied(),
+                        mode == Mode::ReadOnly,
+                        &mut action,
+                    ),
                     Page::Settings(form) => form.tools(ui, &mut action),
                     Page::Templates(form) => form.tools(ui, &mut action),
                     Page::Tasks(editor) => editor.tools(ui, &mut action),
@@ -427,7 +461,7 @@ impl Pane {
                 chrome::tune(ui);
                 let key = match &self.page {
                     Page::List => ("board", self.list.scroll_key()),
-                    Page::Details(p, page) => ("inspect", format!("{}-{page}", p.item.id)),
+                    Page::Details(view) => ("inspect", format!("{}-{}", view.id(), view.children)),
                     Page::Settings(_) => ("settings", String::new()),
                     Page::Templates(_) => ("templates", String::new()),
                     Page::Tasks(e) => (
@@ -450,9 +484,7 @@ impl Pane {
                     .show(ui, |ui| {
                         ui.add_enabled_ui(ready, |ui| match &mut self.page {
                             Page::List => self.list.rows(ui, &mut action, mode == Mode::ReadOnly),
-                            Page::Details(parent, page) => {
-                                board::details(ui, parent, page, &mut action)
-                            }
+                            Page::Details(view) => view.show(ui, &mut action),
                             Page::Settings(form) => form.show(
                                 ui,
                                 &self.profile,
@@ -467,6 +499,14 @@ impl Pane {
         if ready && !matches!(action, Action::None) {
             if matches!(action, Action::Exit) {
                 return true;
+            }
+            if ready && self.pending.is_some() {
+                // A read-only discussion is the only background request allowed here.
+                // Dropping its receiver prevents stale replies from updating another card.
+                self.pending = None;
+                if let Page::Details(view) = &mut self.page {
+                    view.received(Err("已停止載入留言。".into()));
+                }
             }
             if let Err(e) = self.handle(ctx, action) {
                 self.error = Some(e.to_string());

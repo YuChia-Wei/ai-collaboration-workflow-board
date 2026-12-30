@@ -123,6 +123,7 @@ fn compact_search_and_direct_lookup_can_open_a_different_iteration_without_writi
     ui.input("單號", "104");
     ui.click("查單");
     ui.sees("匯出每日預約清單");
+    ui.click("快速開 Task  #104");
     ui.click("預覽 Task");
     ui.sees(r"迭代  澄河\Sprint 24");
     ui.click("返回修改");
@@ -421,6 +422,25 @@ fn a_draft_survives_a_cancelled_exit_and_preview_does_not_create_anything() {
     let profile = Profile::open(Some(dir.path().into())).unwrap();
     let mut client = profile.connection().unwrap().open().unwrap();
     assert!(client.parent(102).unwrap().children.is_empty());
+}
+
+#[test]
+fn story_and_bug_open_details_and_comments_without_starting_a_task_draft() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.button("查看 #101");
+    ui.sees("顧客選擇日期後");
+    ui.sees("驗收條件");
+    ui.sees("已補上額滿提示");
+    ui.click("查看 #202");
+    ui.sees("依本地時間排列時段");
+    ui.click("返回 #101");
+    ui.sees("驗收條件");
+    ui.click("回到看板");
+    ui.button("查看 #102");
+    ui.sees("重現步驟");
+    ui.sees("重新整理後仍可重現");
+    ui.click("回到看板");
+    assert!(!dir.path().join("azure.mock.json").exists());
 }
 
 #[test]

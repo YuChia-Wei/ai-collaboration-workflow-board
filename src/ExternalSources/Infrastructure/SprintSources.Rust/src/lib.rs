@@ -1,6 +1,8 @@
 //! The Windows desktop and the AI CLI use this same live connector. It never
 //! owns a Board database, starts a web host, or imports a local work replica.
 mod azure;
+mod discussion;
+pub use discussion::{Card, Comment, CommentPage};
 mod mock;
 mod profile;
 mod service;
@@ -88,7 +90,11 @@ trait Source {
     fn iterations(&mut self) -> Result<Vec<Iteration>>;
     fn sprint(&mut self, iteration: &Iteration) -> Result<Vec<Item>>;
     fn portfolio(&mut self) -> Result<Vec<Item>>;
-    fn parent(&mut self, id: u32) -> Result<Parent>;
+    fn card(&mut self, id: u32) -> Result<Card>;
+    fn comments(&mut self, id: u32, cursor: Option<&str>) -> Result<CommentPage>;
+    fn parent(&mut self, id: u32) -> Result<Parent> {
+        self.card(id).map(|card| card.parent)
+    }
     fn validate(&mut self, parent: u32, task: &Fields) -> Result<()>;
     fn create(&mut self, parent: u32, task: &Fields) -> Result<u32>;
 }
