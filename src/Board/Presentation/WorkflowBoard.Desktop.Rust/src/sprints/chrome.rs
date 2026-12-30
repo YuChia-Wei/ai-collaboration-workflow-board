@@ -1,0 +1,413 @@
+//! Local styling for the external board. No global theme or other viewport changes.
+use super::{Action, Page, Pane};
+use crate::{
+    platform,
+    views::{INK, MUTED, RED, TEAL},
+};
+use eframe::egui::{self, Align, Color32, FontId, Frame, Layout, RichText, Stroke, Ui, vec2};
+use sprint_sources::Mode;
+
+pub(super) const NIGHT: Color32 = Color32::from_rgb(22, 36, 57);
+pub(super) const SEA: Color32 = Color32::from_rgb(113, 232, 204);
+pub(super) const SURFACE: Color32 = Color32::from_rgb(244, 247, 251);
+pub(super) const LINE: Color32 = Color32::from_rgb(216, 225, 235);
+const DIM: Color32 = Color32::from_rgb(173, 193, 216);
+const SELECTED: Color32 = Color32::from_rgb(31, 77, 84);
+
+pub(super) fn tune(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing = vec2(8., 8.);
+    ui.spacing_mut().button_padding = vec2(11., 6.);
+    if platform::high_contrast(ui.ctx()) {
+        return;
+    }
+    let v = ui.visuals_mut();
+    v.text_edit_bg_color = Some(Color32::WHITE);
+    v.widgets.inactive.weak_bg_fill = Color32::WHITE;
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(230, 245, 243);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, TEAL);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(163, 182, 199));
+    v.widgets.active.bg_stroke = Stroke::new(1.5_f32, TEAL);
+    v.widgets.open.bg_stroke = Stroke::new(1.0_f32, TEAL);
+    for style in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        style.corner_radius = egui::CornerRadius::same(7);
+    }
+}
+
+pub(super) fn surface(ui: &Ui, inset: i8) -> Frame {
+    crate::views::panel(ui)
+        .inner_margin(inset)
+        .stroke(if platform::high_contrast(ui.ctx()) {
+            ui.visuals().window_stroke
+        } else {
+            Stroke::new(1.0_f32, LINE)
+        })
+}
+
+pub(super) fn pill(ui: &mut Ui, label: &str, ink: Color32, bg: Color32) {
+    Frame::new()
+        .corner_radius(6)
+        .inner_margin(egui::Margin::symmetric(8, 3))
+        .fill(bg)
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(label).color(ink).size(13.).strong()).wrap());
+        });
+}
+
+pub(super) fn step(ui: &mut Ui, n: &str, name: &str) {
+    ui.horizontal(|ui| {
+        pill(ui, n, TEAL, Color32::from_rgb(220, 245, 239));
+        ui.label(RichText::new(name).size(16.).strong().color(INK));
+    });
+}
+
+fn mode(ui: &mut Ui, mode: Mode) {
+    match mode {
+        Mode::Mock => pill(ui, "離線模擬", rgb(129, 76, 8), rgb(255, 239, 206)),
+        Mode::ReadOnly => pill(ui, "實際連線 · 唯讀", rgb(24, 75, 143), rgb(222, 237, 255)),
+        Mode::Write => pill(ui, "實際連線 · 可寫入", RED, rgb(255, 231, 223)),
+    }
+}
+
+pub(super) const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+fn logo(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(28., 28.), egui::Sense::hover());
+    let paint = ui.painter();
+    paint.rect_filled(r, 8, SEA);
+    for (i, h) in [11., 16., 8.].iter().enumerate() {
+        paint.rect_filled(
+            egui::Rect::from_min_size(r.min + vec2(5.5 + i as f32 * 6.5, 6.), vec2(4., *h)),
+            2,
+            NIGHT,
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Icon {
+    Board,
+    Layers,
+    Template,
+    Settings,
+    Exit,
+    Clear,
+}
+
+fn icon(ui: &Ui, at: egui::Pos2, symbol: Icon, color: Color32) {
+    let p = ui.painter();
+    let pen = Stroke::new(1.6_f32, color);
+    let line = |x, y, a, b| {
+        p.line_segment([at + vec2(x, y), at + vec2(a, b)], pen);
+    };
+    let box_at = |x, y, w, h| {
+        p.rect_stroke(
+            egui::Rect::from_min_size(at + vec2(x, y), vec2(w, h)),
+            2,
+            pen,
+            egui::StrokeKind::Middle,
+        );
+    };
+    match symbol {
+        Icon::Board => {
+            box_at(1., 2., 16., 14.);
+            line(6., 2., 6., 16.);
+            line(11.5, 2., 11.5, 16.);
+        }
+        Icon::Layers => {
+            line(1., 6., 9., 2.);
+            line(9., 2., 17., 6.);
+            for y in [6., 9.5, 13.] {
+                line(1., y, 9., y + 4.);
+                line(9., y + 4., 17., y);
+            }
+        }
+        Icon::Template => {
+            box_at(3., 1., 12., 16.);
+            for y in [5., 9., 13.] {
+                line(6., y, 12., y);
+            }
+        }
+        Icon::Settings => {
+            for (y, x) in [(4., 6.), (10., 13.), (16., 8.)] {
+                line(1., y, x - 2., y);
+                line(x + 2., y, 17., y);
+                p.circle_stroke(at + vec2(x, y), 2., pen);
+            }
+        }
+        Icon::Exit => {
+            line(16., 9., 2., 9.);
+            line(2., 9., 8., 3.);
+            line(2., 9., 8., 15.);
+        }
+        Icon::Clear => {
+            box_at(3., 7., 12., 10.);
+            p.circle_stroke(at + vec2(9., 5.), 3., pen);
+        }
+    }
+}
+
+// These are real focusable AccessKit buttons; their icon and label share one target.
+fn nav(ui: &mut Ui, label: &str, glyph: Icon, selected: bool) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 39.), egui::Sense::click());
+    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let ink = if selected { SEA } else { Color32::WHITE };
+        if selected || r.hovered() {
+            p.rect_filled(rect, 7, if selected { SELECTED } else { rgb(42, 59, 81) });
+        }
+        if selected {
+            p.rect_filled(
+                egui::Rect::from_min_size(rect.min + vec2(0., 9.), vec2(3., 21.)),
+                2,
+                SEA,
+            );
+        }
+        if r.has_focus() {
+            p.rect_stroke(rect, 7, Stroke::new(2.0_f32, SEA), egui::StrokeKind::Inside);
+        }
+        icon(ui, rect.left_center() + vec2(12., -9.), glyph, ink);
+        p.text(
+            rect.left_center() + vec2(41., 0.),
+            egui::Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(15.),
+            ink,
+        );
+    }
+    r.clicked()
+}
+
+fn caption(ui: &mut Ui, label: &str) {
+    ui.label(RichText::new(label).color(DIM).size(13.));
+}
+
+impl Pane {
+    pub(super) fn navigation(
+        &mut self,
+        ctx: &egui::Context,
+        embedded: bool,
+        ready: bool,
+        action: &mut Action,
+    ) -> bool {
+        let size = ctx.available_rect().size();
+        let home = matches!(self.page, Page::List);
+        let wide = home && size.x >= 1020. && size.y >= 570.;
+        let key = ctx.viewport_id();
+        let s = self.connection.settings();
+        if wide {
+            egui::SidePanel::left(egui::Id::new((key, "sprint-navigation")))
+                .exact_width(202.)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(
+                    Frame::new()
+                        .fill(NIGHT)
+                        .inner_margin(egui::Margin::symmetric(14, 20)),
+                )
+                .show(ctx, |ui| {
+                    ui.set_width(174.);
+                    ui.visuals_mut().widgets.noninteractive.bg_stroke =
+                        Stroke::new(1_f32, rgb(57, 80, 107));
+                    ui.spacing_mut().item_spacing = vec2(8., 5.);
+                    ui.horizontal(|ui| {
+                        logo(ui);
+                        ui.label(
+                            RichText::new("Workflow Board")
+                                .color(Color32::WHITE)
+                                .size(17.)
+                                .strong(),
+                        );
+                    });
+                    ui.add_space(18.);
+                    caption(ui, "Azure DevOps");
+                    let project = if s.mode == Mode::Mock {
+                        "澄河 / 預約服務"
+                    } else {
+                        &s.project
+                    };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(project)
+                                .color(Color32::WHITE)
+                                .size(16.)
+                                .strong(),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(project);
+                    mode(ui, s.mode);
+                    ui.add_space(12.);
+                    ui.separator();
+                    ui.add_enabled_ui(ready, |ui| {
+                        ui.set_width(174.);
+                        if nav(ui, "Sprint 看板", Icon::Board, !self.list.portfolio)
+                            && self.list.portfolio
+                        {
+                            *action = self.list.resume();
+                        }
+                        if nav(ui, "跨迭代總覽", Icon::Layers, self.list.portfolio)
+                            && !self.list.portfolio
+                        {
+                            *action = Action::Portfolio;
+                        }
+                        if nav(ui, "編輯範本", Icon::Template, false) {
+                            *action = Action::Templates;
+                        }
+                        ui.add_space(13.);
+                        ui.separator();
+                        ui.add_space(5.);
+                        self.list.lookup(ui, action, true);
+                        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                            if embedded && nav(ui, "回到工作區", Icon::Exit, false) {
+                                *action = Action::Exit;
+                            }
+                            if nav(ui, "連線設定", Icon::Settings, false) {
+                                *action = Action::Settings;
+                            }
+                            if self.profile.has_session()
+                                && nav(ui, "清除本次 PAT", Icon::Clear, false)
+                            {
+                                *action = Action::ClearSession;
+                            }
+                            ui.separator();
+                            if s.mode == Mode::Mock {
+                                caption(ui, "開單只影響本機");
+                            } else {
+                                caption(ui, &format!("REST API   {}", s.version));
+                            }
+                        });
+                    });
+                });
+        } else {
+            egui::TopBottomPanel::top(egui::Id::new((key, "sprint-navigation")))
+                .frame(
+                    Frame::new()
+                        .fill(NIGHT)
+                        .inner_margin(egui::Margin::symmetric(16, 10)),
+                )
+                .show(ctx, |ui| {
+                    tune(ui);
+                    ui.horizontal_wrapped(|ui| {
+                        logo(ui);
+                        let title = match &self.page {
+                            Page::Settings(_) => "連線設定",
+                            Page::Details(..) => "工作項目",
+                            Page::Templates(_) => "Task 範本",
+                            Page::Tasks(_) => "快速開 Task",
+                            Page::List => "Sprint 看板",
+                        };
+                        ui.label(
+                            RichText::new(title)
+                                .color(Color32::WHITE)
+                                .strong()
+                                .size(19.),
+                        );
+                        if matches!(self.page, Page::Settings(_)) {
+                            caption(ui, "目前使用");
+                        }
+                        mode(ui, s.mode);
+                        if home {
+                            ui.add_enabled_ui(ready, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    if self.list.portfolio {
+                                        if ui.button("Sprint 看板").clicked() {
+                                            *action = self.list.resume();
+                                        }
+                                    } else if ui.button("跨迭代總覽").clicked() {
+                                        *action = Action::Portfolio;
+                                    }
+                                    if ui.button("編輯範本").clicked() {
+                                        *action = Action::Templates;
+                                    }
+                                    if ui.button("連線設定").clicked() {
+                                        *action = Action::Settings;
+                                    }
+                                    if self.profile.has_session()
+                                        && ui.button("清除本次 PAT").clicked()
+                                    {
+                                        *action = Action::ClearSession;
+                                    }
+                                    if embedded && ui.button("回到工作區").clicked() {
+                                        *action = Action::Exit;
+                                    }
+                                });
+                            });
+                        } else if let Page::Tasks(e) = &self.page {
+                            let active = if e.results.is_some() {
+                                2
+                            } else if e.plan.is_some() {
+                                1
+                            } else {
+                                0
+                            };
+                            ui.add_space(10.);
+                            for (i, step) in ["1  編輯", "2  預覽", "3  結果"].iter().enumerate()
+                            {
+                                if i == active {
+                                    pill(ui, step, NIGHT, SEA);
+                                } else {
+                                    caption(ui, step);
+                                }
+                            }
+                        } else if matches!(self.page, Page::Details(..)) {
+                            caption(ui, "唯讀");
+                        }
+                    });
+                });
+        }
+        wide
+    }
+}
+
+pub(super) fn segmented(ui: &mut Ui, current: &mut bool) -> bool {
+    let before = *current;
+    let high = platform::high_contrast(ui.ctx());
+    Frame::new()
+        .fill(rgb(227, 234, 242))
+        .corner_radius(8)
+        .inner_margin(3)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.;
+                ui.spacing_mut().button_padding = vec2(10., 4.);
+                ui.spacing_mut().interact_size.y = 27.;
+                for (target, label) in [(false, "依父項"), (true, "依 Task 狀態")] {
+                    let active = *current == target;
+                    let ink = if active { TEAL } else { MUTED };
+                    let mut button =
+                        egui::Button::new(RichText::new(label).color(ink).strong().size(14.))
+                            .fill(if active {
+                                Color32::WHITE
+                            } else {
+                                Color32::TRANSPARENT
+                            })
+                            .selected(active);
+                    if !high {
+                        button = button.stroke(Stroke::NONE);
+                    }
+                    let r = ui.add(button);
+                    if r.has_focus() {
+                        ui.painter().rect_stroke(
+                            r.rect,
+                            6,
+                            Stroke::new(2.0_f32, TEAL),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    if r.clicked() {
+                        *current = target;
+                    }
+                }
+            });
+        });
+    before != *current
+}

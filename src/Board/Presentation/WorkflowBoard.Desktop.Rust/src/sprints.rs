@@ -1,17 +1,19 @@
 //! Azure DevOps runs on demand, independently from the SQLite workspace.
 mod board;
+mod chrome;
 mod directory;
 mod filters;
 mod settings;
 mod tasks;
+mod templates;
 
 use crate::{
     platform,
-    views::{self, INK, MUTED, RED, TEAL, announce},
+    views::{self, RED, TEAL, announce},
 };
 use board::List;
-use eframe::egui::{self, Color32, Context, Key, RichText, TextEdit, Ui, ViewportCommand};
-use settings::{Form, Templates};
+use eframe::egui::{self, Color32, Context, Key, TextEdit, Ui, ViewportCommand};
+use settings::Form;
 use sprint_sources::{
     Board, Connection, DirectoryEntry, Fault, Item, Iteration, Mode, Outcome, Parent, Plan,
     Profile, Result,
@@ -23,6 +25,7 @@ use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
 };
 use tasks::Editor;
+use templates::Templates;
 
 enum Action {
     None,
@@ -84,13 +87,14 @@ fn field(ui: &mut Ui, name: &str, content: &mut String, width: f32) -> egui::Res
     let label = ui.label(name);
     ui.add(
         TextEdit::singleline(content)
+            .margin(egui::Margin::symmetric(8, 6))
             .desired_width(width)
             .char_limit(4096),
     )
     .labelled_by(label.id)
 }
 
-fn edit(ui: &mut Ui, name: &str, content: &mut String, height: usize) {
+fn edit(ui: &mut Ui, name: &str, content: &mut String, height: usize) -> egui::Response {
     let label = ui.strong(name);
     ui.add(
         TextEdit::multiline(content)
@@ -98,7 +102,7 @@ fn edit(ui: &mut Ui, name: &str, content: &mut String, height: usize) {
             .desired_width(f32::INFINITY)
             .char_limit(256 * 1024),
     )
-    .labelled_by(label.id);
+    .labelled_by(label.id)
 }
 
 impl Pane {
@@ -301,7 +305,7 @@ impl Pane {
                 if let Page::Templates(t) = &self.page {
                     let profile = self.profile.clone();
                     let original = t.original.clone();
-                    let text = t.text.clone();
+                    let text = t.content()?;
                     self.run(ctx, move |_| {
                         profile.save_templates(&text, &original)?;
                         Ok(Response::Saved)
@@ -366,70 +370,38 @@ impl Pane {
             action = self.list.refresh();
         }
         let id = ctx.viewport_id();
-        egui::TopBottomPanel::top(egui::Id::new((id, "sprint-header")))
-            .frame(egui::Frame::new().fill(INK).inner_margin(12))
-            .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Sprint 看板")
-                            .color(Color32::WHITE)
-                            .size(20.)
-                            .strong(),
-                    );
-                    ui.label(RichText::new("Azure DevOps").color(Color32::from_rgb(195, 213, 226)));
-                    let (label, color) = match mode {
-                        Mode::Mock => ("離線模擬", Color32::from_rgb(132, 232, 219)),
-                        Mode::ReadOnly => ("實際連線 · 唯讀", Color32::WHITE),
-                        Mode::Write => ("實際連線 · 可寫入", Color32::from_rgb(255, 210, 111)),
-                    };
-                    ui.label(RichText::new(label).color(color).strong());
-                    if home {
-                        ui.add_enabled_ui(ready, |ui| {
-                            if ui.button("連線設定").clicked() {
-                                action = Action::Settings
-                            }
-                            if self.profile.has_session() && ui.button("清除本次 PAT").clicked()
-                            {
-                                action = Action::ClearSession;
-                            }
-                            if ui.button("編輯範本").clicked() {
-                                action = Action::Templates
-                            }
-                            if embedded && ui.button("回到工作區").clicked() {
-                                action = Action::Exit
-                            }
-                        });
-                    }
-                    if !ready {
-                        ui.spinner();
-                        ui.colored_label(
-                            Color32::WHITE,
-                            if self.applying {
-                                "建立中，請勿關閉"
-                            } else {
-                                "處理中"
-                            },
-                        );
-                    }
-                });
-            });
+        let wide = self.navigation(ctx, embedded, ready, &mut action);
         egui::TopBottomPanel::top(egui::Id::new((id, "sprint-actions")))
-            .frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(12))
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::WHITE)
+                    .inner_margin(egui::Margin::symmetric(if wide { 22 } else { 14 }, 12)),
+            )
             .show(ctx, |ui| {
                 let s = self.connection.settings();
-                if mode != Mode::Mock {
+                chrome::tune(ui);
+                if !ready {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.strong(if self.applying {
+                            "建立中，請勿關閉"
+                        } else {
+                            "正在讀取資料…"
+                        });
+                    });
+                }
+                if mode != Mode::Mock && (!wide || !home) {
                     ui.colored_label(
                         TEAL,
                         format!("{}  /  {}   ·   API {}", s.collection, s.project, s.version),
                     );
                 }
                 ui.add_enabled_ui(ready, |ui| match &mut self.page {
-                    Page::List => self.list.tools(ui, &mut action, mode != Mode::Mock),
+                    Page::List => self.list.tools(ui, &mut action, mode != Mode::Mock, wide),
                     Page::Details(..) => {
                         if ui.button("回到看板").clicked() {
                             action = Action::Back;
                         }
-                        ui.label("工作項目 · 唯讀");
                     }
                     Page::Settings(form) => form.tools(ui, &mut action),
                     Page::Templates(form) => form.tools(ui, &mut action),
@@ -439,22 +411,22 @@ impl Pane {
                     announce(ui, error, true);
                 } else if let Some(message) = &self.notice {
                     announce(ui, message, false);
-                } else if home && mode == Mode::Mock {
-                    ui.colored_label(
-                        MUTED,
-                        "模擬可試 #90 Epic、#91 Feature、#101 Story、#102 Bug。開單只影響本機。",
-                    );
                 }
             });
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .inner_margin(14)
-                    .fill(ctx.style().visuals.panel_fill),
+                    .inner_margin(egui::Margin::symmetric(if wide { 22 } else { 14 }, 14))
+                    .fill(if platform::high_contrast(ctx) {
+                        Color32::WHITE
+                    } else {
+                        chrome::SURFACE
+                    }),
             )
             .show(ctx, |ui| {
+                chrome::tune(ui);
                 let key = match &self.page {
-                    Page::List => ("board", self.list.selected().unwrap_or_default()),
+                    Page::List => ("board", self.list.scroll_key()),
                     Page::Details(p, page) => ("inspect", format!("{}-{page}", p.item.id)),
                     Page::Settings(_) => ("settings", String::new()),
                     Page::Templates(_) => ("templates", String::new()),
@@ -469,12 +441,15 @@ impl Pane {
                         e.id().to_string(),
                     ),
                 };
-                egui::ScrollArea::vertical()
-                    .id_salt((id, key))
+                let mut area = egui::ScrollArea::vertical();
+                if home && self.list.take_reset() {
+                    area = area.vertical_scroll_offset(0.);
+                }
+                area.id_salt((id, key))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.add_enabled_ui(ready, |ui| match &mut self.page {
-                            Page::List => self.list.rows(ui, &mut action),
+                            Page::List => self.list.rows(ui, &mut action, mode == Mode::ReadOnly),
                             Page::Details(parent, page) => {
                                 board::details(ui, parent, page, &mut action)
                             }

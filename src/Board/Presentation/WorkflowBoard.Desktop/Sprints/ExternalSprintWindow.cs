@@ -7,6 +7,7 @@ using Avalonia.Media;
 using SourceObservation.Applications.Sprints;
 using SprintSources.Http;
 using static WorkflowBoard.Desktop.Ui;
+using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
@@ -14,10 +15,6 @@ internal sealed partial class ExternalSprintWindow : Window
 {
     private readonly SprintProfile _profile;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly Button _azure = Ui.Button("Azure DevOps", "tab", "AzureTab");
-    private readonly Button _github = Ui.Button("GitHub Issues / Projects", "tab", "GitHubTab");
-    private readonly Button _templates = Ui.Button("Task 範本", "", "EditTemplates");
-    private readonly Button _signOut = Ui.Button("清除本次 PAT", "link", "ClearSprintPat");
     private readonly TextBlock _status = Identify(Paragraph("", 13), "SprintStatus", "來源狀態");
     private readonly StackPanel _filters = Column(8);
     private readonly StackPanel _board = Column(12);
@@ -46,35 +43,8 @@ internal sealed partial class ExternalSprintWindow : Window
         MinWidth = 940;
         MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var refresh = Ui.Button("重新整理", "", "ReloadSprints", () => _ = LoadAsync());
-        var settings = Ui.Button("連線設定", "", "ConnectionSettings", () => _ = ConfigureAsync());
-        var diagnostics = Identify(new CheckBox { Content = "診斷紀錄" }, "SprintDiagnostics", "診斷紀錄");
-        ToolTip.SetTip(diagnostics, "只記錄操作、耗時及狀態，關閉看板即停止。\n" + profile.Log.FilePath);
-        diagnostics.IsCheckedChanged += (_, _) =>
-        {
-            profile.Log.Enabled = diagnostics.IsChecked == true;
-            Status(profile.Log.Enabled ? "已啟用診斷，請重現問題。紀錄位置  " + profile.Log.FilePath : "已停止診斷紀錄。");
-        };
-        var heading = Across("*,Auto", Row(14, Text("外部 Sprint 看板", 23, bold: true), _mode),
-            Row(8, diagnostics, _templates, settings, refresh));
-        var done = Ui.Button("關閉看板", "link", "CloseSprintWindow", Close);
-        var nav = new Border { Padding = new Thickness(24, 18, 24, 0), Background = Brushes.White,
-            BorderBrush = Paint(Line), BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = Column(10, heading, _scope, Across("*,Auto", Row(6, _azure, _github), Row(6, _signOut, done))) };
-        _signOut.Click += async (_, _) =>
-        {
-            _profile.ClearSession(_git);
-            await LoadAsync();
-            Status("已清除本次 PAT，請在連線設定重新登入。");
-        };
-        _scroll.Content = _board;
-        _scroll.Margin = new Thickness(24, 0, 22, 10);
-        _filters.Margin = new Thickness(24, 18, 24, 14);
-        _status.Margin = new Thickness(24, 5, 24, 15);
-        Content = _content = Down("Auto,Auto,*,Auto", nav, _filters, _scroll, _status);
-        _azure.Click += async (_, _) => { _git = false; await LoadAsync(); };
-        _github.Click += async (_, _) => { _git = true; await LoadAsync(); };
-        _templates.Click += async (_, _) => await EditTemplatesAsync();
+        Content = _content = CreateShell(profile);
+        KeyDown += FocusFilter;
         _number.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { e.Handled = true; _ = ByNumberAsync(); }
@@ -108,21 +78,31 @@ internal sealed partial class ExternalSprintWindow : Window
 
     private Task LoadAsync() => RunAsync(async () =>
     {
-        _azure.Classes.Set("current", !_git);
+        _azure.Classes.Set("current", !_git && _iteration != PortfolioId);
+        _portfolio.Classes.Set("current", !_git && _iteration == PortfolioId);
         _github.Classes.Set("current", _git);
-        _templates.IsVisible = !_git;
+        _templates.IsVisible = _reference.IsVisible = !_git;
+        _resetView = null;
+        _gitSearch = null;
+        _selection.Child = null;
+        _sourceLabel.Text = _git ? "GitHub" : "Azure DevOps";
+        _heading.Text = _git ? "Issues / Projects" : _iteration == PortfolioId ? "跨迭代總覽" : "Sprint 看板";
         _signOut.IsVisible = _profile.HasSession(_git);
         _search.TextChanged -= _onSearch;
         _onSearch = null;
-        if (_filters.Children.FirstOrDefault() is Grid previous) previous.Children.Clear();
+        if (_search.Parent is Panel previous) previous.Children.Remove(_search);
+        if (_views.Parent is Panel previousBar) previousBar.Children.Remove(_views);
         _filters.Children.Clear();
         _board.Children.Clear();
         _mode.Children.Clear();
         _scope.Text = "";
         _scroll.Offset = default;
+        _scroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         _source = null;
         Status("正在讀取來源…");
         var mode = _git ? _profile.GitHub.Mode : _profile.Azure.Mode;
+        _hint.Text = mode == "Mock" ? _git ? "本機模擬資料" : "開單只影響本機" :
+            _git ? "唯讀來源" : "REST API   " + _profile.Azure.Version;
         _mode.Children.Add(mode switch
         {
             "Mock" => Tag("離線模擬", "#76500D", "#FFF0CE"),
@@ -139,17 +119,18 @@ internal sealed partial class ExternalSprintWindow : Window
         var settings = _profile.Azure;
         if (_active != settings)
         {
+            var initial = _active == null;
             _active = settings;
             _calendar = "";
             _calendars = null;
-            _iteration = null;
+            _previousIteration = null;
+            if (!initial) _iteration = null;
             _criteria.Clear();
             _number.Text = _search.Text = "";
         }
         _source = _profile.OpenAzure(_calendar);
-        _scope.Text = mode == "Mock" ? "澄河   /   預約服務   ·   範例 #90 Epic、#91 Feature、#101 Story、#102 Bug   ·   資料只儲存在本機"
-            : $"{settings.Collection}   /   {settings.Project}   ·   REST {settings.Version}";
-        ToolTip.SetTip(_scope, _scope.Text);
+        _scope.Text = mode == "Mock" ? "澄河 / 預約服務" : settings.Project;
+        ToolTip.SetTip(_scope, mode == "Mock" ? _scope.Text : $"{settings.Collection}   /   {settings.Project}   ·   REST {settings.Version}");
         _iterations = [];
         string? iterationError = null;
         try { _iterations = await Task.Run(() => _source.IterationsAsync(_lifetime.Token)); }
@@ -172,10 +153,11 @@ internal sealed partial class ExternalSprintWindow : Window
                 _criteria.Clear();
                 _search.Text = "";
             }
+            if (next.Value == PortfolioId) _previousIteration = _iteration;
             _iteration = next.Value;
             await LoadAsync();
         };
-        var byId = Ui.Button("查單", "", "FindParent", () => _ = ByNumberAsync());
+
         var calendar = new Border();
         if (mode != "Mock")
         {
@@ -183,7 +165,8 @@ internal sealed partial class ExternalSprintWindow : Window
             calendar.Margin = new Thickness(0, 0, 10, 0);
             calendar.Child = CalendarPicker();
         }
-        _filters.Children.Add(Across("Auto,220,10,*,14,135,8,Auto", calendar, select, new Border(), _search, new Border(), _number, new Border(), byId));
+        select.Width = 230;
+        _selection.Child = Row(9, Text("迭代", 14, Muted, true), select, calendar);
         if (portfolio)
         {
             ShowAzure(null, await Task.Run(() => _source.PortfolioAsync(_lifetime.Token)));
@@ -222,7 +205,7 @@ internal sealed partial class ExternalSprintWindow : Window
         {
             if (_busy || picker.SelectedItem is not Option<string> name || name.Value == _calendar) return;
             _calendar = name.Value;
-            _iteration = null;
+            _previousIteration = _iteration = null;
             _criteria.Clear();
             _search.Text = "";
             await LoadAsync();
@@ -243,28 +226,39 @@ internal sealed partial class ExternalSprintWindow : Window
     private async Task OpenParentAsync(int id)
     {
         if (_source == null || _busy) return;
-        Window? dialog = null;
-        await RunAsync(async () =>
+        var source = _source;
+        while (!_lifetime.IsCancellationRequested)
         {
-            var source = _source;
-            Status($"正在核對 #{id} 的子項…");
-            var parent = await Task.Run(() => source.InspectAsync(id, _lifetime.Token));
-            if (_lifetime.IsCancellationRequested) return;
-            if (!TaskTemplates.IsParent(parent.Item.Type))
+            Window? dialog = null;
+            await RunAsync(async () =>
             {
-                dialog = ReadOnlyDetails(parent);
+                Status($"正在核對 #{id} 的子項…");
+                var parent = await Task.Run(() => source.InspectAsync(id, _lifetime.Token));
+                if (_lifetime.IsCancellationRequested) return;
+                if (!TaskTemplates.IsParent(parent.Item.Type))
+                {
+                    dialog = ReadOnlyDetails(parent);
+                    return;
+                }
+                var templates = _profile.Templates().Where(t => t.ParentTypes.Contains(parent.Item.Type)).ToArray();
+                if (templates.Length == 0) throw new SprintFault("沒有適用範本，請開啟「編輯範本」調整父項類型。");
+                dialog = new QuickTaskWindow(_profile, source, parent, _iterations, templates);
+            });
+            if (dialog == null || _lifetime.IsCancellationRequested) return;
+            if (dialog is QuickTaskWindow)
+            {
+                await dialog.ShowDialog(this);
+                if (!_lifetime.IsCancellationRequested) await LoadAsync();
                 return;
             }
-            var templates = _profile.Templates().Where(t => t.ParentTypes.Contains(parent.Item.Type)).ToArray();
-            if (templates.Length == 0) throw new SprintFault("沒有適用範本，請開啟「Task 範本」調整父項類型。");
-            if (!_lifetime.IsCancellationRequested)
-                dialog = new QuickTaskWindow(_profile, source, parent, _iterations, templates);
-        });
-        if (dialog == null) return;
-        await dialog.ShowDialog(this);
-        if (_lifetime.IsCancellationRequested) return;
-        if (dialog is QuickTaskWindow) await LoadAsync();
-        else Status($"已查看 #{id}   ·   唯讀，未修改工作項目。");
+            // Navigate one read-only relation at a time, without stacking modal windows.
+            if (await dialog.ShowDialog<int?>(this) is not int next)
+            {
+                Status($"已查看 #{id}   ·   唯讀，未修改工作項目。");
+                return;
+            }
+            id = next;
+        }
     }
 
     private void ShowAzure(Iteration? current, AzureItem[] rows)
@@ -276,80 +270,57 @@ internal sealed partial class ExternalSprintWindow : Window
         var tasks = rows.Where(i => i.Type == "Task").ToArray();
         var standalone = rows.Where(i => !TaskTemplates.IsParent(i.Type) &&
             (i.Type != "Task" || !parentIds.Contains(i.Parent ?? 0))).ToArray();
-        var states = new[] { "New", "Active", "Closed" }.Concat(tasks.Select(t => t.State)).Distinct().ToArray();
-        var sizes = "285," + string.Join(",", states.Select(_ => "*"));
-        var pages = new PageControls(_filters, pageSize);
-        _filters.Children.Insert(1, _criteria.Controls(rows, _search, pages.Reset));
+        var pages = new PageControls(_filters, pageSize, _views);
+        _resetView = pages.Reset;
+        _filters.Children.Insert(0, _criteria.Controls(rows, _search, pages.Reset, out var clear));
         bool Outside(AzureItem item) => current?.Path is { Length: > 0 } path &&
             !path.Equals(item.Iteration, StringComparison.OrdinalIgnoreCase);
 
         void Render()
         {
             _board.Children.Clear();
+            _board.MinWidth = 0;
+            _scroll.HorizontalScrollBarVisibility = _byState ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             _scroll.Offset = default;
+            _byParent.Classes.Set("current", !_byState);
+            _byStatus.Classes.Set("current", _byState);
             var match = _criteria.Predicate(_search.Text?.Trim().TrimStart('#') ?? "");
             var chosen = tasks.Where(match).ToArray();
             var groups = chosen.ToLookup(i => i.Parent);
-            var visible = parents.Where(p => match(p) || groups[p.Id].Any()).ToArray();
+            var visible = parents.Where(p => match(p) || groups.Contains(p.Id)).ToArray();
             var rest = standalone.Where(match).ToArray();
             var count = visible.Length + rest.Length;
-            var totals = chosen.CountBy(t => t.State).ToDictionary();
-            pages.Update(count);
-            var slice = visible.Concat(rest).Skip(pages.Offset).Take(pageSize).ToArray();
-            _board.MinWidth = 0;
-            if (slice.Any(i => parentIds.Contains(i.Id)))
+            _counter.Text = $"{count} / {parents.Length + standalone.Length} 組";
+            if (_byState)
             {
-                var header = Across(sizes, [Text($"User Story / Bug   ·   {visible.Length}", 13, Muted, true),
-                    .. states.Select(s => Text($"{s}   ·   {totals.GetValueOrDefault(s)}", 13, Muted, true))]);
-                header.Margin = new Thickness(14, 0);
-                _board.MinWidth = 314 + states.Length * 175;
-                _board.Children.Add(header);
-            }
-            foreach (var item in slice.Where(i => parentIds.Contains(i.Id)))
-            {
-                var kind = item.Type == "Bug" ? Tag("Bug", "#AD382E", "#FFEAE7") : Tag("User Story", "#275CA9", "#E7F1FF");
-                var action = Ui.Button(_source!.CanWrite ? "＋ 快速開 Task" : "查看與預覽", "link", "Quick-" + item.Id,
-                    () => _ = OpenParentAsync(item.Id));
-                var title = Paragraph(item.Title, 16, Ink);
-                title.FontWeight = FontWeight.SemiBold;
-                var identity = Column(5, Row(9, kind, Text($"#{item.Id}   ·   {item.State}", 12, Muted)),
-                    title, Paragraph(SprintFilterIndex.Identity(item), 13), Paragraph(item.Area, 12), action);
-                if (!match(item)) identity.Children.Insert(1, Text("父項參考", 12, Muted));
-                if (Outside(item)) identity.Children.Insert(1, Paragraph($"跨迭代上層   ·   {item.Iteration}", 12));
-                if (item.Parent != null) identity.Children.Insert(0, Paragraph(Ancestors(item, byId), 12));
-                identity.Margin = new Thickness(0, 0, 12, 0);
-                var byState = groups[item.Id].ToLookup(t => t.State);
-                _board.Children.Add(Card(Across(sizes, [identity, .. states.Select(s =>
+                var cards = new List<LaneEntry>();
+                foreach (var root in visible)
                 {
-                    var lane = Column(6);
-                    lane.Margin = new Thickness(0, 0, 8, 0);
-                    foreach (var task in byState[s].Take(20))
-                    {
-                        var info = Column(5, Text($"#{task.Id}   ·   {task.Tags}", 12, Green),
-                            Paragraph(task.Title, 14, Ink), Paragraph(SprintFilterIndex.Identity(task), 12), Paragraph(task.Area, 12));
-                        lane.Children.Add(new Border { Background = Paint("#F0F6F6"), Child = info,
-                            Padding = new Thickness(11), CornerRadius = new CornerRadius(7) });
-                    }
-                    if (byState[s].Count() > 20) lane.Children.Add(Text($"另有 {byState[s].Count() - 20} 張，請縮小搜尋範圍", 12, Muted));
-                    if (lane.Children.Count == 0) lane.Children.Add(Text("—", 14, "#96A9B0"));
-                    return lane;
-                })]), 14));
+                    if (groups.Contains(root.Id))
+                        foreach (var task in groups[root.Id]) cards.Add(new(task, root, task.State));
+                    else cards.Add(new(root, null, _criteria.Active(_search.Text) ? root.State : "本期無 Task"));
+                }
+                foreach (var independent in rest) cards.Add(new(independent, null, independent.State));
+                pages.Update(cards.Count);
+                ShowLanes(cards, pages.Offset, pageSize);
             }
-            foreach (var item in slice.Where(i => !parentIds.Contains(i.Id)))
+            else
             {
-                var caption = Row(10, Tag(item.Type), Text($"#{item.Id}   ·   {item.State}", 13, Muted));
-                if (Outside(item)) caption.Children.Add(Tag("跨迭代上層", "#76500D", "#FFF0CE"));
-                var inspect = Ui.Button("查看 #" + item.Id, "link", "Inspect-" + item.Id, () => _ = OpenParentAsync(item.Id));
-                var info = Column(6, Across("*,Auto", caption, inspect), Paragraph(item.Title, 17, Ink),
-                    Paragraph($"{SprintFilterIndex.Identity(item)}   ·   {item.Area}   ·   {item.Iteration}", 13));
-                if (item.Parent != null) info.Children.Insert(1, Paragraph(Ancestors(item, byId), 12));
-                _board.Children.Add(Card(info, 14));
+                pages.Update(count);
+                foreach (var item in visible.Concat(rest).Skip(pages.Offset).Take(pageSize))
+                    _board.Children.Add(WorkCard(item, byId, groups[item.Id], Outside(item), !match(item)));
             }
-            if (count == 0) _board.Children.Add(Paragraph(rows.Length == 0 ? "此範圍還沒有工作項目。" : "沒有符合的工作項目，請調整搜尋條件。"));
+            if (count == 0)
+            {
+                var empty = Column(8, Text(rows.Length == 0 ? "此範圍還沒有工作項目" : "沒有符合的工作項目", 18, Ink, true),
+                    Paragraph(rows.Length == 0 ? "選擇其他迭代，或輸入已知單號查閱。" : "請檢查 Area、指派人、類型及搜尋文字是否同時符合。"));
+                if (rows.Length > 0) empty.Children.Add(Ui.Button("顯示全部項目", "sprintQuick", "ResetEmpty", clear));
+                _board.Children.Add(Section(empty, 24));
+            }
             var scope = current == null ? PortfolioLabel : current.Path.Length == 0 ? current.Name : current.Path;
             var epics = rest.Count(i => i.Type == "Epic");
             var features = rest.Count(i => i.Type == "Feature");
-            Status($"{scope}   ·   Epic {epics}   ·   Feature {features}   ·   Story / Bug {visible.Length} 組   ·   Task {chosen.Length}   ·   F5 重新整理");
+            Status($"{scope}   ·   Epic {epics}   ·   Feature {features}   ·   Story / Bug {visible.Count(match)} 組   ·   Task {chosen.Length}");
         }
         pages.Changed += Render;
         _onSearch = (_, _) => pages.Reset();
@@ -370,13 +341,13 @@ internal sealed partial class ExternalSprintWindow : Window
         public int Offset { get; private set; }
         public event Action? Changed;
 
-        public PageControls(StackPanel filters, int size)
+        public PageControls(StackPanel filters, int size, Control? views = null)
         {
             _size = size;
             _bar = Row(10, _back, _label, _next);
             _back.Click += (_, _) => Navigate(Offset - _size);
             _next.Click += (_, _) => Navigate(Offset + _size);
-            filters.Children.Add(_bar);
+            filters.Children.Add(views == null ? _bar : Across("*,Auto", views, _bar));
         }
 
         public void Update(int count)

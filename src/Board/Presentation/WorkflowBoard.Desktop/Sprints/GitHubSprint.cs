@@ -15,7 +15,8 @@ internal sealed partial class ExternalSprintWindow
         var picker = Choice(new[] { "全部迭代" }.Concat(sprints).Append("未排期"), "GitHubIteration", "GitHub 迭代");
         picker.IsEnabled = data.Project != null;
         var filter = Field("搜尋 Issue、單號、指派人或狀態", "GitHubSearch");
-        _filters.Children.Add(Across("230,12,*", picker, new Border(), filter));
+        _gitSearch = filter;
+        _selection.Child = Across("230,12,*", picker, new Border(), filter);
         _board.MinWidth = 810;
         const int pageSize = 40;
         var pages = new PageControls(_filters, pageSize);

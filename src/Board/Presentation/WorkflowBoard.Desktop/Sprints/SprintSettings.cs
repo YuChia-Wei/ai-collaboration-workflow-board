@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using SprintSources.Http;
 using static WorkflowBoard.Desktop.Ui;
+using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
@@ -11,15 +12,8 @@ internal sealed partial class ExternalSprintWindow
     {
         try
         {
-            var editor = new EditDialog("Task 範本", "檢查並儲存") { Width = 750 };
-            editor.Add(Paragraph("桌面版與 CLI 共用。標題或說明可用 {id}、{title}，標籤以分號分隔。套用時仍可調整各列。"));
-            var input = Field("範本 JSON", "TemplateJson", _profile.TemplateText());
-            input.AcceptsReturn = true;
-            input.Height = 290;
-            input.FontFamily = new FontFamily("Consolas, Microsoft JhengHei UI");
-            editor.AddField("templates.json", input);
-            editor.Add(Paragraph(_profile.TemplatePath, 12));
-            editor.Submit = () => { _profile.SaveTemplates(input.Text ?? ""); return Task.FromResult<string?>(null); };
+            var editor = new EditDialog("templates.json", "檢查並儲存", 582, "Task 範本") { Width = 880, MinWidth = 670 };
+            _ = new SprintTemplateEditor(_profile, editor);
             if (await editor.ShowDialog<bool>(this)) Status("已更新 Task 範本。下次開單與 CLI 預覽都會使用新內容。");
         }
         catch (Exception) { Status("無法讀取範本，請檢查本機資料夾及檔案權限。", true); }
@@ -29,9 +23,8 @@ internal sealed partial class ExternalSprintWindow
     {
         try
         {
-            var dialog = new EditDialog(_git ? "GitHub 連線" : "Azure DevOps Server 連線", "套用設定", _git ? 434 : 550)
-                { Width = 700, MinWidth = 650 };
-            dialog.Add(Paragraph("請先用唯讀模式確認目標。未儲存的 PAT 在此工作區可沿用到程式關閉，也可在看板清除。", 13));
+            var dialog = new EditDialog(_git ? "GitHub" : "Azure DevOps Server", "套用設定", 615, "連線設定")
+                { Width = 780, MinWidth = 650 };
             var initial = _git ? _profile.GitHub.Mode : _profile.Azure.Mode;
             var modes = new List<Option<string>>
             {
@@ -84,18 +77,20 @@ internal sealed partial class ExternalSprintWindow
                 var suffix = Field("網址已含集合可留空", "CollectionName");
                 var version = Choice(new[] { "7.0", "7.1", "6.0" }, "ApiVersion", "API 版本");
                 version.SelectedItem = value.Version;
-                Pair(modeGroup, ConnectionField("REST API 版本（Server 2022 可先試 7.0）", version));
-                dialog.Add(Across("2*,14,*", ConnectionField("URL（HTTPS，含虛擬目錄）", collection),
-                    new Border(), ConnectionField("Collection（選填）", suffix)));
-                dialog.Add(ConnectionField("PAT · 輸入後自動讀取專案，僅使用上方網址", pat));
+                var connection = Across("*,14,*", modeGroup, new Border(),
+                    ConnectionField("REST API 版本（Server 2022 可先試 7.0）", version));
+                var address = Across("2*,14,*", ConnectionField("集合網址（HTTPS，含虛擬目錄）", collection),
+                    new Border(), ConnectionField("Collection（選填）", suffix));
+                dialog.Add(Section(Column(9, Step("01", "伺服器與連線模式"), connection, address)));
                 var picker = new AzurePicker(_profile, value, mode, version, collection, suffix, pat, remember);
-                dialog.Add(picker.View);
+                dialog.Add(Section(Column(8, Step("02", "驗證與專案"),
+                    ConnectionField("PAT · 輸入後自動讀取專案，僅使用上方網址", pat), picker.View)));
                 connectionFields.Add(picker.View);
                 dialog.Closed += (_, _) => picker.Close();
                 save = picker.Save;
             }
-            dialog.Add(remember);
-            dialog.Add(Paragraph("取消勾選並套用會清除已存認證。CLI 連線需勾選保存。", 13));
+            dialog.Add(Section(Column(5, _git ? Text("存取權限", 16, Ink, true) : Step("03", "存取權限"),
+                remember, Paragraph("未勾選時，PAT 只在此工作區沿用到程式關閉。取消勾選並套用會清除已存認證。", 13))));
             void ShowConnection()
             {
                 var live = mode.SelectedItem is Option<string> { Value: not "Mock" };

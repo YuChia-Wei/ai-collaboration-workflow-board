@@ -85,5 +85,50 @@
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_SelectedPipe">
       <Setter Property="Background" Value="#0A847A"/>
     </Style>
+    <Style Selector="Button.sprintNav">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="39"/>
+      <Setter Property="BorderThickness" Value="3,0,0,0"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="CornerRadius" Value="7"/>
+    </Style>
+    <Style Selector="Button.sprintNav.current">
+      <Setter Property="Background" Value="#1F4D54"/>
+      <Setter Property="BorderBrush" Value="#71E8CC"/>
+    </Style>
+    <Style Selector="Button.sprintNav:pointerover /template/ ContentPresenter, Button.sprintNav:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2A3B51"/>
+      <Setter Property="BorderBrush" Value="#71E8CC"/>
+    </Style>
+    <Style Selector="Button.sprintNav:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#71E8CC"/>
+      <Setter Property="Background" Value="#285865"/>
+    </Style>
+    <Style Selector="Button.sprintView">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="MinHeight" Value="29"/>
+      <Setter Property="Padding" Value="11,4"/>
+      <Setter Property="Foreground" Value="#4E6275"/>
+    </Style>
+    <Style Selector="Button.sprintView.current">
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="Foreground" Value="#096D66"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.sprintQuick">
+      <Setter Property="Foreground" Value="#006A62"/>
+      <Setter Property="Background" Value="#E3F6F2"/>
+      <Setter Property="BorderBrush" Value="#AADBD2"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="11,6"/>
+      <Setter Property="MinHeight" Value="32"/>
+    </Style>
+    <Style Selector="Button.sprintQuick:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C7EDE7"/>
+      <Setter Property="Foreground" Value="#075953"/>
+    </Style>
   </Application.Styles>
 </Application>

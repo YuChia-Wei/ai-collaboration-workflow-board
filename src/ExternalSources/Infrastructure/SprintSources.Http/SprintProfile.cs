@@ -100,13 +100,17 @@ public sealed class SprintProfile(string directory)
         return templates;
     }
 
-    public void SaveTemplates(string json)
+    public void SaveTemplates(string json) => Write("templates.json", ParseTemplates(json));
+
+    public static string FormatTemplates(TaskTemplate[] draft) => JsonSerializer.Serialize(draft, Json);
+
+    public static TaskTemplate[] ParseTemplates(string json)
     {
         try
         {
             var items = JsonSerializer.Deserialize<TaskTemplate[]>(json, Json) ?? [];
             TaskTemplates.Check(items);
-            Write("templates.json", items);
+            return items;
         }
         catch (JsonException e)
         {

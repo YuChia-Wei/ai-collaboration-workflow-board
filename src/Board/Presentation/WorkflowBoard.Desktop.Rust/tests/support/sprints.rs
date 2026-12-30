@@ -90,6 +90,30 @@ fn story_and_bug_use_the_real_preview_then_share_children_with_a_fresh_client() 
 }
 
 #[test]
+fn board_navigation_and_keyboard_targets_stay_available_after_a_resize() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.sees("快速開 Task  #102");
+    ui.button("跨迭代總覽");
+    ui.sees("2 / 2 組");
+    ui.button("Sprint 看板");
+    ui.sees("快速開 Task  #102");
+    for size in [egui::vec2(1120., 750.), egui::vec2(760., 510.)] {
+        ui.size = size;
+        ui.frame(vec![]);
+        ui.keypress(egui::Key::F, egui::Modifiers::COMMAND);
+        let query = ui.field("搜尋");
+        assert_eq!(ui.focus(), Some(query));
+        ui.replace("搜尋", "no-results-here");
+        ui.button("顯示全部項目");
+        ui.sees("5 / 5 組");
+        ui.keypress(egui::Key::G, egui::Modifiers::COMMAND);
+        let lookup = ui.field("單號");
+        assert_eq!(ui.focus(), Some(lookup));
+    }
+    assert!(!dir.path().join("azure.mock.json").exists());
+}
+
+#[test]
 fn compact_search_and_direct_lookup_can_open_a_different_iteration_without_writing() {
     let (dir, mut ui) = BoardWindow::given();
     ui.size = egui::vec2(760., 510.);
@@ -297,12 +321,55 @@ fn features_and_epics_can_be_queried_without_offering_task_creation() {
 }
 
 #[test]
+fn a_long_task_list_is_paged_and_search_resets_the_parent_to_the_first_matching_row() {
+    let (folder, mut ui) = BoardWindow::given();
+    let items: Vec<_> = (100..=107)
+        .map(|id| {
+            serde_json::json!({
+                "id": id, "revision": 1, "type": if id == 100 { "Bug" } else { "Task" },
+                "title": format!("項目 {id}"), "state": "Active", "area": "澄河",
+                "tags": "", "iteration": r"澄河\Sprint 24", "assignedTo": "",
+                "parent": (id != 100).then_some(100)
+            })
+        })
+        .collect();
+    std::fs::write(
+        folder.path().join("azure.mock.json"),
+        serde_json::to_vec(&items).unwrap(),
+    )
+    .unwrap();
+    ui.sees("Task  #101");
+    ui.sees("1–3 / 7");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n) == "Task  #107")
+    );
+    ui.click("下一組 Task");
+    ui.sees("Task  #104");
+    ui.click("下一組 Task");
+    ui.sees("Task  #107");
+    ui.click("上一組 Task");
+    ui.sees("4–6 / 7");
+    ui.input("搜尋", "項目 102");
+    ui.sees("Task  #102");
+    assert!(
+        !ui.nodes()
+            .iter()
+            .any(|(_, n)| BoardWindow::name(n) == "下一組 Task")
+    );
+}
+
+#[test]
 fn status_lanes_link_the_same_parent_and_advance_after_offline_creation() {
     let (_dir, mut ui) = BoardWindow::given();
     ui.click("依 Task 狀態");
     ui.sees("本期無 Task");
     ui.sees("Active");
     ui.sees("Closed");
+    ui.button("Task  #202");
+    ui.sees("查看上層 #101");
+    ui.click("回到看板");
     ui.click("快速開 Task  #102");
     ui.click("預覽 Task");
     ui.click("確認建立 2 筆 Task");
@@ -323,6 +390,7 @@ fn status_lanes_link_the_same_parent_and_advance_after_offline_creation() {
 fn invalid_template_cannot_replace_the_active_template() {
     let (dir, mut ui) = BoardWindow::given();
     ui.click("編輯範本");
+    ui.click("進階 JSON");
     ui.replace("範本 JSON", "[]");
     ui.click("驗證並儲存範本");
     ui.sees("請提供 1 至 50 份範本");
@@ -334,4 +402,69 @@ fn invalid_template_cannot_replace_the_active_template() {
             .id,
         "be"
     );
+}
+
+#[test]
+fn a_draft_survives_a_cancelled_exit_and_preview_does_not_create_anything() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.click("快速開 Task  #102");
+    ui.replace("統一指派", "test@example.test");
+    ui.click("套用至所有列");
+    ui.click("回到看板");
+    ui.button("繼續編輯");
+    ui.click("預覽 Task");
+    ui.sees("指派給  test@example.test");
+    ui.sees("新增 2");
+    ui.click("回到看板");
+    ui.button("捨棄草稿");
+    ui.sees("快速開 Task  #102");
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    assert!(client.parent(102).unwrap().children.is_empty());
+}
+
+#[test]
+fn a_task_opens_from_its_parent_row_in_read_only_details() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.button("Task  #202");
+    ui.sees("直接子項  ·  0");
+    ui.sees("查看上層 #101");
+    ui.click("回到看板");
+    ui.sees("快速開 Task  #101");
+    assert!(!dir.path().join("azure.mock.json").exists());
+}
+
+#[test]
+fn template_fields_round_trip_with_advanced_options_and_the_quick_task_preview() {
+    let (folder, mut ui) = BoardWindow::given();
+    let path = folder.path().join("templates.json");
+    let initial = r#"[{"id":"svc","name":"維運","parentTypes":["Bug"],"tasks":[
+        {"key":"review","title":"核對","tags":"QA","remainingWork":1.5,
+         "activity":"Testing","description":"確認 {id}","assignedTo":""}]}]"#;
+    std::fs::write(&path, initial).unwrap();
+    ui.click("編輯範本");
+    ui.replace("Task 標題 1", "檢查 {id}");
+    ui.click("新增 Task 列");
+    ui.replace("Task 標題 2", "補測");
+    ui.replace("標籤 2", "BE");
+    ui.click("進階 JSON");
+    ui.click("表單編輯");
+    ui.sees("檢查 {id}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), initial);
+    ui.click("驗證並儲存範本");
+    ui.sees("範本已儲存");
+    let profile = Profile::open(Some(folder.path().into())).unwrap();
+    let forms = profile.templates().unwrap();
+    let first = &forms[0].tasks[0];
+    assert_eq!(first.key, "review");
+    assert_eq!(first.assigned_to.as_deref(), Some(""));
+    assert_eq!(first.remaining_work, Some(1.5));
+    assert_eq!(first.activity.as_deref(), Some("Testing"));
+    assert_eq!(first.description.as_deref(), Some("確認 {id}"));
+    assert_eq!(forms[0].tasks[1].assigned_to, None);
+    ui.click("快速開 Task  #102");
+    ui.click("預覽 Task");
+    ui.sees("檢查 102");
+    ui.sees("補測");
+    assert!(!folder.path().join("azure.mock.json").exists());
 }

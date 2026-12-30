@@ -1,5 +1,6 @@
 use super::{
-    Action, field,
+    Action,
+    chrome::{self, rgb},
     filters::{Filters, HEIGHT, identity, options},
 };
 use crate::views::{INK, MUTED, TEAL, panel, primary};
@@ -8,6 +9,7 @@ use sprint_sources::{Board, DirectoryEntry, Item, Iteration, Parent};
 use std::collections::HashMap;
 
 const PAGE: usize = 16;
+const CHILD_PAGE: usize = 3;
 
 #[derive(Default)]
 pub(super) struct List {
@@ -21,6 +23,9 @@ pub(super) struct List {
     pub calendars: Option<Vec<DirectoryEntry>>,
     pub portfolio: bool,
     lookup: String,
+    last_sprint: Option<String>,
+    reset_scroll: bool,
+    summary: String,
     page: usize,
     loaded: bool,
     by_status: bool,
@@ -40,7 +45,7 @@ struct Group {
     children: Vec<Item>,
     visible: Vec<usize>,
     context: bool,
-    expanded: bool,
+    first_child: usize,
 }
 
 impl Group {
@@ -49,7 +54,7 @@ impl Group {
             root,
             children: vec![],
             visible: vec![],
-            expanded: false,
+            first_child: 0,
             context: false,
         }
     }
@@ -89,6 +94,7 @@ impl List {
 
     pub fn load_portfolio(&mut self, items: Vec<Item>) {
         if !self.portfolio {
+            self.last_sprint = self.selected();
             self.filters.clear();
         }
         self.portfolio = true;
@@ -144,6 +150,7 @@ impl List {
         {
             let matches = self.filters.predicate();
             for (index, group) in self.groups.iter_mut().enumerate() {
+                group.first_child = 0;
                 group.visible.clear();
                 group.visible.extend(
                     group
@@ -159,6 +166,26 @@ impl List {
                 }
             }
         }
+
+        self.reset_scroll = true;
+        let mut owners = 0;
+        let mut tasks = 0;
+        let mut portfolio = 0;
+        for index in &self.matching {
+            let g = &self.groups[*index];
+            tasks += g.visible.len();
+            if !g.context {
+                match g.root.kind.as_str() {
+                    "Task" => tasks += 1,
+                    "Epic" | "Feature" => portfolio += 1,
+                    _ if g.root.accepts_tasks() => owners += 1,
+                    _ => {}
+                }
+            }
+        }
+        self.summary = format!(
+            "Story / Bug  {owners}     ·     Task  {tasks}     ·     Epic / Feature  {portfolio}"
+        );
         self.lanes.clear();
         self.first_lane = 0;
         if self.by_status {
@@ -208,8 +235,86 @@ impl List {
         });
     }
 
-    pub fn tools(&mut self, ui: &mut Ui, action: &mut Action, live: bool) {
+    pub(super) fn resume(&self) -> Action {
+        Action::Load(self.last_sprint.clone())
+    }
+
+    pub(super) fn scroll_key(&self) -> String {
+        format!(
+            "{}-{}-{}",
+            self.portfolio,
+            self.by_status,
+            self.selected().unwrap_or_default()
+        )
+    }
+
+    pub(super) fn take_reset(&mut self) -> bool {
+        std::mem::take(&mut self.reset_scroll)
+    }
+
+    pub(super) fn lookup(&mut self, ui: &mut Ui, action: &mut Action, rail: bool) {
+        let caption = if rail {
+            Some(
+                ui.label(
+                    RichText::new("單號查詢   Ctrl+G")
+                        .color(rgb(173, 193, 216))
+                        .size(13.),
+                ),
+            )
+        } else {
+            None
+        };
+        ui.horizontal(|ui| {
+            let label = caption.unwrap_or_else(|| ui.label("單號"));
+            let input = ui
+                .add_sized(
+                    [if rail { 100. } else { 77. }, 33.],
+                    egui::TextEdit::singleline(&mut self.lookup)
+                        .char_limit(20)
+                        .margin(egui::Margin::symmetric(8, 6))
+                        .hint_text("# 編號"),
+                )
+                .labelled_by(label.id);
+            if ui.is_enabled()
+                && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::G))
+            {
+                input.request_focus();
+            }
+            let lookup = if rail {
+                egui::Button::new(RichText::new("查單").strong().color(chrome::NIGHT))
+                    .fill(chrome::SEA)
+            } else {
+                primary("查單")
+            };
+            if ui.add(lookup).clicked()
+                || input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            {
+                let id = self
+                    .lookup
+                    .trim()
+                    .trim_start_matches('#')
+                    .parse()
+                    .unwrap_or(0);
+                *action = Action::Open(id);
+            }
+        });
+    }
+
+    pub fn tools(&mut self, ui: &mut Ui, action: &mut Action, live: bool, wide: bool) {
         ui.horizontal_wrapped(|ui| {
+            if wide {
+                ui.label(
+                    RichText::new(if self.portfolio {
+                        "跨迭代總覽"
+                    } else {
+                        "Sprint 看板"
+                    })
+                    .color(INK)
+                    .size(23.)
+                    .strong(),
+                );
+                ui.add_space(8.);
+            }
             if live {
                 if let Some(calendars) = &self.calendars {
                     let label = ui.label("迭代來源");
@@ -247,7 +352,8 @@ impl List {
                     *action = Action::Calendars;
                 }
             }
-            let label = ui.strong("迭代");
+
+            let label = ui.label(RichText::new("迭代").size(14.).strong().color(MUTED));
             let portfolio = "跨迭代 Epic / Feature";
             let caption = if self.portfolio {
                 portfolio
@@ -258,7 +364,7 @@ impl List {
                     .unwrap_or("選擇迭代")
             };
             egui::ComboBox::from_id_salt("sprint-list")
-                .width(198.)
+                .width(if wide { 208. } else { 168. })
                 .height(HEIGHT)
                 .truncate()
                 .selected_text(caption)
@@ -300,18 +406,9 @@ impl List {
             {
                 *action = self.refresh()
             }
-            ui.separator();
-            let input = field(ui, "單號", &mut self.lookup, 82.);
-            if ui.add(primary("查單")).clicked()
-                || input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-            {
-                let id = self
-                    .lookup
-                    .trim()
-                    .trim_start_matches('#')
-                    .parse()
-                    .unwrap_or(0);
-                *action = Action::Open(id);
+
+            if !wide {
+                self.lookup(ui, action, false);
             }
         });
         if self.loaded && (self.sprint.is_some() || self.portfolio) {
@@ -319,24 +416,18 @@ impl List {
                 self.filter();
             }
             ui.horizontal_wrapped(|ui| {
-                let changed = ui
-                    .selectable_value(&mut self.by_status, false, "依父項")
-                    .changed()
-                    | ui.selectable_value(&mut self.by_status, true, "依 Task 狀態")
-                        .changed();
-                if changed {
+                if chrome::segmented(ui, &mut self.by_status) {
                     self.filter();
                 }
-                ui.separator();
-                if field(ui, "搜尋", &mut self.filters.query, 225.)
-                    .on_hover_text("編號、標題、狀態、標籤或指派人")
-                    .changed()
-                {
-                    self.filter()
-                }
-                ui.colored_label(
-                    MUTED,
-                    format!("{} / {} 組", self.matching.len(), self.groups.len()),
+                ui.add_space(5.);
+                ui.label(
+                    RichText::new(format!(
+                        "{} / {} 組",
+                        self.matching.len(),
+                        self.groups.len()
+                    ))
+                    .color(MUTED)
+                    .size(14.),
                 );
                 let pages = self.matching.len().div_ceil(PAGE);
                 if pages > 1 && !self.by_status {
@@ -344,21 +435,27 @@ impl List {
                         .add_enabled(self.page > 0, egui::Button::new("上一頁"))
                         .clicked()
                     {
-                        self.page -= 1
+                        self.page -= 1;
+                        self.reset_scroll = true;
                     }
                     ui.label(format!("{} / {pages}", self.page + 1));
                     if ui
                         .add_enabled(self.page + 1 < pages, egui::Button::new("下一頁"))
                         .clicked()
                     {
-                        self.page += 1
+                        self.page += 1;
+                        self.reset_scroll = true;
                     }
+                } else if wide {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(&self.summary).size(13.).color(MUTED));
+                    });
                 }
             });
         }
     }
 
-    pub fn rows(&mut self, ui: &mut Ui, action: &mut Action) {
+    pub fn rows(&mut self, ui: &mut Ui, action: &mut Action, read_only: bool) {
         if !self.loaded || (self.sprint.is_none() && !self.portfolio) || self.matching.is_empty() {
             panel(ui).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -371,90 +468,124 @@ impl List {
                 } else {
                     "沒有符合的工作項目，請調整搜尋條件。"
                 });
+                if !self.groups.is_empty()
+                    && self.filters.active()
+                    && ui.button("顯示全部項目").clicked()
+                {
+                    self.filters.clear();
+                    self.filter();
+                }
             });
             return;
         }
         if self.by_status {
-            self.columns(ui, action);
+            self.columns(ui, action, read_only);
             return;
         }
         for index in self.matching.iter().skip(self.page * PAGE).take(PAGE) {
             let ancestors = self.ancestors(&self.groups[*index].root);
+            let attributes = self.sprint.as_ref();
             let group = &mut self.groups[*index];
             ui.push_id(group.root.id, |ui| {
-                panel(ui).inner_margin(14).show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
+                chrome::surface(ui, 14).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 5.;
                     let root = &group.root;
-                    if !ancestors.is_empty() {
-                        ui.colored_label(MUTED, ancestors);
-                    }
+                    let outside = attributes
+                        .is_some_and(|it| !it.path.is_empty() && it.path != root.iteration);
                     ui.horizontal_wrapped(|ui| {
-                        let color = if root.kind == "Bug" {
-                            Color32::from_rgb(156, 51, 31)
-                        } else {
-                            TEAL
-                        };
-                        ui.label(
-                            RichText::new(format!("{}  #{}", root.kind, root.id))
-                                .strong()
-                                .color(color),
-                        );
+                        type_label(ui, root);
+                        state_label(ui, &root.state);
                         if group.context {
                             ui.colored_label(MUTED, "父項參考");
                         }
-                        if self
-                            .sprint
-                            .as_ref()
-                            .is_some_and(|it| !it.path.is_empty() && it.path != root.iteration)
-                        {
+                        if outside {
                             ui.colored_label(MUTED, "跨迭代上層");
                         }
-                        state_label(ui, &root.state);
-                        ui.colored_label(MUTED, identity(root));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if root.accepts_tasks() {
+                                quick(ui, root.id, read_only, false, action);
+                            } else if ui.button(format!("查看 #{}", root.id)).clicked() {
+                                *action = Action::Open(root.id);
+                            }
+                        });
+                    });
+                    ui.label(RichText::new(&root.title).color(INK).strong().size(18.));
+                    if !ancestors.is_empty() {
+                        ui.label(RichText::new(&ancestors).size(13.).color(rgb(89, 82, 146)));
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        person(ui, root);
+                        ui.separator();
+                        ui.label(RichText::new(&root.area).color(MUTED).size(13.))
+                            .on_hover_text(&root.iteration);
+                        if outside || attributes.is_none() {
+                            ui.colored_label(MUTED, &root.iteration);
+                        }
                         if !root.tags.is_empty() {
                             ui.colored_label(MUTED, &root.tags);
                         }
-                        if !root.accepts_tasks() {
-                            if ui.button(format!("查看 #{}", root.id)).clicked() {
-                                *action = Action::Open(root.id);
-                            }
-                        } else {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add(primary(&format!("快速開 Task  #{}", root.id)))
-                                        .clicked()
-                                    {
-                                        *action = Action::Open(root.id);
-                                    }
-                                },
-                            );
-                        }
                     });
-                    ui.label(RichText::new(&root.title).color(INK).size(18.).strong());
-                    ui.colored_label(MUTED, format!("{}   ·   {}", root.area, root.iteration));
                     if !group.visible.is_empty() {
-                        ui.separator();
-                        for &pos in
-                            group
-                                .visible
-                                .iter()
-                                .take(if group.expanded { usize::MAX } else { 3 })
-                        {
-                            item_line(ui, &group.children[pos]);
-                        }
-                        if group.visible.len() > 3
-                            && ui
-                                .small_button(if group.expanded {
-                                    "收合子項".into()
-                                } else {
-                                    format!("展開全部 {} 筆子項", group.visible.len())
-                                })
-                                .clicked()
-                        {
-                            group.expanded = !group.expanded;
-                        }
+                        ui.add_space(3.);
+                        egui::Frame::new()
+                            .fill(chrome::SURFACE)
+                            .corner_radius(7)
+                            .inner_margin(egui::Margin::symmetric(11, 6))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                for &pos in group
+                                    .visible
+                                    .iter()
+                                    .skip(group.first_child)
+                                    .take(CHILD_PAGE)
+                                {
+                                    let item = &group.children[pos];
+                                    ui.horizontal_wrapped(|ui| {
+                                        task_link(ui, item, action);
+                                        ui.label(RichText::new(&item.title).color(INK).size(15.));
+                                        state_label(ui, &item.state);
+                                        ui.label(
+                                            RichText::new(identity(item)).color(MUTED).size(13.),
+                                        );
+                                        ui.label(RichText::new(&item.area).color(MUTED).size(13.));
+                                        if !item.tags.is_empty() {
+                                            ui.label(
+                                                RichText::new(&item.tags).color(TEAL).size(13.),
+                                            );
+                                        }
+                                    });
+                                }
+                                let count = group.visible.len();
+                                if count > CHILD_PAGE {
+                                    ui.horizontal(|ui| {
+                                        let start = group.first_child;
+                                        let end = (start + CHILD_PAGE).min(count);
+                                        if ui
+                                            .add_enabled(
+                                                start > 0,
+                                                egui::Button::new("上一組 Task"),
+                                            )
+                                            .clicked()
+                                        {
+                                            group.first_child = start.saturating_sub(CHILD_PAGE);
+                                        }
+                                        ui.colored_label(
+                                            MUTED,
+                                            format!("{}–{end} / {count}", start + 1),
+                                        );
+                                        if ui
+                                            .add_enabled(
+                                                end < count,
+                                                egui::Button::new("下一組 Task"),
+                                            )
+                                            .clicked()
+                                        {
+                                            group.first_child = end;
+                                        }
+                                    });
+                                }
+                            });
                     }
                 });
             });
@@ -462,18 +593,99 @@ impl List {
     }
 }
 
+fn task_link(ui: &mut Ui, item: &Item, action: &mut Action) {
+    let link = egui::Button::new(
+        RichText::new(format!("Task  #{}", item.id))
+            .color(TEAL)
+            .strong()
+            .size(14.),
+    )
+    .frame(false);
+    if ui.add(link).on_hover_text("查看 Task 詳情").clicked() {
+        *action = Action::Open(item.id);
+    }
+}
+
+fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, action: &mut Action) {
+    let label = if read_only {
+        "查看與預覽"
+    } else {
+        "快速開 Task"
+    };
+    let text = if in_parent {
+        format!("{label}  ·  父項 #{id}")
+    } else if read_only {
+        label.to_owned()
+    } else {
+        format!("＋ {label}")
+    };
+    let button = egui::Button::new(RichText::new(text).strong().size(14.).color(TEAL))
+        .fill(rgb(227, 246, 242));
+    let r = ui
+        .add(button)
+        .on_hover_text(format!("開啟 #{id} 並核對既有 Task"));
+    ui.ctx()
+        .accesskit_node_builder(r.id, |node| node.set_label(format!("{label}  #{id}")));
+    if r.clicked() {
+        *action = Action::Open(id);
+    }
+}
+
+fn type_color(kind: &str) -> (Color32, Color32) {
+    match kind {
+        "Bug" => (rgb(162, 47, 57), rgb(255, 230, 232)),
+        "User Story" => (rgb(35, 81, 164), rgb(228, 239, 255)),
+        "Epic" => (rgb(122, 75, 7), rgb(255, 239, 209)),
+        "Feature" => (rgb(95, 59, 166), rgb(239, 232, 255)),
+        _ => (TEAL, rgb(218, 244, 236)),
+    }
+}
+
+pub(super) fn type_label(ui: &mut Ui, item: &Item) {
+    let (ink, fill) = type_color(&item.kind);
+    chrome::pill(ui, &format!("{}  #{}", item.kind, item.id), ink, fill);
+}
+
+fn person(ui: &mut Ui, item: &Item) {
+    let name = identity(item);
+    let letter = if name == "未指派" {
+        '–'
+    } else {
+        name.chars()
+            .next()
+            .map(|c| c.to_ascii_uppercase())
+            .unwrap_or('–')
+    };
+    let (r, _) = ui.allocate_exact_size(egui::vec2(22., 22.), egui::Sense::hover());
+    let (ink, fill) = match (letter as u32) % 3 {
+        1 => type_color("Feature"),
+        2 => type_color("User Story"),
+        _ => type_color("Task"),
+    };
+    ui.painter().circle_filled(r.center(), 11., fill);
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        letter,
+        egui::FontId::proportional(12.),
+        ink,
+    );
+    ui.label(RichText::new(name).size(14.).color(MUTED));
+}
+
 pub(super) fn details(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &mut Action) {
     let item = &parent.item;
     panel(ui).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ui.heading(format!("{}  #{}", item.kind, item.id));
-        ui.strong(&item.title);
-        ui.label(format!(
-            "{}  ·  {}  ·  {}",
-            item.state,
-            identity(item),
-            item.tags
-        ));
+        ui.horizontal(|ui| {
+            type_label(ui, item);
+            state_label(ui, &item.state);
+        });
+        ui.heading(&item.title);
+        ui.horizontal_wrapped(|ui| {
+            person(ui, item);
+            ui.colored_label(MUTED, &item.tags);
+        });
         ui.label(format!("Area   {}", item.area));
         ui.label(format!("迭代   {}", item.iteration));
         if let Some(id) = item.parent
@@ -533,17 +745,11 @@ fn state_label(ui: &mut Ui, state: &str) {
         "Resolved" | "Closed" | "Done" | "Completed" => (TEAL, Color32::from_rgb(222, 245, 238)),
         _ => (INK, Color32::from_rgb(232, 237, 243)),
     };
-    egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .corner_radius(5)
-        .fill(fill)
-        .show(ui, |ui| {
-            ui.label(RichText::new(state).color(ink).size(14.));
-        });
+    chrome::pill(ui, state, ink, fill);
 }
 
 impl List {
-    fn columns(&mut self, ui: &mut Ui, action: &mut Action) {
+    fn columns(&mut self, ui: &mut Ui, action: &mut Action, read_only: bool) {
         if self.lanes.is_empty() {
             ui.label("沒有符合的工作項目。");
             return;
@@ -600,7 +806,7 @@ impl List {
                         let group = &self.groups[root];
                         let card = child.map_or(&group.root, |i| &group.children[i]);
                         ui.push_id(card.id, |ui| {
-                            panel(ui).inner_margin(14).show(ui, |ui| {
+                            chrome::surface(ui, 14).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 if child.is_some() {
                                     ui.colored_label(
@@ -608,11 +814,11 @@ impl List {
                                         format!("#{}  {}", group.root.id, group.root.title),
                                     );
                                 }
-                                ui.label(
-                                    RichText::new(format!("{}  #{}", card.kind, card.id))
-                                        .color(TEAL)
-                                        .strong(),
-                                );
+                                if child.is_some() {
+                                    task_link(ui, card, action);
+                                } else {
+                                    ui.horizontal(|ui| type_label(ui, card));
+                                }
                                 ui.label(RichText::new(&card.title).size(17.).strong());
                                 ui.colored_label(MUTED, identity(card));
                                 ui.colored_label(MUTED, &card.area);
@@ -624,12 +830,8 @@ impl List {
                                 if !card.tags.is_empty() {
                                     ui.label(&card.tags);
                                 }
-                                if group.root.accepts_tasks()
-                                    && ui
-                                        .button(format!("快速開 Task  #{}", group.root.id))
-                                        .clicked()
-                                {
-                                    *action = Action::Open(group.root.id);
+                                if group.root.accepts_tasks() {
+                                    quick(ui, group.root.id, read_only, child.is_some(), action);
                                 }
                             });
                         });

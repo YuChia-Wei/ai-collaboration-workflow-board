@@ -9,7 +9,8 @@ mod windows;
 
 pub use azure::DirectoryEntry;
 pub use external_sources::source_observation::sprints::{
-    Fields, Item, Parent, Selection, Template, WorkItemFilter, identity, normalize, templates,
+    Fields, Item, Parent, Selection, Template, TemplateTask, WorkItemFilter, identity, normalize,
+    templates,
 };
 pub use profile::{Connection, DEFAULT_TEMPLATES, Mode, Profile, Settings};
 use serde::Serialize;

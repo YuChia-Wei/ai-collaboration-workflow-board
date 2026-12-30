@@ -1,4 +1,9 @@
-use super::{Action, board::item_line, edit, field, filters::identity};
+use super::{
+    Action,
+    board::{item_line, type_label},
+    chrome, edit, field,
+    filters::identity,
+};
 use crate::views::{MUTED, RED, TEAL, panel, primary};
 use eframe::egui::{self, RichText, Ui};
 use sprint_sources::{
@@ -16,6 +21,10 @@ pub(super) struct Editor {
     templates: Vec<Template>,
     selected: usize,
     rows: Vec<Row>,
+    drafts: std::collections::HashMap<usize, Vec<Row>>,
+    dirty: bool,
+    discard: bool,
+    children_start: usize,
     area: String,
     iteration: String,
     iterations: Vec<Iteration>,
@@ -49,6 +58,10 @@ impl Editor {
             templates,
             selected: 0,
             rows: vec![],
+            drafts: Default::default(),
+            dirty: false,
+            discard: false,
+            children_start: 0,
             plan: None,
             checking: None,
             results: None,
@@ -67,17 +80,23 @@ impl Editor {
             Some(&self.iteration),
             &Selection::default(),
         )?;
-        self.rows = fields
-            .into_iter()
-            .map(|fields| Row {
-                enabled: true,
-                hours: fields
-                    .remaining_work
-                    .map(|n| n.to_string())
-                    .unwrap_or_default(),
-                fields,
-            })
-            .collect();
+        if !self.rows.is_empty() {
+            self.drafts
+                .insert(self.selected, std::mem::take(&mut self.rows));
+        }
+        self.rows = self.drafts.remove(&index).unwrap_or_else(|| {
+            fields
+                .into_iter()
+                .map(|fields| Row {
+                    enabled: true,
+                    hours: fields
+                        .remaining_work
+                        .map(|n| n.to_string())
+                        .unwrap_or_default(),
+                    fields,
+                })
+                .collect()
+        });
         self.selected = index;
         Ok(())
     }
@@ -108,7 +127,21 @@ impl Editor {
 
     pub fn tools(&mut self, ui: &mut Ui, action: &mut Action) {
         ui.horizontal_wrapped(|ui| {
+            if self.discard {
+                ui.colored_label(RED, "捨棄這次尚未送出的修改？");
+                if ui.button("繼續編輯").clicked() {
+                    self.discard = false;
+                }
+                if ui.button("捨棄草稿").clicked() {
+                    *action = Action::Back;
+                }
+                return;
+            }
             if ui.button("回到看板").clicked() {
+                if self.dirty && self.results.is_none() {
+                    self.discard = true;
+                    return;
+                }
                 *action = Action::Back
             }
             if self.results.is_some() {
@@ -144,6 +177,8 @@ impl Editor {
                     }
                 }
             } else {
+                ui.separator();
+                ui.label("範本");
                 let mut index = self.selected;
                 egui::ComboBox::from_id_salt("select-template")
                     .height(super::filters::HEIGHT)
@@ -160,35 +195,44 @@ impl Editor {
                         Err(e) => *action = Action::Error(e),
                     }
                 }
-                if ui.add(primary("預覽 Task")).clicked() {
-                    *action = Action::Preview
+                let count = self.rows.iter().filter(|r| r.enabled).count();
+                if ui.add_enabled(count > 0, primary("預覽 Task")).clicked() {
+                    *action = Action::Preview;
                 }
-                ui.label(format!(
-                    "已選 {} 筆",
-                    self.rows.iter().filter(|r| r.enabled).count()
-                ));
+                ui.colored_label(
+                    MUTED,
+                    if count == 0 {
+                        "請至少勾選一筆 Task".into()
+                    } else {
+                        format!("已選 {count} 筆")
+                    },
+                );
             }
         });
     }
 
     pub fn show(&mut self, ui: &mut Ui, action: &mut Action) {
+        if self.discard {
+            ui.disable();
+        }
         let p = &self.parent.item;
-        panel(ui).inner_margin(14).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
+        chrome::surface(ui, 14).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                type_label(ui, p);
+                ui.label(RichText::new(&p.title).size(18.).strong());
+                ui.colored_label(MUTED, &p.state);
+            });
             ui.label(
-                RichText::new(format!("{}  #{}    {}", p.kind, p.id, p.title))
-                    .size(18.)
-                    .strong(),
-            );
-            ui.colored_label(
-                MUTED,
-                format!(
-                    "{}  ·  {}  ·  {}  ·  修訂 {}",
+                RichText::new(format!(
+                    "{}    ·    {}    ·    {}    ·    修訂 {}",
                     identity(p),
                     p.area,
                     p.iteration,
                     p.revision
-                ),
+                ))
+                .size(14.)
+                .color(MUTED),
             );
             if !self.parent.children.is_empty() && self.results.is_none() {
                 ui.collapsing(
@@ -197,7 +241,41 @@ impl Editor {
                         self.parent.children.len()
                     ),
                     |ui| {
-                        for child in &self.parent.children {
+                        if self.parent.children.len() > 20 {
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        self.children_start > 0,
+                                        egui::Button::new("上一組"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.children_start -= 20;
+                                }
+                                ui.label(format!(
+                                    "{}–{} / {}",
+                                    self.children_start + 1,
+                                    (self.children_start + 20).min(self.parent.children.len()),
+                                    self.parent.children.len()
+                                ));
+                                if ui
+                                    .add_enabled(
+                                        self.children_start + 20 < self.parent.children.len(),
+                                        egui::Button::new("下一組"),
+                                    )
+                                    .clicked()
+                                {
+                                    self.children_start += 20;
+                                }
+                            });
+                        }
+                        for child in self
+                            .parent
+                            .children
+                            .iter()
+                            .skip(self.children_start)
+                            .take(20)
+                        {
                             item_line(ui, child);
                             ui.small(&child.iteration);
                         }
@@ -215,80 +293,166 @@ impl Editor {
     }
 
     fn edit(&mut self, ui: &mut Ui) {
-        let width = (ui.available_width() - 120.).clamp(230., 555.);
-        if !self.iterations.iter().any(|i| i.current) {
-            ui.colored_label(MUTED, "未取得當期，已沿用父項迭代，請先確認。");
-        }
-        ui.horizontal_wrapped(|ui| {
-            field(ui, "迭代", &mut self.iteration, width);
-            egui::ComboBox::from_id_salt("choose-target")
-                .height(super::filters::HEIGHT)
-                .selected_text("選團隊迭代")
-                .show_ui(ui, |ui| {
-                    for it in self.iterations.iter().filter(|i| !i.path.is_empty()) {
-                        ui.selectable_value(&mut self.iteration, it.path.clone(), &it.path);
+        chrome::surface(ui, 16).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            chrome::step(ui, "01", "開單位置與指派人");
+            if !self.iterations.iter().any(|i| i.current) {
+                ui.colored_label(MUTED, "未取得當期，已沿用父項迭代，請先確認。");
+            }
+            let split = ui.available_width() >= 860.;
+            let controls = |ui: &mut Ui| {
+                let w = ui.available_width();
+                let width = if split {
+                    (w - 300.) / 2.
+                } else {
+                    (w - 240.).max(210.)
+                };
+                ui.horizontal_wrapped(|ui| {
+                    self.dirty |= field(ui, "迭代", &mut self.iteration, width).changed();
+                    egui::ComboBox::from_id_salt("choose-target")
+                        .height(super::filters::HEIGHT)
+                        .width(118.)
+                        .selected_text("選擇迭代")
+                        .show_ui(ui, |ui| {
+                            for it in self.iterations.iter().filter(|i| !i.path.is_empty()) {
+                                self.dirty |= ui
+                                    .selectable_value(
+                                        &mut self.iteration,
+                                        it.path.clone(),
+                                        &it.path,
+                                    )
+                                    .changed();
+                            }
+                        });
+                    if split {
+                        self.dirty |= field(ui, "Area", &mut self.area, width).changed();
                     }
                 });
-        });
-        ui.horizontal_wrapped(|ui| {
-            field(ui, "Area", &mut self.area, width);
-        });
-        ui.horizontal_wrapped(|ui| {
-            field(ui, "統一指派", &mut self.assignee, 228.);
-            if ui.button("套用至所有列").clicked() {
-                for row in &mut self.rows {
-                    row.fields.assigned_to.clone_from(&self.assignee);
+                if !split {
+                    ui.horizontal(|ui| {
+                        self.dirty |= field(ui, "Area", &mut self.area, width).changed();
+                    });
                 }
-            }
-            ui.colored_label(MUTED, "空白時省略指派欄位");
+                ui.horizontal_wrapped(|ui| {
+                    self.dirty |= field(ui, "統一指派", &mut self.assignee, width - 31.).changed();
+                    if ui.button("套用至所有列").clicked() {
+                        for row in &mut self.rows {
+                            self.dirty |= row.fields.assigned_to != self.assignee;
+                            row.fields.assigned_to.clone_from(&self.assignee);
+                        }
+                    }
+                    ui.label(RichText::new("空白時省略指派欄位").size(13.).color(MUTED));
+                });
+            };
+            ui.scope(controls);
         });
-        for row in &mut self.rows {
-            let f = &mut row.fields;
-            ui.push_id(&f.key, |ui| {
-                panel(ui).inner_margin(14).show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
+        chrome::surface(ui, 16).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            chrome::step(ui, "02", "勾選本次要建立的 Task");
+            let width = ui.available_width();
+            let large = width >= 865.;
+            for (index, row) in self.rows.iter_mut().enumerate() {
+                let f = &mut row.fields;
+                ui.push_id(&f.key, |ui| {
+                    if index > 0 {
+                        ui.separator();
+                    }
                     ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut row.enabled, &f.key);
+                        self.dirty |= ui.checkbox(&mut row.enabled, &f.key).changed();
                         ui.add_enabled_ui(row.enabled, |ui| {
-                            field(ui, "標題", &mut f.title, (width - 60.).max(160.));
+                            self.dirty |= field(
+                                ui,
+                                "標題",
+                                &mut f.title,
+                                if large {
+                                    (width * 0.30).floor()
+                                } else {
+                                    width - 220.
+                                },
+                            )
+                            .changed();
                         });
                         if let Some(existing) = self.parent.existing(&f.title) {
-                            ui.colored_label(MUTED, format!("已有 #{existing}"));
+                            chrome::pill(ui, &format!("已有 #{existing}"), MUTED, chrome::SURFACE);
                         }
                     });
                     if row.enabled {
                         ui.horizontal_wrapped(|ui| {
-                            field(ui, "指派給", &mut f.assigned_to, 188.);
-                            field(ui, "標籤", &mut f.tags, 118.);
-                            field(ui, "剩餘工時", &mut row.hours, 68.);
+                            self.dirty |= field(
+                                ui,
+                                "指派給",
+                                &mut f.assigned_to,
+                                if large { width * 0.30 } else { 174. },
+                            )
+                            .changed();
+                            self.dirty |=
+                                field(ui, "標籤", &mut f.tags, if large { 145. } else { 89. })
+                                    .changed();
+                            self.dirty |= field(ui, "剩餘工時", &mut row.hours, 70.).changed();
                         });
                         ui.collapsing("活動與說明", |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                field(ui, "活動", f.activity.get_or_insert_default(), 222.);
+                                self.dirty |=
+                                    field(ui, "活動", f.activity.get_or_insert_default(), 250.)
+                                        .changed();
                             });
-                            edit(ui, "說明", f.description.get_or_insert_default(), 3);
+                            self.dirty |=
+                                edit(ui, "說明", f.description.get_or_insert_default(), 3)
+                                    .changed();
                         });
                     }
                 });
-            });
-        }
+            }
+        });
     }
 }
 
 fn preview(ui: &mut Ui, plan: &Plan, action: &mut Action, checking: &mut Option<String>) {
-    ui.strong(format!("目標  ·  {}", plan.scope));
-    ui.label("送出前會再次核對子項，並驗證全部新 Task 的欄位。已存在的同名 Task 保持原值。");
+    let pending = plan.tasks.iter().filter(|t| t.needs_review).count();
+    let existing = plan
+        .tasks
+        .iter()
+        .filter(|t| t.existing_id.is_some() && !t.needs_review)
+        .count();
+    let new = plan.tasks.len() - pending - existing;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("開單預覽").size(18.).strong());
+        chrome::pill(ui, &format!("新增 {new}"), TEAL, chrome::rgb(218, 244, 236));
+        chrome::pill(
+            ui,
+            &format!("略過 {existing}"),
+            MUTED,
+            chrome::rgb(229, 235, 242),
+        );
+        if pending > 0 {
+            chrome::pill(
+                ui,
+                &format!("待核對 {pending}"),
+                RED,
+                chrome::rgb(255, 230, 232),
+            );
+        }
+    });
+    ui.label(format!("目標  ·  {}", plan.scope));
+    ui.colored_label(
+        MUTED,
+        if plan.can_write {
+            "送出前會再次核對子項，同名 Task 保持原值。"
+        } else {
+            "本次僅預覽，不會在來源建立工作項目。"
+        },
+    );
     for task in &plan.tasks {
         let f = &task.fields;
         panel(ui).inner_margin(12).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 if let Some(id) = task.existing_id {
-                    ui.colored_label(MUTED, format!("略過 · 已有 #{id}"));
+                    chrome::pill(ui, &format!("略過 · 已有 #{id}"), MUTED, chrome::SURFACE);
                 } else if task.needs_review {
-                    ui.colored_label(RED, "上次結果未明");
+                    chrome::pill(ui, "上次結果未明", RED, chrome::rgb(255, 230, 232));
                 } else {
-                    ui.colored_label(TEAL, "新增");
+                    chrome::pill(ui, "新增", TEAL, chrome::rgb(218, 244, 236));
                 }
                 ui.strong(&f.title);
             });
@@ -339,13 +503,21 @@ fn show_results(ui: &mut Ui, results: &[Outcome]) {
             Status::Rejected => "已拒絕",
         };
         let id = result.id.map(|n| format!(" #{n}")).unwrap_or_default();
-        ui.colored_label(
-            if result.succeeded() { TEAL } else { RED },
-            format!("{status}{id}   ·   {}", result.title),
-        );
-        if let Some(reason) = &result.message {
-            ui.label(reason);
-        }
+        chrome::surface(ui, 14).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                let (ink, bg) = if result.succeeded() {
+                    (TEAL, chrome::rgb(218, 244, 236))
+                } else {
+                    (RED, chrome::rgb(255, 230, 232))
+                };
+                chrome::pill(ui, &format!("{status}{id}"), ink, bg);
+                ui.strong(&result.title);
+            });
+            if let Some(reason) = &result.message {
+                ui.label(reason);
+            }
+        });
     }
     if results.iter().any(|r| r.status == Status::Unknown) {
         ui.colored_label(

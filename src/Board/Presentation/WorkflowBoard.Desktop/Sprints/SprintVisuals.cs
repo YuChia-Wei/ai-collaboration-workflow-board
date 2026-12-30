@@ -1,0 +1,90 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using SourceObservation.Applications.Sprints;
+using static WorkflowBoard.Desktop.Ui;
+
+namespace WorkflowBoard.Desktop;
+
+internal static class SprintVisuals
+{
+    public const string Night = "#162439", Mint = "#71E8CC", Dim = "#ADC1D8", Surface = "#F4F7FB";
+    public const string Rule = "#D8E1EB", Purple = "#595292";
+
+    public static (string Ink, string Fill) TypeColors(string kind) => kind switch
+    {
+        "User Story" => ("#2351A4", "#E4EFFF"),
+        "Bug" => ("#A22F39", "#FFE6E8"),
+        "Epic" => ("#7A4B07", "#FFEFD1"),
+        "Feature" => ("#5F3BA6", "#EFE8FF"),
+        _ => (Green, "#DAF4EC")
+    };
+
+    public static Border TypeLabel(AzureItem item)
+    {
+        var color = TypeColors(item.Type);
+        return Tag($"{item.Type}  #{item.Id}", color.Ink, color.Fill);
+    }
+
+    public static Border State(string state)
+    {
+        var (ink, fill) = state switch
+        {
+            "Active" or "In Progress" => ("#1B4E8D", "#E0EFFF"),
+            "Closed" or "Done" or "Resolved" or "Completed" => (Green, "#DEF5EE"),
+            _ => (Ink, "#E8EDF3")
+        };
+        return Tag(state, ink, fill);
+    }
+
+    public static int StateOrder(string state) => state switch
+    {
+        "New" or "To Do" or "Proposed" => 1, "Active" or "In Progress" => 2,
+        "Resolved" => 4, "Closed" or "Done" or "Completed" => 5, _ => 3
+    };
+
+    public static Control Assignee(AzureItem item)
+    {
+        var name = SprintFilterIndex.Identity(item);
+        var letter = name.Length > 0 && name != "未指派" ? StringInfo.GetNextTextElement(name).ToUpperInvariant() : "–";
+        var shade = TypeColors((letter[0] % 3) switch { 1 => "Feature", 2 => "User Story", _ => "Task" });
+        var initial = Text(letter, 12, shade.Ink, true);
+        initial.HorizontalAlignment = HorizontalAlignment.Center;
+        var avatar = new Border { Child = initial, CornerRadius = new CornerRadius(12),
+            Background = Paint(shade.Fill), Width = 23, Height = 23, VerticalAlignment = VerticalAlignment.Center };
+        var label = Text(name, 13, Muted);
+        ToolTip.SetTip(label, name);
+        return Across("Auto,7,*", avatar, new Border(), label);
+    }
+
+    public static StackPanel FieldLabel(string label, Control input) => Column(5, Text(label, 13, Muted, true), input);
+    public static StackPanel Step(string number, string title) => Row(9, Tag(number), Text(title, 16, Ink, true));
+
+    public static Border Section(Control inner, double padding = 14) =>
+        new() { Padding = new Thickness(padding), CornerRadius = new CornerRadius(10), Background = Brushes.White,
+            BorderThickness = new Thickness(1), BorderBrush = Paint(Rule), Child = inner };
+
+    public static Control Logo()
+    {
+        var bars = Row(3, Bar(11), Bar(16), Bar(8));
+        bars.HorizontalAlignment = HorizontalAlignment.Center;
+        return new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(0, 6), Background = Paint(Mint), Child = bars };
+
+        static Border Bar(double height) => new() { Width = 4, Height = height, Background = Paint(Night),
+            VerticalAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(2) };
+    }
+
+    // Vector paths share the button's hit target, keyboard focus and accessible name.
+    public static Button Nav(string title, string id, string path)
+    {
+        var button = Button(title, "sprintNav", id);
+        var glyph = new Avalonia.Controls.Shapes.Path { Data = StreamGeometry.Parse(path), StrokeThickness = 1.6,
+            Stroke = Brushes.White, Width = 19, Height = 19, VerticalAlignment = VerticalAlignment.Center };
+        button.Content = Row(10, glyph, Text(title, 14, "#FFFFFF", true));
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        return button;
+    }
+}

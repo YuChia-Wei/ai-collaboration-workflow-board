@@ -1,7 +1,7 @@
-use super::{Action, directory::Directory, edit, field};
-use crate::views::{MUTED, RED, TEAL, panel, primary};
+use super::{Action, chrome, directory::Directory, field};
+use crate::views::{MUTED, RED, TEAL, primary};
 use eframe::egui::{self, RichText, Ui};
-use sprint_sources::{DEFAULT_TEMPLATES, Mode, Profile, Settings};
+use sprint_sources::{Mode, Profile, Settings};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(super) struct Form {
@@ -62,7 +62,7 @@ impl Form {
             return changed;
         }
         ui.horizontal_wrapped(|ui| {
-            changed |= field(ui, "集合網址", &mut s.collection, (width - 215.).max(210.)).changed();
+            changed |= field(ui, "集合網址", &mut s.collection, (width - 270.).max(170.)).changed();
             changed |= field(ui, "Collection", &mut self.suffix, 146.).changed();
         });
         ui.colored_label(
@@ -111,6 +111,7 @@ impl Form {
                 .add(
                     egui::TextEdit::singleline(&mut *self.password)
                         .password(true)
+                        .margin(egui::Margin::symmetric(8, 6))
                         .desired_width(width)
                         .char_limit(1024)
                         .hint_text(if self.settings.saved || profile.has_session() {
@@ -186,13 +187,13 @@ impl Form {
                 ui.colored_label(RED, e.to_string());
             }
         }
-        ui.checkbox(
-            &mut self.remember,
-            "儲存至 Windows 認證管理員，允許本機同一使用者的 CLI 使用",
-        );
+    }
+
+    fn permissions(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.remember, "儲存至 Windows 認證管理員");
         ui.colored_label(
             MUTED,
-            "未勾選時，同一工作區可沿用 PAT 到程式關閉，也可在看板清除。",
+            "未勾選時，PAT 只在此工作區保留到程式關閉。勾選後同一 Windows 使用者的 CLI 也能使用。",
         );
         if self.settings.mode == Mode::Write {
             ui.colored_label(RED, "開單會修改外部專案。請先在唯讀模式確認專案及迭代。");
@@ -212,87 +213,65 @@ impl Form {
         connection: &sprint_sources::Connection,
         diagnostics: &mut bool,
     ) {
-        panel(ui).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.heading("Azure DevOps Server");
-            let width = (ui.available_width() - 128.).clamp(212., 640.);
-            if self.destination(ui, width) {
-                self.directory.reset();
-                self.settings.project.clear();
-                self.settings.team.clear();
-                self.password.zeroize();
-                self.settings.saved = false;
-                self.remember = false;
-                self.write_ack = false;
-            }
-            if self.settings.mode != Mode::Mock {
-                self.credentials(ui, width, profile, connection, *diagnostics);
-            }
-        });
-        panel(ui).inner_margin(14).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.checkbox(diagnostics, "本次看板啟用診斷記錄");
-            ui.label(
-                "sprint.log 僅記錄時間、操作、HTTP 與 Windows 狀態碼及耗時，保留兩份各約 256 KiB。",
-            );
-            let path = profile.folder().to_string_lossy();
-            ui.colored_label(
-                MUTED,
-                format!("資料夾  ·  {}", path.trim_start_matches(r"\\?\")),
-            );
-        });
-    }
-}
-
-pub(super) struct Templates {
-    pub original: String,
-    pub text: String,
-    restore: bool,
-}
-
-impl Templates {
-    pub fn new(text: String) -> Self {
-        Self {
-            original: text.clone(),
-            text,
-            restore: false,
-        }
-    }
-    pub fn tools(&mut self, ui: &mut Ui, action: &mut Action) {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("取消").clicked() {
-                *action = Action::Back
-            }
-            if ui.add(primary("驗證並儲存範本")).clicked() {
-                *action = Action::SaveTemplates
-            }
-            if ui
-                .button(if self.restore {
-                    "確認載入範例"
-                } else {
-                    "載入 BE 範例"
-                })
-                .clicked()
-            {
-                if self.restore {
-                    self.text = DEFAULT_TEMPLATES.to_owned()
+        let available = ui.available_width();
+        let main = |ui: &mut Ui, form: &mut Self, diagnostics: bool| {
+            chrome::surface(ui, 16).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                chrome::step(ui, "01", "Azure DevOps Server");
+                let width = (ui.available_width() - 75.).clamp(240., 900.);
+                if form.destination(ui, width) {
+                    form.directory.reset();
+                    form.settings.project.clear();
+                    form.settings.team.clear();
+                    form.password.zeroize();
+                    form.settings.saved = false;
+                    form.remember = false;
+                    form.write_ack = false;
                 }
-                self.restore = !self.restore;
+            });
+            if form.settings.mode != Mode::Mock {
+                chrome::surface(ui, 16).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    chrome::step(ui, "02", "驗證與專案");
+                    let width = (ui.available_width() - 60.).clamp(220., 900.);
+                    form.credentials(ui, width, profile, connection, diagnostics);
+                });
             }
-        });
-    }
-
-    pub fn show(&mut self, ui: &mut Ui) {
-        ui.label(
-            RichText::new("桌面與 wb-sprint 共用範本")
-                .size(20.)
-                .strong(),
-        );
-        ui.label("每份範本可放 1 至 20 個 Task。標題和說明可用 {id}、{title} 帶入父項。");
-        ui.colored_label(
-            MUTED,
-            "選填欄位包含 assignedTo、remainingWork、activity、description。請勿在這裡填入 PAT。",
-        );
-        edit(ui, "範本 JSON", &mut self.text, 18);
+        };
+        let aside = |ui: &mut Ui, form: &mut Self, diagnostics: &mut bool| {
+            if form.settings.mode != Mode::Mock {
+                chrome::surface(ui, 16).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    chrome::step(ui, "03", "存取權限");
+                    form.permissions(ui);
+                });
+            }
+            chrome::surface(ui,16).show(ui,|ui|{
+                ui.set_width(ui.available_width());
+                ui.strong("疑難排解");
+                ui.checkbox(diagnostics, "本次看板啟用診斷記錄");
+                ui.label(RichText::new("sprint.log 僅記錄時間、操作、HTTP 與 Windows 狀態碼及耗時，保留兩份各約 256 KiB。").color(MUTED).size(14.));
+                ui.collapsing("查看資料夾位置", |ui|{
+                    let path=profile.folder().to_string_lossy();
+                    ui.colored_label(MUTED,path.trim_start_matches(r"\\?\"));
+                });
+            });
+        };
+        if available >= 925. {
+            let side = (available * 0.3).clamp(280., 340.);
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(available - side - 12.);
+                    main(ui, self, *diagnostics);
+                });
+                ui.vertical(|ui| {
+                    ui.set_width(side);
+                    aside(ui, self, diagnostics);
+                });
+            });
+        } else {
+            main(ui, self, *diagnostics);
+            aside(ui, self, diagnostics);
+        }
     }
 }

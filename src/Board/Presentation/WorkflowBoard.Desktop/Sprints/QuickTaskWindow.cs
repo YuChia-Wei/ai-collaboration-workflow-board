@@ -7,6 +7,7 @@ using Avalonia.Media;
 using SourceObservation.Applications.Sprints;
 using SprintSources.Http;
 using static WorkflowBoard.Desktop.Ui;
+using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
@@ -21,6 +22,9 @@ internal sealed class QuickTaskWindow : Window
     private readonly StackPanel _edit;
     private readonly StackPanel _rows = Column(8);
     private readonly StackPanel _preview = Column(10);
+    private readonly StackPanel _steps = Row(10);
+    private readonly ScrollViewer _body = new();
+    private readonly TextBlock _selected = Text("", 13, Muted, true);
     private readonly List<Func<TaskFields?>> _readers = [];
     private readonly TextBlock _message = Identify(Paragraph("", 13), "TaskMessage", "處理結果");
     private readonly Button _next = Ui.Button("預覽 Task", "primary", "TaskPreview");
@@ -47,15 +51,23 @@ internal sealed class QuickTaskWindow : Window
         _mock = source.Scope.StartsWith("mock:", StringComparison.Ordinal);
         Title = $"快速開 Task · #{parent.Item.Id}";
         Width = 925;
-        Height = 680;
+        Height = 710;
+        Background = Paint(Surface);
         MinWidth = 820;
         MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var info = _mock ? "離線模擬" : source.CanWrite ? "實際開單" : "唯讀預覽";
-        var identity = Row(10, Tag(info, _mock ? "#76500D" : Green, _mock ? "#FFF0CE" : "#E0F2ED"),
-            Text($"{parent.Item.Type}   #{parent.Item.Id}    ·    {parent.Item.State}", 15, bold: true));
-        var heading = Column(6, identity, Paragraph(parent.Item.Title, 19, Ink),
-            Paragraph($"{source.Scope}    ·    父項迭代  {parent.Item.Iteration}", 12));
+        var tag = _mock ? Tag(info, "#76500D", "#FFF0CE") :
+            source.CanWrite ? Tag(info, "#A32E23", "#FFE6E8") : Tag(info);
+        var top = Across("*,Auto", Row(12, Logo(), Text("快速開 Task", 19, "#FFFFFF", true), tag), _steps);
+        var banner = new Border { Background = Paint(Night), Padding = new Thickness(21, 13), Child = top };
+        var name = Text(parent.Item.Title, 18, Ink, true);
+        name.TextWrapping = TextWrapping.Wrap;
+        name.MaxLines = 2;
+        ToolTip.SetTip(name, parent.Item.Title);
+        var target = Text($"{source.Scope}    ·    父項迭代  {parent.Item.Iteration}", 13, Muted);
+        ToolTip.SetTip(target, target.Text);
+        var heading = Column(7, Across("Auto,10,*,10,Auto", TypeLabel(parent.Item), new Border(), name, new Border(), State(parent.Item.State)), target);
         if (iterations.All(i => !i.Current))
             heading.Children.Add(Paragraph("查無團隊當期，預設使用父項迭代。請先確認目標。", 13, "#865213"));
         var current = iterations.FirstOrDefault(i => i.Current)?.Path ?? parent.Item.Iteration;
@@ -82,11 +94,13 @@ internal sealed class QuickTaskWindow : Window
         foreach (var item in children.Take(10))
             summary.Children.Add(Paragraph($"#{item.Id}   {item.Title}    ·    {item.State}    ·    {item.Iteration}", 13));
         if (children.Length > 10) summary.Children.Add(Paragraph("僅列前 10 張，預覽仍會比對所有子 Task。"));
-        _edit = Column(14, options, placement, Card(Column(8, labels, _rows), 12), summary);
+        _edit = Column(12, Section(Column(10, Step("01", "範本、開單位置與指派人"), options, placement)),
+            Section(Column(8, Across("*,Auto", Step("02", "勾選本次要建立的 Task"), _selected), labels, _rows)), summary);
         _preview.IsVisible = false;
         _template.SelectionChanged += (_, _) => RebuildRows();
         RebuildRows();
-        var body = new ScrollViewer { Content = Column(0, _edit, _preview), Margin = new Thickness(0, 16) };
+        _body.Content = Column(0, _edit, _preview);
+        _body.Margin = new Thickness(0, 12);
         _next.Click += async (_, _) => await ExecuteAsync(false);
         _apply.Click += async (_, _) => await ExecuteAsync(true);
         _back.Click += (_, _) => Edit();
@@ -94,10 +108,13 @@ internal sealed class QuickTaskWindow : Window
         _discard = Row(8, Text("捨棄未送出的變更？", 13, "#A32E23"), Ui.Button("繼續編輯", "", "KeepTasks", () => _discard!.IsVisible = false),
             Ui.Button("捨棄", "", "DiscardTasks", () => { _allowClose = true; Close(); }));
         _discard.IsVisible = false;
-        var actions = Row(10, _close, _back, _next, _apply);
-        var footer = Column(8, _discard, Across("*,Auto", _message, actions));
-        _root = Down("Auto,*,Auto", heading, body, footer);
-        _root.Margin = new Thickness(23);
+        // Separate preview and confirmation so a double-click cannot submit the plan.
+        var actions = Row(10, _close, _back, _apply);
+        _message.Margin = new Thickness(12, 0);
+        var footer = Column(8, _discard, Across("Auto,*,Auto", actions, _message, _next));
+        var work = Down("Auto,*,Auto", heading, _body, footer);
+        work.Margin = new Thickness(21, 16);
+        _root = Down("Auto,*", banner, work);
         _stop.IsVisible = false;
         _stop.HorizontalAlignment = HorizontalAlignment.Right;
         _stop.Margin = new Thickness(0, 0, 23, 12);
@@ -120,6 +137,15 @@ internal sealed class QuickTaskWindow : Window
     private string IterationPath => ((Option<string>)_iteration.SelectedItem!).Value;
     private readonly List<TextBox> _assignees = [];
 
+    private void ShowStep(int active)
+    {
+        _body.Offset = default;
+        _steps.Children.Clear();
+        var captions = new[] { "1  編輯", "2  預覽", "3  結果" };
+        for (var i = 0; i < captions.Length; i++)
+            _steps.Children.Add(active == i ? Tag(captions[i], Night, Mint) : Text(captions[i], 13, Dim));
+    }
+
     private void RebuildRows()
     {
         _rememberRows?.Invoke();
@@ -131,6 +157,12 @@ internal sealed class QuickTaskWindow : Window
         if (_template.SelectedItem is not Option<TaskTemplate> template) return;
         _drafts.Remove(template.Value.Id, out var draft);
         var controls = new List<(string Key, CheckBox Include, TextBox Title, TextBox Tags, TextBox Person, TextBox Hours)>();
+        void UpdateSelection()
+        {
+            var count = controls.Count(row => row.Include.IsChecked == true);
+            _next.IsEnabled = count > 0;
+            _selected.Text = count == 0 ? "請至少勾選一筆 Task" : $"已選 {count} / {controls.Count} 筆";
+        }
         _rememberRows = () =>
         {
             if (_changed.Any(test => test()))
@@ -157,6 +189,12 @@ internal sealed class QuickTaskWindow : Window
             }
             _changed.Add(() => title.Text != task.Title || tags.Text != task.Tags || assignee.Text != task.AssignedTo ||
                 hours.Text != originalHours || include.IsChecked != true);
+            void EnableFields()
+            {
+                title.IsEnabled = assignee.IsEnabled = tags.IsEnabled = hours.IsEnabled = include.IsChecked == true;
+            }
+            EnableFields();
+            include.IsCheckedChanged += (_, _) => { EnableFields(); UpdateSelection(); };
             _rows.Children.Add(Across("36,*,12,200,12,110,12,84", include, title, new Border(), assignee,
                 new Border(), tags, new Border(), hours));
             _readers.Add(() =>
@@ -173,10 +211,12 @@ internal sealed class QuickTaskWindow : Window
                     Area = _area.Text ?? "", Iteration = IterationPath, RemainingWork = remaining };
             });
         }
+        UpdateSelection();
     }
 
     private void Edit()
     {
+        ShowStep(0);
         _plan = null;
         _preview.IsVisible = _apply.IsVisible = _back.IsVisible = false;
         _edit.IsVisible = _next.IsVisible = true;
@@ -226,6 +266,7 @@ internal sealed class QuickTaskWindow : Window
 
     private void ShowPlan(TaskPlan plan)
     {
+        ShowStep(1);
         _plan = plan;
         _edit.IsVisible = _next.IsVisible = false;
         _preview.IsVisible = _back.IsVisible = true;
@@ -238,7 +279,11 @@ internal sealed class QuickTaskWindow : Window
         {
             var t = row.Fields;
             var reason = row.NeedsReview ? "待核對" : row.ExistingId == null ? "將新增" : $"略過  #{row.ExistingId}";
-            var line = Column(6, Across("120,*", Tag(reason), Paragraph(t.Title, 15, Ink)),
+            var badge = row.NeedsReview ? Tag(reason, "#A32E23", "#FFE6E8") :
+                row.ExistingId != null ? Tag(reason, Muted, "#E5EBF2") : Tag(reason);
+            var title = Paragraph(t.Title, 16, Ink);
+            title.FontWeight = FontWeight.SemiBold;
+            var line = Column(8, Across("120,*", badge, title),
                 Paragraph($"指派給  {(t.AssignedTo == "" ? "未指派" : t.AssignedTo)}    ·    標籤  {t.Tags}    ·    剩餘工時  {t.RemainingWork?.ToString() ?? "—"}"),
                 Paragraph($"迭代  {t.Iteration}    ·    Area  {t.Area}"));
             if (t.Activity != null) line.Children.Add(Paragraph("Activity  " + t.Activity));
@@ -258,6 +303,7 @@ internal sealed class QuickTaskWindow : Window
             _preview.Children.Add(Card(line));
         }
         _apply.Content = $"確認建立 {count} 張 Task";
+        Identify(_apply, "TaskApply", $"確認建立 {count} 張 Task");
         _apply.IsVisible = count > 0 && plan.CanWrite && pending == 0;
         Message(!plan.CanWrite ? "目前為唯讀，僅供預覽。" : pending > 0 ? "上次結果不明，請先核對 Azure DevOps 的子項。" :
             count == 0 ? "這些 Task 都已存在。" :
@@ -266,6 +312,7 @@ internal sealed class QuickTaskWindow : Window
 
     private void ShowResults(TaskResult[] results)
     {
+        ShowStep(2);
         _preview.Children.Clear();
         _preview.Children.Add(Text($"#{_parent.Item.Id}   ·   開單結果", 18, bold: true));
         var failed = results.Any(r => r.Status is not ("created" or "existing"));
@@ -276,7 +323,10 @@ internal sealed class QuickTaskWindow : Window
                 "created" => $"已建立 #{row.Id}", "existing" => $"已存在 #{row.Id}", "unknown" => "結果不明",
                 "rejected" => "建立遭拒", _ => "尚未送出"
             };
-            _preview.Children.Add(Card(Paragraph($"{label}    ·    {row.Title}    {row.Message}", 15, Ink)));
+            var status = row.Status is "created" or "existing" ? Tag(label) : Tag(label, "#A32E23", "#FFE6E8");
+            var detail = Column(6, Across("Auto,12,*", status, new Border(), Paragraph(row.Title, 16, Ink)));
+            if (!string.IsNullOrEmpty(row.Message)) detail.Children.Add(Paragraph(row.Message));
+            _preview.Children.Add(Section(detail));
         }
         _back.IsVisible = failed;
         _allowClose = !failed;

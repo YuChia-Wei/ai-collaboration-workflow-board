@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using SprintSources.Http;
 using Xunit;
@@ -18,6 +20,7 @@ public sealed partial class DesktopJourneyTests
             window.Show();
             await Until(() => Find<Button>(window, "NewProduct")?.IsEffectivelyEnabled == true);
             var sprint = await GivenOfflineSprintAsync(window);
+            await ExerciseSprintNavigationAsync(sprint);
             await ExerciseWorkItemFiltersAsync(sprint);
             await WhenPreviewingAsync(sprint);
             await ThenDesktopAndCliShareTheCreatedTasksAsync(sprint, workspace.SprintFolder);
@@ -27,6 +30,7 @@ public sealed partial class DesktopJourneyTests
             await Until(() => !sprint.IsVisible);
             await ExerciseKeyboardPagingAsync(Path.Combine(directory.FullName, "paging"));
             await ExerciseAzurePickerAsync(Path.Combine(directory.FullName, "picker"));
+            await ExerciseTemplateDraftAsync(Path.Combine(directory.FullName, "templates"));
             var configured = workspace.SprintWindowProfile();
             configured.Save(new AzureSettings("ReadOnly", "https://example.invalid/tfs/collection", "P"), "fake-only");
             var reopened = workspace.SprintWindowProfile();
@@ -44,6 +48,99 @@ public sealed partial class DesktopJourneyTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(db);
             directory.Delete(true);
         }
+    }
+
+    private static async Task ExerciseTemplateDraftAsync(string folder)
+    {
+        var profile = new SprintProfile(folder);
+        const string initial = """
+            [{"id":"svc","name":"維運","parentTypes":["Bug"],"tasks":[
+                {"key":"review","title":"核對","tags":"QA","remainingWork":1.5,
+                 "activity":"Testing","description":"確認 {id}","assignedTo":""}]}]
+            """;
+        profile.SaveTemplates(initial);
+        var previous = profile.TemplateText();
+        var window = new ExternalSprintWindow(profile);
+        window.Show();
+        try
+        {
+            await Until(() => Find<Button>(window, "Quick-102")?.IsEffectivelyEnabled == true);
+            Click(window, "EditTemplates");
+            await Until(() => window.OwnedWindows.Count > 0);
+            var editor = window.OwnedWindows.Single();
+            Widget<TextBox>(editor, "TemplateTitle-1").Text = "檢查 {id}";
+            Click(editor, "AppendTask");
+            Widget<TextBox>(editor, "TemplateTitle-2").Text = "補測";
+            Widget<TextBox>(editor, "TemplateTags-2").Text = "BE";
+            Click(editor, "AdvancedTemplate");
+            Click(editor, "AdvancedTemplate");
+            Assert.Equal("檢查 {id}", Widget<TextBox>(editor, "TemplateTitle-1").Text);
+            Assert.Equal(previous, profile.TemplateText());
+            Click(editor, "Save");
+            await Until(() => !editor.IsVisible);
+            var tasks = Assert.Single(profile.Templates()).Tasks;
+            Assert.Equal("review", tasks[0].Key);
+            Assert.Equal("", tasks[0].AssignedTo);
+            Assert.Equal(1.5m, tasks[0].RemainingWork);
+            Assert.Equal("Testing", tasks[0].Activity);
+            Assert.Equal("確認 {id}", tasks[0].Description);
+            Assert.Equal("BE", tasks[1].Tags);
+            Assert.Null(tasks[1].AssignedTo);
+            Click(window, "Quick-102");
+            await Until(() => window.OwnedWindows.Count > 0);
+            var task = window.OwnedWindows.Single();
+            Assert.Equal("檢查 102", Widget<TextBox>(task, "Title-review").Text);
+            Click(task, "TaskClose");
+            Assert.Empty((await profile.OpenAzure().ParentAsync(102, default)).Children);
+        }
+        finally { window.Close(); }
+    }
+
+    private static async Task ExerciseSprintNavigationAsync(Window sprint)
+    {
+        sprint.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        sprint.KeyReleaseQwerty(PhysicalKey.F, RawInputModifiers.Control);
+        Assert.True(Widget<TextBox>(sprint, "RemoteSearch").IsFocused);
+        sprint.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.Control);
+        sprint.KeyReleaseQwerty(PhysicalKey.G, RawInputModifiers.Control);
+        Assert.True(Widget<TextBox>(sprint, "ParentNumber").IsFocused);
+        Click(sprint, "Inspect-202");
+        await Until(() => sprint.OwnedWindows.Count == 1);
+        var task = sprint.OwnedWindows.Single();
+        Assert.Null(Find<Button>(task, "TaskApply"));
+        Click(task, "CloseInspection");
+        await Until(() => !task.IsVisible);
+        Click(sprint, "PortfolioTab");
+        await Until(() => Find<Button>(sprint, "Inspect-91")?.IsEffectivelyEnabled == true);
+        Assert.Null(Find<Button>(sprint, "Quick-101"));
+        Click(sprint, "AzureTab");
+        await Until(() => Find<Button>(sprint, "Quick-101")?.IsEffectivelyEnabled == true);
+        Click(sprint, "ByTaskState");
+        await Until(() => Find<TextBlock>(sprint, "Lane-Active") != null);
+        await CaptureAsync(sprint, "external-lanes");
+        Click(sprint, "Inspect-202");
+        await Until(() => sprint.OwnedWindows.Any(w => w.Title?.StartsWith("Task #202") == true));
+        var detail = sprint.OwnedWindows.Single();
+        Assert.Null(Find<Button>(detail, "TaskApply"));
+        Click(detail, "CloseInspection");
+        await Until(() => !detail.IsVisible);
+        Widget<TextBox>(sprint, "RemoteSearch").Text = "sam@";
+        await Until(() => Find<Button>(sprint, "Quick-101") == null);
+        Assert.NotNull(Find<Button>(sprint, "Quick-102"));
+        Click(sprint, "ByParent");
+        Assert.Null(Find<Button>(sprint, "Quick-101"));
+        Widget<TextBox>(sprint, "RemoteSearch").Text = "no-results-here";
+        await Until(() => Find<Button>(sprint, "ResetEmpty") != null);
+        Click(sprint, "ResetEmpty");
+        await Until(() => Find<Button>(sprint, "Quick-101") != null);
+        Assert.Equal("", Widget<TextBox>(sprint, "RemoteSearch").Text);
+        sprint.Width = 940;
+        sprint.Height = 560;
+        await CaptureAsync(sprint, "external-compact");
+        Assert.True(Widget<Button>(sprint, "ConnectionSettings").IsEffectivelyVisible);
+        Assert.True(Widget<TextBox>(sprint, "ParentNumber").IsEffectivelyVisible);
+        sprint.Width = 1180;
+        sprint.Height = 780;
     }
 
     private static async Task ExerciseWorkItemFiltersAsync(Window sprint)
@@ -80,8 +177,18 @@ public sealed partial class DesktopJourneyTests
         var details = sprint.OwnedWindows.Single();
         Assert.Null(Find<Button>(details, "TaskApply"));
         await CaptureAsync(details, "external-inspect");
-        Click(details, "CloseInspection");
-        await Until(() => !details.IsVisible);
+        Click(details, "InspectParent");
+        await Until(() => sprint.OwnedWindows.Any(w => w.Title?.StartsWith("Epic #90") == true));
+        var epic = sprint.OwnedWindows.Single();
+        Assert.Null(Find<Button>(epic, "TaskApply"));
+        var children = Widget<ListBox>(epic, "InspectionChildren");
+        Assert.False(Widget<Button>(epic, "InspectSelected").IsEnabled);
+        children.SelectedIndex = 0;
+        Click(epic, "InspectSelected");
+        await Until(() => sprint.OwnedWindows.Any(w => w.Title?.StartsWith("Feature #91") == true));
+        var feature = sprint.OwnedWindows.Single();
+        Click(feature, "CloseInspection");
+        await Until(() => !feature.IsVisible);
         var choose = Widget<ComboBox>(sprint, "RemoteIteration");
         choose.SelectedIndex = choose.Items.Cast<object>().Select(o => o.ToString()).ToList().FindIndex(i => i!.Contains("Sprint 24"));
         await Until(() => Find<Button>(sprint, "Quick-101")?.IsEffectivelyEnabled == true);
@@ -92,6 +199,18 @@ public sealed partial class DesktopJourneyTests
         var window = await GivenThreePagesAsync(folder);
         try
         {
+            var action = Widget<Button>(window, "Quick-101");
+            await Until(() => action.Bounds.Width > 0);
+            var location = action.TranslatePoint(new Point(action.Bounds.Width, 0), window);
+            Assert.True(location?.X <= window.Bounds.Width, "長標題不應把快速開單按鈕擠出畫面");
+            Assert.NotNull(Find<Button>(window, "Inspect-700"));
+            Assert.Null(Find<Button>(window, "Inspect-706"));
+            Click(window, "MoreTasks-101");
+            Click(window, "MoreTasks-101");
+            Assert.NotNull(Find<Button>(window, "Inspect-706"));
+            Assert.False(Widget<Button>(window, "MoreTasks-101").IsEnabled);
+            Click(window, "EarlierTasks-101");
+            Assert.NotNull(Find<Button>(window, "Inspect-703"));
             Assert.True(Widget<Button>(window, "PageNext").Focus());
             await WhenPagingAsync(window, "PageNext", 116);
             ThenPagingRetainsFocus(window, "PageNext");
@@ -168,8 +287,13 @@ public sealed partial class DesktopJourneyTests
     {
         Directory.CreateDirectory(folder);
         var rows = Enumerable.Range(101, 31).Select(i =>
-            new SourceObservation.Applications.Sprints.AzureItem(i, 1, "Bug", i == 101 ? "唯一符合" : "模擬 " + i,
+            new SourceObservation.Applications.Sprints.AzureItem(i, 1, "Bug", i == 101 ? "唯一符合" + new string('長', 168) : "模擬 " + i,
                 "Active", "sam", @"澄河\Sprint 24", @"澄河\預約服務")).ToArray();
+        var children = Enumerable.Range(700, 7).Select(id => rows[0] with
+        {
+            Id = id, Type = "Task", Title = "子項 " + id, Parent = 101
+        });
+        rows = [.. rows, .. children];
         File.WriteAllBytes(Path.Combine(folder, "azure.mock.json"), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(rows));
         var window = new ExternalSprintWindow(new SprintProfile(folder));
         window.Show();
@@ -196,6 +320,12 @@ public sealed partial class DesktopJourneyTests
         var sprint = window.OwnedWindows.Single();
         await Until(() => Find<Button>(sprint, "Quick-101")?.IsEffectivelyEnabled == true);
         await CaptureAsync(sprint, "external-sprint");
+        Click(sprint, "EditTemplates");
+        await Until(() => sprint.OwnedWindows.Count > 0);
+        var editor = sprint.OwnedWindows.Single();
+        await CaptureAsync(editor, "external-templates");
+        Click(editor, "Cancel");
+        await Until(() => !editor.IsVisible);
         Click(sprint, "ConnectionSettings");
         await Until(() => sprint.OwnedWindows.Count > 0);
         var settings = sprint.OwnedWindows.Single();
@@ -229,12 +359,30 @@ public sealed partial class DesktopJourneyTests
         Assert.Equal("BE", Widget<TextBox>(form, "Tags-dev").Text);
         Assert.Equal("sam@example.test", Widget<TextBox>(form, "Assignee-dev").Text);
         Assert.Equal(@"澄河\預約服務", Widget<TextBox>(form, "TaskArea").Text);
+        Widget<CheckBox>(form, "Include-dev").IsChecked = false;
+        Widget<CheckBox>(form, "Include-test").IsChecked = false;
+        Assert.False(Widget<Button>(form, "TaskPreview").IsEnabled);
+        Widget<CheckBox>(form, "Include-dev").IsChecked = true;
+        Widget<CheckBox>(form, "Include-test").IsChecked = true;
         Widget<TextBox>(form, "AssignAll").Text = "taylor@example.test";
         Click(form, "SetAssignee");
         await CaptureAsync(form, "external-tasks");
+        var preview = Widget<Button>(form, "TaskPreview");
+        var point = preview.TranslatePoint(new Point(preview.Bounds.Width / 2, preview.Bounds.Height / 2), form);
         Click(form, "TaskPreview");
         await Until(() => Find<Button>(form, "TaskApply") is { IsVisible: true, IsEffectivelyEnabled: true });
+        var confirm = Widget<Button>(form, "TaskApply");
+        await Until(() => confirm.Bounds.Width > 0);
+        var over = form.TranslatePoint(point!.Value, confirm);
+        Assert.False(new Rect(confirm.Bounds.Size).Contains(over!.Value), "連按預覽不應確認送出");
         await CaptureAsync(form, "external-confirm");
+        Click(form, "TaskBack");
+        Assert.Equal("taylor@example.test", Widget<TextBox>(form, "Assignee-dev").Text);
+        Click(form, "TaskClose");
+        await Until(() => Find<Button>(form, "KeepTasks")?.IsEffectivelyVisible == true);
+        Click(form, "KeepTasks");
+        Click(form, "TaskPreview");
+        await Until(() => Find<Button>(form, "TaskApply") is { IsVisible: true, IsEffectivelyEnabled: true });
     }
 
     private static async Task ThenDesktopAndCliShareTheCreatedTasksAsync(Window sprint, string folder)

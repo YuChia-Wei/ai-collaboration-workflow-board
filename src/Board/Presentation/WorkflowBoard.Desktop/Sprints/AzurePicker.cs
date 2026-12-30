@@ -18,7 +18,7 @@ internal sealed class AzurePicker
     private readonly CheckBox _manual = Identify(new CheckBox { Content = "手動輸入" }, "ManualAzure", "手動輸入");
     private readonly TextBlock _status = Identify(Paragraph("", 13), "AzureStatus", "連線測試結果");
     private readonly Button _reload = Button("重新讀取", "", "ReloadProjects");
-    private readonly Button _test = Button("測試連線", "", "TestAzure");
+    private readonly Button _test = Button("測試連線", "sprintQuick", "TestAzure");
     private CancellationTokenSource? _active;
     private bool _updating, _closed;
     private bool Manual => _manual.IsChecked == true;
@@ -36,8 +36,9 @@ internal sealed class AzurePicker
         Probe = profile.TestAzureAsync;
         _projects.PlaceholderText = "請先輸入 PAT";
         _projectText.IsVisible = false;
-        View = Column(7, Text("專案", 13, Muted, true), _projects, _projectText,
-            Row(12, _test, _reload, _manual), _status);
+        var selection = Column(0, _projects, _projectText);
+        View = Column(6, Text("專案", 13, Muted, true),
+            Across("*,10,Auto", selection, new Border(), Row(9, _test, _reload, _manual)), _status);
         if (initial.Mode != "Mock")
         {
             var project = new AzureChoice(Guid.Empty, initial.Project);
