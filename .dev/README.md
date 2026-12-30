@@ -22,7 +22,7 @@
 - [Web 介面設計與審查](standards/development.md#web-介面設計與審查) · [產品設計與原生版邊界](design/product-evolution/web-ui.md) · [離線互動原型](design/product-evolution/web-ui.html)
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)
-- [Rust 開發與審查](standards/development.md#rust-開發與審查) · [從 Rust 與 .NET 對照留下的開發經驗](design/rust-lessons.md)
+- [Rust 開發與審查](standards/development.md#rust-開發與審查) · [從 Rust 與 .NET 對照留下的開發經驗](design/rust-lessons.md) · [AICF 回饋草案與傳遞方式](standards/framework-feedback.md#rust-對照實作給-aicf-的建議)
 - [Stryker.NET 試行紀錄、存活變異與判讀](design/mutation-testing.md)
 - [本機互動效能提案](specs/performance.spec.md) · [量測方法](specs/tests/performance.test-spec.md) · [配置量與延遲比較](design/memory-performance.md) · [拆分前後的觀察](design/performance.md)
 - [驗收情境](specs/tests/README.md)
