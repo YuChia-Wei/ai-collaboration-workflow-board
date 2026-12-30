@@ -118,8 +118,12 @@
   </Folder>
   <Folder Name="/Tests/ExternalSources/">
     <File Path="Tests/ExternalSources/sprint-cli.test.mjs" />
+    <File Path="Tests/ExternalSources/sprint-azure.mjs" />
     <Project Path="Tests/ExternalSources/SourceArchive.Tests/SourceArchive.Tests.csproj" />
     <Project Path="Tests/ExternalSources/SourceObservation.Tests/SourceObservation.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/ExternalSources/ExternalSources.Tests.Rust/">
+    <File Path="Tests/ExternalSources/ExternalSources.Tests.Rust/sprint-cli.mjs" />
   </Folder>
   <Folder Name="/Tests/ExternalSources/Web/">
     <File Path="Tests/ExternalSources/Web/source-replica-client.test.mjs" />

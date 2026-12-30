@@ -8,6 +8,8 @@ publish = false
 
 
 [dev-dependencies]
+external-sources.workspace = true
+sprint-sources.workspace = true
 rusqlite.workspace = true
 base64.workspace = true
 board-wire.workspace = true

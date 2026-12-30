@@ -3647,10 +3647,31 @@ dependencies = [
  "base64",
  "board-composition",
  "board-wire",
+ "external-sources",
  "rusqlite",
  "serde_json",
+ "sprint-sources",
  "tempfile",
  "uuid",
+]
+
+[[package]]
+name = "sprint-sources"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "directories",
+ "external-sources",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]
@@ -4267,6 +4288,15 @@ dependencies = [
  "log",
  "once_cell",
  "pkg-config",
+]
+
+[[package]]
+name = "wb-sprint"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sprint-sources",
 ]
 
 [[package]]

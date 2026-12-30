@@ -63,6 +63,8 @@ export function check(metadata) {
     requireCrate(adapter, group + "/Infrastructure", own, [...own, ...shared], noUi);
   }
   requireCrate("archive-files", "ExternalSources/Infrastructure", ["external-sources"], ["external-sources", ...shared], coreBans);
+  requireCrate("sprint-sources", "ExternalSources/Infrastructure", ["external-sources"], ["external-sources"], coreBans);
+  requireCrate("wb-sprint", "Clients", ["sprint-sources"], ["sprint-sources"], coreBans);
   const bound = [...domains, ...adapters, "sqlite-support", "archive-files"];
   requireCrate("board-composition", "Board/Composition", bound, [...bound, ...shared], noUi);
   const ports = ["board-composition", ...shared];
@@ -85,8 +87,9 @@ function tree(names, forbidden, flags = []) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const count = check(workspace());
   tree(domains, [...gui, ...storage, ...http]);
-  tree(["board-api"], [...gui, "board-desktop", "stats_alloc", "board-performance"]);
+  tree(["board-api"], [...gui, "board-desktop", "sprint-sources", "stats_alloc", "board-performance"]);
   tree(["board-desktop"], [...http, "board-api", "tauri", "wry", "stats_alloc", "board-performance"]);
   tree(["board-desktop"], gui, ["--no-default-features"]);
-  console.log("PASS Rust dependencies,", count, "product crates, five domains and four independent Cargo trees");
+  tree(["wb-sprint"], [...gui, ...storage, ...http, "board-desktop", "board-api"]);
+  console.log("PASS Rust dependencies,", count, "product crates, five domains and five independent Cargo trees");
 }

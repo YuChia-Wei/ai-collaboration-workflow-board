@@ -22,6 +22,9 @@ test("Rust compilation boundaries reject cross-domain writes and adapter couplin
     ["planning-sqlite", "delivery-sqlite"], ["archive-files", "planning-sqlite"], ["board-wire", "eframe"],
     ["board-api", "accesskit_unix"], ["board-api", "accesskit_windows"], ["board-api", "accesskit_macos"],
     ["board-api", "board-desktop"], ["board-desktop", "board-api"], ["board-api", "rusqlite"],
+    ["sprint-sources", "board-desktop"], ["sprint-sources", "sources-sqlite"],
+    ["sprint-sources", "egui"], ["board-api", "sprint-sources"], ["external-sources", "sprint-sources"],
+    ["wb-sprint", "board-desktop"], ["wb-sprint", "board-composition"], ["wb-sprint", "eframe"],
   ]) {
     const changed = givenExtraEdge(from, to);
     assert.throws(whenChecked(changed), new RegExp(from + " -> " + to));

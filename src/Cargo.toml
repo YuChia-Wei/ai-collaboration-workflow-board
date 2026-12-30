@@ -7,11 +7,13 @@ members = [
     "BuildingBlocks/BoardOperations.Rust",
     "BuildingBlocks/BoardWire.Rust",
     "BuildingBlocks/SqliteSupport.Rust",
+    "Clients/WorkflowBoard.SprintCli.Rust",
     "Delivery/DomainCore/Delivery.Rust",
     "Delivery/Infrastructure/Delivery.Sqlite.Rust",
     "ExternalSources/DomainCore/ExternalSources.Rust",
     "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust",
     "ExternalSources/Infrastructure/SourceArchive.Files.Rust",
+    "ExternalSources/Infrastructure/SprintSources.Rust",
     "ProductPlanning/DomainCore/ProductPlanning.Rust",
     "ProductPlanning/Infrastructure/ProductPlanning.Sqlite.Rust",
     "Tests/Board/WorkflowBoard.Desktop.Tests.Rust",
@@ -69,6 +71,7 @@ delivery-sqlite = { path = "Delivery/Infrastructure/Delivery.Sqlite.Rust" }
 
 board-operations = { path = "BuildingBlocks/BoardOperations.Rust" }
 external-sources = { path = "ExternalSources/DomainCore/ExternalSources.Rust" }
+sprint-sources = { path = "ExternalSources/Infrastructure/SprintSources.Rust" }
 sources-sqlite = { path = "ExternalSources/Infrastructure/ExternalSources.Sqlite.Rust" }
 eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland", "default_fonts"] }
 egui-winit = { version = "0.33", default-features = false, features = ["accesskit"] }
