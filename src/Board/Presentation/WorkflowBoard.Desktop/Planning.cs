@@ -121,15 +121,8 @@ public sealed partial class MainWindow
 
     private static Border KindBadge(string kind)
     {
-        var (label, fg, bg) = kind switch
-        {
-            "Epic" => ("Epic", "#7244A4", "#F1EBFA"),
-            "Feature" => ("Feature", "#2D599F", "#E9F0FC"),
-            "User Story" => ("Story", "#086D61", "#DAF1EB"),
-            "Bug" => ("Bug", "#A5392D", "#FDEAE6"),
-            _ => ("Task", "#825D18", "#F9F0D5")
-        };
-        return Tag(label, fg, bg);
+        var (ink, fill) = SprintVisuals.TypeColors(kind);
+        return Tag(kind, ink, fill);
     }
 
     private static string State(DesktopSnapshot data, Item item) =>
@@ -237,15 +230,15 @@ public sealed partial class MainWindow
         for (int i = 0; i < columns.Length; i++)
         {
             var (caption, color) = columns[i];
-            var column = items.Where(c => (c.Status == "closed" ? 2 :
-                c.StateId == data.Backlog.Flows[c.Kind].Initial ? 0 : 1) == i).ToList();
-            var heading = Row(9, Text(caption, 16, color, true), Tag(column.Count.ToString(), color, "#EDF2F4"));
+            var column = items.Where(c => StageColumn(data.Backlog.Flows[c.Kind], c.StateId) == i).ToList();
+            var heading = Row(9, Identify(Text(caption, 16, color, true), $"BoardLane-{i}", caption), Tag(column.Count.ToString(), color, "#EDF2F4"));
             heading.Margin = new Thickness(0, 0, 0, 14);
             var rows = Column(9);
             if (column.Count == 0) rows.Children.Add(Paragraph("尚無項目", 13));
             foreach (var item in column)
             {
-                var card = Ui.Button(item.Title, "", click: () => SelectItem(item.Id));
+                var card = Ui.Button(item.Title, "", $"BoardCard-{item.Id}", () => SelectItem(item.Id));
+                card.Tag = item;
                 card.HorizontalAlignment = HorizontalAlignment.Stretch;
                 card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 card.Content = Column(11, Across("*,Auto", KindBadge(item.Kind), Text(State(data, item), 12, Muted)),
@@ -253,10 +246,14 @@ public sealed partial class MainWindow
                         data.Backlog.Sprints.First(s => s.Id == item.SprintId.Value).Name, 12, Muted));
                 rows.Children.Add(card);
             }
-            var section = Card(Down("Auto,*", heading, new ScrollViewer { Content = rows }), 12);
+            var section = SprintVisuals.Section(Down("Auto,*", heading, new ScrollViewer { Content = rows }), 12);
+            section.Tag = i;
             Grid.SetColumn(section, i);
             grid.Children.Add(section);
         }
-        return grid;
+        BindBoardDrag(grid, data);
+        var layout = Down("Auto,*", Paragraph("拖至其他欄變更階段，或開啟卡片選擇「變更階段」。同欄拖曳可調整同層順序。", 13), grid);
+        layout.Tag = grid.Tag;
+        return layout;
     }
 }

@@ -4,7 +4,7 @@ using SourceObservation.Domains;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed class WorkflowPage(DesktopWorkspace workspace, Guid productId, Action<string, bool> notify)
+internal sealed partial class WorkflowPage(DesktopWorkspace workspace, Guid productId, Action<string, bool> notify)
     : FeaturePage(workspace, productId, notify)
 {
     private string? _workflow;
@@ -28,20 +28,14 @@ internal sealed class WorkflowPage(DesktopWorkspace workspace, Guid productId, A
             ButtonFor($"外部觀察  ·  {catalog.Pbis.Count}", () => Observations(catalog)));
         if (all.Length == 0)
         {
-            Show("尚未建立工作流", Card(Title("從工作目標開始"), Body("建立工作流後，可關聯本機卡片或外部觀察，再規劃任務、紀錄進度與結果。"), buttons));
+            Show("尚未建立工作流", SprintVisuals.Section(Stack(Row(Title("AI 工作面板"), Ui.Tag("工作流  ·  0"), buttons))),
+                Card(Title("從工作目標開始"), Body("建立工作流後，可關聯本機卡片或外部觀察，再規劃任務、紀錄進度與結果。")));
             return;
         }
 
         var index = Math.Max(0, Array.FindIndex(all, item => (string?)item["workflow_id"] == _workflow));
         var flow = all[index];
         _workflow = (string)flow["workflow_id"]!;
-        var picker = Choice(all.Select(item => $"{Status((string?)item["status"])}  ·  {item["title"]}  /  {Short((string)item["workflow_id"]!)}").ToArray(), index);
-        buttons.Children.Insert(0, Navigate("開啟選定工作流", () =>
-        {
-            _workflow = (string)all[picker.SelectedIndex]["workflow_id"]!;
-            _task = null;
-            return ReloadAsync();
-        }));
         var revision = RevisionOf(flow);
         var id = _workflow;
         var (detail, task, report) = await Workspace.RunAsync(storage =>
@@ -54,7 +48,7 @@ internal sealed class WorkflowPage(DesktopWorkspace workspace, Guid productId, A
         });
         var status = (string)flow["status"]!;
         var goal = (string)flow["goal"]!;
-        var header = Card(Field("工作流", picker), buttons, Title((string)flow["title"]!), Body(goal),
+        var header = Card(Row(SprintVisuals.State(Status(status)), Title((string)flow["title"]!)), Body(goal),
             Note($"{Status(status)}  ·  修訂 {revision}  ·  更新於 {LocalTime((string?)flow["updated_at"])}"));
         var sections = new List<Control> { header };
         if (task is not null)
@@ -62,7 +56,7 @@ internal sealed class WorkflowPage(DesktopWorkspace workspace, Guid productId, A
         sections.Add(Lifecycle(id, revision, status, goal, detail));
         sections.Add(Links(id, revision, flow, sources));
         Show($"共 {all.Length} 個工作流  ·  目前任務 {detail.Tasks.Count(t => (string?)t["status"] == "completed")} / {detail.Tasks.Count} 已完成",
-            sections.ToArray());
+            [Directory(all, buttons, sections), .. sections]);
     }
 
     private void CreateFlow(WorkSource[] sources)
@@ -75,7 +69,7 @@ internal sealed class WorkflowPage(DesktopWorkspace workspace, Guid productId, A
             sources.Length == 0 ? Note("尚無來源，之後仍可加入需求。") : Field("關聯需求（選填，可點選多項，最多 30 項）", choices),
             Row(ActionButton("建立工作流", () => SaveAsync(WorkflowOperations.Links(id, 0,
                 Selected<WorkSource>(choices, optional: true), Required(title, "名稱"), Required(goal, "目標")),
-                () => { _workflow = id; _task = null; }), true), ActionButton("取消", ReloadAsync))));
+                () => { _workflow = id; _task = null; _filter = ""; _pages.Clear(); }), true), ActionButton("取消", ReloadAsync))));
     }
 
     private Control Links(string id, long revision, JsonObject flow, WorkSource[] sources)

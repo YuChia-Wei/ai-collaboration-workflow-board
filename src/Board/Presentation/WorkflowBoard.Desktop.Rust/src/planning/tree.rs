@@ -363,12 +363,12 @@ impl Pane {
             .map_or("?", |s| s.label.as_str());
         let wide = ui.available_width() > 435.;
         if wide {
-            ui.add_sized(
-                [72., height],
-                egui::Label::new(egui::RichText::new(&item.kind).small()).truncate(),
-            );
+            let (ink, fill) = crate::sprints::chrome::type_color(&item.kind);
+            ui.allocate_ui(egui::vec2(82., height), |ui| {
+                crate::sprints::chrome::pill(ui, &item.kind, ink, fill);
+            });
         }
-        let width = (ui.available_width() - if wide { 214. } else { 95. }).max(70.);
+        let width = (ui.available_width() - if wide { 224. } else { 95. }).max(70.);
         let title = if wide {
             display.to_owned()
         } else {
@@ -400,10 +400,19 @@ impl Pane {
         if btn.has_focus() {
             self.navigate(ui, btn.id, &table.rows, i, !table.filtered);
         }
-        ui.add_sized(
-            [82., height],
-            egui::Label::new(egui::RichText::new(stage).color(crate::views::TEAL)).truncate(),
-        );
+        let (ink, fill) = crate::sprints::chrome::phase_color(stage);
+        ui.allocate_ui(egui::vec2(82., height), |ui| {
+            egui::Frame::new()
+                .inner_margin(4)
+                .fill(fill)
+                .corner_radius(6)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(stage).color(ink).small()).truncate(),
+                    )
+                    .on_hover_text(stage);
+                });
+        });
         if wide && let Some(name) = item.sprint_id.and_then(|id| table.sprints.get(&id)) {
             ui.add_sized(
                 [110., height],

@@ -124,7 +124,7 @@ impl Pane {
             return;
         }
         let row = ui.spacing().interact_size.y.max(32.);
-        let frame = panel(ui).inner_margin(10);
+        let frame = crate::sprints::chrome::surface(ui, 10);
         let card_height = row * 2. + CARD_GAP + frame.total_margin().sum().y;
         ScrollArea::vertical()
             .id_salt(("board", &self.kind, stage))
@@ -205,7 +205,9 @@ impl Pane {
                                     let group =
                                         by_stage.remove(stage.id.as_str()).unwrap_or_default();
                                     ui.horizontal_wrapped(|ui| {
-                                        ui.strong(&stage.label);
+                                        let (ink, fill) =
+                                            crate::sprints::chrome::phase_color(&stage.label);
+                                        crate::sprints::chrome::pill(ui, &stage.label, ink, fill);
                                         tag(ui, &format!("{} 張卡", group.len()));
                                     });
                                     if stage.id == flow.initial {

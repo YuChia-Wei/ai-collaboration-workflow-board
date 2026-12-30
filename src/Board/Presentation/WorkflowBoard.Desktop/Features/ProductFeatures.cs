@@ -85,7 +85,7 @@ internal abstract class FeaturePage : UserControl
     {
         foreach (var input in section.GetLogicalDescendants())
         {
-            if (input is TextBox { IsReadOnly: false } text)
+            if (input is TextBox { IsReadOnly: false } text && !text.Classes.Contains("view-filter"))
             {
                 var initial = text.Text ?? "";
                 _drafts.Add((section, () => (text.Text ?? "") != initial));

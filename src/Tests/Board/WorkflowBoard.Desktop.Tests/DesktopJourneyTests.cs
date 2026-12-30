@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
 using ProductRegistry.Applications;
@@ -180,6 +181,28 @@ public sealed partial class DesktopJourneyTests
             await CaptureAsync(window, "backlog");
             Click(window, "Tab-board");
             await CaptureAsync(window, "board");
+
+            var task = Assert.Single(data.Backlog.Items, i => i.Kind == "Task" && i.StateId == "new");
+            await Until(() => Find<Button>(window, $"BoardCard-{task.Id}")?.Bounds.Width > 0);
+            var from = Widget<Button>(window, $"BoardCard-{task.Id}");
+            var to = Widget<TextBlock>(window, "BoardLane-1");
+            var start = from.TranslatePoint(new Point(from.Bounds.Width / 2, 8), window)!.Value;
+            var end = to.TranslatePoint(new Point(8, 8), window)!.Value;
+            window.MouseMove(start);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(start + new Vector(15, 0), RawInputModifiers.LeftMouseButton);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(end, MouseButton.Left);
+            await Until(() => window.OwnedWindows.Count == 1);
+            var confirm = window.OwnedWindows.Single();
+            Assert.Equal("變更階段", confirm.Title);
+            Assert.Equal("new", (await workspace.ReadAsync(product.Id)).Backlog.Items.Single(i => i.Id == task.Id).StateId);
+            Click(confirm, "Save");
+            await Until(() => !confirm.IsVisible && Find<Button>(window, "NewProduct")?.IsEffectivelyEnabled == true);
+            Assert.Equal("active", (await workspace.ReadAsync(product.Id)).Backlog.Items.Single(i => i.Id == task.Id).StateId);
+            Click(window, "Tab-workflow");
+            await FeatureReadyAsync(window, "新增工作流");
+            await CaptureAsync(window, "workspace-workflow");
             window.Width = 940;
             window.Height = 660;
             foreach (var section in new[] { "sprints", "workflow", "records", "delivery", "backlog" })

@@ -132,10 +132,16 @@ public sealed partial class MainWindow
         box.SelectedItem = box.Items.OfType<Option<Guid?>>().FirstOrDefault(x => x.Value == id);
     }
 
-    private async void Transition(DesktopSnapshot data, Item item)
+    private async void Transition(DesktopSnapshot data, Item item, int? column = null)
     {
         var flow = data.Backlog.Flows[item.Kind];
-        var edges = flow.Transitions.Where(edge => edge.From == item.StateId).ToArray();
+        var edges = flow.Transitions.Where(edge => edge.From == item.StateId &&
+            (column == null || StageColumn(flow, edge.To) == column)).ToArray();
+        if (edges.Length == 0)
+        {
+            Notify("依這張卡片的流程，無法直接移到該欄。請開啟卡片確認下一階段。", true);
+            return;
+        }
         var dialog = new EditDialog("變更階段", "確認變更");
         var next = Choice(edges.Select(edge =>
             new Option<FlowTransition>(edge, flow.States.Single(s => s.Id == edge.To).Label)), "NextState", "新階段");

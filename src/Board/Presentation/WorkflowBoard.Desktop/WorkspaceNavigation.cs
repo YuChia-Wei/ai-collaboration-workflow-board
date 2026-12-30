@@ -53,6 +53,7 @@ public sealed partial class MainWindow
     {
         if (_closed || _writing || _restoring || OwnedWindows.Count > 0 || _external?.Writing == true) return;
         if (_external is { IsVisible: true } && _external.Back()) return;
+        if (_local.IsVisible && _page.Content is Grid { Tag: CardDrag<ProductBacklog.Domains.Item, LocalDrop> drag } && drag.Cancel()) return;
         if (_history.Count == 0) return;
         _restoring = true;
         try

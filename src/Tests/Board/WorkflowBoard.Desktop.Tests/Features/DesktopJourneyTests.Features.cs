@@ -80,6 +80,16 @@ public sealed partial class DesktopJourneyTests
         await PressFeatureAsync(window, "建立工作流");
         await FeatureReadyAsync(window, "儲存計畫");
         Assert.False(page.HasUnsavedInput);
+        await PressFeatureAsync(window, "狀態看板");
+        Enter(window, "篩選工作名稱或識別碼", "無符合的排班");
+        await Until(() => FeatureButton(window, "儲存計畫")?.IsEffectivelyVisible != true);
+        Assert.False(page.HasUnsavedInput);
+        Click(window, "ExternalSprints");
+        await Until(() => Find<Button>(window, "WorkspaceHome")?.IsEffectivelyVisible == true);
+        Click(window, "WorkspaceHome");
+        Assert.Equal("無符合的排班", FeatureField<TextBox>(window, "篩選工作名稱或識別碼").Text);
+        await PressFeatureAsync(window, "清除工作篩選");
+        await Until(() => FeatureButton(window, "儲存計畫")?.IsEffectivelyVisible == true);
         Enter(window, "任務清單", "比對時段");
         Enter(window, "共同完成條件", "勤務未衝突");
         await PressFeatureAsync(window, "儲存計畫");

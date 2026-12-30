@@ -42,6 +42,7 @@ pub(super) struct Flow {
     created: Option<support::Created>,
     form: Option<Form>,
     pub(super) search: String,
+    by_status: bool,
     execution: Execution,
 }
 
@@ -154,8 +155,8 @@ impl Flow {
         directory: &mut Directory,
     ) -> bool {
         ui.horizontal_wrapped(|ui| {
-            ui.heading("工作流");
-            tag(ui, &format!("{} 筆", data.workflows.len()));
+            ui.heading("AI 工作面板");
+            tag(ui, &format!("工作流 · {} 筆", data.workflows.len()));
             if ui.add(primary("建立工作流")).clicked() {
                 self.form = Some(Form::Link(Links::new()));
             }
@@ -168,7 +169,7 @@ impl Flow {
         if data.workflows.is_empty() {
             panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.strong("尚未建立工作流");
+                ui.heading("尚未建立工作流");
                 ui.label("從需求或外部觀察選擇要核對的工作。關聯後會保留當時的標題與版本。");
             });
             false

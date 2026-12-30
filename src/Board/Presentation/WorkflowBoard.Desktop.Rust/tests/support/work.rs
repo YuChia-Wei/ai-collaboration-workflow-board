@@ -526,7 +526,10 @@ fn a_nonfirst_page_still_opens_the_right_detail_after_a_refresh_and_a_filter_cha
     let mut ui = Screen::new(&worker);
     ui.size = egui::vec2(760., 510.);
     ui.click("工作流與觀察");
+    ui.sees("AI 工作面板");
     ui.sees("草稿 · 17 筆");
+    ui.button("狀態看板");
+    ui.sees("依清單");
     ui.sees("第 1 / 3 頁");
     ui.sees("說明 00");
     ui.button("草稿下一頁");
@@ -535,6 +538,8 @@ fn a_nonfirst_page_still_opens_the_right_detail_after_a_refresh_and_a_filter_cha
     ui.button("草稿下一頁");
     ui.sees("第 3 / 3 頁");
     ui.button("門診公告 · rota-16");
+    ui.sees("說明 16");
+    ui.button("依清單");
     ui.sees("說明 16");
     ui.keypress(egui::Key::F5, egui::Modifiers::NONE);
     ui.sees("說明 16");
