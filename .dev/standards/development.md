@@ -51,6 +51,17 @@
 - 例如 [產品名稱](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductRegistry/Product.cs) 直接列舉 Unicode 純量值，保留 160 字元邊界。[事件序號](../../src/WorkRecords/Infrastructure/WorkRecords.Sqlite/SqliteWorkRecords.cs) 以具型別的讀取方法取得 64 位元整數。驅動需要物件參數時，若重用已裝箱的值，須說明合法範圍、常駐成本與使用量。不得無界保存修訂、使用者輸入或整頁回覆。
 - 依[效能測試規格](../specs/tests/performance.test-spec.md)核對每個情境和針對性量測。遇到退步先找出具體配置來源，再決定是否值得增加複雜度。不能為減少配置而穿越領域直接存取資料、共用可變實體、放寬修訂檢查或拆開原有交易。短期回收後的差值無法單獨證明有無洩漏。
 
+## Rust 開發與審查
+
+在 Board 同時維護 .NET 與 Rust 時，先確認改動涉及哪一種風險。以下是本專案的檢查方式。[開發經驗](../design/rust-lessons.md)保留失敗案例及適用限制，[建置指南](../../src/README.md#rust-對照版)維護指令。業務預期仍以各領域契約為準。
+
+| 改動 | 審查時要能回答的問題 | 對應檢查 |
+| --- | --- | --- |
+| Crate、feature 或平台相依 | 只建 API 會不會拉入 GUI？無 GUI 的桌面工作區還能執行嗎？跨領域寫入有沒有繞過 Composition？ | 核對 [workspace](../../src/Cargo.toml) 和[架構檢查](../../src/Tooling/Architecture/rust.mjs)，按入口分開看實際相依及建置結果。新增產品 crate 時同步核對受檢範圍。 |
+| 共用業務或傳輸契約 | 兩個版本是否讀同一份輸入與預期？能否辨認測錯後端、重啟換庫或漏掉一個拒絕？ | 從 [PR](../specs/tests/product-registry-conformance.test-spec.md) 或 [SI](../specs/tests/service-integration.test-spec.md) 選相關情境。新情境沿用 `Tests/Conformance` 的分工。明確指定受測程式，分庫建歷史，同一次復原沿用原庫。依賴內部表名的故障注入留在各實作的測試轉接層。 |
+| 寫入、回條、復原或遷移 | 哪些結果可以重送或清除意圖？查詢失敗、原決定矛盾時，什麼必須保留？ | 核對當前權限及操作所屬範圍。用真實 SQLite 驗證[中斷](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/interruption.rs)、[確認失敗](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/receipts.rs)或[升級回滾](../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/upgrade.rs)。將確定的業務拒絕與儲存失敗分開斷言。 |
+| 多視窗、背景工作或平台繫結 | 切換產品、撤權、關窗後，誰仍能收到回覆或改動資料？重用視窗識別後，舊操作還有效嗎？ | 核對[桌面情境](../specs/tests/desktop.test-spec.md)。有 `unsafe` 時交代執行緒、生命週期與回呼前提。分列程序內事件、原生視窗、系統輸入法、輔助技術與安裝包的證據，標明 OS 和未驗部分。 |
+
 ## Web 介面設計與審查
 
 先選一段使用者要完成的工作。用 [`ui-ux-designer`](../../.agents/skills/ui-ux-designer/SKILL.md) 的 `design` 規劃流程，或用 `review` 唯讀檢視現有畫面。兩者都要交代從哪裡進入、如何辨認操作對象、什麼能證明成功，以及稍後如何找回結果。

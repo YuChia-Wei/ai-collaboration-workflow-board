@@ -2,6 +2,8 @@
 
 以兩組對照回答實作差異。第一組是 .NET Web API 與 Rust Web API，第二組是 .NET 桌面與純 Rust 原生桌面。先核對相同業務結果，再量測成本。從 `origin/main` 的 `9ab0f499420a43cc6f1961621da4e142cbc00a84` 建立 `feat/rust-board`。兩個 Rust 入口已可獨立建置，.NET 基準仍保留。見[建置、啟動及封裝](../../src/README.md#rust-對照版)、[設計和分項結果](../design/rust-board.md)與 [CI](../../.github/workflows/rust.yml)。
 
+後續維護請從 [Rust 開發與審查](../standards/development.md#rust-開發與審查)選擇檢查項目。[開發經驗](../design/rust-lessons.md)列出哪些錯誤曾通過表面檢查，以及要看哪一層才分辨得出來。
+
 ## 交付狀態與實機接手
 
 本輪產品內容位於 `356162d4ff473f5dcfb1d1084ff2f8054fb65ef4`。後續提交整理交接資料。保留 .NET 入口、原有預設行為與 CI。Rust 的兩個入口皆以 SQLite 獨立運作，桌面不開 HTTP，API 不需要 GUI。YARP、React、CLI 和 MCP 用戶端仍由現有專案提供。Rust 主機直接處理業務及 MCP 請求。[領域及桌面實測](../design/rust-board.md)列出交易、回條與恢復的判定邊界。
