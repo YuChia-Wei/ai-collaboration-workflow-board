@@ -166,6 +166,7 @@ public sealed partial class MainWindow
 
     private void SelectItem(Guid id)
     {
+        if (_section != "backlog" || _rememberItem != id) Remember();
         ResetFilters();
         _rememberItem = id;
         ShowSection("backlog");

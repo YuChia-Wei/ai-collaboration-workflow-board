@@ -99,6 +99,7 @@ pub struct Pane {
     queue: Option<InFlight<Result<Loaded>>>,
     pub refresh: bool,
     tab: Tab,
+    history: Vec<Tab>,
     selected: Option<Uuid>,
     form: Option<Form>,
     kind: String,
@@ -116,6 +117,17 @@ pub struct Pane {
 }
 
 impl Pane {
+    pub(crate) fn location(&self) -> impl Eq + use<> {
+        self.tab
+    }
+    pub(crate) fn back(&mut self) -> bool {
+        if let Some(tab) = self.history.pop() {
+            self.tab = tab;
+            true
+        } else {
+            false
+        }
+    }
     pub(crate) fn go_to(&mut self, product: Uuid, card: &board_composition::product_backlog::Item) {
         *self = Self {
             product: Some(product),
@@ -296,6 +308,7 @@ impl Pane {
             }
         } else {
             let mut command = None;
+            let previous = self.tab;
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Backlog, "需求待辦");
                 ui.selectable_value(&mut self.tab, Tab::Board, "狀態看板");
@@ -308,6 +321,12 @@ impl Pane {
                     ),
                 );
             });
+            if self.tab != previous {
+                if self.history.len() >= 24 {
+                    self.history.remove(0);
+                }
+                self.history.push(previous);
+            }
             ui.separator();
             ScrollArea::vertical()
                 .id_salt(("planning", id, self.tab as u8))

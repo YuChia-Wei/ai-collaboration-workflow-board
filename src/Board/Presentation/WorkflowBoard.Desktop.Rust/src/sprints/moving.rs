@@ -92,9 +92,9 @@ fn drop_zone(
         } else {
             zone.rect.top()
         };
-        painter.hline(zone.rect.x_range(), y, Stroke::new(3., TEAL));
+        painter.hline(zone.rect.x_range(), y, Stroke::new(3_f32, TEAL));
     } else {
-        painter.rect_stroke(zone.rect, 7., Stroke::new(2., TEAL), StrokeKind::Inside);
+        painter.rect_stroke(zone.rect, 7., Stroke::new(2_f32, TEAL), StrokeKind::Inside);
     }
     if zone.dnd_release_payload::<Drag>().is_some() {
         request(action, &drag.item, kind, change);

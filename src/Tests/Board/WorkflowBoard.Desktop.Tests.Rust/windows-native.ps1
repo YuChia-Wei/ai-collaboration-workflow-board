@@ -133,6 +133,8 @@ try {
     }
     Invoke-BoardControl $window '回到看板'
     Invoke-BoardControl $window '依父項'
+    # Both views have a Task button with the same name. Wait for the hierarchy itself.
+    $null = Find-BoardControl $window 'Epic #90  線上預約體驗  /  Feature #91  時段管理'
     Invoke-BoardControl $window '快速開 Task  #102'
     Invoke-BoardControl $window '預覽 Task'
     $null = Find-BoardControl $window '全部已有同名 Task，無需建立。'
@@ -169,6 +171,23 @@ try {
     $null = Find-BoardControl $owner '外部 Sprint'
     Invoke-BoardControl $owner '建立範例產品'
     $null = Find-BoardControl $owner '變更產品名稱'
+    Invoke-BoardControl $owner '工作流與觀察'
+    $null = Find-BoardControl $owner '建立工作流'
+    Invoke-BoardControl $owner '外部 Sprint'
+    Invoke-BoardControl $owner '查看 #102'
+    $null = Find-BoardControl $owner '重現步驟'
+    Invoke-BoardControl $owner 'AI 工作區'
+    $null = Find-BoardControl $owner '建立工作流'
+    Invoke-BoardControl $owner '外部 Sprint'
+    $null = Find-BoardControl $owner '重現步驟'
+    # WM_XBUTTONDOWN/UP with XBUTTON1, scoped to this test's HWND.
+    $handle = [IntPtr]$owner.Current.NativeWindowHandle
+    foreach ($message in 0x020B, 0x020C) {
+        if (![BoardWindowProbe]::PostMessageW($handle, $message, [IntPtr]0x10000, [IntPtr]0x00640064)) { throw 'Send mouse back' }
+    }
+    $null = Find-BoardControl $owner '快速開 Task  #102'
+    Invoke-BoardControl $owner 'AI 工作區'
+    $null = Find-BoardControl $owner '建立工作流'
     $main.Refresh()
     $metrics.workspaceMiB = [math]::Round($main.WorkingSet64 / 1MB,1)
     Assert-BoardStandalone $main

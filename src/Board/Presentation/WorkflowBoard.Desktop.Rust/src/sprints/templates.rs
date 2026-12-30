@@ -66,6 +66,14 @@ impl Templates {
         }
     }
 
+    pub(super) fn back(&mut self, action: &mut Action) {
+        if self.changed {
+            self.discard = !self.discard;
+        } else {
+            *action = Action::Back;
+        }
+    }
+
     pub fn tools(&mut self, ui: &mut Ui, action: &mut Action) {
         ui.horizontal_wrapped(|ui| {
             if self.discard {

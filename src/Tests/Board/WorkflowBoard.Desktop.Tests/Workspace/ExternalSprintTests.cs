@@ -26,8 +26,8 @@ public sealed partial class DesktopJourneyTests
             await ThenDesktopAndCliShareTheCreatedTasksAsync(sprint, workspace.SprintFolder);
             await WhenOpeningGitHubAsync(sprint);
             ThenGitHubShowsDistinctStates(sprint);
-            sprint.Close();
-            await Until(() => !sprint.IsVisible);
+            Click(sprint, "WorkspaceHome");
+            await Until(() => Widget<Button>(window, "ExternalSprints").IsEffectivelyVisible);
             await ExerciseKeyboardPagingAsync(Path.Combine(directory.FullName, "paging"));
             await ExerciseAzurePickerAsync(Path.Combine(directory.FullName, "picker"));
             await ExerciseTemplateDraftAsync(Path.Combine(directory.FullName, "templates"));
@@ -192,6 +192,16 @@ public sealed partial class DesktopJourneyTests
         Assert.Contains("已補上額滿提示", Widget<TextBlock>(sprint, "Comment-0").Text);
         Assert.NotNull(Find<Button>(sprint, "InspectionQuick"));
         await CaptureAsync(sprint, "external-story");
+        Click(sprint, "InspectionQuick");
+        await Until(() => sprint.OwnedWindows.Count == 1);
+        var preview = sprint.OwnedWindows.Single();
+        Click(preview, "TaskPreview");
+        await Until(() => Find<Button>(preview, "TaskBack")?.IsEffectivelyVisible == true);
+        MouseBack(preview);
+        await Until(() => preview.IsVisible && Widget<Button>(preview, "TaskPreview").IsEffectivelyVisible);
+        MouseBack(preview);
+        await Until(() => !preview.IsVisible);
+        Assert.Contains("顧客選擇日期後", Widget<TextBlock>(sprint, "CardDescription").Text);
         Click(sprint, "CloseInspection");
         Click(sprint, "Inspect-202");
         await Until(() => Find<Button>(sprint, "InspectParent") != null);
@@ -270,6 +280,9 @@ public sealed partial class DesktopJourneyTests
         children.SelectedIndex = 0;
         Click(sprint, "InspectSelected");
         await Until(() => Find<Button>(sprint, "InspectParent") != null);
+        MouseBack(sprint);
+        await Until(() => Find<Button>(sprint, "InspectParent") == null);
+        Assert.Contains("隨時掌握名額", Widget<TextBlock>(sprint, "CardDescription").Text);
         Click(sprint, "CloseInspection");
         var choose = Widget<ComboBox>(sprint, "RemoteIteration");
         choose.SelectedIndex = choose.Items.Cast<object>().Select(o => o.ToString()).ToList().FindIndex(i => i!.Contains("Sprint 24"));
@@ -395,13 +408,36 @@ public sealed partial class DesktopJourneyTests
         Assert.True(Widget<Button>(window, action).IsEffectivelyEnabled);
     }
 
+    private static void MouseBack(Window window)
+    {
+        window.MouseDown(new Point(80, 70), MouseButton.XButton1);
+        // Returning from a modal editor may close its native window on button-down.
+        if (window.IsVisible) window.MouseUp(new Point(80, 70), MouseButton.XButton1);
+    }
+
     private static async Task<Window> GivenOfflineSprintAsync(Window window)
     {
+        Widget<TextBox>(window, "ProductSearch").Text = "留在本機";
         Click(window, "ExternalSprints");
-        await Until(() => window.OwnedWindows.Count > 0);
-        var sprint = window.OwnedWindows.Single();
+        var sprint = window;
         await Until(() => Find<Button>(sprint, "Quick-101")?.IsEffectivelyEnabled == true);
+        Assert.Empty(window.OwnedWindows);
         await CaptureAsync(sprint, "external-sprint");
+        Widget<TextBox>(sprint, "RemoteSearch").Text = "取消預約";
+        Click(sprint, "Inspect-102");
+        await Until(() => Find<TextBlock>(sprint, "CardRepro") != null);
+        Click(window, "WorkspaceHome");
+        Assert.True(Widget<Button>(window, "ExternalSprints").IsEffectivelyVisible);
+        Assert.Equal("留在本機", Widget<TextBox>(window, "ProductSearch").Text);
+        Click(window, "ExternalSprints");
+        Assert.True(Widget<TextBlock>(window, "CardRepro").IsEffectivelyVisible);
+        MouseBack(window);
+        await Until(() => Find<TextBlock>(window, "CardRepro") == null);
+        Assert.Equal("取消預約", Widget<TextBox>(window, "RemoteSearch").Text);
+        Widget<TextBox>(sprint, "RemoteSearch").Text = "";
+        MouseBack(window);
+        await Until(() => Widget<Button>(window, "ExternalSprints").IsEffectivelyVisible);
+        Click(window, "ExternalSprints");
         Click(sprint, "EditTemplates");
         await Until(() => sprint.OwnedWindows.Count > 0);
         var editor = sprint.OwnedWindows.Single();

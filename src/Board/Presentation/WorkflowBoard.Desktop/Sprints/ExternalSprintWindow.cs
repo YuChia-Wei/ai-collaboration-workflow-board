@@ -11,8 +11,29 @@ using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow : Window
+internal sealed class ExternalSprintWindow : Window
 {
+    public ExternalSprintWindow(SprintProfile profile)
+    {
+        Title = "外部 Sprint 看板 · Workflow Board";
+        Width = 1180;
+        Height = 780;
+        MinWidth = 940;
+        MinHeight = 560;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var board = new ExternalSprintView(profile, this);
+        Content = board;
+        NavigationInput.Bind(this, () => board.Back());
+        Closing += (_, e) => { if (OwnedWindows.Count > 0 || board.Writing) e.Cancel = true; };
+    }
+}
+
+internal sealed partial class ExternalSprintView : UserControl
+{
+    private readonly Window _host;
+    private readonly Action? _home;
+    private bool _moving;
+    public bool Writing => _moving;
     private readonly SprintProfile _profile;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly TextBlock _status = Identify(Paragraph("", 13), "SprintStatus", "來源狀態");
@@ -34,31 +55,48 @@ internal sealed partial class ExternalSprintWindow : Window
     private readonly TextBox _search = Field("搜尋標題、單號、狀態或標籤", "RemoteSearch");
     private readonly TextBox _number = Field("工作項目單號", "ParentNumber");
 
-    public ExternalSprintWindow(SprintProfile profile)
+    public ExternalSprintView(SprintProfile profile, Window host, Action? home = null)
     {
         _profile = profile;
-        Title = "外部 Sprint 看板 · Workflow Board";
-        Width = 1180;
-        Height = 780;
-        MinWidth = 940;
-        MinHeight = 560;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        _host = host;
+        _home = home;
+        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+        VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
         Content = _content = CreateShell(profile);
         BindCardDragging();
-        KeyDown += FocusFilter;
+        host.KeyDown += (_, e) => { if (IsVisible) FocusFilter(host, e); };
         _number.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { e.Handled = true; _ = ByNumberAsync(); }
         };
-        KeyDown += (_, e) =>
+        host.KeyDown += (_, e) =>
         {
-            if (e.Handled || _busy) return;
+            if (!IsVisible || e.Handled || _busy) return;
             if (e.Key == Key.F5) { e.Handled = true; _ = LoadAsync(); }
-            if (e.Key == Key.Escape) { e.Handled = true; if (!BackInspection()) Close(); }
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                if (!Back()) { if (_home != null) _home(); else host.Close(); }
+            }
         };
-        Opened += async (_, _) => await LoadAsync();
-        Closing += (_, e) => { if (OwnedWindows.Count > 0) e.Cancel = true; };
-        Closed += (_, _) => _lifetime.Cancel();
+        bool started = false;
+        Loaded += async (_, _) => { if (!started) { started = true; await LoadAsync(); } };
+        host.Closed += (_, _) => { _lifetime.Cancel(); CloseInspection(); _lifetime.Dispose(); };
+    }
+
+    public void FocusNavigation() => _azure.Focus();
+
+    public bool Back()
+    {
+        if (_busy) return true;
+        if (_drag?.Cancel() == true) return true;
+        if (BackInspection()) return true;
+        if (_git || _iteration == PortfolioId)
+        {
+            _ = NavigateAzureAsync(false);
+            return true;
+        }
+        return false;
     }
 
     private void Status(string message, bool error = false)
@@ -110,7 +148,7 @@ internal sealed partial class ExternalSprintWindow : Window
         _mode.Children.Add(mode switch
         {
             "Mock" => Tag("離線模擬", "#76500D", "#FFF0CE"),
-            "Write" => Tag("實際連線 · 允許開單", "#922D21", "#FFE4DF"),
+            "Write" => Tag("實際連線 · 可寫入", "#922D21", "#FFE4DF"),
             _ => Tag("實際連線 · 唯讀")
         });
         if (_git)
@@ -241,8 +279,10 @@ internal sealed partial class ExternalSprintWindow : Window
             dialog = new QuickTaskWindow(_profile, source, parent, _iterations, templates);
         });
         if (dialog == null || _lifetime.IsCancellationRequested) return;
-        await dialog.ShowDialog(this);
-        if (!_lifetime.IsCancellationRequested) await LoadAsync();
+        await dialog.ShowDialog(_host);
+        if (_lifetime.IsCancellationRequested) return;
+        if (dialog.AttemptedWrite) await LoadAsync();
+        else Status($"#{id}   ·   未送出 Task，已保留原本的瀏覽位置。");
     }
 
     private void ShowAzure(Iteration? current, AzureItem[] rows)

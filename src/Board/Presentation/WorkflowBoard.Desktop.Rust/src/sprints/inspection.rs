@@ -82,7 +82,7 @@ impl Inspection {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("討論").color(INK).strong().size(16.));
                 ui.colored_label(MUTED, format!("第 {} 頁", self.index + 1));
-                if !self.loading {
+                if !self.loading && self.page.is_some() {
                     if self.index > 0 && ui.button("較新").clicked() {
                         *action = Action::Comments(self.index - 1);
                     }
@@ -91,7 +91,7 @@ impl Inspection {
                     }
                 }
             });
-            if self.loading {
+            if self.loading || self.page.is_none() {
                 ui.spinner();
                 return;
             }
@@ -124,6 +124,35 @@ impl Inspection {
 }
 
 impl Pane {
+    // WinHTTP is synchronous on its worker. Never queue a worker for every
+    // card visited while a slow server is still sending the first discussion.
+    pub(super) fn pause_discussion(&mut self) {
+        if let Page::Details(view) = &mut self.page
+            && view.loading
+        {
+            self.retiring_comments = self.pending.take();
+            view.page = None;
+            view.loading = false;
+        }
+    }
+
+    pub(super) fn resume_discussion(&mut self, ctx: &Context) {
+        if let Some(old) = &self.retiring_comments {
+            if matches!(old.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+                return;
+            }
+            self.retiring_comments = None;
+        }
+        if self.pending.is_none()
+            && let Page::Details(view) = &self.page
+            && view.page.is_none()
+            && let Err(error) = self.discuss(ctx, view.index)
+            && let Page::Details(view) = &mut self.page
+        {
+            view.received(Err(error));
+        }
+    }
+
     pub(super) fn inspect(&mut self, ctx: &Context, id: u32, previous: bool) -> Result<()> {
         let calendar = self.list.calendar.clone();
         self.run(ctx, move |connection| {

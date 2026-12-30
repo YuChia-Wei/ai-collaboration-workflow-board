@@ -18,6 +18,7 @@ struct Row {
 
 pub(super) struct Editor {
     parent: Parent,
+    has_current: bool,
     templates: Vec<Template>,
     selected: usize,
     rows: Vec<Row>,
@@ -27,11 +28,12 @@ pub(super) struct Editor {
     children_start: usize,
     area: String,
     iteration: String,
-    iterations: Vec<Iteration>,
+    iterations: Vec<String>,
     assignee: String,
     pub plan: Option<Plan>,
     pub results: Option<Vec<Outcome>>,
     pub checking: Option<String>,
+    pub(super) origin: Option<Box<super::Inspection>>,
 }
 
 impl Editor {
@@ -49,12 +51,21 @@ impl Editor {
             .find(|i| i.current)
             .map(|i| i.path.clone())
             .unwrap_or_else(|| parent.item.iteration.clone());
+        let has_current = iterations.iter().any(|i| i.current);
+        let mut paths = vec![iteration.clone()];
+        if parent.item.iteration != iteration {
+            paths.push(parent.item.iteration.clone());
+        }
+        let mut seen = std::collections::HashSet::new();
+        paths.extend(iterations.into_iter().map(|it| it.path));
+        paths.retain(|p| !p.trim().is_empty() && seen.insert(p.clone()));
         let mut editor = Self {
             area: parent.item.area.clone(),
             assignee: parent.item.assigned_to.clone(),
             parent,
             iteration,
-            iterations,
+            iterations: paths,
+            has_current,
             templates,
             selected: 0,
             rows: vec![],
@@ -64,6 +75,7 @@ impl Editor {
             children_start: 0,
             plan: None,
             checking: None,
+            origin: None,
             results: None,
         };
         editor.select(0)?;
@@ -125,6 +137,19 @@ impl Editor {
         })
     }
 
+    pub(super) fn back(&mut self, action: &mut Action) {
+        if self.discard {
+            self.discard = false;
+        } else if self.plan.is_some() && self.results.is_none() {
+            self.plan = None;
+            self.checking = None;
+        } else if self.dirty && self.results.is_none() {
+            self.discard = true;
+        } else {
+            *action = Action::Back;
+        }
+    }
+
     pub fn tools(&mut self, ui: &mut Ui, action: &mut Action) {
         ui.horizontal_wrapped(|ui| {
             if self.discard {
@@ -137,7 +162,12 @@ impl Editor {
                 }
                 return;
             }
-            if ui.button("回到看板").clicked() {
+            let back = if self.origin.is_some() {
+                "返回工作項目"
+            } else {
+                "回到看板"
+            };
+            if ui.button(back).clicked() {
                 if self.dirty && self.results.is_none() {
                     self.discard = true;
                     return;
@@ -296,7 +326,7 @@ impl Editor {
         chrome::surface(ui, 16).show(ui, |ui| {
             ui.set_width(ui.available_width());
             chrome::step(ui, "01", "開單位置與指派人");
-            if !self.iterations.iter().any(|i| i.current) {
+            if !self.has_current {
                 ui.colored_label(MUTED, "未取得當期，已沿用父項迭代，請先確認。");
             }
             let split = ui.available_width() >= 860.;
@@ -308,22 +338,26 @@ impl Editor {
                     (w - 240.).max(210.)
                 };
                 ui.horizontal_wrapped(|ui| {
-                    self.dirty |= field(ui, "迭代", &mut self.iteration, width).changed();
-                    egui::ComboBox::from_id_salt("choose-target")
+                    let label = ui.label("迭代");
+                    let pick = egui::ComboBox::from_id_salt("choose-target")
                         .height(super::filters::HEIGHT)
-                        .width(118.)
-                        .selected_text("選擇迭代")
+                        .width(width + 100.)
+                        .truncate()
+                        .selected_text(&self.iteration)
                         .show_ui(ui, |ui| {
-                            for it in self.iterations.iter().filter(|i| !i.path.is_empty()) {
-                                self.dirty |= ui
-                                    .selectable_value(
-                                        &mut self.iteration,
-                                        it.path.clone(),
-                                        &it.path,
-                                    )
-                                    .changed();
-                            }
-                        });
+                            super::filters::options(ui, self.iterations.len(), |ui, i| {
+                                let path = &self.iterations[i];
+                                if ui.selectable_label(path == &self.iteration, path).clicked() {
+                                    self.dirty |= &self.iteration != path;
+                                    self.iteration.clone_from(path);
+                                }
+                            });
+                        })
+                        .response
+                        .labelled_by(label.id)
+                        .on_hover_text(&self.iteration);
+                    ui.ctx()
+                        .accesskit_node_builder(pick.id, |node| node.set_label("Task 迭代"));
                     if split {
                         self.dirty |= field(ui, "Area", &mut self.area, width).changed();
                     }

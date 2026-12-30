@@ -88,11 +88,16 @@ type Call = Box<dyn FnOnce(&Workspace) + Send>;
 pub struct Worker {
     #[cfg(feature = "gui")]
     sprint_profile: std::sync::OnceLock<sprint_sources::Profile>,
+    #[cfg(feature = "gui")]
+    sprint_path: Option<std::path::PathBuf>,
     queue: Option<Sender<Call>>,
     handle: Option<thread::JoinHandle<()>>,
 }
 impl Worker {
     pub fn start(work: Workspace) -> Self {
+        #[cfg(feature = "gui")]
+        let sprint_path = (crate::platform::default_dir().as_ref() != Some(&work.directory))
+            .then(|| work.directory.join("sprints"));
         let (queue, calls) = mpsc::channel::<Call>();
         let handle = thread::spawn(move || {
             for call in calls {
@@ -102,6 +107,8 @@ impl Worker {
         Self {
             #[cfg(feature = "gui")]
             sprint_profile: std::sync::OnceLock::new(),
+            #[cfg(feature = "gui")]
+            sprint_path,
             queue: Some(queue),
             handle: Some(handle),
         }
@@ -111,7 +118,7 @@ impl Worker {
         let profile = match self.sprint_profile.get() {
             Some(profile) => profile,
             None => {
-                let profile = sprint_sources::Profile::open(None)?;
+                let profile = sprint_sources::Profile::open(self.sprint_path.clone())?;
                 self.sprint_profile.get_or_init(|| profile)
             }
         };
@@ -177,6 +184,10 @@ impl Editor {
 pub struct Window {
     #[cfg(feature = "gui")]
     pub(crate) sprints: Option<Box<crate::sprints::Pane>>,
+    #[cfg(feature = "gui")]
+    pub(crate) external: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) from_sprint: bool,
     #[cfg(feature = "gui")]
     pub(crate) widgets: Option<eframe::egui::util::IdTypeMap>,
     #[cfg(feature = "gui")]

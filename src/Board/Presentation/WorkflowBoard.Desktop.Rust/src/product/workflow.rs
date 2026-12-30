@@ -46,6 +46,16 @@ pub(super) struct Flow {
 }
 
 impl Flow {
+    pub(super) fn back_to_listing(&mut self) -> bool {
+        if self.browser.return_to_list() {
+            return true;
+        }
+        if self.origin.is_some() {
+            self.return_to_source();
+            return true;
+        }
+        false
+    }
     pub(super) fn editing(&self) -> bool {
         self.form.is_some() || self.execution.editing()
     }

@@ -127,7 +127,10 @@ fn compact_search_and_direct_lookup_can_open_a_different_iteration_without_writi
     ui.click("預覽 Task");
     ui.sees(r"迭代  澄河\Sprint 24");
     ui.click("返回修改");
+    ui.click("返回工作項目");
+    ui.sees("匯出每日預約清單");
     ui.click("回到看板");
+    ui.sees("1 / 5 組");
     assert!(!dir.path().join("azure.mock.json").exists());
 }
 
@@ -222,12 +225,18 @@ fn changing_the_destination_clears_the_typed_token_and_write_consent() {
 fn area_and_assignee_must_match_the_same_work_item_in_both_layouts() {
     let (_dir, mut ui) = BoardWindow::given();
     ui.sees("快速開 Task  #101");
-    ui.input("Area", "前端");
+    ui.click("選擇Area");
+    ui.input("篩選 Area", "前端");
+    ui.button("包含「前端」");
     ui.sees("[FE] 時段選擇器");
     ui.sees("1 / 5 組");
-    ui.input("指派人", "陳小明");
+    ui.click("選擇指派人");
+    ui.input("篩選指派人", "陳小明");
+    ui.button("包含「陳小明」");
     ui.sees("沒有符合的工作項目");
-    ui.replace("指派人", "LEE@");
+    ui.click("選擇指派人");
+    ui.input("篩選指派人", "LEE@");
+    ui.button("包含「LEE@」");
     ui.sees("1 / 5 組");
     ui.click("狀態看板");
     ui.sees("Task  #202");
@@ -238,7 +247,8 @@ fn area_and_assignee_must_match_the_same_work_item_in_both_layouts() {
     );
     ui.click("清除篩選");
     ui.sees("Task  #201");
-    ui.input("指派人", "未指派");
+    ui.click("選擇指派人");
+    ui.button("未指派");
     ui.sees("Epic  #90");
 }
 
@@ -259,6 +269,29 @@ fn choosing_a_type_and_cross_iteration_scope_updates_the_cards() {
     ui.click("跨迭代 Epic / Feature");
     ui.click("Sprint 24");
     ui.sees("快速開 Task  #101");
+}
+
+#[test]
+fn area_person_and_task_iteration_are_full_width_combo_boxes() {
+    let (_folder, mut ui) = BoardWindow::given();
+    ui.sees("快速開 Task  #101");
+    for name in ["選擇Area", "選擇指派人"] {
+        let id = ui.locate(name, |n| n.role() == Role::ComboBox);
+        let b = ui
+            .nodes
+            .iter()
+            .find(|n| n.0 == id)
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap();
+        assert!(b.x1 - b.x0 >= 120., "{name} must be one dropdown");
+    }
+    ui.button("快速開 Task  #101");
+    ui.click("Task 迭代");
+    ui.button(r"澄河\Sprint 25");
+    ui.click("預覽 Task");
+    ui.sees(r"迭代  澄河\Sprint 25");
 }
 
 #[test]
@@ -532,6 +565,14 @@ fn story_and_bug_open_details_and_comments_without_starting_a_task_draft() {
     ui.sees("顧客選擇日期後");
     ui.sees("驗收條件");
     ui.sees("已補上額滿提示");
+    ui.button("快速開 Task  #101");
+    ui.click("預覽 Task");
+    ui.sees("返回修改");
+    mouse_back(&mut ui);
+    ui.sees("預覽 Task");
+    mouse_back(&mut ui);
+    ui.sees("驗收條件");
+    ui.sees("已補上額滿提示");
     ui.click("查看 #202");
     ui.sees("依本地時間排列時段");
     ui.click("返回 #101");
@@ -542,6 +583,69 @@ fn story_and_bug_open_details_and_comments_without_starting_a_task_draft() {
     ui.sees("重新整理後仍可重現");
     ui.click("回到看板");
     assert!(!dir.path().join("azure.mock.json").exists());
+}
+
+fn mouse_back(ui: &mut impl Controls) {
+    for pressed in [true, false] {
+        ui.frame(vec![Event::PointerButton {
+            button: egui::PointerButton::Extra1,
+            pos: egui::pos2(20., 20.),
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+    }
+}
+
+#[test]
+fn extra_mouse_button_uses_the_same_history_and_task_discard_guard() {
+    let (_dir, mut ui) = BoardWindow::given();
+    ui.button("查看 #101");
+    ui.button("查看 #202");
+    ui.sees("查看上層 #101");
+    mouse_back(&mut ui);
+    ui.sees("驗收條件");
+    ui.keypress(egui::Key::ArrowLeft, egui::Modifiers::ALT);
+    ui.button("快速開 Task  #102");
+    ui.replace("統一指派", "new@example.test");
+    mouse_back(&mut ui);
+    ui.sees("繼續編輯");
+    ui.button("捨棄草稿");
+    ui.sees("快速開 Task  #101");
+}
+
+#[test]
+fn a_workspace_retains_each_side_and_mouse_back_returns_to_the_last_view() {
+    use super::{Screen, Worker, Workspace};
+    let folder = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(folder.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.click("工作流與觀察");
+    ui.sees("建立工作流");
+    ui.click("外部 Sprint");
+    ui.input("搜尋", "取消預約");
+    ui.button("查看 #102");
+    ui.sees("重現步驟");
+    ui.click("AI 工作區");
+    ui.sees("建立工作流");
+    ui.click("外部 Sprint");
+    ui.sees("重現步驟");
+    mouse_back(&mut ui);
+    ui.sees("1 / 5 組");
+    mouse_back(&mut ui);
+    ui.sees("建立工作流");
+    mouse_back(&mut ui);
+    ui.sees("新增卡片");
+    ui.click("外部 Sprint");
+    ui.sees("1 / 5 組");
+    ui.click("AI 工作區");
+    ui.click("工作流與觀察");
+    mouse_back(&mut ui);
+    ui.sees("新增卡片");
+    ui.click("外部 Sprint");
+    ui.click("AI 工作區");
+    mouse_back(&mut ui);
+    ui.sees("1 / 5 組");
 }
 
 #[test]

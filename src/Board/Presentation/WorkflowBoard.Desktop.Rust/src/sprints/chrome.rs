@@ -1,4 +1,4 @@
-//! Local styling for the external board. No global theme or other viewport changes.
+//! Shared native workspace colors, navigation and Sprint controls. Styles stay scoped to each panel.
 use super::{Action, Page, Pane};
 use crate::{
     platform,
@@ -7,14 +7,14 @@ use crate::{
 use eframe::egui::{self, Align, Color32, FontId, Frame, Layout, RichText, Stroke, Ui, vec2};
 use sprint_sources::Mode;
 
-pub(super) const NIGHT: Color32 = Color32::from_rgb(22, 36, 57);
-pub(super) const SEA: Color32 = Color32::from_rgb(113, 232, 204);
-pub(super) const SURFACE: Color32 = Color32::from_rgb(244, 247, 251);
-pub(super) const LINE: Color32 = Color32::from_rgb(216, 225, 235);
+pub(crate) const NIGHT: Color32 = Color32::from_rgb(22, 36, 57);
+pub(crate) const SEA: Color32 = Color32::from_rgb(113, 232, 204);
+pub(crate) const SURFACE: Color32 = Color32::from_rgb(244, 247, 251);
+pub(crate) const LINE: Color32 = Color32::from_rgb(216, 225, 235);
 const DIM: Color32 = Color32::from_rgb(173, 193, 216);
 const SELECTED: Color32 = Color32::from_rgb(31, 77, 84);
 
-pub(super) fn tune(ui: &mut Ui) {
+pub(crate) fn tune(ui: &mut Ui) {
     ui.spacing_mut().item_spacing = vec2(8., 8.);
     ui.spacing_mut().button_padding = vec2(11., 6.);
     if platform::high_contrast(ui.ctx()) {
@@ -38,7 +38,7 @@ pub(super) fn tune(ui: &mut Ui) {
     }
 }
 
-pub(super) fn surface(ui: &Ui, inset: i8) -> Frame {
+pub(crate) fn surface(ui: &Ui, inset: i8) -> Frame {
     crate::views::panel(ui)
         .inner_margin(inset)
         .stroke(if platform::high_contrast(ui.ctx()) {
@@ -48,7 +48,7 @@ pub(super) fn surface(ui: &Ui, inset: i8) -> Frame {
         })
 }
 
-pub(super) fn pill(ui: &mut Ui, label: &str, ink: Color32, bg: Color32) {
+pub(crate) fn pill(ui: &mut Ui, label: &str, ink: Color32, bg: Color32) {
     Frame::new()
         .corner_radius(6)
         .inner_margin(egui::Margin::symmetric(8, 3))
@@ -96,7 +96,7 @@ enum Icon {
     Layers,
     Template,
     Settings,
-    Exit,
+    Workspace,
     Clear,
 }
 
@@ -141,10 +141,11 @@ fn icon(ui: &Ui, at: egui::Pos2, symbol: Icon, color: Color32) {
                 p.circle_stroke(at + vec2(x, y), 2., pen);
             }
         }
-        Icon::Exit => {
-            line(16., 9., 2., 9.);
-            line(2., 9., 8., 3.);
-            line(2., 9., 8., 15.);
+        Icon::Workspace => {
+            box_at(1., 2., 6., 6.);
+            box_at(11., 2., 6., 6.);
+            line(1., 12., 17., 12.);
+            line(1., 16., 12., 16.);
         }
         Icon::Clear => {
             box_at(3., 7., 12., 10.);
@@ -190,6 +191,53 @@ fn caption(ui: &mut Ui, label: &str) {
     ui.label(RichText::new(label).color(DIM).size(13.));
 }
 
+pub(crate) fn rail(
+    ctx: &egui::Context,
+    external: bool,
+    enabled: bool,
+    content: impl FnOnce(&mut Ui),
+) -> bool {
+    let mut switch = false;
+    egui::SidePanel::left(egui::Id::new((ctx.viewport_id(), "workspace-navigation")))
+        .exact_width(202.)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(
+            Frame::new()
+                .fill(NIGHT)
+                .inner_margin(egui::Margin::symmetric(14, 20)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(174.);
+            ui.visuals_mut().widgets.noninteractive.bg_stroke =
+                Stroke::new(1_f32, rgb(57, 80, 107));
+            ui.spacing_mut().item_spacing = vec2(8., 5.);
+            brand(ui);
+            ui.add_space(7.);
+            ui.add_enabled_ui(enabled, |ui| {
+                ui.set_width(174.);
+                let local = nav(ui, "AI 工作區", Icon::Workspace, !external);
+                let sprint = nav(ui, "外部 Sprint", Icon::Board, external);
+                switch = if external { local } else { sprint };
+            });
+            ui.separator();
+            content(ui);
+        });
+    switch
+}
+
+fn brand(ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        logo(ui);
+        ui.label(
+            RichText::new("Workflow Board")
+                .color(Color32::WHITE)
+                .size(17.)
+                .strong(),
+        );
+    });
+}
+
 impl Pane {
     pub(super) fn navigation(
         &mut self,
@@ -200,93 +248,131 @@ impl Pane {
     ) -> bool {
         let size = ctx.available_rect().size();
         let home = matches!(self.page, Page::List);
-        let wide = home && size.x >= 1020. && size.y >= 570.;
+        let wide = if embedded {
+            size.x >= 900. && size.y >= 595.
+        } else {
+            home && size.x >= 1020. && size.y >= 570.
+        };
         let key = ctx.viewport_id();
         let s = self.connection.settings();
         if wide {
-            egui::SidePanel::left(egui::Id::new((key, "sprint-navigation")))
-                .exact_width(202.)
-                .resizable(false)
-                .show_separator_line(false)
-                .frame(
-                    Frame::new()
-                        .fill(NIGHT)
-                        .inner_margin(egui::Margin::symmetric(14, 20)),
-                )
-                .show(ctx, |ui| {
-                    ui.set_width(174.);
-                    ui.visuals_mut().widgets.noninteractive.bg_stroke =
-                        Stroke::new(1_f32, rgb(57, 80, 107));
-                    ui.spacing_mut().item_spacing = vec2(8., 5.);
-                    ui.horizontal(|ui| {
-                        logo(ui);
-                        ui.label(
-                            RichText::new("Workflow Board")
-                                .color(Color32::WHITE)
-                                .size(17.)
-                                .strong(),
-                        );
-                    });
-                    ui.add_space(18.);
-                    caption(ui, "Azure DevOps");
-                    let project = if s.mode == Mode::Mock {
-                        "澄河 / 預約服務"
-                    } else {
-                        &s.project
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(project)
-                                .color(Color32::WHITE)
-                                .size(16.)
-                                .strong(),
-                        )
-                        .truncate(),
+            let mut menu = |ui: &mut Ui| {
+                caption(ui, "Azure DevOps");
+                let project = if s.mode == Mode::Mock {
+                    "澄河 / 預約服務"
+                } else {
+                    &s.project
+                };
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(project)
+                            .color(Color32::WHITE)
+                            .size(16.)
+                            .strong(),
                     )
-                    .on_hover_text(project);
-                    mode(ui, s.mode);
-                    ui.add_space(12.);
-                    ui.separator();
-                    ui.add_enabled_ui(ready, |ui| {
-                        ui.set_width(174.);
-                        if nav(ui, "Sprint 看板", Icon::Board, !self.list.portfolio)
-                            && self.list.portfolio
+                    .truncate(),
+                )
+                .on_hover_text(project);
+                mode(ui, s.mode);
+                ui.add_space(12.);
+                ui.separator();
+                if !home {
+                    let label = match self.page {
+                        Page::Tasks(_) => "快速開 Task",
+                        Page::Details(_) => "工作項目",
+                        Page::Settings(_) => "連線設定",
+                        Page::Templates(_) => "Task 範本",
+                        Page::Move(_) => "移動工作項目",
+                        Page::List => unreachable!(),
+                    };
+                    caption(ui, label);
+                    if let Page::Tasks(e) = &self.page {
+                        let index = if e.results.is_some() {
+                            2
+                        } else if e.plan.is_some() {
+                            1
+                        } else {
+                            0
+                        };
+                        for (i, name) in ["1  編輯", "2  預覽", "3  結果"].iter().enumerate()
                         {
-                            *action = self.list.resume();
-                        }
-                        if nav(ui, "跨迭代總覽", Icon::Layers, self.list.portfolio)
-                            && !self.list.portfolio
-                        {
-                            *action = Action::Portfolio;
-                        }
-                        if nav(ui, "編輯範本", Icon::Template, false) {
-                            *action = Action::Templates;
-                        }
-                        ui.add_space(13.);
-                        ui.separator();
-                        ui.add_space(5.);
-                        self.list.lookup(ui, action, true);
-                        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                            if embedded && nav(ui, "回到工作區", Icon::Exit, false) {
-                                *action = Action::Exit;
-                            }
-                            if nav(ui, "連線設定", Icon::Settings, false) {
-                                *action = Action::Settings;
-                            }
-                            if self.profile.has_session()
-                                && nav(ui, "清除本次 PAT", Icon::Clear, false)
-                            {
-                                *action = Action::ClearSession;
-                            }
-                            ui.separator();
-                            if s.mode == Mode::Mock {
-                                caption(ui, "變更只影響本機");
+                            if index == i {
+                                pill(ui, name, NIGHT, SEA);
                             } else {
-                                caption(ui, &format!("REST API   {}", s.version));
+                                caption(ui, name);
                             }
-                        });
+                        }
+                    }
+                    return;
+                }
+                ui.add_enabled_ui(ready, |ui| {
+                    ui.set_width(174.);
+                    if nav(ui, "Sprint 看板", Icon::Board, !self.list.portfolio)
+                        && self.list.portfolio
+                    {
+                        *action = self.list.resume();
+                    }
+                    if nav(ui, "跨迭代總覽", Icon::Layers, self.list.portfolio)
+                        && !self.list.portfolio
+                    {
+                        *action = Action::Portfolio;
+                    }
+                    if nav(ui, "編輯範本", Icon::Template, false) {
+                        *action = Action::Templates;
+                    }
+                    ui.add_space(13.);
+                    ui.separator();
+                    ui.add_space(5.);
+                    self.list.lookup(ui, action, true);
+                    ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                        if nav(ui, "連線設定", Icon::Settings, false) {
+                            *action = Action::Settings;
+                        }
+                        if self.profile.has_session() && nav(ui, "清除本次 PAT", Icon::Clear, false)
+                        {
+                            *action = Action::ClearSession;
+                        }
+                        ui.separator();
+                        if s.mode == Mode::Mock {
+                            caption(ui, "變更只影響本機");
+                        } else {
+                            caption(ui, &format!("REST API   {}", s.version));
+                        }
                     });
                 });
+            };
+            if embedded {
+                if rail(ctx, true, ready, |ui| {
+                    let rect = ui.available_size();
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .id_salt("sprint-side")
+                        .show(ui, |ui| {
+                            ui.allocate_ui(egui::vec2(rect.x, rect.y.max(540.)), |ui| menu(ui));
+                        });
+                }) {
+                    *action = Action::Exit;
+                }
+            } else {
+                egui::SidePanel::left(egui::Id::new((key, "sprint-navigation")))
+                    .exact_width(202.)
+                    .resizable(false)
+                    .show_separator_line(false)
+                    .frame(
+                        Frame::new()
+                            .fill(NIGHT)
+                            .inner_margin(egui::Margin::symmetric(14, 20)),
+                    )
+                    .show(ctx, |ui| {
+                        ui.set_width(174.);
+                        ui.visuals_mut().widgets.noninteractive.bg_stroke =
+                            Stroke::new(1_f32, rgb(57, 80, 107));
+                        ui.spacing_mut().item_spacing = vec2(8., 5.);
+                        brand(ui);
+                        ui.add_space(18.);
+                        menu(ui);
+                    });
+            }
         } else {
             egui::TopBottomPanel::top(egui::Id::new((key, "sprint-navigation")))
                 .frame(
@@ -298,6 +384,13 @@ impl Pane {
                     tune(ui);
                     ui.horizontal_wrapped(|ui| {
                         logo(ui);
+                        if embedded
+                            && ui
+                                .add_enabled(ready, egui::Button::new("AI 工作區"))
+                                .clicked()
+                        {
+                            *action = Action::Exit;
+                        }
                         let title = match &self.page {
                             Page::Settings(_) => "連線設定",
                             Page::Details(..) => "工作項目",
@@ -337,9 +430,6 @@ impl Pane {
                                     {
                                         *action = Action::ClearSession;
                                     }
-                                    if embedded && ui.button("回到工作區").clicked() {
-                                        *action = Action::Exit;
-                                    }
                                 });
                             });
                         } else if let Page::Tasks(e) = &self.page {
@@ -369,7 +459,26 @@ impl Pane {
     }
 }
 
-pub(super) fn segmented(ui: &mut Ui, current: &mut bool) -> bool {
+pub(crate) fn type_color(kind: &str) -> (Color32, Color32) {
+    match kind {
+        "Bug" => (rgb(162, 47, 57), rgb(255, 230, 232)),
+        "User Story" => (rgb(35, 81, 164), rgb(228, 239, 255)),
+        "Epic" => (rgb(122, 75, 7), rgb(255, 239, 209)),
+        "Feature" => (rgb(95, 59, 166), rgb(239, 232, 255)),
+        _ => (TEAL, rgb(218, 244, 236)),
+    }
+}
+
+pub(crate) fn phase_color(state: &str) -> (Color32, Color32) {
+    match state {
+        "Active" | "In Progress" | "執行中" => (rgb(27, 78, 141), rgb(224, 239, 255)),
+        "Resolved" | "Closed" | "Done" | "Completed" | "已完成" => (TEAL, rgb(222, 245, 238)),
+        "暫停" => (rgb(122, 75, 7), rgb(255, 239, 209)),
+        _ => (INK, rgb(232, 237, 243)),
+    }
+}
+
+pub(crate) fn segmented(ui: &mut Ui, current: &mut bool, first: &str) -> bool {
     let before = *current;
     let high = platform::high_contrast(ui.ctx());
     Frame::new()
@@ -381,7 +490,7 @@ pub(super) fn segmented(ui: &mut Ui, current: &mut bool) -> bool {
                 ui.spacing_mut().item_spacing.x = 2.;
                 ui.spacing_mut().button_padding = vec2(10., 4.);
                 ui.spacing_mut().interact_size.y = 27.;
-                for (target, label) in [(false, "依父項"), (true, "狀態看板")] {
+                for (target, label) in [(false, first), (true, "狀態看板")] {
                     let active = *current == target;
                     let ink = if active { TEAL } else { MUTED };
                     let mut button =

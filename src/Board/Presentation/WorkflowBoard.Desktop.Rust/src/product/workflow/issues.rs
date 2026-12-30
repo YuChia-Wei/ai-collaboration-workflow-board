@@ -144,6 +144,14 @@ pub(super) struct Browser {
 }
 
 impl Browser {
+    pub(super) fn return_to_list(&mut self) -> bool {
+        if self.current.take().is_none() {
+            return false;
+        }
+        self.expanded = true;
+        true
+    }
+
     pub(super) fn list(&mut self, ui: &mut Ui, data: &PlanningSnapshot, issues: &Index) {
         let catalog = &data.catalog;
         ui.toggle_value(&mut self.expanded, observation::header(catalog));
@@ -219,8 +227,7 @@ impl Flow {
         key: &IssueId,
     ) {
         if ui.button("返回工作流").clicked() {
-            self.browser.current = None;
-            self.browser.expanded = true;
+            self.browser.return_to_list();
             ui.ctx().request_repaint();
             return;
         }

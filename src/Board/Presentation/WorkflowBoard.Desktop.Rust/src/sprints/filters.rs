@@ -43,7 +43,14 @@ pub(super) fn search(ui: &mut Ui, filters: &mut Filters, width: f32) -> bool {
     r.changed()
 }
 
-pub(super) fn controls(filters: &mut Filters, ui: &mut Ui) -> bool {
+#[derive(Default)]
+pub(super) struct Picker {
+    open: &'static str,
+    query: String,
+    matches: Vec<usize>,
+}
+
+pub(super) fn controls(filters: &mut Filters, picker: &mut Picker, ui: &mut Ui) -> bool {
     let mut changed = false;
     let available = ui.available_width();
     ui.horizontal_wrapped(|ui| {
@@ -56,8 +63,15 @@ pub(super) fn controls(filters: &mut Filters, ui: &mut Ui) -> bool {
             ui.set_width(search_width);
             changed |= search(ui, filters, search_width);
         });
-        changed |= editable(ui, "Area", &mut filters.area, &filters.areas, width);
-        changed |= editable(ui, "指派人", &mut filters.assignee, &filters.people, width);
+        changed |= select(ui, picker, "Area", &mut filters.area, &filters.areas, width);
+        changed |= select(
+            ui,
+            picker,
+            "指派人",
+            &mut filters.assignee,
+            &filters.people,
+            width,
+        );
         ui.vertical(|ui| {
             ui.set_width(kind_width);
             let label = ui.label(
@@ -107,7 +121,14 @@ pub(super) fn controls(filters: &mut Filters, ui: &mut Ui) -> bool {
     changed
 }
 
-fn editable(ui: &mut Ui, label: &str, text: &mut String, values: &[String], width: f32) -> bool {
+fn select(
+    ui: &mut Ui,
+    picker: &mut Picker,
+    label: &'static str,
+    text: &mut String,
+    values: &[String],
+    width: f32,
+) -> bool {
     let mut changed = false;
     ui.vertical(|ui| {
         ui.set_width(width);
@@ -117,50 +138,105 @@ fn editable(ui: &mut Ui, label: &str, text: &mut String, values: &[String], widt
                 .strong()
                 .color(crate::views::MUTED),
         );
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.;
-            let hint = if label == "Area" {
-                "全部區域"
+        let empty = if label == "Area" {
+            "全部區域"
+        } else {
+            "全部指派人"
+        };
+        let response = egui::ComboBox::from_id_salt(("sprint-filter", label))
+            .width(width)
+            .height(HEIGHT)
+            .truncate()
+            .selected_text(if text.is_empty() {
+                empty
             } else {
-                "全部指派人"
-            };
-            changed = ui
-                .add_sized(
-                    [width - 36., 34.],
-                    egui::TextEdit::singleline(text)
-                        .hint_text(hint)
-                        .margin(egui::Margin::symmetric(8, 6))
-                        .char_limit(4096),
-                )
-                .labelled_by(caption.id)
-                .on_hover_text(if label == "Area" {
-                    "輸入部分路徑，選取完整區域時包含子區域。"
+                text.as_str()
+            })
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show_ui(ui, |ui| {
+                ui.set_min_width(width.max(270.));
+                if picker.open != label {
+                    *picker = Picker {
+                        open: label,
+                        ..Default::default()
+                    };
+                }
+                let title = ui.label(if label == "Area" {
+                    "篩選 Area"
                 } else {
-                    "輸入姓名、帳號、電子郵件或未指派。"
-                })
-                .changed();
-            let picker = egui::ComboBox::from_id_salt(("sprint-filter", label))
-                .width(32.)
-                .height(HEIGHT)
-                .selected_text("")
-                .show_ui(ui, |ui| {
-                    ui.set_min_width(width.max(245.));
-                    options(ui, values.len() + 1, |ui, i| {
-                        let value = if i == 0 { "" } else { &values[i - 1] };
+                    "篩選指派人"
+                });
+                let input = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut picker.query)
+                            .char_limit(512)
+                            .desired_width(ui.available_width())
+                            .hint_text("輸入關鍵字或直接選擇"),
+                    )
+                    .labelled_by(title.id);
+                if input.changed() {
+                    let filter = picker.query.trim().to_lowercase();
+                    picker.matches.clear();
+                    if !filter.is_empty() {
+                        picker.matches.extend(
+                            values
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, value)| value.to_lowercase().contains(&filter))
+                                .map(|(i, _)| i),
+                        );
+                    }
+                }
+                let filter = picker.query.trim();
+                if !filter.is_empty()
+                    && (ui
+                        .selectable_label(false, format!("包含「{filter}」"))
+                        .clicked()
+                        || input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                {
+                    *text = filter.to_owned();
+                    changed = true;
+                    ui.close();
+                }
+                let count = if filter.is_empty() {
+                    values.len()
+                } else {
+                    picker.matches.len()
+                };
+                // Rebuild the match index only on input. Layout is limited to visible popup rows.
+                ui.push_id((label, filter), |ui| {
+                    options(ui, count + 1, |ui, i| {
+                        let value = if i == 0 {
+                            ""
+                        } else if filter.is_empty() {
+                            &values[i - 1]
+                        } else {
+                            &values[picker.matches[i - 1]]
+                        };
                         if ui
-                            .selectable_label(text == value, if i == 0 { "全部" } else { value })
+                            .selectable_label(text == value, if i == 0 { empty } else { value })
                             .clicked()
                         {
                             *text = value.to_owned();
                             changed = true;
+                            ui.close();
                         }
                     });
-                })
-                .response
-                .on_hover_text(format!("選擇{label}"));
-            ui.ctx()
-                .accesskit_node_builder(picker.id, |node| node.set_label(format!("選擇{label}")));
-        });
+                });
+            });
+        if response.inner.is_none() && picker.open == label {
+            *picker = Picker::default();
+        }
+        let control = response
+            .response
+            .labelled_by(caption.id)
+            .on_hover_text(if text.is_empty() {
+                empty
+            } else {
+                text.as_str()
+            });
+        ui.ctx()
+            .accesskit_node_builder(control.id, |node| node.set_label(format!("選擇{label}")));
     });
     changed
 }

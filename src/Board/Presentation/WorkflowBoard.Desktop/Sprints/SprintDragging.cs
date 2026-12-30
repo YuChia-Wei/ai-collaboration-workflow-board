@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using SourceObservation.Applications.Sprints;
@@ -11,18 +10,15 @@ using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private enum Destination { State, Order, Parent, Sprint }
     private sealed record Zone(AzureItem? Item = null, string? State = null, Destination? Menu = null);
     private sealed record Drop(Destination Kind, SprintMove? Change, string Hint);
 
-    // In-process only. Do not put work items on the system clipboard or accept external payloads.
     private readonly ConditionalWeakTable<Border, Zone> _zones = new();
     private readonly StackPanel _dropStrip = Row(6);
-    private AzureItem? _drag;
-    private Point _start;
-    private IPointer? _pointer;
+    private CardDrag<AzureItem, Drop>? _drag;
     private Border? _activeZone;
     private IBrush? _normalStroke;
     private string? _previousStatus;
@@ -53,19 +49,9 @@ internal sealed partial class ExternalSprintWindow
             _zones.Add(target, new(Menu: kind));
             _dropStrip.Children.Add(target);
         }
-        _content.AddHandler(PointerPressedEvent, Begin, RoutingStrategies.Tunnel, true);
-        _content.AddHandler(PointerMovedEvent, Drag, RoutingStrategies.Tunnel, true);
-        _content.AddHandler(PointerReleasedEvent, Release, RoutingStrategies.Tunnel, true);
-        _content.PointerCaptureLost += (_, args) =>
-        {
-            if (args.Source == _content && _pointer == args.Pointer) EndDrag();
-        };
-        _content.AddHandler(KeyDownEvent, (_, args) =>
-        {
-            if (_pointer == null || args.Key != Key.Escape) return;
-            args.Handled = true;
-            EndDrag();
-        }, RoutingStrategies.Tunnel);
+        _drag = new CardDrag<AzureItem, Drop>(_content,
+            args => _busy || _source?.CanWrite != true ? null : Hit(args)?.Item2.Item,
+            Preview, (card, drop) => _ = MoveAsync(card, drop.Kind, drop.Change), EndDrag);
     }
 
     private (Border, Zone)? Hit(PointerEventArgs args)
@@ -76,12 +62,18 @@ internal sealed partial class ExternalSprintWindow
         return null;
     }
 
-    private void Begin(object? sender, PointerPressedEventArgs args)
+    private Drop? Preview(AzureItem card, PointerEventArgs args)
     {
-        if (_busy || _source?.CanWrite != true || _pointer != null ||
-            args.GetCurrentPoint(_content).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
-        _start = args.GetPosition(_content);
-        _drag = Hit(args)?.Item2.Item;
+        if (_busy || _source?.CanWrite != true) return null;
+        if (!_dropStrip.IsVisible)
+        {
+            _dropStrip.IsVisible = true;
+            _counter.IsVisible = false;
+            _previousStatus = _status.Text;
+        }
+        var drop = Target(args, card);
+        Status($"移動 #{card.Id}   ·   " + (drop?.Hint ?? "拖至狀態欄、相容父項或上方目標，Esc 取消"));
+        return drop;
     }
 
     private Drop? Target(PointerEventArgs args, AzureItem from)
@@ -107,25 +99,6 @@ internal sealed partial class ExternalSprintWindow
         return result;
     }
 
-    private void Drag(object? sender, PointerEventArgs args)
-    {
-        if (_drag is not { } card) return;
-        if (!args.GetCurrentPoint(_content).Properties.IsLeftButtonPressed || _busy) { EndDrag(); return; }
-        if (_pointer == null)
-        {
-            if (((Vector)(args.GetPosition(_content) - _start)).Length < 6) return;
-            _pointer = args.Pointer;
-            args.Pointer.Capture(_content);
-            _dropStrip.IsVisible = true;
-            _counter.IsVisible = false;
-            _previousStatus = _status.Text;
-        }
-        if (args.Pointer != _pointer) return;
-        var drop = Target(args, card);
-        Status($"移動 #{card.Id}   ·   " + (drop?.Hint ?? "拖至狀態欄、相容父項或上方目標，Esc 取消"));
-        args.Handled = true;
-    }
-
     private void Highlight(Border? border)
     {
         if (_activeZone == border) return;
@@ -137,25 +110,10 @@ internal sealed partial class ExternalSprintWindow
 
     private void EndDrag()
     {
-        _drag = null;
-        var pointer = _pointer;
-        _pointer = null;
         Highlight(null);
         _dropStrip.IsVisible = false;
         _counter.IsVisible = true;
         if (_previousStatus != null) _status.Text = _previousStatus;
         _previousStatus = null;
-        if (pointer?.Captured == _content) pointer.Capture(null);
-    }
-
-    private void Release(object? sender, PointerReleasedEventArgs args)
-    {
-        if (args.InitialPressMouseButton != MouseButton.Left) return;
-        if (_drag is not { } card || _pointer == null) { _drag = null; return; }
-        if (args.Pointer != _pointer) return;
-        var drop = Target(args, card);
-        EndDrag();
-        args.Handled = true;
-        if (drop != null) _ = MoveAsync(card, drop.Kind, drop.Change);
     }
 }

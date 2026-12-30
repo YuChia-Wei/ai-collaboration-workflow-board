@@ -9,7 +9,7 @@ using static WorkflowBoard.Desktop.Ui;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private AzureItem[] _items = [];
     private Iteration? _sprint;
@@ -20,7 +20,7 @@ internal sealed partial class ExternalSprintWindow
         Destination.Sprint => "移至 Sprint", _ => "變更狀態"
     };
 
-    private IEnumerable<string> KnownStates() => (_profile.Azure.Mode == "Mock"
+    private IEnumerable<string> KnownStates() => (_source?.Scope.StartsWith("mock:", StringComparison.Ordinal) == true
         ? new[] { "New", "Active", "Resolved", "Closed" } : []).Concat(_items.Select(i => i.State)).Distinct();
 
     private Button MoveButton(AzureItem item)
@@ -37,7 +37,7 @@ internal sealed partial class ExternalSprintWindow
     private async Task MoveAsync(AzureItem item, Destination kind, SprintMove? change = null)
     {
         if (_busy || _source is not { CanWrite: true } source) return;
-        bool mock = _profile.Azure.Mode == "Mock";
+        bool mock = source.Scope.StartsWith("mock:", StringComparison.Ordinal);
         if (!mock || change == null)
         {
             string[] states = [];
@@ -50,12 +50,13 @@ internal sealed partial class ExternalSprintWindow
             if (_lifetime.IsCancellationRequested) return;
             if (states.Length == 0) states = KnownStates().ToArray();
             var editor = MoveDialog(item, kind, change, mock, states, warning);
-            change = await editor.ShowDialog<SprintMove?>(this);
+            change = await editor.ShowDialog<SprintMove?>(_host);
             if (change == null) return;
         }
 
         var offset = _scroll.Offset;
         bool moved = false;
+        _moving = true;
         await RunAsync(async () =>
         {
             Status($"正在移動 #{item.Id}，請勿關閉…");
@@ -66,6 +67,7 @@ internal sealed partial class ExternalSprintWindow
             }
             moved = true;
         });
+        _moving = false;
         if (!moved || _lifetime.IsCancellationRequested) return;
         await LoadAsync();
         if (_source == null || _items.Length == 0 && _board.Children.Count == 0)
@@ -90,6 +92,7 @@ internal sealed partial class ExternalSprintWindow
     {
         var editor = new Window { Title = $"移動 #{item.Id} · Workflow Board", Width = 616, Height = 532,
             MinWidth = 480, MinHeight = 400, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Paint(Surface) };
+        NavigationInput.Bind(editor, editor.Close);
         var label = mock ? Tag("離線模擬", "#76500D", "#FFF0CE") : Tag("即將寫入 Azure DevOps", "#A32E23", "#FFE6E8");
         var header = new Border { Padding = new Thickness(20, 14), Background = Paint(Night),
             Child = Row(10, Logo(), Text($"移動 #{item.Id}", 18, "#FFFFFF", true), label) };
@@ -124,6 +127,7 @@ internal sealed partial class ExternalSprintWindow
             {
                 SetOrder => "同層排序會保留篩選外的項目。伺服器排序沒有版本鎖，請避免同時調整。",
                 SetParent => "只修改父子關聯，保留原有迭代、Area 與其他連結。",
+                SetIteration => "只移動這張卡片，不連帶移動子項。",
                 SetState => warning ?? "狀態轉換仍須符合專案流程與必填欄位。",
                 _ => ""
             };
@@ -131,6 +135,7 @@ internal sealed partial class ExternalSprintWindow
         }
         void Populate()
         {
+            confirm.IsChecked = false;
             var selected = ((Option<Destination>)action.SelectedItem!).Value;
             List<Option<SprintMove>> choices = [];
             switch (selected)

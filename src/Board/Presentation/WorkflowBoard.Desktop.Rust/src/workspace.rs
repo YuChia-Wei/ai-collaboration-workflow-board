@@ -63,6 +63,8 @@ impl Unconfirmed {
 }
 pub struct Workspace {
     session: Session,
+    #[cfg(feature = "gui")]
+    pub(crate) directory: std::path::PathBuf,
 }
 
 fn scope(change: &Change) -> String {
@@ -73,6 +75,8 @@ impl Workspace {
     pub fn open(dir: &Path) -> Result<Self> {
         Ok(Self {
             session: Session::open(dir)?,
+            #[cfg(feature = "gui")]
+            directory: dir.to_owned(),
         })
     }
 

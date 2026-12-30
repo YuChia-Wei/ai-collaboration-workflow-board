@@ -18,16 +18,18 @@ pub fn launch() -> Result<Launch, &'static str> {
     parse(&env::args_os().skip(1).collect::<Vec<_>>())
 }
 
+pub(crate) fn default_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|base| {
+        base.data_local_dir()
+            .join("WorkflowBoard")
+            .join("RustDesktop")
+    })
+}
+
 fn parse(args: &[std::ffi::OsString]) -> Result<Launch, &'static str> {
     let participant = args.first().is_some_and(|s| s == "--participant");
     let directory = match &args[usize::from(participant)..] {
-        [] => directories::BaseDirs::new()
-            .map(|base| {
-                base.data_local_dir()
-                    .join("WorkflowBoard")
-                    .join("RustDesktop")
-            })
-            .ok_or("找不到本機資料目錄")?,
+        [] => default_dir().ok_or("找不到本機資料目錄")?,
         [option, path] if option == "--data-dir" && !path.is_empty() => path.into(),
         _ => return Err("請使用 [--participant] [--data-dir <工作區目錄>]"),
     };

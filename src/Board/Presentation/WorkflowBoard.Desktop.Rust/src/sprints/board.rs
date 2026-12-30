@@ -5,7 +5,7 @@ use super::{
     moving,
 };
 use crate::views::{INK, MUTED, TEAL, panel, primary};
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use sprint_sources::{Board, DirectoryEntry, Item, Iteration, Parent};
 use std::collections::HashMap;
 
@@ -20,6 +20,7 @@ pub(super) struct List {
     groups: Vec<Group>,
     matching: Vec<usize>,
     filters: Filters,
+    picker: super::filters::Picker,
     ids: HashMap<u32, usize>,
     pub calendar: String,
     pub calendars: Option<Vec<DirectoryEntry>>,
@@ -123,6 +124,7 @@ impl List {
     }
 
     fn set_items(&mut self, items: Vec<Item>) {
+        self.picker = Default::default();
         self.filters.index(&items);
         self.loaded = true;
         self.ids.clear();
@@ -437,14 +439,14 @@ impl List {
             }
         });
         if self.loaded && (self.sprint.is_some() || self.portfolio) {
-            if super::filters::controls(&mut self.filters, ui) {
+            if super::filters::controls(&mut self.filters, &mut self.picker, ui) {
                 self.filter();
             }
             ui.horizontal_wrapped(|ui| {
                 if moving::targets(ui, action) {
                     return;
                 }
-                if chrome::segmented(ui, &mut self.by_status) {
+                if chrome::segmented(ui, &mut self.by_status, "依父項") {
                     self.filter();
                 }
                 ui.add_space(5.);
@@ -705,18 +707,8 @@ pub(super) fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, acti
     }
 }
 
-fn type_color(kind: &str) -> (Color32, Color32) {
-    match kind {
-        "Bug" => (rgb(162, 47, 57), rgb(255, 230, 232)),
-        "User Story" => (rgb(35, 81, 164), rgb(228, 239, 255)),
-        "Epic" => (rgb(122, 75, 7), rgb(255, 239, 209)),
-        "Feature" => (rgb(95, 59, 166), rgb(239, 232, 255)),
-        _ => (TEAL, rgb(218, 244, 236)),
-    }
-}
-
 pub(super) fn type_label(ui: &mut Ui, item: &Item) {
-    let (ink, fill) = type_color(&item.kind);
+    let (ink, fill) = chrome::type_color(&item.kind);
     chrome::pill(ui, &format!("{}  #{}", item.kind, item.id), ink, fill);
 }
 
@@ -732,9 +724,9 @@ fn person(ui: &mut Ui, item: &Item) {
     };
     let (r, _) = ui.allocate_exact_size(egui::vec2(22., 22.), egui::Sense::hover());
     let (ink, fill) = match (letter as u32) % 3 {
-        1 => type_color("Feature"),
-        2 => type_color("User Story"),
-        _ => type_color("Task"),
+        1 => chrome::type_color("Feature"),
+        2 => chrome::type_color("User Story"),
+        _ => chrome::type_color("Task"),
     };
     ui.painter().circle_filled(r.center(), 11., fill);
     ui.painter().text(
@@ -813,14 +805,7 @@ pub(super) fn item_line(ui: &mut Ui, item: &Item) {
 }
 
 fn state_label(ui: &mut Ui, state: &str) {
-    let (ink, fill) = match state {
-        "Active" | "In Progress" => (
-            Color32::from_rgb(27, 78, 141),
-            Color32::from_rgb(224, 239, 255),
-        ),
-        "Resolved" | "Closed" | "Done" | "Completed" => (TEAL, Color32::from_rgb(222, 245, 238)),
-        _ => (INK, Color32::from_rgb(232, 237, 243)),
-    };
+    let (ink, fill) = chrome::phase_color(state);
     chrome::pill(ui, state, ink, fill);
 }
 
@@ -918,8 +903,15 @@ impl List {
                                 {
                                     ui.colored_label(MUTED, "本期無 Task");
                                 }
-                                ui.colored_label(MUTED, identity(card));
-                                ui.colored_label(MUTED, &card.area);
+                                for value in [identity(card).as_str(), card.area.as_str()] {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(value).color(MUTED).size(13.),
+                                        )
+                                        .truncate(),
+                                    )
+                                    .on_hover_text(value);
+                                }
                                 if child.is_none()
                                     && ui.button(format!("查看 #{}", card.id)).clicked()
                                 {

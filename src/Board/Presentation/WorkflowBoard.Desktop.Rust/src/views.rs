@@ -1,8 +1,11 @@
 pub(crate) mod overview;
 pub(crate) mod products;
 
-use crate::platform;
 use crate::windows::{Task, Window, Worker};
+use crate::{
+    platform,
+    sprints::{Navigation, chrome},
+};
 use eframe::egui::{
     self, Align, Button, Color32, Context, Frame, Key, Layout, Modifiers, RichText, ScrollArea,
     TextEdit, Ui,
@@ -131,11 +134,50 @@ pub(crate) fn show_window(
     open
 }
 
+pub(crate) fn back_requested(ctx: &Context) -> bool {
+    let requested = ctx.input_mut(|i| {
+        let mouse = i.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerButton {
+                    button: egui::PointerButton::Extra1,
+                    pressed: true,
+                    ..
+                }
+            )
+        });
+        mouse
+            || i.consume_key(Modifiers::ALT, Key::ArrowLeft)
+            || i.consume_key(Modifiers::NONE, Key::BrowserBack)
+    });
+    if requested && egui::Popup::is_any_open(ctx) {
+        egui::Popup::close_all(ctx);
+        return false;
+    }
+    requested
+}
+
+fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
+    if state.sprints.is_none() {
+        match worker.open_sprints() {
+            Ok(pane) => state.sprints = Some(Box::new(pane)),
+            Err(e) => {
+                state.error = Some(e.to_string());
+                return;
+            }
+        }
+    }
+    state.external = true;
+    state.from_sprint = false;
+    ctx.memory_mut(|m| m.stop_text_input());
+    ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+        "Workflow Board · 外部 Sprint".into(),
+    ));
+    ctx.request_repaint();
+}
+
 fn is_editing(state: &Window) -> bool {
-    state.sprints.is_some()
-        || state.editor.is_some()
-        || state.planning.editing()
-        || state.product.editing()
+    state.external || state.editor.is_some() || state.planning.editing() || state.product.editing()
 }
 
 fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> bool {
@@ -154,6 +196,7 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         if peers > 0
             || state.busy()
             || is_editing(state)
+            || state.sprints.as_ref().is_some_and(|p| p.editing())
             || !state.data.pending.is_empty()
             || !state.data.unfinished.is_empty()
             || state.confirming_close
@@ -202,17 +245,55 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         });
         return false;
     }
-    if let Some(pane) = &mut state.sprints {
-        if pane.show(ctx, true) {
-            state.sprints = None;
+    if state.external
+        && let Some(pane) = &mut state.sprints
+    {
+        let navigation = pane.show(ctx, true);
+        if !matches!(navigation, Navigation::Stay) {
+            state.external = false;
+            state.from_sprint = matches!(navigation, Navigation::Workspace);
+            ctx.memory_mut(|m| m.stop_text_input());
             state.caption.clear();
             ctx.request_repaint();
         }
         return false;
     }
     state.poll(worker);
+    let location = |w: &Window| {
+        (
+            w.selected,
+            w.product.location(),
+            w.planning.location(),
+            w.overview.is_some(),
+        )
+    };
+    let returned_to = state.from_sprint.then(|| location(state));
     let rect = ctx.content_rect();
-    let compact = rect.width() < 900. || rect.height() < 600.;
+    let compact = rect.width() < 900. || rect.height() < 595.;
+    if !state.busy() && back_requested(ctx) {
+        if state.picker {
+            state.picker = false;
+        } else if state.editor.is_some() {
+            ctx.input_mut(|i| {
+                i.events.push(egui::Event::Key {
+                    key: Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                })
+            });
+        } else if state.recovery || state.planning.editing() || state.product.editing() {
+            state.error = Some("請先完成或取消目前操作，草稿已保留。".into());
+        } else if state.from_sprint {
+            switch_to_sprint(ctx, state, worker);
+        } else if state.overview.is_some() {
+            state.overview = None;
+        } else {
+            state.product.back(&mut state.planning);
+        }
+        ctx.request_repaint();
+    }
     if !compact || state.recovery {
         state.picker = false;
     }
@@ -245,13 +326,36 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
             state.picker = false;
         }
     }
+    if !compact
+        && chrome::rail(ctx, false, enabled, |ui| {
+            ui.add_space(5.);
+            let width = ui.available_width();
+            let height = ui.available_height();
+            Frame::new()
+                .fill(chrome::SURFACE)
+                .corner_radius(9)
+                .inner_margin(9)
+                .show(ui, |ui| {
+                    ui.set_width((width - 18.).max(120.));
+                    ui.set_min_height((height - 18.).max(180.));
+                    ui.add_enabled_ui(writable, |ui| products::list(ui, state));
+                });
+        })
+    {
+        switch_to_sprint(ctx, state, worker);
+    }
     egui::TopBottomPanel::top(egui::Id::new((ctx.viewport_id(), "tools")))
         .frame(
             Frame::new()
                 .inner_margin(if compact { 6 } else { 14 })
-                .fill(INK),
+                .fill(if compact {
+                    chrome::NIGHT
+                } else {
+                    Color32::WHITE
+                }),
         )
         .show(ctx, |ui| {
+            chrome::tune(ui);
             if compact {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
                 ui.spacing_mut().button_padding = egui::vec2(8., 5.);
@@ -272,41 +376,20 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                         state.focus_search = state.picker;
                     }
                 } else {
-                    ui.add_space(4.);
-                    ui.label(
-                        RichText::new("▦")
-                            .size(23.)
-                            .color(Color32::from_rgb(106, 220, 196)),
-                    );
-                    ui.label(
-                        RichText::new("Workflow Board")
-                            .size(20.)
-                            .color(Color32::WHITE)
-                            .strong(),
-                    );
-                    ui.separator();
-                    ui.label(RichText::new("本機工作區").color(Color32::LIGHT_GRAY));
+                    ui.label(RichText::new("AI 工作區").color(INK).size(22.).strong());
+                    chrome::pill(ui, "本機", TEAL, Color32::from_rgb(222, 245, 238));
                 }
                 let actions = |ui: &mut Ui| {
                     new_window |= ui
                         .button("另開視窗")
                         .on_hover_text("Ctrl / ⌘ + Shift + N")
                         .clicked();
-                    if ui
-                        .add_enabled(enabled, Button::new("外部 Sprint"))
-                        .on_hover_text("Azure DevOps · 查詢迭代及快速建立 Task")
-                        .clicked()
+                    if compact
+                        && ui
+                            .add_enabled(enabled, Button::new("外部 Sprint"))
+                            .clicked()
                     {
-                        match worker.open_sprints() {
-                            Ok(pane) => {
-                                state.sprints = Some(Box::new(pane));
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Title(
-                                    "Workflow Board · 外部 Sprint".into(),
-                                ));
-                                ctx.request_repaint();
-                            }
-                            Err(e) => state.error = Some(e.to_string()),
-                        }
+                        switch_to_sprint(ctx, state, worker);
                     }
                     if ui
                         .add_enabled(
@@ -347,7 +430,11 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                         platform::set_contrast(ctx, !high);
                     }
                     if state.busy() {
-                        ui.add(egui::Spinner::new().color(Color32::WHITE));
+                        ui.add(egui::Spinner::new().color(if compact {
+                            Color32::WHITE
+                        } else {
+                            TEAL
+                        }));
                     }
                 };
                 if compact {
@@ -357,23 +444,18 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                 }
             });
         });
-    if !compact {
-        egui::SidePanel::left(egui::Id::new((ctx.viewport_id(), "products")))
-            .resizable(true)
-            .width_range(235.0..=390.)
-            .default_width(264.)
-            .frame(Frame::new().fill(Color32::WHITE).inner_margin(18))
-            .show(ctx, |ui| {
-                ui.add_enabled_ui(writable, |ui| products::list(ui, state));
-            });
-    }
     egui::CentralPanel::default()
         .frame(
             Frame::new()
-                .fill(ctx.style().visuals.panel_fill)
+                .fill(if platform::high_contrast(ctx) {
+                    Color32::WHITE
+                } else {
+                    chrome::SURFACE
+                })
                 .inner_margin(if compact { 10 } else { 20 }),
         )
         .show(ctx, |ui| {
+            chrome::tune(ui);
             if compact {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
                 ui.spacing_mut().button_padding = egui::vec2(8., 5.);
@@ -474,7 +556,12 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
     if state.busy() {
         ctx.request_repaint_after(Duration::from_millis(16))
     }
-    products::caption(ctx, state);
+    if returned_to.is_some_and(|previous| previous != location(state)) {
+        state.from_sprint = false;
+    }
+    if !state.external {
+        products::caption(ctx, state);
+    }
     new_window
 }
 

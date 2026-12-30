@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -9,7 +10,7 @@ using static WorkflowBoard.Desktop.Ui;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private readonly Button _azure = Nav("Sprint 看板", "AzureTab", "M1,2 H17 V16 H1 Z M6,2 V16 M12,2 V16");
     private readonly Button _portfolio = Nav("跨迭代總覽", "PortfolioTab", "M1,6 L9,2 17,6 9,10 Z M1,9.5 L9,13.5 17,9.5 M1,13 L9,17 17,13");
@@ -44,7 +45,8 @@ internal sealed partial class ExternalSprintWindow
         _scope.FontSize = 15;
         _scope.FontWeight = FontWeight.SemiBold;
         _mainNav.Children.AddRange([_azure, _portfolio, _templates, _github]);
-        _tools.Children.AddRange([_signOut, _settings, _close]);
+        _tools.Children.AddRange([_signOut, _settings]);
+        if (_home == null) _tools.Children.Add(_close);
         _views.Children.Add(new Border { Background = Paint("#E3EAF2"), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(3), Child = Row(2, _byParent, _byStatus) });
         _views.Children.Add(_counter);
@@ -67,7 +69,7 @@ internal sealed partial class ExternalSprintWindow
         _templates.Click += async (_, _) => await EditTemplatesAsync();
         _settings.Click += async (_, _) => await ConfigureAsync();
         _reload.Click += async (_, _) => await LoadAsync();
-        _close.Click += (_, _) => Close();
+        _close.Click += (_, _) => _host.Close();
         _signOut.Click += async (_, _) =>
         {
             _profile.ClearSession(_git);
@@ -121,13 +123,15 @@ internal sealed partial class ExternalSprintWindow
             }
             else
             {
-                var upper = Column(6, brand, Gap(12), _sourceLabel, _scope, _mode, Gap(8), Divider(),
-                    _mainNav, Gap(10), Divider(), _reference);
-                _navigation.Child = Down("Auto,*,Auto", upper, new Border(), Column(7, _hint, Divider(), _tools));
+                var upper = Column(6, brand, Gap(6));
+                if (_home != null) upper.Children.AddRange([WorkspaceLinks(true, _home), Divider()]);
+                upper.Children.AddRange([_sourceLabel, _scope, _mode, Gap(2), Divider(), _mainNav, Gap(4), Divider(), _reference]);
+                _navigation.Child = Down("*,Auto", new ScrollViewer { Content = upper, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+                    Column(7, _hint, Divider(), _tools));
             }
         }
-        ArrangeNavigation(Width < 1020);
-        SizeChanged += (_, e) => ArrangeNavigation(e.NewSize.Width < 1020 || e.NewSize.Height < 610);
+        ArrangeNavigation(_home == null && _host.Width < 1020);
+        SizeChanged += (_, e) => ArrangeNavigation(_home == null && (e.NewSize.Width < 1020 || e.NewSize.Height < 610));
         return shell;
 
         static Border Gap(double height) => new() { Height = height };

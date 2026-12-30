@@ -37,6 +37,7 @@ internal sealed class QuickTaskWindow : Window
     private readonly bool _mock;
     private TaskPlan? _plan;
     private bool _busy, _allowClose;
+    public bool AttemptedWrite { get; private set; }
     private readonly List<Func<bool>> _changed = [];
     private readonly Dictionary<string, Dictionary<string, (bool Include, string Title, string Tags,
         string Assignee, string Hours)>> _drafts = [];
@@ -108,6 +109,13 @@ internal sealed class QuickTaskWindow : Window
         _discard = Row(8, Text("捨棄未送出的變更？", 13, "#A32E23"), Ui.Button("繼續編輯", "", "KeepTasks", () => _discard!.IsVisible = false),
             Ui.Button("捨棄", "", "DiscardTasks", () => { _allowClose = true; Close(); }));
         _discard.IsVisible = false;
+        NavigationInput.Bind(this, () =>
+        {
+            if (_busy) return;
+            if (_discard.IsVisible) _discard.IsVisible = false;
+            else if (_back.IsVisible) Edit();
+            else Close();
+        });
         // Separate preview and confirmation so a double-click cannot submit the plan.
         var actions = Row(10, _close, _back, _apply);
         _message.Margin = new Thickness(12, 0);
@@ -250,6 +258,7 @@ internal sealed class QuickTaskWindow : Window
             }
             else if (_plan is { CanWrite: true } confirmed)
             {
+                AttemptedWrite = true;
                 _apply.IsVisible = false;
                 Message("正在檢查欄位並逐筆建立，請勿重複送出…");
                 var result = await Task.Run(() => _tasks.ApplyAsync(confirmed.Parent.Id,

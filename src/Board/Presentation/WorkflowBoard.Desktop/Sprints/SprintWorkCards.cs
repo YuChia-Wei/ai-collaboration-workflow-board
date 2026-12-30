@@ -8,7 +8,7 @@ using static WorkflowBoard.Desktop.Ui;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private Button WorkAction(AzureItem item, bool fromTask = false)
     {

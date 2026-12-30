@@ -11,7 +11,7 @@ using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private static Border Divider() => new() { Height = 1, Background = Paint(Rule), Margin = new Thickness(0, 3) };
     private readonly Border _inspection = new() { IsVisible = false, Padding = new Thickness(22, 16) };

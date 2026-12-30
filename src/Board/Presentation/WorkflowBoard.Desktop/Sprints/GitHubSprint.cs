@@ -5,7 +5,7 @@ using static WorkflowBoard.Desktop.Ui;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private void ShowGitHub(GitHubBoard data)
     {

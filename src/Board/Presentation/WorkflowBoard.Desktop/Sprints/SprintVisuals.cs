@@ -32,8 +32,9 @@ internal static class SprintVisuals
     {
         var (ink, fill) = state switch
         {
-            "Active" or "In Progress" => ("#1B4E8D", "#E0EFFF"),
-            "Closed" or "Done" or "Resolved" or "Completed" => (Green, "#DEF5EE"),
+            "Active" or "In Progress" or "進行中" => ("#1B4E8D", "#E0EFFF"),
+            "Closed" or "Done" or "Resolved" or "Completed" or "已完成" => (Green, "#DEF5EE"),
+            "暫停" => ("#7A4B07", "#FFEFD1"),
             _ => (Ink, "#E8EDF3")
         };
         return Tag(state, ink, fill);
@@ -75,6 +76,19 @@ internal static class SprintVisuals
 
         static Border Bar(double height) => new() { Width = 4, Height = height, Background = Paint(Night),
             VerticalAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(2) };
+    }
+
+    public static StackPanel WorkspaceLinks(bool external, Action switchPanel)
+    {
+        var local = Nav("AI 工作區", external ? "WorkspaceHome" : "WorkspaceCurrent",
+            "M1,3 H7 V9 H1 Z M11,3 H17 V9 H11 Z M1,13 H17 M1,16 H12");
+        var sprint = Nav("外部 Sprint", external ? "ExternalCurrent" : "ExternalSprints",
+            "M1,2 H17 V16 H1 Z M6,2 V16 M12,2 V16 M3,6 H4 M8,10 H10 M14,5 H15");
+        var current = external ? sprint : local;
+        current.Classes.Add("current");
+        current.Focusable = false;
+        (external ? local : sprint).Click += (_, _) => switchPanel();
+        return Column(4, local, sprint);
     }
 
     // Vector paths share the button's hit target, keyboard focus and accessible name.

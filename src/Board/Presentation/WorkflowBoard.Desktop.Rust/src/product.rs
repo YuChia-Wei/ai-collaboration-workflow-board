@@ -58,6 +58,7 @@ enum Answer {
 pub struct Pane {
     product: Option<Uuid>,
     page: Page,
+    previous: Vec<Page>,
     workflow: workflow::Flow,
     delivery: deliveries::Tracker,
     records: records::Journal,
@@ -261,6 +262,27 @@ impl Pane {
             ..Default::default()
         }
     }
+    pub(crate) fn location(&self) -> impl Eq + use<> {
+        self.page
+    }
+    pub(crate) fn back(&mut self, planning: &mut planning::Pane) {
+        if self.page == Page::Planning && planning.back() {
+            return;
+        }
+        if self.page == Page::Workflow && self.workflow.back_to_listing() {
+            return;
+        }
+        if let Some(target) = self.previous.pop() {
+            self.page = target;
+            if matches!(self.reply, Some(InFlight::Reading(_))) {
+                self.reply = None;
+            }
+            self.message = None;
+            self.refresh = true;
+            planning.refresh = true;
+        }
+    }
+
     pub fn editing(&self) -> bool {
         self.workflow.editing()
             || self.delivery.editing()
@@ -465,6 +487,10 @@ impl Pane {
             });
         });
         if self.page != prev {
+            if self.previous.len() >= 24 {
+                self.previous.remove(0);
+            }
+            self.previous.push(prev);
             if matches!(self.reply, Some(InFlight::Reading(_))) {
                 self.reply = None
             }

@@ -6,7 +6,7 @@ using static WorkflowBoard.Desktop.SprintVisuals;
 
 namespace WorkflowBoard.Desktop;
 
-internal sealed partial class ExternalSprintWindow
+internal sealed partial class ExternalSprintView
 {
     private async Task EditTemplatesAsync()
     {
@@ -14,7 +14,7 @@ internal sealed partial class ExternalSprintWindow
         {
             var editor = new EditDialog("templates.json", "檢查並儲存", 582, "Task 範本") { Width = 880, MinWidth = 670 };
             _ = new SprintTemplateEditor(_profile, editor);
-            if (await editor.ShowDialog<bool>(this)) Status("已更新 Task 範本。下次開單與 CLI 預覽都會使用新內容。");
+            if (await editor.ShowDialog<bool>(_host)) Status("已更新 Task 範本。下次開單與 CLI 預覽都會使用新內容。");
         }
         catch (Exception) { Status("無法讀取範本，請檢查本機資料夾及檔案權限。", true); }
     }
@@ -101,7 +101,7 @@ internal sealed partial class ExternalSprintWindow
             mode.SelectionChanged += (_, _) => ShowConnection();
             ShowConnection();
             dialog.Submit = () => { save(); return Task.FromResult<string?>(null); };
-            var saved = await dialog.ShowDialog<bool>(this);
+            var saved = await dialog.ShowDialog<bool>(_host);
             pat.Text = "";
             if (saved)
             {

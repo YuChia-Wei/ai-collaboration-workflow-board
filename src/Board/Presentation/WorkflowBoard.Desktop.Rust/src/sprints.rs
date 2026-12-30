@@ -1,6 +1,6 @@
 //! Azure DevOps runs on demand, independently from the SQLite workspace.
 mod board;
-mod chrome;
+pub(crate) mod chrome;
 mod directory;
 mod filters;
 mod inspection;
@@ -81,6 +81,12 @@ enum Response {
     Saved,
 }
 
+pub enum Navigation {
+    Stay,
+    Workspace,
+    Back,
+}
+
 pub struct Pane {
     profile: Profile,
     connection: Connection,
@@ -89,6 +95,7 @@ pub struct Pane {
     moved: Option<u32>,
     list: List,
     pending: Option<Receiver<Result<Response>>>,
+    retiring_comments: Option<Receiver<Result<Response>>>,
     applying: bool,
     error: Option<String>,
     notice: Option<String>,
@@ -134,6 +141,7 @@ impl Pane {
             moved: None,
             list: List::default(),
             pending: None,
+            retiring_comments: None,
             applying: false,
             error: None,
             notice: None,
@@ -233,17 +241,18 @@ impl Pane {
                     self.visited.push(old.id());
                 }
                 self.page = Page::Details(Box::new(Inspection::new(*card)));
-                if let Err(e) = self.discuss(ctx, 0) {
-                    self.error = Some(e.to_string());
-                }
             }
             Ok(Response::Comments(page)) => {
                 if let Page::Details(view) = &mut self.page {
                     view.received(page);
                 }
             }
-            Ok(Response::Editor(editor)) => {
-                self.visited.clear();
+            Ok(Response::Editor(mut editor)) => {
+                if let Page::Details(view) = std::mem::replace(&mut self.page, Page::List) {
+                    editor.origin = Some(view);
+                } else {
+                    self.visited.clear();
+                }
                 self.page = Page::Tasks(editor);
             }
             Ok(Response::Configured(connection)) => {
@@ -260,6 +269,7 @@ impl Pane {
             }
             Ok(Response::Results(out)) => {
                 if let Page::Tasks(editor) = &mut self.page {
+                    editor.origin = None;
                     editor.results = Some(out);
                 }
             }
@@ -317,6 +327,13 @@ impl Pane {
             Action::Inspect(id) => self.inspect(ctx, id, false)?,
             Action::Comments(index) => self.discuss(ctx, index)?,
             Action::Back => {
+                if let Page::Tasks(editor) = &mut self.page
+                    && let Some(view) = editor.origin.take()
+                {
+                    self.page = Page::Details(view);
+                    ctx.request_repaint();
+                    return Ok(());
+                }
                 self.visited.clear();
                 let refresh = matches!(&self.page,Page::Tasks(e) if e.results.is_some());
                 self.page = Page::List;
@@ -433,12 +450,20 @@ impl Pane {
         Ok(())
     }
 
+    pub(crate) fn editing(&self) -> bool {
+        matches!(
+            self.page,
+            Page::Tasks(_) | Page::Move(_) | Page::Templates(_) | Page::Settings(_)
+        )
+    }
+
     pub(crate) fn applying(&self) -> bool {
         self.applying
     }
 
-    pub fn show(&mut self, ctx: &Context, embedded: bool) -> bool {
+    pub fn show(&mut self, ctx: &Context, embedded: bool) -> Navigation {
         self.poll(ctx);
+        self.resume_discussion(ctx);
         if self.initial {
             self.initial = false;
             if let Err(e) = self.load(ctx, None) {
@@ -449,6 +474,19 @@ impl Pane {
         let ready = self.pending.is_none() || matches!(&self.page, Page::Details(x) if x.loading);
         let mode = self.connection.settings().mode;
         let home = matches!(self.page, Page::List);
+        let returning = ready && views::back_requested(ctx);
+        if returning {
+            match &mut self.page {
+                Page::Details(_) if !self.visited.is_empty() => action = Action::PreviousCard,
+                Page::List if self.list.portfolio => action = self.list.resume(),
+                Page::List if embedded => action = Action::Exit,
+                Page::List => {}
+                Page::Tasks(editor) => editor.back(&mut action),
+                Page::Templates(editor) => editor.back(&mut action),
+                _ => action = Action::Back,
+            }
+            ctx.request_repaint();
+        }
         if home && ready && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F5)) {
             action = self.list.refresh();
         }
@@ -553,22 +591,19 @@ impl Pane {
             });
         if ready && !matches!(action, Action::None) {
             if matches!(action, Action::Exit) {
-                return true;
+                return if returning {
+                    Navigation::Back
+                } else {
+                    Navigation::Workspace
+                };
             }
-            if ready && self.pending.is_some() {
-                // A read-only discussion is the only background request allowed here.
-                // Dropping its receiver prevents stale replies from updating another card.
-                self.pending = None;
-                if let Page::Details(view) = &mut self.page {
-                    view.received(Err("已停止載入留言。".into()));
-                }
-            }
+            self.pause_discussion();
             if let Err(e) = self.handle(ctx, action) {
                 self.error = Some(e.to_string());
                 ctx.request_repaint()
             }
         }
-        false
+        Navigation::Stay
     }
 }
 

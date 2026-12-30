@@ -55,7 +55,11 @@ public sealed partial class MainWindow : Window
         _planning = BuildPlanning();
         _top = Header();
         _status.Margin = new Thickness(22, 0, 22, 10);
-        Content = Across("232,*", Rail(), Down("Auto,*,32", _top, _page, _status));
+        _local = Across("202,*", Rail(), Down("Auto,*,32", _top, _page, _status));
+        _shell.Children.Add(_local);
+        Content = _shell;
+        Background = Paint(SprintVisuals.Surface);
+        NavigationInput.Bind(this, () => _ = BackAsync());
         _rename.Click += (_, _) => EditProduct(_current?.Product);
         _newProduct.Click += (_, _) => EditProduct(null);
         _search.Background = Brushes.White;
@@ -65,7 +69,7 @@ public sealed partial class MainWindow : Window
         {
             if (!_binding && _products.SelectedItem is ProductSummary item && item.Id != _requested)
             {
-                if (await CanLeaveAsync()) await LoadAsync(item.Id, false);
+                if (await CanLeaveAsync()) { Remember(); await LoadAsync(item.Id, false); }
                 else BindDirectory();
             }
         };
@@ -79,7 +83,7 @@ public sealed partial class MainWindow : Window
         Closing += async (_, args) =>
         {
             if (_confirmedClose) return;
-            if (_writing || OwnedWindows.Count > 0 || _page.Content is FeaturePage { IsSubmitting: true })
+            if (_writing || _external?.Writing == true || OwnedWindows.Count > 0 || _page.Content is FeaturePage { IsSubmitting: true })
             {
                 args.Cancel = true;
                 return;
@@ -95,7 +99,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => { _closed = true; ++_read; };
         KeyDown += async (_, args) =>
         {
-            if (_writing || args.Handled) return;
+            if (_writing || args.Handled || _external?.IsVisible == true) return;
             bool shortcut = (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
             if (shortcut && args.Key == Key.N) { args.Handled = true; EditProduct(null); }
             else if (shortcut && args.Key == Key.F) { args.Handled = true; (_section == "backlog" && _current != null ? _itemSearch : _search).Focus(); }
@@ -125,14 +129,8 @@ public sealed partial class MainWindow : Window
 
     private Border Rail()
     {
-        var logo = Row(3);
-        foreach (int height in new[] { 18, 11, 15 })
-            logo.Children.Add(new Border { VerticalAlignment = VerticalAlignment.Top, Height = height, Width = 4,
-                CornerRadius = new CornerRadius(2), Background = Brushes.White });
-        var mark = new Border { Child = logo, Background = Paint("#138578"), CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Center };
-        var brand = Row(10, mark, Text("Workflow Board", 17, "#FFFFFF", true));
-        brand.Margin = new Thickness(2, 6, 0, 12);
+        var brand = Row(9, SprintVisuals.Logo(), Text("Workflow Board", 17, "#FFFFFF", true));
+        brand.Margin = new Thickness(0, 0, 0, 2);
         _products.Classes.Add("directory");
         _products.ItemTemplate = new FuncDataTemplate<ProductSummary>((p, _) =>
         {
@@ -144,18 +142,9 @@ public sealed partial class MainWindow : Window
         });
         var caption = Across("*,Auto", Text("我的產品", 13, "#C2DADF", true), _productCount);
         caption.Margin = new Thickness(3, 9, 4, 3);
-        var external = Ui.Button("外部 Sprint 看板", "rail", "ExternalSprints");
-        external.Click += async (_, _) =>
-        {
-            if (_writing || OwnedWindows.Count != 0) return;
-            try
-            {
-                var profile = _workspace.SprintWindowProfile();
-                await new ExternalSprintWindow(profile).ShowDialog(this);
-            }
-            catch (SourceObservation.Applications.Sprints.SprintFault error) { _status.Text = error.Message; }
-        };
-        var top = Column(10, brand, external, _newProduct, _search, caption);
+        var links = SprintVisuals.WorkspaceLinks(false, () => SwitchPanel(true));
+        var top = Column(10, brand, links, new Border { Height = 1, Background = Paint("#39506B") },
+            _newProduct, _search, caption);
         var open = Ui.Button("另開視窗", "rail", "NewWindow", NewWindow);
         var recover = Ui.Button("核對操作", "rail", "Recover");
         recover.Click += async (_, _) => { if (await CanLeaveAsync()) await ResolvePendingAsync(true); };
@@ -163,7 +152,7 @@ public sealed partial class MainWindow : Window
         var disk = Row(8, new Border { Background = Paint("#62DAC1"), Width = 8, Height = 8, CornerRadius = new CornerRadius(4) },
             Text("這台電腦  ·  SQLite", 12, "#BDDBDC"));
         ToolTip.SetTip(disk, _workspace.DatabasePath);
-        return new Border { Background = Paint("#122F3C"), Padding = new Thickness(15, 17, 15, 22),
+        return new Border { Background = Paint(SprintVisuals.Night), Padding = new Thickness(15, 20),
             Child = Down("Auto,*,Auto", top, _products, Column(16, tools, disk)) };
     }
 
@@ -174,7 +163,7 @@ public sealed partial class MainWindow : Window
         {
             var tab = Ui.Button(label, "tab", "Tab-" + key, async () =>
             {
-                if (key != _section && await CanLeaveAsync()) ShowSection(key);
+                if (key != _section && await CanLeaveAsync()) { Remember(); ShowSection(key); }
             });
             _tabs.Add(key, tab);
             _navigation.Children.Add(tab);
@@ -230,7 +219,7 @@ public sealed partial class MainWindow : Window
             if (snapshot == null) _page.Content = Welcome();
             else
             {
-                Title = snapshot.Product.Name + "  ·  Workflow Board";
+                if (_local.IsVisible) Title = snapshot.Product.Name + "  ·  Workflow Board";
                 _title.Text = snapshot.Product.Name;
                 ToolTip.SetTip(_title, snapshot.Product.Name + "  " + snapshot.Product.Id);
                 _context.Text = $"本機產品   /   {Short(snapshot.Product.Id)}     ·     登錄 v{snapshot.Product.Revision}     ·     待辦 v{snapshot.Backlog.Revision}";

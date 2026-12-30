@@ -19,6 +19,7 @@ internal sealed class EditDialog : Window
 
     public EditDialog(string title, string action = "儲存", double bodyHeight = 434, string? sprintTitle = null)
     {
+        NavigationInput.Bind(this, Close);
         Title = title;
         Width = 504;
         MinWidth = 380;
