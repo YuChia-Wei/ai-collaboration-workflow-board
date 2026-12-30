@@ -2,6 +2,8 @@
 
 以兩組對照回答實作差異。第一組是 .NET Web API 與 Rust Web API，第二組是 .NET 桌面與純 Rust 原生桌面。先核對相同業務結果，再量測成本。從 `origin/main` 的 `9ab0f499420a43cc6f1961621da4e142cbc00a84` 建立 `feat/rust-board`。兩個 Rust 入口已可獨立建置，.NET 基準仍保留。見[建置、啟動及封裝](../../src/README.md#rust-對照版)、[設計和分項結果](../design/rust-board.md)與 [CI](../../.github/workflows/rust.yml)。
 
+後續維護請從 [Rust 開發與審查](../standards/development.md#rust-開發與審查)選擇檢查項目。[開發經驗](../design/rust-lessons.md)列出哪些錯誤曾通過表面檢查，以及要看哪一層才分辨得出來。
+
 ## 交付狀態與實機接手
 
 Windows 已從 `feat/rust-board` 的 `e553780c` 接手，完成本機 MSVC 建置、解壓實測和 Azure Sprint 的離線驗證。請先看 [Windows 驗收紀錄](../design/rust-windows.md)和 [Sprint 使用指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)。下方的 Cloud 與 Linux 數字保留原版本範圍。
