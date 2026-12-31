@@ -10,6 +10,10 @@ use uuid::Uuid;
 
 impl Workspace {
     pub(crate) fn example(&self, product: &Change) -> Result<Receipt> {
+        self.example_with_story(product).map(|(receipt, _)| receipt)
+    }
+
+    pub(super) fn example_with_story(&self, product: &Change) -> Result<(Receipt, Uuid)> {
         if !matches!(product.action, Action::Create)
             || !self.products()?.is_empty()
             || !self.session.pending_counts()?.is_empty()
@@ -17,12 +21,12 @@ impl Workspace {
             return Err(OpenError::Conflict("工作區已有資料，請重新整理。").into());
         }
         let receipt = self.commit(product)?;
+        let story = Uuid::new_v4();
         if !receipt.accepted {
-            return Ok(receipt);
+            return Ok((receipt, story));
         }
         let epic = Uuid::new_v4();
         let feature = Uuid::new_v4();
-        let story = Uuid::new_v4();
         let task = Uuid::new_v4();
         let sprint = Uuid::new_v4();
         let today = Local::now().date_naive();
@@ -112,7 +116,7 @@ impl Workspace {
                 revision = result.revision
             }
         }
-        Ok(receipt)
+        Ok((receipt, story))
     }
 }
 

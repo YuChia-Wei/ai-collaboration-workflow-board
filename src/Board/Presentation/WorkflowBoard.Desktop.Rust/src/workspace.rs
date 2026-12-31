@@ -1,3 +1,4 @@
+mod demo;
 pub mod files;
 mod intent;
 mod participant;
