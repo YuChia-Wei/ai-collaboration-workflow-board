@@ -40,7 +40,8 @@ public sealed partial class MainWindow
         var periods = Choice(new[] { new Option<Guid?>(null, "尚未排期") }.Concat(data.Backlog.Sprints
             .Select(s => new Option<Guid?>(s.Id, $"{s.Name}  ·  {s.StartDate:yyyy/MM/dd}"))), "AssignSprint", "安排 Sprint");
         Select(stories, existing?.RelatedStoryId);
-        Select(periods, existing?.SprintId?.Value);
+        var inherited = existing == null && parent?.Kind == "User Story" ? parent.SprintId?.Value : null;
+        Select(periods, existing?.SprintId?.Value ?? inherited);
         dialog.Add(Paragraph(data.Product.Name + "   ·   " + Short(data.Product.Id)));
         dialog.AddField("類型", type);
         var parentBox = dialog.AddField("上層需求", parents);
@@ -118,9 +119,13 @@ public sealed partial class MainWindow
         };
         if (await dialog.ShowDialog<bool>(this))
         {
-            ResetFilters();
-            _rememberItem = id;
-            _section = "backlog";
+            if (_view == View.Product) _productSelection = id;
+            else
+            {
+                ResetFilters();
+                _rememberItem = id;
+                _section = "backlog";
+            }
             await LoadAsync(data.Product.Id, false, existing == null ? "待辦已建立" : "待辦已更新");
         }
     }

@@ -41,7 +41,7 @@ fn request(action: &mut Action, before: &Item, kind: Kind, suggested: Option<Mov
 }
 
 pub(super) fn source(response: &Widget, item: &Item) {
-    if response.drag_started() && response.enabled() {
+    if response.drag_started_by(egui::PointerButton::Primary) && response.enabled() {
         response.dnd_set_drag_payload(Drag {
             viewport: response.ctx.viewport_id(),
             item: item.clone(),
@@ -52,12 +52,21 @@ pub(super) fn source(response: &Widget, item: &Item) {
     }
 }
 
+pub(super) fn preview(ctx: &egui::Context) {
+    if let Some(drag) = DragAndDrop::payload::<Drag>(ctx)
+        && drag.viewport == ctx.viewport_id()
+    {
+        let item = &drag.item;
+        crate::card_ui::preview(ctx, &item.kind, &item.id.to_string(), &item.title);
+    }
+}
+
 pub(super) fn button(ui: &mut Ui, item: &Item, read_only: bool, action: &mut Action) {
     let sense = Sense::click_and_drag();
     let r = ui
         .add_enabled(
             !read_only,
-            egui::Button::new(RichText::new("移動").size(13.)).sense(sense),
+            egui::Button::new(RichText::new("移動…").size(13.)).sense(sense),
         )
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text("拖曳卡片或選擇移動方式")
@@ -96,7 +105,7 @@ fn drop_zone(
     } else {
         painter.rect_stroke(zone.rect, 7., Stroke::new(2_f32, TEAL), StrokeKind::Inside);
     }
-    if zone.dnd_release_payload::<Drag>().is_some() {
+    if ui.input(|i| i.pointer.primary_released()) && zone.dnd_release_payload::<Drag>().is_some() {
         request(action, &drag.item, kind, change);
     }
 }
@@ -152,6 +161,9 @@ pub(super) fn targets(ui: &mut Ui, action: &mut Action) -> bool {
     if drag.viewport != ui.ctx().viewport_id() {
         return false;
     }
+    // Match the segmented switch height so the drop zones do not jump
+    // when the first drag frame replaces the tabs.
+    ui.spacing_mut().interact_size.y = 38.;
     ui.label(
         RichText::new(format!("#{}", drag.item.id))
             .color(TEAL)

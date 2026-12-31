@@ -12,7 +12,7 @@ namespace WorkflowBoard.Desktop;
 
 internal sealed partial class ExternalSprintView
 {
-    private readonly Button _azure = Nav("Sprint 看板", "AzureTab", "M1,2 H17 V16 H1 Z M6,2 V16 M12,2 V16");
+    private readonly Button _azure = Nav("迭代工作", "AzureTab", "M1,2 H17 V16 H1 Z M6,2 V16 M12,2 V16");
     private readonly Button _portfolio = Nav("跨迭代總覽", "PortfolioTab", "M1,6 L9,2 17,6 9,10 Z M1,9.5 L9,13.5 17,9.5 M1,13 L9,17 17,13");
     private readonly Button _github = Nav("GitHub", "GitHubTab", "M4,6 V12 M4,12 C4,8 14,12 14,6 M2,2 H6 V6 H2 Z M12,2 H16 V6 H12 Z M2,12 H6 V16 H2 Z");
     private readonly Button _templates = Nav("編輯範本", "EditTemplates", "M3,1 H15 V17 H3 Z M6,5 H12 M6,9 H12 M6,13 H12");
@@ -44,7 +44,21 @@ internal sealed partial class ExternalSprintView
         _scope.Foreground = Brushes.White;
         _scope.FontSize = 15;
         _scope.FontWeight = FontWeight.SemiBold;
-        _mainNav.Children.AddRange([_azure, _portfolio, _templates, _github]);
+        _mainNav.Children.AddRange([_azure, _portfolio, _templates]);
+        if (_product == null) _mainNav.Children.Add(_github);
+        else
+        {
+            _sources.SelectionChanged += (_, _) =>
+            {
+                if (_busy || !IsVisible || _sources.SelectedItem is not string selected) return;
+                if (selected == "本機產品")
+                {
+                    _sources.SelectedItem = _sourceLabel.Text;
+                    _product();
+                }
+                else ShowSource(selected);
+            };
+        }
         _tools.Children.AddRange([_signOut, _settings]);
         if (_home == null) _tools.Children.Add(_close);
         _views.Children.Add(new Border { Background = Paint("#E3EAF2"), CornerRadius = new CornerRadius(8),
@@ -109,7 +123,7 @@ internal sealed partial class ExternalSprintView
             _mainNav.Orientation = _tools.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
             _reference.Children[0].IsVisible = !compact;
             _navigation.Width = compact ? double.NaN : 202;
-            _navigation.Padding = compact ? new Thickness(14, 8, 14, 5) : new Thickness(15, 20);
+            _navigation.Padding = compact ? new Thickness(14, 8, 14, 5) : new Thickness(15, 14);
             Grid.SetRowSpan(_navigation, compact ? 1 : 2);
             Grid.SetColumnSpan(_navigation, compact ? 2 : 1);
             Grid.SetColumn(body, compact ? 0 : 1);
@@ -123,11 +137,14 @@ internal sealed partial class ExternalSprintView
             }
             else
             {
-                var upper = Column(6, brand, Gap(6));
+                var upper = Column(4, brand, Gap(4));
                 if (_home != null) upper.Children.AddRange([WorkspaceLinks(true, _home), Divider()]);
-                upper.Children.AddRange([_sourceLabel, _scope, _mode, Gap(2), Divider(), _mainNav, Gap(4), Divider(), _reference]);
+                if (_product == null) upper.Children.Add(_sourceLabel);
+                else upper.Children.AddRange([Text("資料來源", 13, Dim), _sources]);
+                upper.Children.AddRange([_scope, _mode, Divider(), _mainNav]);
+                // Keep the lookup field and its button together above the pinned settings.
                 _navigation.Child = Down("*,Auto", new ScrollViewer { Content = upper, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
-                    Column(7, _hint, Divider(), _tools));
+                    Column(6, Divider(), _reference, _hint, Divider(), _tools));
             }
         }
         ArrangeNavigation(_home == null && _host.Width < 1020);

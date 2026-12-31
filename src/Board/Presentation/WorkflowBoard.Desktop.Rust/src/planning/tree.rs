@@ -32,7 +32,7 @@ impl Filters {
     fn active(&self) -> bool {
         !self.query.trim().is_empty() || self.closed.is_some() || self.period != Period::All
     }
-    fn matches(&self, item: &Item, term: &str) -> bool {
+    pub(super) fn matches(&self, item: &Item, term: &str) -> bool {
         self.closed
             .is_none_or(|closed| closed == (item.status == "closed"))
             && match self.period {
@@ -46,7 +46,19 @@ impl Filters {
                 || item.description.to_lowercase().contains(term)
                 || item.id.to_string().contains(term))
     }
-    fn show(&mut self, ui: &mut Ui, plan: &Plan) {
+    // "All" leaves the suggested Sprint alone, while the unscheduled
+    // filter is an explicit request to start without a Sprint.
+    pub(super) fn chosen_period(&self) -> Option<Option<Uuid>> {
+        match self.period {
+            Period::All => None,
+            Period::Unscheduled => Some(None),
+            Period::Scheduled(id) => Some(Some(id)),
+        }
+    }
+    pub(super) fn term(&self) -> String {
+        self.query.trim().to_lowercase()
+    }
+    pub(super) fn show(&mut self, ui: &mut Ui, plan: &Plan) {
         let label = ui.label("篩選待辦");
         ui.add(
             egui::TextEdit::singleline(&mut self.query)
@@ -102,7 +114,7 @@ impl Filters {
 }
 fn visible<'a>(items: &'a [Item], folded: &HashSet<Uuid>, filters: &Filters) -> Vec<Row<'a>> {
     let filtered = filters.active();
-    let term = filters.query.trim().to_lowercase();
+    let term = filters.term();
     let mut children = HashMap::<Option<Uuid>, Vec<&Item>>::new();
     for item in items {
         children.entry(item.parent_id).or_default().push(item);
@@ -241,7 +253,8 @@ impl Pane {
                         ui.horizontal(|ui| self.row(ui, &table, i)).response
                     })
                     .inner;
-                if let Some(card) = row.dnd_release_payload::<drag::Card>()
+                if ui.input(|i| i.pointer.primary_released())
+                    && let Some(card) = row.dnd_release_payload::<drag::Card>()
                     && let Some(source) = table.origin.resolve(&card)
                 {
                     match b.would_move_before(source, item.id) {
@@ -258,6 +271,7 @@ impl Pane {
                 }
             }
         });
+        table.origin.preview(ui, &b.items);
         if let Some(row) = table.rows.iter().find(|r| Some(r.item.id) == self.selected) {
             panel(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -287,25 +301,21 @@ impl Pane {
         ui.spacing_mut().button_padding.x = 4.;
         ui.add_space(depth as f32 * 18.);
         let dragged = table.origin.card(item.id);
-        let drag = ui.dnd_drag_source(ui.id().with(("order", dragged)), dragged, |ui| {
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(19., height), egui::Sense::hover());
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(
-                    egui::WidgetType::Label,
-                    true,
-                    format!("拖曳排序 {display}"),
-                )
-            });
-            let center = rect.center();
-            for y in [-5., 0., 5.] {
-                for x in [-2.5, 2.5] {
-                    ui.painter()
-                        .circle_filled(center + egui::vec2(x, y), 1.5, crate::views::MUTED);
-                }
-            }
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(19., height), egui::Sense::drag());
+        let response = response.on_hover_cursor(egui::CursorIcon::Grab);
+        dragged.attach(&response);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, format!("拖曳排序 {display}"))
         });
-        drag.response
+        let center = rect.center();
+        for y in [-5., 0., 5.] {
+            for x in [-2.5, 2.5] {
+                ui.painter()
+                    .circle_filled(center + egui::vec2(x, y), 1.5, crate::views::MUTED);
+            }
+        }
+        response
+            .on_hover_cursor(egui::CursorIcon::Grab)
             .on_hover_text("拖曳至同層卡片前方，也可以在詳情按上移或下移。");
         if branch && !table.filtered {
             let name = format!("{} {display}", if collapsed { "展開" } else { "收合" });
@@ -353,7 +363,7 @@ impl Pane {
             ui.ctx()
                 .accesskit_node_builder(add.id, |node| node.set_label(label));
             if add.clicked() {
-                self.form = Some(Form::create(child, Some(item.id)));
+                self.form = Some(Form::create(child, Some(item)));
             }
         } else {
             ui.add_space(31.);
@@ -362,24 +372,38 @@ impl Pane {
             .state(&item.state_id)
             .map_or("?", |s| s.label.as_str());
         let wide = ui.available_width() > 435.;
-        if wide {
+        let task_badge = item.kind == "Task" && ui.available_width() > 320.;
+        if task_badge {
+            let task = crate::card_ui::task_badge(ui, &item.id.to_string()[..8], true)
+                .on_hover_cursor(egui::CursorIcon::Grab);
+            dragged.attach(&task);
+            if task.clicked() {
+                self.selected = if active { None } else { Some(item.id) };
+            }
+        } else if wide {
             let (ink, fill) = crate::sprints::chrome::type_color(&item.kind);
             ui.allocate_ui(egui::vec2(82., height), |ui| {
                 crate::sprints::chrome::pill(ui, &item.kind, ink, fill);
             });
         }
         let width = (ui.available_width() - if wide { 224. } else { 95. }).max(70.);
-        let title = if wide {
+        let title = if wide || task_badge {
             display.to_owned()
+        } else if item.kind == "Task" {
+            format!("#{}  {display}", &item.id.to_string()[..8])
         } else {
             format!("{} · {}", item.kind, display)
         };
         let btn = ui
             .add_sized(
                 [width, height],
-                Button::selectable(active, (title, egui::Atom::grow())).truncate(),
+                Button::selectable(active, (title, egui::Atom::grow()))
+                    .truncate()
+                    .sense(egui::Sense::click_and_drag()),
             )
+            .on_hover_cursor(egui::CursorIcon::Grab)
             .on_hover_text(format!("{} · {}\n{}", item.kind, display, item.id));
+        dragged.attach(&btn);
         ui.ctx().accesskit_node_builder(btn.id, |node| {
             node.set_label(display.to_owned());
             node.set_selected(active);

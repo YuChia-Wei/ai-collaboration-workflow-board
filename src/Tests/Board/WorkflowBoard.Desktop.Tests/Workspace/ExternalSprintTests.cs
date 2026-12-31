@@ -109,6 +109,32 @@ public sealed partial class DesktopJourneyTests
         window.Show();
         try
         {
+            await Until(() => Find<Button>(window, "Quick-101")?.IsEffectivelyEnabled == true);
+            var quick = Widget<Button>(window, "Quick-101");
+            await Until(() => quick.Bounds.Width > 0);
+            Assert.True(quick.Bounds.Height >= 40 && quick.Bounds.Width >= 120, "Quick Task requires a full-sized target");
+            var origin = quick.TranslatePoint(new Point(quick.Bounds.Width / 2, 0), window)!.Value;
+            var header = Widget<Button>(window, "Title-101");
+            var padding = new Point(origin.X, header.TranslatePoint(new Point(0, 8), window)!.Value.Y);
+            window.MouseMove(padding);
+            window.MouseDown(padding, MouseButton.Left);
+            window.MouseMove(padding + new Vector(18, 0), RawInputModifiers.LeftMouseButton);
+            Assert.Contains("#101", Widget<TextBlock>(window, "DragIdentity").Text);
+            await CaptureAsync(window, "drag-whole");
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.Null(Find<Border>(window, "DragPreview"));
+            window.MouseUp(padding, MouseButton.Left);
+            Assert.Null(Find<Border>(window, "DragPreview"));
+            var corner = quick.TranslatePoint(new Point(9, 8), window)!.Value;
+            window.MouseMove(corner);
+            window.MouseDown(corner, MouseButton.Left);
+            window.MouseMove(corner + new Vector(9, 5), RawInputModifiers.LeftMouseButton);
+            Assert.Null(Find<Border>(window, "DragPreview"));
+            window.MouseMove(corner + new Vector(3, 2), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(corner + new Vector(3, 2), MouseButton.Left);
+            await Until(() => window.OwnedWindows.Count == 1);
+            MouseBack(window.OwnedWindows.Single());
+            await Until(() => window.OwnedWindows.Count == 0);
             async Task DropOnBug(int id)
             {
                 await Until(() => Find<Button>(window, "Title-" + id) is { IsEffectivelyEnabled: true, Bounds.Width: > 0 });
@@ -118,8 +144,11 @@ public sealed partial class DesktopJourneyTests
                 window.MouseMove(start);
                 window.MouseDown(start, MouseButton.Left);
                 window.MouseMove(start + new Vector(16, 0), RawInputModifiers.LeftMouseButton);
+                Assert.Contains("#" + id, Widget<TextBlock>(window, "DragIdentity").Text);
                 window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                if (id == 202) await CaptureAsync(window, "drag-parent");
                 window.MouseUp(end, MouseButton.Left);
+                Assert.Null(Find<Border>(window, "DragPreview"));
                 await Until(() => Find<TextBlock>(window, "SprintStatus")?.Text?.Contains("已移動 #" + id) == true);
             }
             await DropOnBug(103);
@@ -143,13 +172,41 @@ public sealed partial class DesktopJourneyTests
             Click(window, "ByTaskState");
             await Until(() => Find<TextBlock>(window, "Lane-Active")?.Bounds.Width > 0);
             Point Center(Control c) => c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), window)!.Value;
+            var task = Center(Widget<Button>(window, "Inspect-202"));
+            var lane = Center(Widget<TextBlock>(window, "Lane-New"));
+            window.MouseMove(task);
+            window.MouseDown(task, MouseButton.Left);
+            window.MouseMove(task + new Vector(18, 1), RawInputModifiers.LeftMouseButton);
+            var ghost = Widget<Border>(window, "DragPreview");
+            var initial = ((Avalonia.Media.TranslateTransform)ghost.RenderTransform!).X;
+            window.MouseMove(lane, RawInputModifiers.LeftMouseButton);
+            Assert.NotEqual(initial, ((Avalonia.Media.TranslateTransform)ghost.RenderTransform!).X);
+            Assert.Contains("Task #202", Widget<TextBlock>(window, "DragIdentity").Text);
+            Assert.Contains("變更狀態為 New", Widget<TextBlock>(window, "SprintStatus").Text);
+            await CaptureAsync(window, "drag-task");
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.Null(Find<Border>(window, "DragPreview"));
+            window.MouseUp(lane, MouseButton.Left);
+            Assert.Equal("Active", (await profile.OpenAzure().InspectAsync(202, TestContext.Current.CancellationToken)).Item.State);
+            window.MouseMove(task);
+            window.MouseDown(task, MouseButton.Left);
+            window.MouseMove(task + new Vector(16, 0), RawInputModifiers.LeftMouseButton);
+            Assert.NotNull(Find<Border>(window, "DragPreview"));
+            MouseBack(window);
+            Assert.True(window.IsVisible);
+            Assert.Null(Find<Border>(window, "DragPreview"));
+            window.MouseUp(lane, MouseButton.Left);
             var start = Center(Widget<Button>(window, "Title-102"));
             var end = Center(Widget<TextBlock>(window, "Lane-Active"));
             window.MouseMove(start);
             window.MouseDown(start, MouseButton.Left);
             window.MouseMove(start + new Vector(14, 2), RawInputModifiers.LeftMouseButton);
             window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            var preview = Widget<Border>(window, "DragPreview");
+            Assert.False(preview.IsHitTestVisible);
+            Assert.Contains("取消預約", Widget<TextBlock>(window, "DragTitle").Text);
             Assert.Contains("變更狀態為 Active", Widget<TextBlock>(window, "SprintStatus").Text);
+            await CaptureAsync(window, "drag-state");
             window.MouseUp(end, MouseButton.Left);
             await Until(() => Find<TextBlock>(window, "SprintStatus")?.Text?.Contains("正在") != true);
             Assert.Contains("已移動 #102", Widget<TextBlock>(window, "SprintStatus").Text);
@@ -235,6 +292,10 @@ public sealed partial class DesktopJourneyTests
         await CaptureAsync(sprint, "external-compact");
         Assert.True(Widget<Button>(sprint, "ConnectionSettings").IsEffectivelyVisible);
         Assert.True(Widget<TextBox>(sprint, "ParentNumber").IsEffectivelyVisible);
+        var find = Widget<Button>(sprint, "FindParent");
+        var edge = find.TranslatePoint(new Point(find.Bounds.Width / 2, find.Bounds.Height - 4), sprint)!.Value;
+        var hit = Assert.IsAssignableFrom<Visual>(sprint.InputHitTest(edge));
+        Assert.True(hit == find || find.IsVisualAncestorOf(hit), "The entire lookup action should fit above settings");
         sprint.Width = 1180;
         sprint.Height = 780;
     }
@@ -542,7 +603,7 @@ public sealed partial class DesktopJourneyTests
     {
         sprint.Width = 940;
         sprint.Height = 620;
-        Click(sprint, "GitHubTab");
+        Widget<ComboBox>(sprint, "SprintSource").SelectedItem = "GitHub";
         await Until(() => Find<ComboBox>(sprint, "GitHubIteration")?.IsEffectivelyEnabled == true);
         await CaptureAsync(sprint, "external-github");
     }

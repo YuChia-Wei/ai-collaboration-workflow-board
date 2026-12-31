@@ -25,8 +25,9 @@ internal sealed partial class ExternalSprintView
 
     private Button MoveButton(AzureItem item)
     {
-        var move = Ui.Button("移動", "link", "Move-" + item.Id, () => _ = MoveAsync(item, Destination.State));
+        var move = Ui.Button("移動…", "link", "Move-" + item.Id, () => _ = MoveAsync(item, Destination.State));
         Identify(move, "Move-" + item.Id, "移動 #" + item.Id);
+        move.Tag = item;
         move.Padding = new Thickness(5, 2);
         move.MinHeight = 28;
         move.IsEnabled = _source?.CanWrite == true;

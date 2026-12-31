@@ -32,6 +32,7 @@ use templates::Templates;
 enum Action {
     None,
     Exit,
+    Local,
     Clear,
     Error(Fault),
     Back,
@@ -83,6 +84,8 @@ enum Response {
 
 pub enum Navigation {
     Stay,
+    Local,
+    Azure,
     Workspace,
     Back,
 }
@@ -443,7 +446,7 @@ impl Pane {
                     })?;
                 }
             }
-            Action::Exit | Action::None | Action::Clear => {}
+            Action::Exit | Action::Local | Action::None | Action::Clear => {}
         }
         ctx.data_mut(|d| d.remove_by_type::<egui::text_edit::TextEditState>());
         ctx.request_repaint();
@@ -589,7 +592,11 @@ impl Pane {
                         });
                     });
             });
+        moving::preview(ctx);
         if ready && !matches!(action, Action::None) {
+            if matches!(action, Action::Local) && embedded && home {
+                return Navigation::Local;
+            }
             if matches!(action, Action::Exit) {
                 return if returning {
                     Navigation::Back
@@ -619,7 +626,7 @@ impl eframe::App for Standalone {
         views::contrast_shortcut(ctx, self.composing);
         let Ok(pane) = &mut self.result else {
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.heading("無法開啟外部 Sprint 看板");
+                ui.heading("無法開啟Sprint 看板");
                 if let Err(e) = &self.result {
                     ui.colored_label(RED, e.to_string());
                 }
@@ -643,7 +650,7 @@ impl eframe::App for Standalone {
         }
         if self.confirm {
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.heading("要關閉外部 Sprint 看板嗎？");
+                ui.heading("要關閉Sprint 看板嗎？");
                 ui.label("未送出的變更將捨棄。已送出的開單不會撤銷。");
                 if ui.button("繼續操作").clicked() {
                     self.confirm = false
@@ -672,9 +679,9 @@ pub fn standalone(args: Vec<OsString>) -> eframe::Result<ExitCode> {
         ExitCode::FAILURE
     };
     eframe::run_native(
-        "Workflow Board · 外部 Sprint",
+        "Workflow Board · Sprint 看板",
         eframe::NativeOptions {
-            viewport: platform::viewport().with_title("Workflow Board · 外部 Sprint"),
+            viewport: platform::viewport().with_title("Workflow Board · Sprint 看板"),
             ..Default::default()
         },
         Box::new(move |cc| {

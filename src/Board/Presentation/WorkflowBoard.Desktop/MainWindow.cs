@@ -101,6 +101,13 @@ public sealed partial class MainWindow : Window
         {
             if (_writing || args.Handled || _external?.IsVisible == true) return;
             bool shortcut = (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+            if (_view == View.Product)
+            {
+                if (shortcut && args.Key == Key.F) { args.Handled = true; _productSearch.Focus(); _productSearch.SelectAll(); }
+                else if (args.Key == Key.F5 && !HasDraft) { args.Handled = true; await RefreshAsync(); }
+                else if (args.Key == Key.Escape) { args.Handled = true; await BackAsync(); }
+                return;
+            }
             if (shortcut && args.Key == Key.N) { args.Handled = true; EditProduct(null); }
             else if (shortcut && args.Key == Key.F) { args.Handled = true; (_section == "backlog" && _current != null ? _itemSearch : _search).Focus(); }
             else if (shortcut && args.Key == Key.W && args.KeyModifiers.HasFlag(KeyModifiers.Shift)) { args.Handled = true; NewWindow(); }
@@ -226,6 +233,11 @@ public sealed partial class MainWindow : Window
                 ShowSection(_section);
                 _add.IsEnabled = true;
             }
+            if (_view == View.Product) PrepareProductSprint(refresh: true);
+            else if (_productPanel != null)
+            {
+                _productCards.Content = null;
+            }
             _page.IsEnabled = _top.IsEnabled = _newProduct.IsEnabled = true;
             Notify(success ?? (snapshot == null ? "已就緒，資料僅儲存在這台電腦。" : "已讀取本機資料"));
         }
@@ -261,6 +273,13 @@ public sealed partial class MainWindow : Window
 
     private void Notify(string message, bool error = false)
     {
+        if (_view == View.Product)
+        {
+            _productStatus.Text = message;
+            _productStatus.Foreground = Paint(error ? "#9D3126" : Muted);
+            ToolTip.SetTip(_productStatus, message);
+            return;
+        }
         _status.Text = message;
         _status.Foreground = Paint(error ? "#9D3126" : Green);
         ToolTip.SetTip(_status, message);

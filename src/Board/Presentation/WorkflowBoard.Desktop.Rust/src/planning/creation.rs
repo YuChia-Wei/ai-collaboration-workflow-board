@@ -16,25 +16,36 @@ fn draft(b: &Backlog, kind: &str) -> Form {
     let parent = parent_kind(kind).and_then(|p| {
         let mut candidates = b.items.iter().filter(|i| i.kind == p);
         let first = candidates.next()?;
-        candidates.next().is_none().then_some(first.id)
+        candidates.next().is_none().then_some(first)
     });
     Form::create(kind, parent)
 }
 
 impl Pane {
     pub(super) fn add_card(&mut self, ui: &mut Ui, b: &Backlog, board: bool) {
-        let missing = missing(b, &self.kind);
-        let missing = missing.filter(|_| self.kind != "User Story");
+        let kind = self.board_kind();
+        let missing = missing(b, kind);
+        let missing = missing.filter(|_| kind != "User Story");
         let (target, label) = match missing {
             Some(parent) => {
-                tag(ui, &format!("新增 {} 前需要 {parent}", self.kind));
+                tag(ui, &format!("新增 {} 前需要 {parent}", kind));
                 (parent, format!("先新增 {parent}"))
             }
-            None if board => (self.kind.as_str(), format!("＋ 新增 {}", self.kind)),
-            None => (self.kind.as_str(), "＋ 新增卡片".to_owned()),
+            None if board => (kind, format!("＋ 新增 {}", kind)),
+            None => (kind, "＋ 新增卡片".to_owned()),
         };
         if ui.add(primary(&label)).clicked() {
-            self.form = Some(draft(b, target));
+            let mut next = draft(b, target);
+            if self.sprint.active
+                && let Some(period) = self.sprint.filters.chosen_period()
+            {
+                match &mut next {
+                    Form::Card { data, .. } => data.sprint_id = period,
+                    Form::Hierarchy { sprint, .. } => *sprint = period,
+                    _ => (),
+                }
+            }
+            self.form = Some(next);
             self.error = None;
         }
     }

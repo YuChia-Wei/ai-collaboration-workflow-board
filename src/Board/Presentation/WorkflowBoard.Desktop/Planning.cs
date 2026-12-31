@@ -128,11 +128,14 @@ public sealed partial class MainWindow
     private static string State(DesktopSnapshot data, Item item) =>
         data.Backlog.Flows[item.Kind].States.Single(s => s.Id == item.StateId).Label;
 
+    private static Border CardIdentity(Item item) =>
+        item.Kind == "Task" ? SprintVisuals.TaskBadge(Short(item.Id)) : KindBadge(item.Kind);
+
     private Control BuildRow(ItemRow row)
     {
         var item = row.Card;
         var data = _current!;
-        var kind = KindBadge(item.Kind);
+        var kind = CardIdentity(item);
         var label = Text(item.Title, 14, Ink, true);
         ToolTip.SetTip(label, item.Title);
         var sub = Text(State(data, item) + (item.SprintId == null ? "" :
@@ -152,7 +155,7 @@ public sealed partial class MainWindow
             ToolTip.SetTip(toggle, "展開或收合子項目");
             branch.Child = toggle;
         }
-        var line = Across("Auto,*,8,Auto", branch, Column(3, label, sub), new Border(), kind);
+        var line = Across("Auto,Auto,8,*", branch, kind, new Border(), Column(3, label, sub));
         line.Margin = new Thickness(row.Level * 14 + 2, 9, 10, 9);
         return line;
     }
@@ -175,17 +178,27 @@ public sealed partial class MainWindow
             return;
         }
         _rememberItem = item.Id;
+        _details.Child = new ScrollViewer { Content = ItemDetails(data, item, false), Padding = new Thickness(0, 0, 6, 0) };
+    }
+
+    private Control ItemDetails(DesktopSnapshot data, Item item, bool product)
+    {
+        string Key(string name) => product ? "Local" + name : name;
         var heading = Paragraph(item.Title, 19, Ink);
         heading.FontWeight = FontWeight.SemiBold;
         var flow = data.Backlog.Flows[item.Kind];
         var panel = Column(11,
-            Across("*,Auto", Row(9, KindBadge(item.Kind), Text(Short(item.Id), 12, Muted)),
-                Ui.Button("編輯", "link", "EditItem", () => EditCard(item))),
+            Across("*,Auto", item.Kind == "Task" ? CardIdentity(item) : Row(9, KindBadge(item.Kind), Text(Short(item.Id), 12, Muted)),
+                Ui.Button("編輯", "link", Key("EditItem"), () => EditCard(item))),
             heading, Row(8, Tag(State(data, item)), Text($"修訂 {item.SourceVersion}", 12, Muted)));
         var lookup = data.Backlog.Items.ToDictionary(i => i.Id);
         if ((item.ParentId ?? item.RelatedStoryId) is Guid parent && lookup.TryGetValue(parent, out var relative))
         {
-            var jump = Ui.Button((item.Kind == "Bug" ? "關聯 " : "上層 ") + relative.Title, "link", click: () => SelectItem(parent));
+            var jump = Ui.Button((item.Kind == "Bug" ? "關聯 " : "上層 ") + relative.Title, "link", click: () =>
+            {
+                if (product) ShowProductCard(relative);
+                else SelectItem(parent);
+            });
             jump.Padding = new Thickness(0);
             panel.Children.Add(jump);
         }
@@ -197,16 +210,17 @@ public sealed partial class MainWindow
             panel.Children.Add(Paragraph("實際行為  " + item.ActualBehavior));
         }
         if (flow.Transitions.Any(x => x.From == item.StateId))
-            panel.Children.Add(Ui.Button("變更階段", "primary", "Transition", () => Transition(data, item)));
+            panel.Children.Add(Ui.Button("變更階段", "primary", Key("Transition"), () => Transition(data, item)));
         if (item.Kind is "Epic" or "Feature" or "User Story")
-            panel.Children.Add(Ui.Button("＋ 新增子項目", "", "AddChild", () => EditCard(null, item)));
+            panel.Children.Add(Ui.Button(item.Kind == "User Story" ? "＋ 新增 Task" : "＋ 新增子項目",
+                item.Kind == "User Story" ? "sprintQuick" : "", Key("AddChild"), () => EditCard(null, item)));
         var siblings = data.Backlog.Items.Where(i => i.ParentId == item.ParentId).ToList();
         var index = siblings.IndexOf(item);
         if (siblings.Count > 1)
         {
-            var up = Ui.Button("上移", "", "MoveUp", async () =>
+            var up = Ui.Button("上移", "", Key("MoveUp"), async () =>
                 await SavePlanningAsync(data, new MoveBacklogItem(item.Id, siblings[index - 1].Id)));
-            var down = Ui.Button("下移", "", "MoveDown", async () =>
+            var down = Ui.Button("下移", "", Key("MoveDown"), async () =>
                 await SavePlanningAsync(data, new MoveBacklogItem(item.Id, siblings.ElementAtOrDefault(index + 2)?.Id)));
             up.IsEnabled = index > 0;
             down.IsEnabled = index < siblings.Count - 1;
@@ -219,39 +233,65 @@ public sealed partial class MainWindow
             panel.Children.Add(Paragraph($"{entry.At.ToLocalTime():yyyy-MM-dd HH:mm}    {entry.From?.Label ?? "建立"} → {entry.To.Label}" +
                 (entry.Reason.Length > 0 ? Environment.NewLine + entry.Reason : ""), 12));
         }
-        _details.Child = new ScrollViewer { Content = panel, Padding = new Thickness(0, 0, 6, 0) };
+        return panel;
     }
 
-    private Control StatusBoard(DesktopSnapshot data)
+    private Control StatusBoard(DesktopSnapshot data, IReadOnlyList<Item>? filtered = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 12 };
         var columns = new[] { ("待處理", "#56789A"), ("進行中", "#B97811"), ("已完成", Green) };
-        var items = data.Backlog.Items;
+        var items = filtered ?? data.Backlog.Items;
+        var product = filtered != null;
+        var prefix = product ? "Local" : "Board";
+        var byLane = items.ToLookup(item => StageColumn(data.Backlog.Flows[item.Kind], item.StateId));
+        var periods = data.Backlog.Sprints.ToDictionary(s => s.Id, s => s.Name);
+        var allowMove = !HasDraft;
+        void Open(Item item)
+        {
+            if (product) ShowProductCard(item);
+            else SelectItem(item.Id);
+        }
+
+        // Keep data for the whole lane, but let the list create controls only
+        // around the viewport. A card still owns its full pointer target.
+        var template = new FuncDataTemplate<Item>((item, _) =>
+        {
+            if (item is null) return null;
+            var card = Ui.Button(item.Title, "", $"{prefix}Card-{item.Id}", () => Open(item));
+            card.Tag = item;
+            card.HorizontalAlignment = HorizontalAlignment.Stretch;
+            card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            card.Margin = new Thickness(0, 0, 4, 7);
+            var identity = SprintVisuals.WithGrip(CardIdentity(item), allowMove);
+            card.Content = Column(9, Across("*,Auto", identity, Text(State(data, item), 12, Muted)),
+                Paragraph(item.Title, 15, Ink), Text(item.SprintId == null ? "未排期" :
+                    periods[item.SprintId.Value], 12, Muted));
+            return card;
+        });
         for (int i = 0; i < columns.Length; i++)
         {
             var (caption, color) = columns[i];
-            var column = items.Where(c => StageColumn(data.Backlog.Flows[c.Kind], c.StateId) == i).ToList();
-            var heading = Row(9, Identify(Text(caption, 16, color, true), $"BoardLane-{i}", caption), Tag(column.Count.ToString(), color, "#EDF2F4"));
+            var column = byLane[i].ToList();
+            var heading = Row(9, Identify(Text(caption, 16, color, true), $"{prefix}Lane-{i}", caption),
+                Tag(column.Count.ToString(), color, "#EDF2F4"));
             heading.Margin = new Thickness(0, 0, 0, 14);
-            var rows = Column(9);
-            if (column.Count == 0) rows.Children.Add(Paragraph("尚無項目", 13));
-            foreach (var item in column)
+            var rows = Identify(new ListBox { ItemsSource = column, ItemTemplate = template }, $"{prefix}List-{i}", caption);
+            rows.Classes.Add("backlog");
+            ScrollViewer.SetHorizontalScrollBarVisibility(rows, ScrollBarVisibility.Disabled);
+            rows.KeyDown += (_, e) =>
             {
-                var card = Ui.Button(item.Title, "", $"BoardCard-{item.Id}", () => SelectItem(item.Id));
-                card.Tag = item;
-                card.HorizontalAlignment = HorizontalAlignment.Stretch;
-                card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                card.Content = Column(11, Across("*,Auto", KindBadge(item.Kind), Text(State(data, item), 12, Muted)),
-                    Paragraph(item.Title, 15, Ink), Text(item.SprintId == null ? "未排期" :
-                        data.Backlog.Sprints.First(s => s.Id == item.SprintId.Value).Name, 12, Muted));
-                rows.Children.Add(card);
-            }
-            var section = SprintVisuals.Section(Down("Auto,*", heading, new ScrollViewer { Content = rows }), 12);
+                if (!e.Handled && e.Key == Avalonia.Input.Key.Enter && rows.SelectedItem is Item item)
+                {
+                    e.Handled = true;
+                    Open(item);
+                }
+            };
+            var section = SprintVisuals.Section(Down("Auto,*", heading, column.Count == 0 ? Paragraph("尚無項目", 13) : rows), 12);
             section.Tag = i;
             Grid.SetColumn(section, i);
             grid.Children.Add(section);
         }
-        BindBoardDrag(grid, data);
+        BindBoardDrag(grid, data, product ? _productStatus : _status);
         var layout = Down("Auto,*", Paragraph("拖至其他欄變更階段，或開啟卡片選擇「變更階段」。同欄拖曳可調整同層順序。", 13), grid);
         layout.Tag = grid.Tag;
         return layout;

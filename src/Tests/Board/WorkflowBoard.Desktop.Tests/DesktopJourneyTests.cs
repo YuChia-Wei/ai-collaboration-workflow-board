@@ -159,6 +159,87 @@ public sealed partial class DesktopJourneyTests
     private static void Click(Window window, string id) =>
         Widget<Button>(window, id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    private static async Task ExerciseLocalSprintAsync(MainWindow window, DesktopSnapshot data)
+    {
+        var task = data.Backlog.Items.Single(i => i.Kind == "Task" && i.StateId == "new");
+        var bug = data.Backlog.Items.Single(i => i.Kind == "Bug");
+        Click(window, "ExternalSprints");
+        await Until(() => Find<Button>(window, "Quick-101")?.IsEffectivelyEnabled == true);
+        Widget<TextBox>(window, "RemoteSearch").Text = "取消預約";
+        await Until(() => Find<Button>(window, "Quick-101") == null);
+        Widget<ComboBox>(window, "SprintSource").SelectedItem = "本機產品";
+        await Until(() => Find<Button>(window, $"LocalCard-{task.Id}")?.IsEffectivelyVisible == true);
+        var iteration = Widget<ComboBox>(window, "LocalSprintPeriod");
+        iteration.SelectedIndex = 1;
+        await Until(() => Find<Button>(window, $"LocalCard-{bug.Id}") != null);
+        Assert.Null(Find<Button>(window, $"LocalCard-{task.Id}"));
+        iteration.SelectedIndex = 2;
+        await Until(() => Find<Button>(window, $"LocalCard-{task.Id}")?.Bounds.Width > 0);
+        Assert.Null(Find<Button>(window, $"LocalCard-{bug.Id}"));
+        await CaptureAsync(window, "local-sprint");
+        var story = data.Backlog.Items.Single(i => i.Id == task.ParentId);
+        Click(window, $"LocalCard-{story.Id}");
+        await Until(() => Find<Button>(window, "LocalAddChild") != null);
+        Click(window, "LocalAddChild");
+        await Until(() => window.OwnedWindows.Count == 1);
+        var child = window.OwnedWindows.Single();
+        Assert.Equal("Task", Widget<ComboBox>(child, "ItemKind").SelectedItem);
+        Assert.Contains("Sprint 01", Widget<ComboBox>(child, "AssignSprint").SelectedItem?.ToString());
+        child.Close();
+        await Until(() => window.OwnedWindows.Count == 0);
+        MouseBack(window);
+        await Until(() => Find<Button>(window, $"LocalCard-{task.Id}")?.Bounds.Width > 0);
+        var from = Widget<Button>(window, $"LocalCard-{task.Id}");
+        var start = from.TranslatePoint(new Point(12, 10), window)!.Value;
+        window.MouseMove(start);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(start + new Vector(22, 12), RawInputModifiers.LeftMouseButton);
+        Assert.Equal(task.Title, Widget<TextBlock>(window, "DragTitle").Text);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        window.MouseUp(start, MouseButton.Left);
+        Assert.Null(Find<Border>(window, "DragPreview"));
+        Click(window, "LocalWorkspaceHome");
+        await Until(() => Find<ListBox>(window, "BacklogList")?.IsEffectivelyVisible == true);
+        Click(window, "ExternalSprints");
+        await Until(() => iteration.IsEffectivelyVisible);
+        Assert.Equal(2, iteration.SelectedIndex);
+        Widget<ComboBox>(window, "LocalSprintSource").SelectedItem = "Azure DevOps";
+        await Until(() => Find<Button>(window, "Quick-102")?.IsEffectivelyVisible == true);
+        Assert.Equal("取消預約", Widget<TextBox>(window, "RemoteSearch").Text);
+        Click(window, "WorkspaceHome");
+    }
+
+    private static async Task ExerciseTallBoardAsync(MainWindow window, DesktopWorkspace workspace, Guid product)
+    {
+        var revision = (await workspace.ReadAsync(product)).Backlog.Revision;
+        for (var i = 0; i < 48; i++)
+        {
+            var receipt = await workspace.ExecuteAsync(product, Guid.NewGuid(), revision,
+                new ProductBacklog.Domains.CreateBacklogItem(Guid.NewGuid(), "Epic", $"清單 {i}"));
+            Assert.True(receipt.Accepted);
+            revision = receipt.Revision;
+        }
+        Click(window, "Refresh");
+        await Until(() => Find<ListBox>(window, "BacklogList")?.ItemCount == 55);
+        Click(window, "Tab-board");
+        await Until(() => Find<TextBlock>(window, "BoardLane-0")?.Bounds.Width > 0);
+        var visible = window.GetVisualDescendants().OfType<Button>()
+            .Count(b => AutomationProperties.GetAutomationId(b)?.StartsWith("BoardCard-", StringComparison.Ordinal) == true);
+        Assert.InRange(visible, 1, 30);
+        var lane = Widget<ListBox>(window, "BoardList-0");
+        var last = (ProductBacklog.Domains.Item)lane.Items[^1]!;
+        lane.ScrollIntoView(last);
+        await Until(() => Find<Button>(window, $"BoardCard-{last.Id}")?.Bounds.Width > 0);
+        Assert.Equal("清單 47", last.Title);
+        Click(window, $"BoardCard-{last.Id}");
+        await Until(() => Find<Button>(window, "EditItem")?.IsEffectivelyVisible == true);
+        Click(window, "EditItem");
+        await Until(() => window.OwnedWindows.Count == 1);
+        var edit = window.OwnedWindows.Single();
+        Assert.Equal(last.Title, Widget<TextBox>(edit, "ItemTitle").Text);
+        edit.Close();
+    }
+
     private static async Task ExerciseSampleAsync()
     {
         var directory = Directory.CreateTempSubdirectory("desktop-example-");
@@ -179,6 +260,7 @@ public sealed partial class DesktopJourneyTests
                 data.Backlog.Items.Select(i => i.Kind).Order(StringComparer.Ordinal));
             Assert.Single(data.Backlog.Items, i => i.Status == "closed");
             await CaptureAsync(window, "backlog");
+            await ExerciseLocalSprintAsync(window, data);
             Click(window, "Tab-board");
             await CaptureAsync(window, "board");
 
@@ -211,6 +293,7 @@ public sealed partial class DesktopJourneyTests
                 await CaptureAsync(window, "compact-" + section);
             }
             await Until(() => Find<ListBox>(window, "BacklogList")?.ItemCount == 7);
+            await ExerciseTallBoardAsync(window, workspace, product.Id);
             window.Close();
         }
         finally

@@ -26,6 +26,14 @@ internal sealed partial class ExternalSprintView
     private Border CardZone(Border border, AzureItem item)
     {
         _zones.Add(border, new(Item: item));
+        if (_source?.CanWrite == true) border.Cursor = new Cursor(StandardCursorType.Hand);
+        border.Tapped += (_, args) =>
+        {
+            for (var v = args.Source as Visual; v != null && v != border; v = v.GetVisualParent())
+                if (v is Button) return;
+            args.Handled = true;
+            if (!_busy) _ = InspectAsync(item.Id);
+        };
         return border;
     }
 
@@ -49,16 +57,19 @@ internal sealed partial class ExternalSprintView
             _zones.Add(target, new(Menu: kind));
             _dropStrip.Children.Add(target);
         }
-        _drag = new CardDrag<AzureItem, Drop>(_content,
-            args => _busy || _source?.CanWrite != true ? null : Hit(args)?.Item2.Item,
+        _drag = new CardDrag<AzureItem, Drop>(_content, item => (item.Type, item.Id.ToString(), item.Title),
+            args => _busy || _source?.CanWrite != true ? null : Hit(args, picking: true)?.Item2.Item,
             Preview, (card, drop) => _ = MoveAsync(card, drop.Kind, drop.Change), EndDrag);
     }
 
-    private (Border, Zone)? Hit(PointerEventArgs args)
+    private (Border, Zone)? Hit(PointerEventArgs args, bool picking = false)
     {
         var here = args.GetPosition(_content);
         for (var v = _content.InputHitTest(here) as Visual; v != null; v = v.GetVisualParent())
+        {
+            if (picking && v is Button button && button.Tag is not AzureItem) return null;
             if (v is Border border && _zones.TryGetValue(border, out var zone)) return (border, zone);
+        }
         return null;
     }
 

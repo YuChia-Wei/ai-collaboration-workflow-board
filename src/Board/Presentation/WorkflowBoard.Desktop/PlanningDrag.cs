@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private static int StageColumn(ItemFlow flow, string state) =>
         flow.States.First(x => x.Id == state).Category == "closed" ? 2 : state == flow.Initial ? 0 : 1;
 
-    private void BindBoardDrag(Grid grid, DesktopSnapshot data)
+    private void BindBoardDrag(Grid grid, DesktopSnapshot data, TextBlock status)
     {
         Border? highlighted = null;
         IBrush? normal = null;
@@ -44,7 +44,7 @@ public sealed partial class MainWindow
 
         LocalDrop? Preview(Item card, PointerEventArgs args)
         {
-            if (!active) { hint = _status.Text ?? ""; active = true; }
+            if (!active) { hint = status.Text ?? ""; active = true; }
             var (target, lane) = Hit(grid, args);
             var flow = data.Backlog.Flows[card.Kind];
             var original = StageColumn(flow, card.StateId);
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
                     drop = new LocalDrop(column, relative, args.GetPosition(target).Y >= target.Bounds.Height / 2);
             }
             Highlight(drop == null ? null : lane);
-            _status.Text = drop switch
+            status.Text = drop switch
             {
                 { Relative: Item item } => $"移至「{item.Title}」的{(drop.After ? "後面" : "前面")}",
                 not null => "放開後確認變更階段",
@@ -81,8 +81,8 @@ public sealed partial class MainWindow
             _ = SavePlanningAsync(data, new MoveBacklogItem(item.Id, before));
         }
 
-        grid.Tag = new CardDrag<Item, LocalDrop>(grid,
-            args => _writing ? null : Hit(grid, args).Card?.Tag as Item,
-            Preview, Commit, () => { Highlight(null); _status.Text = hint; active = false; });
+        grid.Tag = new CardDrag<Item, LocalDrop>(grid, item => (item.Kind, Short(item.Id), item.Title),
+            args => _writing || HasDraft ? null : Hit(grid, args).Card?.Tag as Item,
+            Preview, Commit, () => { Highlight(null); status.Text = hint; active = false; });
     }
 }

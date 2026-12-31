@@ -38,7 +38,7 @@ public sealed partial class App : Application
                     {
                         [] => SprintProfile.DefaultFolder,
                         ["--profile", string path] when !string.IsNullOrWhiteSpace(path) => Path.GetFullPath(path),
-                        _ => throw new ArgumentException("外部 Sprint 看板可用參數為 --profile <資料夾>。")
+                        _ => throw new ArgumentException("Sprint 看板可用參數為 --profile <資料夾>。")
                     };
                     lifetime.MainWindow = new ExternalSprintWindow(new SprintProfile(folder))
                     {

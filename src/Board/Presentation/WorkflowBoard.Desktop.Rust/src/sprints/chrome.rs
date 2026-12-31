@@ -217,13 +217,44 @@ pub(crate) fn rail(
             ui.add_enabled_ui(enabled, |ui| {
                 ui.set_width(174.);
                 let local = nav(ui, "AI 工作區", Icon::Workspace, !external);
-                let sprint = nav(ui, "外部 Sprint", Icon::Board, external);
+                let sprint = nav(ui, "Sprint 看板", Icon::Board, external);
                 switch = if external { local } else { sprint };
             });
             ui.separator();
             content(ui);
         });
     switch
+}
+
+pub(crate) fn source_picker(ui: &mut Ui, local: bool, ready: bool) -> bool {
+    let label = if local {
+        "本機產品"
+    } else {
+        "Azure DevOps"
+    };
+    let mut changed = false;
+    ui.add_enabled_ui(ready, |ui| {
+        let combo = egui::ComboBox::from_id_salt("sprint-source")
+            .width(166.)
+            .selected_text(RichText::new(label).color(INK).strong())
+            .show_ui(ui, |ui| {
+                for (is_local, name) in [(false, "Azure DevOps"), (true, "本機產品")] {
+                    if ui.selectable_label(local == is_local, name).clicked() {
+                        changed = local != is_local;
+                        ui.close();
+                    }
+                }
+            });
+        ui.ctx().accesskit_node_builder(combo.response.id, |node| {
+            node.set_label(format!("資料來源　{label}"))
+        });
+    });
+    changed
+}
+
+pub(crate) fn source_heading(ui: &mut Ui, local: bool, ready: bool) -> bool {
+    caption(ui, "資料來源");
+    source_picker(ui, local, ready)
 }
 
 fn brand(ui: &mut Ui) {
@@ -257,7 +288,13 @@ impl Pane {
         let s = self.connection.settings();
         if wide {
             let mut menu = |ui: &mut Ui| {
-                caption(ui, "Azure DevOps");
+                if embedded && home {
+                    if source_heading(ui, false, ready) {
+                        *action = Action::Local;
+                    }
+                } else {
+                    caption(ui, "Azure DevOps");
+                }
                 let project = if s.mode == Mode::Mock {
                     "澄河 / 預約服務"
                 } else {
@@ -307,8 +344,16 @@ impl Pane {
                 }
                 ui.add_enabled_ui(ready, |ui| {
                     ui.set_width(174.);
-                    if nav(ui, "Sprint 看板", Icon::Board, !self.list.portfolio)
-                        && self.list.portfolio
+                    if nav(
+                        ui,
+                        if embedded {
+                            "迭代工作"
+                        } else {
+                            "Sprint 看板"
+                        },
+                        Icon::Board,
+                        !self.list.portfolio,
+                    ) && self.list.portfolio
                     {
                         *action = self.list.resume();
                     }
@@ -348,7 +393,7 @@ impl Pane {
                         .auto_shrink([false, false])
                         .id_salt("sprint-side")
                         .show(ui, |ui| {
-                            ui.allocate_ui(egui::vec2(rect.x, rect.y.max(540.)), |ui| menu(ui));
+                            ui.allocate_ui(egui::vec2(rect.x, rect.y.max(596.)), |ui| menu(ui));
                         });
                 }) {
                     *action = Action::Exit;
@@ -408,12 +453,22 @@ impl Pane {
                         if matches!(self.page, Page::Settings(_)) {
                             caption(ui, "目前使用");
                         }
+                        if embedded && home && source_picker(ui, false, ready) {
+                            *action = Action::Local;
+                        }
                         mode(ui, s.mode);
                         if home {
                             ui.add_enabled_ui(ready, |ui| {
                                 ui.horizontal_wrapped(|ui| {
                                     if self.list.portfolio {
-                                        if ui.button("Sprint 看板").clicked() {
+                                        if ui
+                                            .button(if embedded {
+                                                "迭代工作"
+                                            } else {
+                                                "Sprint 看板"
+                                            })
+                                            .clicked()
+                                        {
                                             *action = self.list.resume();
                                         }
                                     } else if ui.button("跨迭代總覽").clicked() {

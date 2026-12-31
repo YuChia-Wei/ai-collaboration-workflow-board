@@ -10,6 +10,8 @@ struct BoardWindow {
     focus: Option<NodeId>,
     nodes: Vec<(NodeId, Node)>,
     size: egui::Vec2,
+    preview: Option<(String, egui::Pos2)>,
+    cursor: egui::CursorIcon,
 }
 
 impl BoardWindow {
@@ -25,6 +27,8 @@ impl BoardWindow {
                 ctx,
                 pane,
                 focus: None,
+                preview: None,
+                cursor: egui::CursorIcon::Default,
                 nodes: vec![],
                 size: egui::vec2(1120., 750.),
             },
@@ -50,6 +54,16 @@ impl Controls for BoardWindow {
         };
         let output = self.ctx.run(input, |ctx| {
             self.pane.show(ctx, false);
+        });
+        self.cursor = output.platform_output.cursor_icon;
+        self.preview = output.shapes.iter().find_map(|shape| {
+            if let egui::Shape::Text(text) = &shape.shape
+                && text.galley.text().starts_with("移動 · ")
+            {
+                Some((text.galley.text().to_owned(), text.pos))
+            } else {
+                None
+            }
         });
         let tree = output.platform_output.accesskit_update.unwrap();
         self.focus = Some(tree.focus);
@@ -394,6 +408,178 @@ fn a_long_task_list_is_paged_and_search_resets_the_parent_to_the_first_matching_
     );
 }
 
+impl BoardWindow {
+    fn rect(&self, label: &str) -> egui::Rect {
+        let b = self
+            .nodes
+            .iter()
+            .find_map(|(_, n)| (Self::name(n) == label).then(|| n.bounds()).flatten())
+            .unwrap_or_else(|| panic!("missing {label}"));
+        egui::Rect::from_min_max(
+            egui::pos2(b.x0 as f32, b.y0 as f32),
+            egui::pos2(b.x1 as f32, b.y1 as f32),
+        )
+    }
+
+    fn mouse_button(&mut self, pos: egui::Pos2, pressed: bool) {
+        self.frame(vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+    }
+
+    fn grab(&mut self, start: egui::Pos2) {
+        self.frame(vec![Event::PointerMoved(start)]);
+        self.mouse_button(start, true);
+        self.frame(vec![Event::PointerMoved(start + egui::vec2(15., 1.))]);
+        self.frame(vec![]);
+    }
+}
+
+#[test]
+fn a_parent_with_children_and_its_task_each_drag_from_their_body_and_keep_controls_clickable() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.sees("移動 #202");
+    ui.frame(vec![]);
+    let right = ui.rect("快速開 Task  #101").right() - 155.;
+    let root = egui::pos2(right, ui.rect("查詢可預約的時段").center().y);
+    ui.frame(vec![Event::PointerMoved(root)]);
+    assert_eq!(ui.cursor, egui::CursorIcon::Grab);
+    ui.grab(root);
+    assert_eq!(ui.cursor, egui::CursorIcon::Grabbing);
+    assert_eq!(
+        ui.preview.as_ref().expect("drag the parent background").0,
+        "移動 · User Story #101"
+    );
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    ui.mouse_button(root, false);
+    assert!(ui.preview.is_none());
+
+    let child = egui::pos2(right, ui.rect("[FE] 時段選擇器").center().y);
+    ui.frame(vec![Event::PointerMoved(child)]);
+    assert_eq!(ui.cursor, egui::CursorIcon::Grab);
+    ui.grab(child);
+    let (label, position) = ui.preview.clone().expect("drag whitespace within a Task");
+    assert_eq!(label, "移動 · Task #202");
+    let end = ui.rect("取消預約後仍占用名額").center();
+    ui.frame(vec![Event::PointerMoved(end)]);
+    let next = ui.preview.as_ref().unwrap();
+    assert_eq!(next.0, label);
+    assert!(
+        position.distance(next.1) > 20.,
+        "the card must follow the pointer"
+    );
+    ui.mouse_button(end, false);
+    ui.sees("已移動 #202");
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    assert_eq!(client.inspect(202).unwrap().item.parent, Some(102));
+    assert_eq!(client.inspect(101).unwrap().item.revision, 3);
+    assert!(ui.preview.is_none());
+}
+
+#[test]
+fn quick_task_opens_from_the_edge_of_a_large_button_on_a_group_and_a_lane() {
+    for lane in [false, true] {
+        let (_dir, mut ui) = BoardWindow::given();
+        ui.sees("快速開 Task  #101");
+        if lane {
+            ui.button("狀態看板");
+        }
+        ui.sees("快速開 Task  #102");
+        ui.frame(vec![]);
+        let r = ui.rect("快速開 Task  #102");
+        assert!(r.height() >= 39.9 && r.width() >= 119.9, "tap target {r:?}");
+        let p = r.left_top() + egui::vec2(9., 8.);
+        ui.frame(vec![Event::PointerMoved(p)]);
+        assert_eq!(ui.cursor, egui::CursorIcon::PointingHand);
+        ui.mouse_button(p, true);
+        ui.mouse_button(p, false);
+        ui.sees("預覽 Task");
+        assert!(ui.preview.is_none());
+    }
+}
+
+#[test]
+fn a_task_badge_drags_to_another_state_but_escape_and_the_quick_button_do_not_move_cards() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.size = egui::vec2(1320., 880.);
+    ui.sees("快速開 Task  #101");
+    ui.button("狀態看板");
+    ui.sees("Task  #202");
+    let quick = ui.rect("快速開 Task  #102").center();
+    let target = ui.rect("New").center();
+    ui.grab(quick);
+    ui.frame(vec![Event::PointerMoved(target)]);
+    assert!(ui.preview.is_none());
+    ui.mouse_button(target, false);
+    ui.sees("Task  #202");
+    let start = ui.rect("Task  #202").center();
+    ui.grab(start);
+    assert_eq!(ui.preview.as_ref().unwrap().0, "移動 · Task #202");
+    ui.frame(vec![Event::PointerMoved(target)]);
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(ui.preview.is_none());
+    ui.mouse_button(target, false);
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    assert_eq!(client.inspect(202).unwrap().item.state, "Active");
+    ui.grab(start);
+    ui.frame(vec![Event::PointerMoved(target)]);
+    ui.mouse_button(target, false);
+    ui.sees("已移動 #202");
+    assert_eq!(client.inspect(202).unwrap().item.state, "New");
+    assert!(ui.preview.is_none());
+}
+
+#[test]
+fn a_secondary_drag_never_starts_a_move_and_mouse_back_cancels_a_drag() {
+    let (dir, mut ui) = BoardWindow::given();
+    ui.size = egui::vec2(1320., 880.);
+    ui.sees("快速開 Task  #101");
+    ui.button("狀態看板");
+    ui.sees("Task  #202");
+    let start = ui.rect("Task  #202").center();
+    let target = ui.rect("New").center();
+    let right = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    ui.frame(vec![Event::PointerMoved(start)]);
+    ui.frame(vec![right(start, true)]);
+    ui.frame(vec![Event::PointerMoved(target)]);
+    assert!(!egui::DragAndDrop::has_any_payload(&ui.ctx));
+    ui.frame(vec![right(target, false)]);
+    ui.grab(start);
+    assert!(ui.preview.is_some());
+    ui.frame(vec![Event::PointerMoved(target)]);
+    for pressed in [true, false] {
+        ui.frame(vec![Event::PointerButton {
+            pos: target,
+            button: egui::PointerButton::Extra1,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(ui.preview.is_none());
+        assert!(!egui::DragAndDrop::has_any_payload(&ui.ctx));
+    }
+    ui.mouse_button(target, false);
+    ui.sees("Task  #202");
+    ui.grab(start);
+    assert!(ui.preview.is_some());
+    ui.frame(vec![Event::WindowFocused(false)]);
+    assert!(ui.preview.is_none());
+    ui.mouse_button(target, false);
+    ui.frame(vec![Event::WindowFocused(true)]);
+    let profile = Profile::open(Some(dir.path().into())).unwrap();
+    let mut client = profile.connection().unwrap().open().unwrap();
+    assert_eq!(client.inspect(202).unwrap().item.state, "Active");
+}
+
 #[test]
 fn drag_a_card_to_a_new_state_then_move_it_to_another_sprint_using_a_menu() {
     let (dir, mut ui) = BoardWindow::given();
@@ -614,6 +800,85 @@ fn extra_mouse_button_uses_the_same_history_and_task_discard_guard() {
 }
 
 #[test]
+fn the_local_sprint_uses_the_current_product_and_retains_each_source_and_the_ai_workspace() {
+    use super::{Screen, Worker, Workspace};
+    let folder = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(folder.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.sees("查看本週可預約的時段");
+    ui.click("工作流與觀察");
+    ui.sees("建立工作流");
+    ui.click("Sprint 看板");
+    ui.input("搜尋", "取消預約");
+    ui.sees("1 / 5 組");
+    ui.click("資料來源　Azure DevOps");
+    ui.button("本機產品");
+    ui.sees("設計無空位的提示");
+    ui.click("依 Sprint 篩選　所有 Sprint");
+    ui.button("尚未排期");
+    ui.sees("此篩選條件沒有 Task");
+    ui.click("依 Sprint 篩選　尚未排期");
+    ui.button("Sprint 01");
+    ui.sees("設計無空位的提示");
+    let from = ui.center("設計無空位的提示", Role::Label);
+    let to = ui.center("Active", Role::Label);
+    ui.drag(from, to);
+    ui.sees("設計無空位的提示 → Active");
+    ui.click("確認轉換");
+    ui.sees("設計無空位的提示");
+    assert!(ui.center("設計無空位的提示", Role::Label).x > from.x);
+    ui.click("AI 工作區");
+    ui.sees("建立工作流");
+    ui.click("Sprint 看板");
+    ui.sees("依 Sprint 篩選　Sprint 01");
+    ui.click("資料來源　本機產品");
+    ui.button("Azure DevOps");
+    ui.sees("1 / 5 組");
+    assert!(
+        !folder
+            .path()
+            .join("sprints")
+            .join("azure.mock.json")
+            .exists()
+    );
+}
+
+#[test]
+fn a_task_created_from_a_local_story_keeps_its_parent_and_sprint() {
+    use super::{Screen, Worker, Workspace};
+    let folder = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(folder.path()).unwrap());
+    let mut ui = Screen::new(&worker);
+    ui.click("建立範例產品");
+    ui.sees("查看本週可預約的時段");
+    ui.button("在「查看本週可預約的時段」下新增 Task");
+    ui.input("標題", "本機覆核");
+    ui.button("儲存卡片");
+    ui.sees("本機覆核");
+    let product = ui.window.selected.unwrap();
+    let plan = worker
+        .schedule(move |work| work.plan(product).unwrap())
+        .recv()
+        .unwrap();
+    let story = plan
+        .backlog
+        .items
+        .iter()
+        .find(|i| i.title == "查看本週可預約的時段")
+        .unwrap();
+    let task = plan
+        .backlog
+        .items
+        .iter()
+        .find(|i| i.title == "本機覆核")
+        .unwrap();
+    assert_eq!(task.parent_id, Some(story.id));
+    assert!(story.sprint_id.is_some());
+    assert_eq!(task.sprint_id, story.sprint_id);
+}
+
+#[test]
 fn a_workspace_retains_each_side_and_mouse_back_returns_to_the_last_view() {
     use super::{Screen, Worker, Workspace};
     let folder = tempfile::tempdir().unwrap();
@@ -622,13 +887,13 @@ fn a_workspace_retains_each_side_and_mouse_back_returns_to_the_last_view() {
     ui.click("建立範例產品");
     ui.click("工作流與觀察");
     ui.sees("建立工作流");
-    ui.click("外部 Sprint");
+    ui.click("Sprint 看板");
     ui.input("搜尋", "取消預約");
     ui.button("查看 #102");
     ui.sees("重現步驟");
     ui.click("AI 工作區");
     ui.sees("建立工作流");
-    ui.click("外部 Sprint");
+    ui.click("Sprint 看板");
     ui.sees("重現步驟");
     mouse_back(&mut ui);
     ui.sees("1 / 5 組");
@@ -636,13 +901,13 @@ fn a_workspace_retains_each_side_and_mouse_back_returns_to_the_last_view() {
     ui.sees("建立工作流");
     mouse_back(&mut ui);
     ui.sees("新增卡片");
-    ui.click("外部 Sprint");
+    ui.click("Sprint 看板");
     ui.sees("1 / 5 組");
     ui.click("AI 工作區");
     ui.click("工作流與觀察");
     mouse_back(&mut ui);
     ui.sees("新增卡片");
-    ui.click("外部 Sprint");
+    ui.click("Sprint 看板");
     ui.click("AI 工作區");
     mouse_back(&mut ui);
     ui.sees("1 / 5 組");

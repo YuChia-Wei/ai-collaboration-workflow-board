@@ -4,6 +4,7 @@ use super::{
     filters::{Filters, HEIGHT, identity, options},
     moving,
 };
+use crate::card_ui;
 use crate::views::{INK, MUTED, TEAL, panel, primary};
 use eframe::egui::{self, RichText, Ui};
 use sprint_sources::{Board, DirectoryEntry, Item, Iteration, Parent};
@@ -517,13 +518,15 @@ impl List {
             let attributes = self.sprint.as_ref();
             let group = &mut self.groups[*index];
             ui.push_id(group.root.id, |ui| {
-                let frame = chrome::surface(ui, 14).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+                let frame = card_ui::body(ui, chrome::surface(ui, 14), !read_only, |ui| {
                     ui.spacing_mut().item_spacing.y = 5.;
                     let root = &group.root;
                     let outside = attributes
                         .is_some_and(|it| !it.path.is_empty() && it.path != root.iteration);
                     ui.horizontal_wrapped(|ui| {
+                        if !read_only {
+                            card_ui::grip(ui);
+                        }
                         type_label(ui, root);
                         state_label(ui, &root.state);
                         if group.context {
@@ -573,29 +576,9 @@ impl List {
                                     .take(CHILD_PAGE)
                                 {
                                     let item = &group.children[pos];
-                                    let child = ui.horizontal_wrapped(|ui| {
-                                        task_link(ui, item, action);
-                                        title_link(ui, item, 15., read_only, action);
-                                        moving::button(ui, item, read_only, action);
-                                        state_label(ui, &item.state);
-                                        ui.label(
-                                            RichText::new(identity(item)).color(MUTED).size(13.),
-                                        );
-                                        ui.label(RichText::new(&item.area).color(MUTED).size(13.));
-                                        if !item.tags.is_empty() {
-                                            ui.label(
-                                                RichText::new(&item.tags).color(TEAL).size(13.),
-                                            );
-                                        }
+                                    ui.push_id(item.id, |ui| {
+                                        task_row(ui, item, attributes, read_only, action)
                                     });
-                                    moving::drop_on_item(
-                                        ui,
-                                        &child.response,
-                                        item,
-                                        attributes,
-                                        false,
-                                        action,
-                                    );
                                 }
                                 let count = group.visible.len();
                                 if count > CHILD_PAGE {
@@ -605,7 +588,8 @@ impl List {
                                         if ui
                                             .add_enabled(
                                                 start > 0,
-                                                egui::Button::new("上一組 Task"),
+                                                egui::Button::new("上一組 Task")
+                                                    .sense(egui::Sense::click_and_drag()),
                                             )
                                             .clicked()
                                         {
@@ -618,7 +602,8 @@ impl List {
                                         if ui
                                             .add_enabled(
                                                 end < count,
-                                                egui::Button::new("下一組 Task"),
+                                                egui::Button::new("下一組 Task")
+                                                    .sense(egui::Sense::click_and_drag()),
                                             )
                                             .clicked()
                                         {
@@ -629,26 +614,69 @@ impl List {
                             });
                     }
                 });
-                if !read_only {
-                    // A parent surface must not claim its nested Task's drag gesture.
-                    if group.visible.is_empty() {
-                        moving::source(
-                            &frame.response.clone().interact(egui::Sense::drag()),
-                            &group.root,
-                        );
-                    }
-                    moving::drop_on_item(
-                        ui,
-                        &frame.response,
-                        &group.root,
-                        attributes,
-                        false,
-                        action,
-                    );
-                }
+                interact(
+                    ui,
+                    &frame.response,
+                    &group.root,
+                    attributes,
+                    false,
+                    read_only,
+                    action,
+                );
             });
         }
     }
+}
+
+fn interact(
+    ui: &mut Ui,
+    response: &egui::Response,
+    item: &Item,
+    sprint: Option<&Iteration>,
+    in_lane: bool,
+    read_only: bool,
+    action: &mut Action,
+) {
+    if response.clicked() {
+        *action = Action::Inspect(item.id);
+    }
+    if !read_only {
+        moving::source(response, item);
+        moving::drop_on_item(ui, response, item, sprint, in_lane, action);
+    }
+}
+
+fn task_row(
+    ui: &mut Ui,
+    item: &Item,
+    sprint: Option<&Iteration>,
+    read_only: bool,
+    action: &mut Action,
+) {
+    let frame = egui::Frame::new()
+        .fill(egui::Color32::WHITE)
+        .stroke(egui::Stroke::new(1_f32, chrome::LINE))
+        .corner_radius(7)
+        .inner_margin(egui::Margin::symmetric(9, 6));
+    let child = card_ui::body(ui, frame, !read_only, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if !read_only {
+                card_ui::grip(ui);
+            }
+            task_link(ui, item, read_only, action);
+            title_link(ui, item, 15., read_only, action);
+            state_label(ui, &item.state);
+            ui.label(RichText::new(identity(item)).color(MUTED).size(13.));
+            ui.label(RichText::new(&item.area).color(MUTED).size(13.));
+            if !item.tags.is_empty() {
+                ui.label(RichText::new(&item.tags).color(TEAL).size(13.));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                moving::button(ui, item, read_only, action)
+            });
+        });
+    });
+    interact(ui, &child.response, item, sprint, false, read_only, action);
 }
 
 fn title_link(ui: &mut Ui, item: &Item, size: f32, read_only: bool, action: &mut Action) {
@@ -660,7 +688,16 @@ fn title_link(ui: &mut Ui, item: &Item, size: f32, read_only: bool, action: &mut
     };
     let response = ui
         .add(egui::Button::new(text).frame(false).wrap().sense(sense))
-        .on_hover_text("查看說明與討論");
+        .on_hover_cursor(if read_only {
+            egui::CursorIcon::PointingHand
+        } else {
+            egui::CursorIcon::Grab
+        })
+        .on_hover_text(if read_only {
+            "查看說明與討論"
+        } else {
+            "按一下查看說明與討論，拖曳移動卡片"
+        });
     if !read_only {
         moving::source(&response, item);
     }
@@ -669,15 +706,20 @@ fn title_link(ui: &mut Ui, item: &Item, size: f32, read_only: bool, action: &mut
     }
 }
 
-fn task_link(ui: &mut Ui, item: &Item, action: &mut Action) {
-    let link = egui::Button::new(
-        RichText::new(format!("Task  #{}", item.id))
-            .color(TEAL)
-            .strong()
-            .size(14.),
-    )
-    .frame(false);
-    if ui.add(link).on_hover_text("查看 Task 詳情").clicked() {
+fn task_link(ui: &mut Ui, item: &Item, read_only: bool, action: &mut Action) {
+    let r = card_ui::task_badge(ui, &item.id.to_string(), true)
+        .on_hover_cursor(if read_only {
+            egui::CursorIcon::PointingHand
+        } else {
+            egui::CursorIcon::Grab
+        })
+        .on_hover_text("查看 Task 詳情");
+    ui.ctx()
+        .accesskit_node_builder(r.id, |node| node.set_label(format!("Task  #{}", item.id)));
+    if !read_only {
+        moving::source(&r, item);
+    }
+    if r.clicked() {
         *action = Action::Inspect(item.id);
     }
 }
@@ -695,10 +737,19 @@ pub(super) fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, acti
     } else {
         format!("＋ {label}")
     };
-    let button = egui::Button::new(RichText::new(text).strong().size(14.).color(TEAL))
-        .fill(rgb(227, 246, 242));
+    let button = egui::Button::new(
+        RichText::new(text)
+            .strong()
+            .size(15.)
+            .color(egui::Color32::WHITE),
+    )
+    .fill(TEAL)
+    .min_size(egui::vec2(132., 40.))
+    .corner_radius(8)
+    .sense(egui::Sense::click_and_drag());
     let r = ui
         .add(button)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(format!("開啟 #{id} 並核對既有 Task"));
     ui.ctx()
         .accesskit_node_builder(r.id, |node| node.set_label(format!("{label}  #{id}")));
@@ -708,6 +759,10 @@ pub(super) fn quick(ui: &mut Ui, id: u32, read_only: bool, in_parent: bool, acti
 }
 
 pub(super) fn type_label(ui: &mut Ui, item: &Item) {
+    if item.kind == "Task" {
+        card_ui::task_badge(ui, &item.id.to_string(), false);
+        return;
+    }
     let (ink, fill) = chrome::type_color(&item.kind);
     chrome::pill(ui, &format!("{}  #{}", item.kind, item.id), ink, fill);
 }
@@ -793,7 +848,11 @@ pub(super) fn children(ui: &mut Ui, parent: &Parent, page: &mut usize, action: &
 
 pub(super) fn item_line(ui: &mut Ui, item: &Item) {
     ui.horizontal_wrapped(|ui| {
-        ui.colored_label(MUTED, format!("{} #{}", item.kind, item.id));
+        if item.kind == "Task" {
+            type_label(ui, item);
+        } else {
+            ui.colored_label(MUTED, format!("{} #{}", item.kind, item.id));
+        }
         ui.label(&item.title);
         state_label(ui, &item.state);
         ui.colored_label(MUTED, identity(item));
@@ -879,65 +938,67 @@ impl List {
                         let group = &self.groups[root];
                         let card = child.map_or(&group.root, |i| &group.children[i]);
                         ui.push_id(card.id, |ui| {
-                            let surface = chrome::surface(ui, 11).show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                if child.is_some() {
-                                    ui.colored_label(
-                                        MUTED,
-                                        format!("#{}  {}", group.root.id, group.root.title),
-                                    );
-                                }
-                                ui.horizontal_wrapped(|ui| {
+                            let surface =
+                                card_ui::body(ui, chrome::surface(ui, 11), !read_only, |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        if !read_only {
+                                            card_ui::grip(ui);
+                                        }
+                                        if child.is_some() {
+                                            task_link(ui, card, read_only, action);
+                                        } else {
+                                            type_label(ui, card);
+                                        }
+                                        moving::button(ui, card, read_only, action);
+                                    });
+                                    title_link(ui, card, 17., read_only, action);
                                     if child.is_some() {
-                                        task_link(ui, card, action);
-                                    } else {
-                                        type_label(ui, card);
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "父項 #{}  {}",
+                                                group.root.id, group.root.title
+                                            ))
+                                            .size(13.)
+                                            .color(MUTED),
+                                        );
                                     }
-                                    moving::button(ui, card, read_only, action);
-                                });
-                                title_link(ui, card, 17., read_only, action);
-                                if child.is_none()
-                                    && card.accepts_tasks()
-                                    && group.children.is_empty()
-                                    && !self.filters.active()
-                                {
-                                    ui.colored_label(MUTED, "本期無 Task");
-                                }
-                                for value in [identity(card).as_str(), card.area.as_str()] {
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(value).color(MUTED).size(13.),
+                                    if child.is_none()
+                                        && card.accepts_tasks()
+                                        && group.children.is_empty()
+                                        && !self.filters.active()
+                                    {
+                                        ui.colored_label(MUTED, "本期無 Task");
+                                    }
+                                    for value in [identity(card).as_str(), card.area.as_str()] {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(value).color(MUTED).size(13.),
+                                            )
+                                            .truncate(),
                                         )
-                                        .truncate(),
-                                    )
-                                    .on_hover_text(value);
-                                }
-                                if child.is_none()
-                                    && ui.button(format!("查看 #{}", card.id)).clicked()
-                                {
-                                    *action = Action::Inspect(card.id);
-                                }
-                                if !card.tags.is_empty() {
-                                    ui.label(&card.tags);
-                                }
-                                if child.is_none() && card.accepts_tasks() {
-                                    quick(ui, card.id, read_only, false, action);
-                                }
-                            });
-                            if !read_only {
-                                moving::source(
-                                    &surface.response.clone().interact(egui::Sense::drag()),
-                                    card,
-                                );
-                                moving::drop_on_item(
-                                    ui,
-                                    &surface.response,
-                                    card,
-                                    self.sprint.as_ref(),
-                                    true,
-                                    action,
-                                );
-                            }
+                                        .on_hover_text(value);
+                                    }
+                                    if child.is_none()
+                                        && ui.button(format!("查看 #{}", card.id)).clicked()
+                                    {
+                                        *action = Action::Inspect(card.id);
+                                    }
+                                    if !card.tags.is_empty() {
+                                        ui.label(&card.tags);
+                                    }
+                                    if child.is_none() && card.accepts_tasks() {
+                                        quick(ui, card.id, read_only, false, action);
+                                    }
+                                });
+                            interact(
+                                ui,
+                                &surface.response,
+                                card,
+                                self.sprint.as_ref(),
+                                true,
+                                read_only,
+                                action,
+                            );
                         });
                     }
                 });

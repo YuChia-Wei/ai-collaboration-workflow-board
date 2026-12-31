@@ -16,6 +16,22 @@ pub(super) fn kind_picker(ui: &mut Ui, kind: &mut String) {
 }
 
 impl Pane {
+    pub(super) fn board_kind(&self) -> &str {
+        if self.sprint.active {
+            &self.sprint.kind
+        } else {
+            &self.kind
+        }
+    }
+
+    fn board_selection(&self) -> Option<Uuid> {
+        if self.sprint.active {
+            self.sprint.selected
+        } else {
+            self.selected
+        }
+    }
+
     pub(super) fn details(
         &mut self,
         ui: &mut Ui,
@@ -54,7 +70,7 @@ impl Pane {
             if let Some(child) = child_kind(&item.kind)
                 && ui.button(format!("新增 {child}")).clicked()
             {
-                self.form = Some(Form::create(child, Some(item.id)))
+                self.form = Some(Form::create(child, Some(item)))
             }
             if ui.add_enabled(index > 0, Button::new("上移")).clicked() {
                 command = Some(Change::Move {
@@ -87,10 +103,12 @@ impl Pane {
                 }
             }
         });
-        self.lanes.actions(ui, item.id);
-        self.relations(ui, plan, item);
-        if let Some(product) = self.product {
-            self.support.show(ui, worker, product, item);
+        if !self.sprint.active {
+            self.lanes.actions(ui, item.id);
+            self.relations(ui, plan, item);
+            if let Some(product) = self.product {
+                self.support.show(ui, worker, product, item);
+            }
         }
         ui.collapsing("階段歷程", |ui| {
             for h in &item.history {
@@ -125,9 +143,14 @@ impl Pane {
         }
         let row = ui.spacing().interact_size.y.max(32.);
         let frame = crate::sprints::chrome::surface(ui, 10);
-        let card_height = row * 2. + CARD_GAP + frame.total_margin().sum().y;
+        let header = if self.board_kind() == "Task" {
+            row + CARD_GAP
+        } else {
+            0.
+        };
+        let card_height = header + row * 2. + CARD_GAP + frame.total_margin().sum().y;
         ScrollArea::vertical()
-            .id_salt(("board", &self.kind, stage))
+            .id_salt(("board", self.board_kind(), stage))
             .max_height(height)
             .auto_shrink([false, true])
             .show_rows(ui, card_height, items.len(), |ui, range| {
@@ -136,14 +159,18 @@ impl Pane {
                     ui.push_id(item.id, |ui| {
                         if board_card(
                             ui,
-                            frame,
+                            item,
                             origin.card(item.id),
                             self.names.label(item),
                             row,
                             sprint,
-                            self.selected == Some(item.id),
+                            self.board_selection() == Some(item.id),
                         ) {
-                            self.selected = Some(item.id);
+                            if self.sprint.active {
+                                self.sprint.selected = Some(item.id);
+                            } else {
+                                self.selected = Some(item.id);
+                            }
                         }
                     });
                 }
@@ -158,21 +185,42 @@ impl Pane {
         id: Uuid,
     ) -> Option<Change> {
         ui.horizontal_wrapped(|ui| {
-            kind_picker(ui, &mut self.kind);
-            if ui.button("設定階段").clicked()
-                && let Some(flow) = plan.backlog.flows.get(&self.kind)
-            {
-                self.form = Some(Form::Flow(super::flow::Editor::new(&self.kind, flow)));
+            if self.sprint.active {
+                if self.sprint.kind.is_empty() {
+                    self.sprint.kind = ["Task", "User Story", "Bug", "Feature", "Epic"]
+                        .into_iter()
+                        .find(|kind| plan.backlog.items.iter().any(|i| i.kind == *kind))
+                        .unwrap_or("Task")
+                        .into();
+                }
+                ui.label("類型");
+                kind_picker(ui, &mut self.sprint.kind);
+                self.sprint.filters.show(ui, plan);
+            } else {
+                kind_picker(ui, &mut self.kind);
+                if ui.button("設定階段").clicked()
+                    && let Some(flow) = plan.backlog.flows.get(&self.kind)
+                {
+                    self.form = Some(Form::Flow(super::flow::Editor::new(&self.kind, flow)));
+                }
             }
-            tag(ui, "拖曳至目標階段，或按「查看及移動」。");
+            tag(ui, "拖曳卡片至目標階段，或按「查看及移動」。");
         });
         let b = &plan.backlog;
-        let flow = b.flows.get(&self.kind)?;
+        let kind = self.board_kind().to_owned();
+        let flow = b.flows.get(&kind)?;
+        let term = self.sprint.filters.term();
+        let visible = |i: &Item, board: &Pane| {
+            i.kind == kind && (!board.sprint.active || board.sprint.filters.matches(i, &term))
+        };
         let origin = self.drag_origin(id, b.revision);
         let width = (ui.available_width() / flow.states.len() as f32 - 40.).clamp(170., 310.);
         let mut by_stage = HashMap::<&str, Vec<&Item>>::new();
-        for item in b.items.iter().filter(|i| i.kind == self.kind) {
+        for item in b.items.iter().filter(|i| visible(i, self)) {
             by_stage.entry(&item.state_id).or_default().push(item);
+        }
+        if by_stage.is_empty() && self.sprint.active {
+            tag(ui, &format!("此篩選條件沒有 {kind}"));
         }
         let sprints = plan
             .calendar
@@ -183,7 +231,7 @@ impl Pane {
         let opened = b
             .items
             .iter()
-            .any(|i| Some(i.id) == self.selected && i.kind == self.kind);
+            .any(|i| Some(i.id) == self.board_selection() && visible(i, self));
         let height =
             (ui.ctx().content_rect().height() - if opened { 640. } else { 360. }).clamp(150., 820.);
         ScrollArea::horizontal()
@@ -217,9 +265,10 @@ impl Pane {
                                 });
                             });
                         if let Some(card) = response.1
+                            && ui.input(|i| i.pointer.primary_released())
                             && let Some(id) = origin.resolve(&card)
                             && let Some(item) =
-                                b.items.iter().find(|i| i.id == id && i.kind == self.kind)
+                                b.items.iter().find(|i| i.id == id && visible(i, self))
                         {
                             if let Some(edge) = flow
                                 .targets(&item.state_id)
@@ -237,11 +286,14 @@ impl Pane {
                     }
                 });
             });
-        self.lanes.show(ui, worker, id, b, &self.kind, origin);
+        origin.preview(ui, &b.items);
+        if !self.sprint.active {
+            self.lanes.show(ui, worker, id, b, &self.kind, origin);
+        }
         if let Some(item) = b
             .items
             .iter()
-            .find(|i| Some(i.id) == self.selected && i.kind == self.kind)
+            .find(|i| Some(i.id) == self.board_selection() && visible(i, self))
         {
             ui.strong(self.names.label(item));
             self.details(ui, plan, item, worker)
@@ -256,36 +308,42 @@ const CARD_GAP: f32 = 6.;
 // Keep every slot the same height while scrolling. The full title is also in the inspector.
 fn board_card(
     ui: &mut Ui,
-    mut card: egui::Frame,
+    item: &Item,
     dragged: drag::Card,
     display: &str,
     row: f32,
     sprint: Option<&str>,
     selected: bool,
 ) -> bool {
+    let mut card = crate::sprints::chrome::surface(ui, 10);
     if selected {
         card.stroke.color = crate::views::TEAL;
     }
-    card.show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    let body = crate::card_ui::body(ui, card, true, |ui| {
         ui.spacing_mut().item_spacing.y = CARD_GAP;
-        let handle = ui.id().with(("drag", dragged));
-        let title = ui.dnd_drag_source(handle, dragged, |ui| {
-            if ui.ctx().is_being_dragged(handle) {
-                ui.set_clip_rect(ui.ctx().content_rect());
-            }
-            ui.add_sized(
-                [ui.available_width(), row],
-                egui::Label::new(egui::RichText::new(display).strong()).truncate(),
-            )
-        });
-        title.response.on_hover_text(display);
+        if item.kind == "Task" {
+            ui.horizontal(|ui| {
+                ui.set_height(row);
+                crate::card_ui::grip(ui);
+                crate::card_ui::task_badge(ui, &item.id.to_string()[..8], false);
+            });
+        }
+        let title = ui
+            .horizontal(|ui| {
+                ui.set_height(row);
+                if item.kind != "Task" {
+                    crate::card_ui::grip(ui);
+                }
+                ui.add(egui::Label::new(egui::RichText::new(display).strong()).truncate())
+                    .on_hover_text(display)
+            })
+            .inner;
         ui.horizontal(|ui| {
             ui.set_height(row);
             ui.spacing_mut().item_spacing.x = 6.;
             let view = ui
                 .selectable_label(selected, "查看及移動")
-                .labelled_by(title.inner.id);
+                .labelled_by(title.id);
             if let Some(text) = sprint {
                 ui.add(egui::Label::new(egui::RichText::new(text).small()).truncate())
                     .on_hover_text(text);
@@ -293,6 +351,7 @@ fn board_card(
             view.clicked()
         })
         .inner
-    })
-    .inner
+    });
+    dragged.attach(&body.response);
+    body.response.clicked() || body.inner
 }

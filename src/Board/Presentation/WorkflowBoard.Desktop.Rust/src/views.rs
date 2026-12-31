@@ -1,3 +1,4 @@
+mod local_board;
 pub(crate) mod overview;
 pub(crate) mod products;
 
@@ -150,6 +151,20 @@ pub(crate) fn back_requested(ctx: &Context) -> bool {
             || i.consume_key(Modifiers::ALT, Key::ArrowLeft)
             || i.consume_key(Modifiers::NONE, Key::BrowserBack)
     });
+    // A side button during a drag is cancellation, never navigation or a drop.
+    // The payload is shared across viewports, so only cancel the active gesture.
+    if egui::DragAndDrop::has_any_payload(ctx)
+        && ctx.input(|i| {
+            (requested && (i.pointer.primary_down() || i.pointer.primary_released()))
+                || i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::WindowFocused(false)))
+        })
+    {
+        egui::DragAndDrop::clear_payload(ctx);
+        ctx.stop_dragging();
+        return false;
+    }
     if requested && egui::Popup::is_any_open(ctx) {
         egui::Popup::close_all(ctx);
         return false;
@@ -158,7 +173,7 @@ pub(crate) fn back_requested(ctx: &Context) -> bool {
 }
 
 fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
-    if state.sprints.is_none() {
+    if !state.local_source && state.sprints.is_none() {
         match worker.open_sprints() {
             Ok(pane) => state.sprints = Some(Box::new(pane)),
             Err(e) => {
@@ -167,17 +182,21 @@ fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
             }
         }
     }
-    state.external = true;
+    state.sprint_visible = true;
+    state.previous_source = None;
     state.from_sprint = false;
     ctx.memory_mut(|m| m.stop_text_input());
     ctx.send_viewport_cmd(egui::ViewportCommand::Title(
-        "Workflow Board · 外部 Sprint".into(),
+        "Workflow Board · Sprint 看板".into(),
     ));
     ctx.request_repaint();
 }
 
 fn is_editing(state: &Window) -> bool {
-    state.external || state.editor.is_some() || state.planning.editing() || state.product.editing()
+    state.sprint_visible
+        || state.editor.is_some()
+        || state.planning.editing()
+        || state.product.editing()
 }
 
 fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> bool {
@@ -245,15 +264,30 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         });
         return false;
     }
-    if state.external
-        && let Some(pane) = &mut state.sprints
-    {
-        let navigation = pane.show(ctx, true);
+    if state.sprint_visible {
+        let navigation = if state.local_source {
+            local_board::show(ctx, state, worker)
+        } else if let Some(pane) = &mut state.sprints {
+            pane.show(ctx, true)
+        } else {
+            Navigation::Workspace
+        };
         if !matches!(navigation, Navigation::Stay) {
-            state.external = false;
-            state.from_sprint = matches!(navigation, Navigation::Workspace);
+            match navigation {
+                Navigation::Local | Navigation::Azure => {
+                    state.previous_source = Some(state.local_source);
+                    state.local_source = matches!(navigation, Navigation::Local);
+                }
+                Navigation::Back if state.previous_source.is_some() => {
+                    state.local_source = state.previous_source.take().unwrap();
+                }
+                _ => {
+                    state.sprint_visible = false;
+                    state.from_sprint = matches!(navigation, Navigation::Workspace);
+                    state.caption.clear();
+                }
+            }
             ctx.memory_mut(|m| m.stop_text_input());
-            state.caption.clear();
             ctx.request_repaint();
         }
         return false;
@@ -386,7 +420,7 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                         .clicked();
                     if compact
                         && ui
-                            .add_enabled(enabled, Button::new("外部 Sprint"))
+                            .add_enabled(enabled, Button::new("Sprint 看板"))
                             .clicked()
                     {
                         switch_to_sprint(ctx, state, worker);
@@ -559,7 +593,7 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
     if returned_to.is_some_and(|previous| previous != location(state)) {
         state.from_sprint = false;
     }
-    if !state.external {
+    if !state.sprint_visible {
         products::caption(ctx, state);
     }
     new_window

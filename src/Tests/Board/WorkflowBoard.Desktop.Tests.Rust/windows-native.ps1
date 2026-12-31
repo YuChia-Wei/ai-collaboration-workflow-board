@@ -11,6 +11,14 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class BoardWindowProbe {
+    // Queue these together. The system pointer is intentionally outside the
+    // synthetic window, so Windows can also enqueue WM_MOUSELEAVE at any time.
+    public static bool MouseBack(IntPtr window) {
+        var point = new IntPtr(0x0170018C);
+        return PostMessageW(window, 0x0200, IntPtr.Zero, point) &&
+               PostMessageW(window, 0x020B, new IntPtr(0x10020), point) &&
+               PostMessageW(window, 0x020C, new IntPtr(0x10000), point);
+    }
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 }
@@ -50,9 +58,14 @@ function Wait-BoardWindow([Diagnostics.Process]$Process, [int]$Skip = 0) {
     throw "No test window for process $($Process.Id)"
 }
 
-function Find-BoardControl($Window, [string]$Name) {
+function Find-BoardControl($Window, [string]$Name, [switch]$Invokable) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $test = [Windows.Automation.PropertyCondition]::new($element::NameProperty, $Name)
+    if ($Invokable) {
+        # A Sprint name can also appear as plain text on a card behind a popup.
+        $canInvoke = [Windows.Automation.PropertyCondition]::new($element::IsInvokePatternAvailableProperty, $true)
+        $test = [Windows.Automation.AndCondition]::new($test, $canInvoke)
+    }
     do {
         $control = $Window.FindFirst($scope::Descendants, $test)
         if ($control -and $control.Current.IsEnabled) { return $control }
@@ -63,7 +76,7 @@ function Find-BoardControl($Window, [string]$Name) {
 }
 
 function Invoke-BoardControl($Window, [string]$Name) {
-    $target = Find-BoardControl $Window $Name
+    $target = Find-BoardControl $Window $Name -Invokable
     $target.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
@@ -168,24 +181,39 @@ $workspaceArguments = '--data-dir "' + $work + '"'
 try {
     $main = Start-BoardWindow $workspaceArguments
     $owner = Wait-BoardWindow $main
-    $null = Find-BoardControl $owner '外部 Sprint'
+    $null = Find-BoardControl $owner 'Sprint 看板'
     Invoke-BoardControl $owner '建立範例產品'
     $null = Find-BoardControl $owner '變更產品名稱'
     Invoke-BoardControl $owner '工作流與觀察'
     $null = Find-BoardControl $owner '建立工作流'
-    Invoke-BoardControl $owner '外部 Sprint'
+    Invoke-BoardControl $owner 'Sprint 看板'
     Invoke-BoardControl $owner '查看 #102'
     $null = Find-BoardControl $owner '重現步驟'
     Invoke-BoardControl $owner 'AI 工作區'
     $null = Find-BoardControl $owner '建立工作流'
-    Invoke-BoardControl $owner '外部 Sprint'
+    Invoke-BoardControl $owner 'Sprint 看板'
     $null = Find-BoardControl $owner '重現步驟'
-    # WM_XBUTTONDOWN/UP with XBUTTON1, scoped to this test's HWND.
+    # UI Automation invokes controls without mouse motion. egui-winit needs a
+    # client pointer position before it can deliver a button event.
     $handle = [IntPtr]$owner.Current.NativeWindowHandle
-    foreach ($message in 0x020B, 0x020C) {
-        if (![BoardWindowProbe]::PostMessageW($handle, $message, [IntPtr]0x10000, [IntPtr]0x00640064)) { throw 'Send mouse back' }
-    }
+    if (!$handle -or $owner.Current.ProcessId -ne $main.Id) { throw 'Expected the test window' }
+    if (![BoardWindowProbe]::MouseBack($handle)) { throw 'Send mouse back' }
+    # The detail page also has a Quick Task button for #102. Assert a different card.
+    $null = Find-BoardControl $owner '快速開 Task  #101'
+    Invoke-BoardControl $owner '資料來源　Azure DevOps'
+    Invoke-BoardControl $owner '本機產品'
+    $null = Find-BoardControl $owner '設計無空位的提示'
+    Invoke-BoardControl $owner '依 Sprint 篩選　所有 Sprint'
+    Invoke-BoardControl $owner 'Sprint 01'
+    $null = Find-BoardControl $owner '依 Sprint 篩選　Sprint 01'
+    Invoke-BoardControl $owner 'AI 工作區'
+    $null = Find-BoardControl $owner '建立工作流'
+    Invoke-BoardControl $owner 'Sprint 看板'
+    $null = Find-BoardControl $owner '依 Sprint 篩選　Sprint 01'
+    Invoke-BoardControl $owner '資料來源　本機產品'
+    Invoke-BoardControl $owner 'Azure DevOps'
     $null = Find-BoardControl $owner '快速開 Task  #102'
+    'PASS Windows UI Automation, local Sprint filter, independent workspace and Azure views'
     Invoke-BoardControl $owner 'AI 工作區'
     $null = Find-BoardControl $owner '建立工作流'
     $main.Refresh()

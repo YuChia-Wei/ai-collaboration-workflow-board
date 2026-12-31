@@ -70,12 +70,15 @@ impl Form {
             sprint: None,
         }
     }
-    pub fn create(kind: &str, parent_id: Option<Uuid>) -> Self {
+    pub fn create(kind: &str, parent: Option<&Item>) -> Self {
         Self::Card {
             data: Create {
                 item_id: Uuid::new_v4(),
                 kind: kind.into(),
-                parent_id,
+                parent_id: parent.map(|item| item.id),
+                sprint_id: parent
+                    .filter(|_| kind == "Task")
+                    .and_then(|item| item.sprint_id),
                 ..Default::default()
             },
             edit: false,

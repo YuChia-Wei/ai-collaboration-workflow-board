@@ -1,4 +1,6 @@
 #[cfg(feature = "gui")]
+mod card_ui;
+#[cfg(feature = "gui")]
 pub mod planning;
 #[cfg(feature = "gui")]
 pub mod platform;

@@ -185,7 +185,11 @@ pub struct Window {
     #[cfg(feature = "gui")]
     pub(crate) sprints: Option<Box<crate::sprints::Pane>>,
     #[cfg(feature = "gui")]
-    pub(crate) external: bool,
+    pub(crate) sprint_visible: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) local_source: bool,
+    #[cfg(feature = "gui")]
+    pub(crate) previous_source: Option<bool>,
     #[cfg(feature = "gui")]
     pub(crate) from_sprint: bool,
     #[cfg(feature = "gui")]

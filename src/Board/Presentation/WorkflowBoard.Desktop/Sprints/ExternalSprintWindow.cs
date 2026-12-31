@@ -15,7 +15,7 @@ internal sealed class ExternalSprintWindow : Window
 {
     public ExternalSprintWindow(SprintProfile profile)
     {
-        Title = "外部 Sprint 看板 · Workflow Board";
+        Title = "Sprint 看板 · Workflow Board";
         Width = 1180;
         Height = 780;
         MinWidth = 940;
@@ -32,6 +32,8 @@ internal sealed partial class ExternalSprintView : UserControl
 {
     private readonly Window _host;
     private readonly Action? _home;
+    private readonly Action? _product;
+    private readonly ComboBox _sources = Sources("SprintSource", "Azure DevOps");
     private bool _moving;
     public bool Writing => _moving;
     private readonly SprintProfile _profile;
@@ -55,11 +57,12 @@ internal sealed partial class ExternalSprintView : UserControl
     private readonly TextBox _search = Field("搜尋標題、單號、狀態或標籤", "RemoteSearch");
     private readonly TextBox _number = Field("工作項目單號", "ParentNumber");
 
-    public ExternalSprintView(SprintProfile profile, Window host, Action? home = null)
+    public ExternalSprintView(SprintProfile profile, Window host, Action? home = null, Action? product = null)
     {
         _profile = profile;
         _host = host;
         _home = home;
+        _product = product;
         HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
         VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
         Content = _content = CreateShell(profile);
@@ -84,7 +87,16 @@ internal sealed partial class ExternalSprintView : UserControl
         host.Closed += (_, _) => { _lifetime.Cancel(); CloseInspection(); _lifetime.Dispose(); };
     }
 
-    public void FocusNavigation() => _azure.Focus();
+    public void FocusNavigation() => _sources.Focus();
+
+    public void ShowSource(string source)
+    {
+        if (_busy || _git == (source == "GitHub")) return;
+        _git = source == "GitHub";
+        _ = LoadAsync();
+    }
+
+    public void CancelDrag() => _drag?.Cancel();
 
     public bool Back()
     {
@@ -126,6 +138,7 @@ internal sealed partial class ExternalSprintView : UserControl
         _gitSearch = null;
         _selection.Child = null;
         _sourceLabel.Text = _git ? "GitHub" : "Azure DevOps";
+        _sources.SelectedItem = _sourceLabel.Text;
         _heading.Text = _git ? "Issues / Projects" : _iteration == PortfolioId ? "跨迭代總覽" : "Sprint 看板";
         _signOut.IsVisible = _profile.HasSession(_git);
         _search.TextChanged -= _onSearch;

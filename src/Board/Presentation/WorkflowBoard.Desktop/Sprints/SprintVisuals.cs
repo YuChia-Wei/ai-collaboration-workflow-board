@@ -24,8 +24,40 @@ internal static class SprintVisuals
 
     public static Border TypeLabel(AzureItem item)
     {
+        if (item.Type == "Task") return TaskBadge(item.Id.ToString());
         var color = TypeColors(item.Type);
         return Tag($"{item.Type}  #{item.Id}", color.Ink, color.Fill);
+    }
+
+    public static Control WithGrip(Control badge, bool movable)
+    {
+        if (!movable) return badge;
+        var grip = new Avalonia.Controls.Shapes.Path
+        {
+            Data = StreamGeometry.Parse("M2,2 h.1 M8,2 h.1 M2,8 h.1 M8,8 h.1 M2,14 h.1 M8,14 h.1"),
+            StrokeThickness = 3, StrokeLineCap = PenLineCap.Round, Stroke = Paint(Muted), Width = 10, Height = 16,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTip.SetTip(grip, "拖曳整張卡片以移動");
+        return Row(8, grip, badge);
+    }
+
+    public static Border TaskBadge(string number)
+    {
+        var lines = new Avalonia.Controls.Shapes.Path
+        {
+            Data = StreamGeometry.Parse("M 3,4 H 11 M 3,7 H 11 M 3,10 H 8"), StrokeThickness = 1.4,
+            Stroke = Paint(Green), Width = 14, Height = 14
+        };
+        var icon = new Border { Child = lines, BorderBrush = Paint(Green), BorderThickness = new Thickness(1.4),
+            VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(3) };
+        return new Border
+        {
+            Child = Row(6, icon, Text($"#{number}  Task", 13, Green, true)),
+            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(6),
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+            BorderThickness = new Thickness(1), BorderBrush = Paint("#97D3C5"), Background = Paint("#DAF4EC")
+        };
     }
 
     public static Border State(string state)
@@ -78,11 +110,21 @@ internal static class SprintVisuals
             VerticalAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(2) };
     }
 
-    public static StackPanel WorkspaceLinks(bool external, Action switchPanel)
+    public static ComboBox Sources(string id, string current)
     {
-        var local = Nav("AI 工作區", external ? "WorkspaceHome" : "WorkspaceCurrent",
+        var sources = Choice(new[] { "Azure DevOps", "本機產品", "GitHub" }, id, "資料來源");
+        sources.Background = Brushes.White;
+        sources.Foreground = Paint(Ink);
+        sources.SelectedItem = current;
+        sources.MaxWidth = 172;
+        return sources;
+    }
+
+    public static StackPanel WorkspaceLinks(bool external, Action switchPanel, string homeId = "WorkspaceHome")
+    {
+        var local = Nav("AI 工作區", external ? homeId : "WorkspaceCurrent",
             "M1,3 H7 V9 H1 Z M11,3 H17 V9 H11 Z M1,13 H17 M1,16 H12");
-        var sprint = Nav("外部 Sprint", external ? "ExternalCurrent" : "ExternalSprints",
+        var sprint = Nav("Sprint 看板", external ? "ExternalCurrent" : "ExternalSprints",
             "M1,2 H17 V16 H1 Z M6,2 V16 M12,2 V16 M3,6 H4 M8,10 H10 M14,5 H15");
         var current = external ? sprint : local;
         current.Classes.Add("current");

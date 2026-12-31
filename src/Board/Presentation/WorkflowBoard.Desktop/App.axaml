@@ -119,16 +119,19 @@
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style Selector="Button.sprintQuick">
-      <Setter Property="Foreground" Value="#006A62"/>
-      <Setter Property="Background" Value="#E3F6F2"/>
-      <Setter Property="BorderBrush" Value="#AADBD2"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="#096D66"/>
+      <Setter Property="BorderBrush" Value="#096D66"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Padding" Value="11,6"/>
-      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="MinWidth" Value="132"/>
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="CornerRadius" Value="8"/>
     </Style>
-    <Style Selector="Button.sprintQuick:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#C7EDE7"/>
-      <Setter Property="Foreground" Value="#075953"/>
+    <Style Selector="Button.sprintQuick:pointerover /template/ ContentPresenter, Button.sprintQuick:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#075953"/>
+      <Setter Property="Foreground" Value="White"/>
     </Style>
   </Application.Styles>
 </Application>

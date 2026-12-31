@@ -90,9 +90,20 @@ fn execute(work: &Workspace, id: Uuid, job: Job) -> Result<Loaded> {
     Ok(Loaded { snapshot, answer })
 }
 
+// Both entry points share the snapshot and journal. Only the controls and
+// selection on the product Sprint board are independent of the AI workspace.
+#[derive(Default)]
+struct SprintBoard {
+    active: bool,
+    kind: String,
+    selected: Option<Uuid>,
+    filters: tree::Filters,
+}
+
 #[derive(Default)]
 pub struct Pane {
     instance: drag::Instance,
+    sprint: SprintBoard,
     product: Option<Uuid>,
     loaded: Option<Plan>,
     names: names::Names,
@@ -210,8 +221,18 @@ impl Pane {
             if receipt.accepted {
                 self.form = None;
                 match &op.request.change {
-                    Change::Create(c) => self.reveal(c.item_id),
-                    Change::CreateStoryWithParents { item_id, .. } => self.reveal(*item_id),
+                    Change::Create(c) => {
+                        if self.sprint.active {
+                            self.sprint.kind.clone_from(&c.kind);
+                        }
+                        self.reveal(c.item_id);
+                    }
+                    Change::CreateStoryWithParents { item_id, .. } => {
+                        if self.sprint.active {
+                            self.sprint.kind = "User Story".into();
+                        }
+                        self.reveal(*item_id);
+                    }
                     Change::CreateSprint(s) => {
                         self.agenda = Default::default();
                         self.agenda.period = agenda::Period::Sprint(s.sprint_id);
@@ -247,6 +268,14 @@ impl Pane {
     }
 
     pub fn show(&mut self, ui: &mut Ui, id: Uuid, worker: &Worker) {
+        self.present(ui, id, worker, false);
+    }
+
+    pub(crate) fn show_sprint(&mut self, ui: &mut Ui, id: Uuid, worker: &Worker) {
+        self.present(ui, id, worker, true);
+    }
+
+    fn present(&mut self, ui: &mut Ui, id: Uuid, worker: &Worker, sprint: bool) {
         if self.product != Some(id) {
             *self = Self {
                 product: Some(id),
@@ -255,6 +284,7 @@ impl Pane {
                 ..Default::default()
             };
         }
+        self.sprint.active = sprint;
         self.receive(worker);
         if self.refresh && self.queue.is_none() {
             self.refresh = false;
@@ -308,33 +338,43 @@ impl Pane {
             }
         } else {
             let mut command = None;
-            let previous = self.tab;
-            ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Backlog, "需求待辦");
-                ui.selectable_value(&mut self.tab, Tab::Board, "狀態看板");
-                ui.selectable_value(&mut self.tab, Tab::Calendar, "Sprint 排程");
-                tag(
-                    ui,
-                    &format!(
-                        "待辦 {}    行事曆 {}",
-                        plan.backlog.revision, plan.calendar.calendar_revision
-                    ),
-                );
-            });
-            if self.tab != previous {
-                if self.history.len() >= 24 {
-                    self.history.remove(0);
+            if !sprint {
+                let previous = self.tab;
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut self.tab, Tab::Backlog, "需求待辦");
+                    ui.selectable_value(&mut self.tab, Tab::Board, "狀態看板");
+                    ui.selectable_value(&mut self.tab, Tab::Calendar, "Sprint 排程");
+                    tag(
+                        ui,
+                        &format!(
+                            "待辦 {}    行事曆 {}",
+                            plan.backlog.revision, plan.calendar.calendar_revision
+                        ),
+                    );
+                });
+                if self.tab != previous {
+                    if self.history.len() >= 24 {
+                        self.history.remove(0);
+                    }
+                    self.history.push(previous);
                 }
-                self.history.push(previous);
+                ui.separator();
             }
-            ui.separator();
             ScrollArea::vertical()
-                .id_salt(("planning", id, self.tab as u8))
+                .id_salt((
+                    "planning",
+                    id,
+                    if sprint { None } else { Some(self.tab as u8) },
+                ))
                 .show(ui, |ui| {
-                    command = match self.tab {
-                        Tab::Backlog => self.tree(ui, &plan, worker, id),
-                        Tab::Board => self.board(ui, &plan, worker, id),
-                        Tab::Calendar => self.sprints(ui, &plan),
+                    command = if sprint {
+                        self.board(ui, &plan, worker, id)
+                    } else {
+                        match self.tab {
+                            Tab::Backlog => self.tree(ui, &plan, worker, id),
+                            Tab::Board => self.board(ui, &plan, worker, id),
+                            Tab::Calendar => self.sprints(ui, &plan),
+                        }
                     };
                 });
             if let Some(form) = &mut self.form {
@@ -372,6 +412,11 @@ impl Pane {
         }
     }
     fn reveal(&mut self, card: Uuid) {
+        if self.sprint.active {
+            self.sprint.selected = Some(card);
+            self.sprint.filters = Default::default();
+            return;
+        }
         self.tab = Tab::Backlog;
         self.selected = Some(card);
         self.filters = tree::Filters::default();
