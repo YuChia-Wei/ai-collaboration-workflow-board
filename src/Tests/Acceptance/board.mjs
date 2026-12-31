@@ -13,3 +13,8 @@ export function startReferenceBoard(options) {
   if (apiExecutable) throw new Error("This test requires the .NET reference SQLite schema. Omit --api.");
   return startBoard(options);
 }
+
+export function selectedBoard() {
+  if (!apiExecutable) throw new Error("This test requires an explicit --api <executable>.");
+  return startBoard;
+}

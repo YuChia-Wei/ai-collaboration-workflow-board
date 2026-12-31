@@ -20,6 +20,20 @@
 
 [建置流程](../../.github/workflows/desktop.yml)使用手動觸發，產物預設保留 30 天。有寫入權限的人可選 **Run workflow** 和 `main` 重新建置。每次建置的下載連結都不同。[GitHub 下載說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
+## 2026-12-29 外部 Sprint 本機測試包
+
+本機分支 `feature/local-sprint-connectors` 基於 `9ab0f499420a43cc6f1961621da4e142cbc00a84`。這次以工作區內尚未提交的程式碼建置。比對儲存庫與 RAM disk 副本共 391 份 `src/` 檔案一致。使用 SDK 11.0.101、.NET 10.0.16 與 Avalonia 12.2.2，僅發行 Windows x64 自含式 Release。使用方式見[隨包指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)。
+
+| 本機 ZIP | 檔案數 | ZIP 位元組 | SHA-256 |
+| --- | ---: | ---: | --- |
+| `WorkflowBoard-Sprints-win-x64.zip` | 255 | 50,749,002 | `389f968400df76bc2ceeab28704f401e7c2e757d935399f4d8449e4cb939ba6d` |
+
+在隔離的 `src/` 執行 `npm run build` 和 `npm test`。建置零警告與零錯誤，353 項 .NET 測試、34 個專案的相依檢查、54 項 Node 測試和 15 組 .NET 參考實作的整合驗收通過。使用 NuGet 弱點資料檢查桌面及 Sprint CLI 的直接與間接套件，這次未列出已知弱點。這些數字包括既有產品的回歸測試。未執行託管 CI。
+
+以[封裝程式](../../src/Tooling/Desktop/publish.mjs)建置，完整解壓 114,134,710 位元組並逐檔比對 SHA-256。測試程序移除 PATH 中的 .NET，將 DOTNET_ROOT 指到不存在的目錄。以 `BOARD_TEST_SPRINT_EXE` 指向解壓的 `wb-sprint.exe`，重跑[兩項 CLI 測試](../../src/Tests/ExternalSources/sprint-cli.test.mjs)。用 Windows UI Automation 分開操作輕量與完整入口，從桌面建立 #101 的兩個 BE 子 Task，從另一程序以 CLI 讀到相同的 #203、#204。兩者皆從解壓位置載入 coreclr，輕量入口未載入 e_sqlite3。量測另見[外部 Sprint 測試](desktop-performance.md#external-sprint)。
+
+本機驗證使用合成工作項目、替身 HTTP 回覆與替身認證庫，沒有登入真實來源、讀取或寫入真實認證。公司網路、企業憑證、代理驗證、Windows 認證原則、工作項目自訂規則、真實寫入及通知均待目標主機確認。此包未簽章。
+
 ## 2026-12-29 本機測試包
 
 來源為 `feature/dotnet-desktop-baseline`，Git 的 `src` 目錄樹為 `ad6808d5d56af4d9ba1e747a2346635d58b72749`，可用 `git rev-parse HEAD:src` 比對。建置機為 Windows x64，SDK 11.0.101，自含 .NET 10.0.16 和 Avalonia 12.2.2。以下雜湊只識別本次 ZIP，重新建置時仍須另行記錄。
@@ -36,6 +50,8 @@
 Windows 從最終 ZIP 解開測試。將測試程序的 PATH 移除 .NET 路徑，DOTNET_ROOT 指向沒有安裝 runtime 的位置。空工作區開啟一次，另以同一份 12 產品、96 張卡片的合成資料開啟兩次。這三次視窗都能回應，後兩次標題正確顯示「診所 01」。確認 coreclr 及 e_sqlite3 均從解壓資料夾載入，檢查時未發現該程序的 TCP 監聽埠，三次正常關閉並回傳 0。機器本身裝有開發工具，這項檢查不涵蓋乾淨作業系統安裝或完整網路活動。macOS 和 Linux 尚待對應機器實測。
 
 ## 在建置機產生測試包
+
+目前 Windows 封裝同時發行 `WorkflowBoard.Desktop.exe`、`WorkflowBoard.Sprints.exe`、`wb-sprint.exe` 和 [SPRINT-README.md](../../src/Clients/WorkflowBoard.SprintCli/README.md)。兩個視窗入口使用同一個桌面組件，輕量入口等同 `WorkflowBoard.Desktop.exe --sprints`，採軟體繪圖並跳過原生產品工作區。桌面與 CLI 共用同一份 .NET runtime。只有 Windows 套件包含這個 CLI。使用 `--no-restore` 前兩個專案都需完成指定 RID 的還原。檢查 ZIP 時，在空白資料夾解開，使用獨立的 `--data-dir` 與相應的 `--profile` 驗證桌面和 CLI 對同一份模擬資料的讀回。正式來源需各別驗收。
 
 從 `src/` 執行。使用能還原本專案的 .NET SDK、Node.js 22.13 以上和對應 RID 的執行階段套件。替換 `<output>` 為指定的輸出父目錄。先核對建置來源、暫存、工具快取、建置中間檔和輸出目錄。這個命令會執行 `dotnet publish`，也會用到專案的 `obj/` 與 `bin/`。本專案的 Windows 大量寫入與驗證使用已確認的 RAM disk 副本。
 

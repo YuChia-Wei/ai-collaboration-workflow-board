@@ -1,0 +1,32 @@
+[package]
+name = "board-performance"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+stats_alloc.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+board-api.workspace = true
+board-composition.workspace = true
+uuid.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[[example]]
+name = "api-allocations"
+test = true
+
+[[example]]
+name = "directory-allocations"
+test = true

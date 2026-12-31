@@ -1,0 +1,779 @@
+{
+  "scenario": "delivery/closure-reminders/v1",
+  "productId": "de110000-0000-4000-8000-000000000000",
+  "create": {
+    "operationId": "de110000-0000-4000-8000-000000000101",
+    "expectedRevision": 0,
+    "name": "門診預約"
+  },
+  "steps": [
+    {
+      "operationId": "de110000-0000-4000-8000-000000000102",
+      "backlog": {
+        "expectedRevision": 0,
+        "type": "create",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000001", "kind": "Epic", "title": "預約" }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000103",
+      "backlog": {
+        "expectedRevision": 1,
+        "type": "create",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000002", "parentId": "de110000-0000-4000-8000-000000000001", "kind": "Feature", "title": "時段查詢" }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000104",
+      "backlog": {
+        "expectedRevision": 2,
+        "type": "create",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000003", "parentId": "de110000-0000-4000-8000-000000000001", "kind": "Feature", "title": "報表匯出" }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000105",
+      "backlog": {
+        "expectedRevision": 3,
+        "type": "create",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000004", "parentId": "de110000-0000-4000-8000-000000000001", "kind": "Feature", "title": "預約通知" }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000106",
+      "delivery": {
+        "expected_revision": 0,
+        "command": "delivery.environment",
+        "payload": {
+          "environment_id": "qa",
+          "name": "驗收站",
+          "purpose": "",
+          "retired": false
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000107",
+      "delivery": {
+        "expected_revision": 1,
+        "command": "delivery.environment",
+        "payload": {
+          "environment_id": "prod",
+          "name": "正式站",
+          "purpose": "",
+          "retired": false
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000108",
+      "delivery": {
+        "expected_revision": 2,
+        "command": "delivery.policy",
+        "payload": {
+          "primary_environment_id": "prod",
+          "recipient": "",
+          "evidence_kind": "交付紀錄"
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000109",
+      "delivery": {
+        "expected_revision": 3,
+        "command": "delivery.draft",
+        "payload": {
+          "handoff_id": "H",
+          "recipient": "院方",
+          "artifact": "clinic:3",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000110",
+      "delivery": {
+        "expected_revision": 4,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a1",
+          "environment_id": "qa",
+          "handoff_id": "H",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "failed",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:01:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000111",
+      "delivery": {
+        "expected_revision": 5,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o2",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:02:00.000Z"
+        }
+      }
+    },
+    { "check": "僅失敗嘗試與草案", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000112",
+      "delivery": {
+        "expected_revision": 6,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a3",
+          "environment_id": "qa",
+          "handoff_id": null,
+          "artifact": "clinic:3",
+          "mode": "retry",
+          "previous_id": "a1",
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:03:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000113",
+      "delivery": {
+        "expected_revision": 7,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o4",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:04:00.000Z"
+        }
+      }
+    },
+    { "check": "已讀回，交付尚未確認", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000114",
+      "delivery": {
+        "expected_revision": 8,
+        "command": "delivery.record",
+        "payload": {
+          "handoff_id": "H",
+          "recipient": "院方",
+          "artifact": "clinic:3",
+          "evidence_kind": "交付紀錄",
+          "evidence": "簽收",
+          "occurred_at": "2026-11-02T10:05:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "確認可晚於讀回，不延伸到父項、延期或部分成果",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o4" }
+      ]
+    },
+    { "check": "收件人精確比對", "recipient": "院", "environment": null, "expected": [] },
+    { "check": "主要環境不可使用驗收站的證據", "recipient": "院方", "environment": "prod", "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000115",
+      "delivery": {
+        "expected_revision": 9,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a6",
+          "environment_id": "qa",
+          "handoff_id": "H",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:06:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    { "check": "缺少新讀回", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000116",
+      "delivery": {
+        "expected_revision": 10,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o7",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:07:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "重試與重複部署同張單只列一次",
+      "recipient": "院方",
+      "environment": "qa",
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o7" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000117",
+      "delivery": {
+        "expected_revision": 11,
+        "command": "delivery.draft",
+        "payload": {
+          "handoff_id": "B",
+          "recipient": "分院",
+          "artifact": "clinic:3",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "可匯出", "included": true, "coverage": "full" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000118",
+      "delivery": {
+        "expected_revision": 12,
+        "command": "delivery.record",
+        "payload": {
+          "handoff_id": "B",
+          "recipient": "分院",
+          "artifact": "clinic:3",
+          "evidence_kind": "交付紀錄",
+          "evidence": "簽收",
+          "occurred_at": "2026-11-02T10:08:00.000Z"
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000119",
+      "delivery": {
+        "expected_revision": 13,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a9",
+          "environment_id": "qa",
+          "handoff_id": "B",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "failed",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:09:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "可匯出", "included": true, "coverage": "full" }
+          ]
+        }
+      }
+    },
+    { "check": "其他收件人的失敗嘗試也使先前讀回失效", "recipient": "院方", "environment": "qa", "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000120",
+      "delivery": {
+        "expected_revision": 14,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o10",
+          "environment_id": "qa",
+          "artifact": "clinic:2",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:10:00.000Z"
+        }
+      }
+    },
+    { "check": "驗收站回報舊版", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000121",
+      "delivery": {
+        "expected_revision": 15,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o11",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:11:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "新讀回恢復第一張，失敗嘗試無效",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o11" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000122",
+      "delivery": {
+        "expected_revision": 16,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a12",
+          "environment_id": "qa",
+          "handoff_id": null,
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:12:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "可匯出", "included": true, "coverage": "full" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000123",
+      "delivery": {
+        "expected_revision": 17,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o13",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:13:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "同版獨立部署不能代替交付連結",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o13" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000124",
+      "delivery": {
+        "expected_revision": 18,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a14",
+          "environment_id": "qa",
+          "handoff_id": "B",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:14:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "僅一種格式", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000125",
+      "delivery": {
+        "expected_revision": 19,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o15",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:15:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "整項交付但部分部署不能算完整",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000126",
+      "delivery": {
+        "expected_revision": 20,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a16",
+          "environment_id": "prod",
+          "handoff_id": "H",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:16:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000127",
+      "delivery": {
+        "expected_revision": 21,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o17",
+          "environment_id": "prod",
+          "artifact": "clinic:2",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:17:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "正式站有成功紀錄，但仍讀到舊版",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000128",
+      "delivery": {
+        "expected_revision": 22,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o18",
+          "environment_id": "prod",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:18:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "兩個環境各有證據",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "prod", "artifact": "clinic:3", "observationId": "o18" },
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000129",
+      "delivery": {
+        "expected_revision": 23,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o8",
+          "environment_id": "prod",
+          "artifact": "clinic:1",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:08:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "補登較早紀錄不覆蓋最新證據",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "prod", "artifact": "clinic:3", "observationId": "o18" },
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000130",
+      "delivery": {
+        "expected_revision": 24,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a19",
+          "environment_id": "prod",
+          "handoff_id": null,
+          "artifact": "clinic:2",
+          "mode": "rollback",
+          "previous_id": "a16",
+          "result": "failed",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:19:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "check": "正式站回復嘗試不影響驗收站",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000131",
+      "delivery": {
+        "expected_revision": 25,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a20",
+          "environment_id": "prod",
+          "handoff_id": null,
+          "artifact": "clinic:2",
+          "mode": "retry",
+          "previous_id": "a19",
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:20:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000002", "outcome": "可查詢時段", "included": true, "coverage": "full" },
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "匯出待驗收", "included": false, "coverage": "partial" },
+            { "item_id": "de110000-0000-4000-8000-000000000004", "outcome": "僅簡訊", "included": true, "coverage": "partial" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000132",
+      "delivery": {
+        "expected_revision": 26,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o21",
+          "environment_id": "prod",
+          "artifact": "clinic:2",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:21:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "重試回復只代表還原",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000133",
+      "delivery": {
+        "expected_revision": 27,
+        "command": "delivery.applicability",
+        "payload": { "item_id": "de110000-0000-4000-8000-000000000002", "deployable": false }
+      }
+    },
+    { "check": "不適用部署", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000134",
+      "delivery": {
+        "expected_revision": 28,
+        "command": "delivery.applicability",
+        "payload": { "item_id": "de110000-0000-4000-8000-000000000002", "deployable": true }
+      }
+    },
+    {
+      "check": "重新適用部署",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000135",
+      "backlog": {
+        "expectedRevision": 4,
+        "type": "configureFlow",
+        "data": {
+          "kind": "Feature",
+          "flow": {
+            "initial": "new",
+            "states": [
+              {
+                "id": "new",
+                "label": "未開始",
+                "category": "open"
+              },
+              {
+                "id": "active",
+                "label": "查核中",
+                "category": "open"
+              },
+              {
+                "id": "validating",
+                "label": "驗收中",
+                "category": "open"
+              },
+              {
+                "id": "signed",
+                "label": "已簽核",
+                "category": "closed"
+              }
+            ],
+            "transitions": [
+              {
+                "from": "new",
+                "to": "active",
+                "mode": "normal"
+              },
+              {
+                "from": "active",
+                "to": "validating",
+                "mode": "normal"
+              },
+              {
+                "from": "validating",
+                "to": "signed",
+                "mode": "normal"
+              },
+              {
+                "from": "signed",
+                "to": "active",
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000136",
+      "backlog": {
+        "expectedRevision": 5,
+        "type": "transition",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000002", "toState": "active" }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000137",
+      "backlog": {
+        "expectedRevision": 6,
+        "type": "transition",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000002", "toState": "validating" }
+      }
+    },
+    {
+      "check": "自訂驗收階段仍為開啟",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000138",
+      "backlog": {
+        "expectedRevision": 7,
+        "type": "transition",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000002", "toState": "signed" }
+      }
+    },
+    { "check": "已關單", "recipient": null, "environment": null, "expected": [] },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000139",
+      "backlog": {
+        "expectedRevision": 8,
+        "type": "transition",
+        "data": { "itemId": "de110000-0000-4000-8000-000000000002", "toState": "active" }
+      }
+    },
+    {
+      "check": "重開且證據有效",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o15" }
+      ]
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000140",
+      "delivery": {
+        "expected_revision": 29,
+        "command": "delivery.attempt",
+        "payload": {
+          "attempt_id": "a22",
+          "environment_id": "qa",
+          "handoff_id": "B",
+          "artifact": "clinic:3",
+          "mode": "deploy",
+          "previous_id": null,
+          "result": "succeeded",
+          "evidence": "安裝日誌",
+          "occurred_at": "2026-11-02T10:22:00.000Z",
+          "scope": [
+            { "item_id": "de110000-0000-4000-8000-000000000003", "outcome": "可匯出", "included": true, "coverage": "full" }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "de110000-0000-4000-8000-000000000141",
+      "delivery": {
+        "expected_revision": 30,
+        "command": "delivery.observe",
+        "payload": {
+          "observation_id": "o23",
+          "environment_id": "qa",
+          "artifact": "clinic:3",
+          "evidence": "站台版本",
+          "occurred_at": "2026-11-02T10:23:00.000Z"
+        }
+      }
+    },
+    {
+      "check": "同一環境，兩筆交付各指向原卡",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o23" },
+        { "itemId": "de110000-0000-4000-8000-000000000003", "environment": "qa", "artifact": "clinic:3", "observationId": "o23" }
+      ]
+    },
+    {
+      "check": "篩選分院只見第二張",
+      "recipient": "分院",
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000003", "environment": "qa", "artifact": "clinic:3", "observationId": "o23" }
+      ]
+    },
+    {
+      "check": "重新開啟仍可查全部",
+      "recipient": null,
+      "environment": null,
+      "expected": [
+        { "itemId": "de110000-0000-4000-8000-000000000002", "environment": "qa", "artifact": "clinic:3", "observationId": "o23" },
+        { "itemId": "de110000-0000-4000-8000-000000000003", "environment": "qa", "artifact": "clinic:3", "observationId": "o23" }
+      ]
+    }
+  ]
+}

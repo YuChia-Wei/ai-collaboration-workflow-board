@@ -13,7 +13,7 @@
     "test:mutation": "npm run test:mutation:backlog && npm run test:mutation:workflow",
     "test:mutation:backlog": "dotnet tool restore --configfile NuGet.Config && cd Tests/ProductPlanning/ProductPlanning.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
     "test:mutation:workflow": "dotnet tool restore --configfile NuGet.Config && cd Tests/WorkflowCollaboration/WorkflowCollaboration.Tests && dotnet build && dotnet stryker --config-file stryker-config.json",
-    "test": "dotnet test --solution Board.slnx && npm run check:architecture && node --test Tests/Conformance/api-target.test.mjs Tooling/Desktop/zip.test.mjs Tooling/Git/commits.test.mjs Tooling/Architecture/rules.test.mjs Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs Tests/Delivery/Web/closure-reminders.test.mjs Tests/ExternalSources/Web/source-replica-client.test.mjs Tests/Performance/measurements.test.mjs && npm run test:acceptance",
+    "test": "dotnet test --solution Board.slnx && npm run check:architecture && node --test Tests/Conformance/api-target.test.mjs Tooling/Desktop/zip.test.mjs Tooling/Git/commits.test.mjs Tooling/Architecture/rules.test.mjs Tests/WorkflowCollaboration/Contracts/required-fields.test.mjs Tests/Delivery/Web/closure-reminders.test.mjs Tests/ExternalSources/Web/source-replica-client.test.mjs Tests/ExternalSources/sprint-cli.test.mjs Tests/Performance/measurements.test.mjs && npm run test:acceptance",
     "test:conformance": "node Tests/Conformance/ProductRegistry/run.mjs",
     "test:registry:web": "node Tests/Acceptance/ProductRegistry/registry.mjs",
     "test:acceptance": "node Tests/Acceptance/run.mjs",

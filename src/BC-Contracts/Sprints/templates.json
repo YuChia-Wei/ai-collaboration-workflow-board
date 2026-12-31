@@ -1,0 +1,11 @@
+[
+  {
+    "id": "be",
+    "name": "後端開發與測試",
+    "parentTypes": ["User Story", "Bug"],
+    "tasks": [
+      { "key": "dev", "title": "[BE] 開發", "tags": "BE" },
+      { "key": "test", "title": "[BE] 測試", "tags": "BE" }
+    ]
+  }
+]

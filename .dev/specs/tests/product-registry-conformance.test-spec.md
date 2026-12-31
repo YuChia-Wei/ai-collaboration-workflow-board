@@ -38,6 +38,9 @@
 | [YARP 與 React](../../../src/Tests/Acceptance/ProductRegistry/registry.mjs) | 經 Gateway 執行 PR-01～03，再由 Playwright 操作 [FT-U05、FT-U06](board-web/browser.test-spec.md#ft-u05)。另驗收到錯誤目標的回覆時鎖定輸入、查回後不再寫入。 |
 | [.NET 桌面工作區](../../../src/Tests/Board/WorkflowBoard.Desktop.Tests/Workspace/DesktopWorkspaceTests.Conformance.cs) | 從 DesktopWorkspace 執行，重開工作區。沿用[未確認狀態的準備方法](../../../src/Tests/Board/WorkflowBoard.Desktop.Tests/Workspace/DesktopWorkspaceTests.cs)，以故障留下原意圖，再由登錄服務提交相同命令。這只重現提交後待確認的狀態，程序斷電及交易中終止仍要另驗。 |
 | [桌面視窗](../../../src/Tests/Board/WorkflowBoard.Desktop.Tests/DesktopJourneyTests.cs)與[工作區](../../../src/Tests/Board/WorkflowBoard.Desktop.Tests/Workspace/DesktopWorkspaceTests.cs) | Avalonia Headless 建立同名產品、切換後看不同待辦，另驗雙視窗衝突保留輸入。工作區以非空待辦與 Sprint 檢查改名未推進其他修訂，啟動另一個測試程序驗證排他開啟。實體鍵盤、讀屏、安裝包與完整 DT 驗收另計。 |
+| [Rust 核心與 SQLite](../../../src/Tests/ProductPlanning/ProductPlanning.Tests.Rust/tests/registry.rs) | `cargo test -p planning-tests --test registry` 讀取同一份歷史，實際競爭、重新開庫、查回及重送。 |
+| [Rust 桌面工作區](../../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/src/workspace.rs) | `cargo test -p board-desktop --no-default-features --lib pr_01_to_03` 驗證相同三段，經工作區先存意圖後提交，重開才確認。 |
+| [Rust 桌面視窗](../../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs) | `cargo run -p board-desktop --example registry_check` 使用真實平台視窗及共用名稱與修訂。畫面建立的產品及操作使用新識別，依序送出兩筆持相同修訂的改名，檢查保留草稿、同名資料及重開。這一項另補 UI 行為，PR-02 的同時競爭由核心和工作區驗證。 |
 
 ## 核對執行器
 

@@ -1,6 +1,6 @@
 # 原生桌面版驗收設計
 
-**Rust 桌面版尚未執行以下案例。** 來源為 [Rust 開發規格](../desktop/rust.spec.md)、[共同系統行為](../system.spec.md)與[七個使用情境](../../../Docs/scenarios.md)。另見 [.NET 桌面基礎版的對照範圍](../../design/desktop-baseline.md)。個別自動化測試通過不代表整列跨平台條件均已驗收。
+**部分案例已有 Linux 證據。** 見[分項紀錄](../../design/rust-board.md#桌面分項證據)。Windows、macOS 的完整實機驗收仍待執行。 來源為 [Rust 開發規格](../desktop/rust.spec.md)、[共同系統行為](../system.spec.md)與[七個使用情境](../../../Docs/scenarios.md)。另見 [.NET 桌面基礎版的對照範圍](../../design/desktop-baseline.md)。個別自動化測試通過不代表整列跨平台條件均已驗收。
 
 ## 平台與記錄
 

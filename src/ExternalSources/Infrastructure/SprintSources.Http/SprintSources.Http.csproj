@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../DomainCore/ExternalSources.Applications/ExternalSources.Applications.csproj" />
+    <EmbeddedResource Include="../../../BC-Contracts/Sprints/templates.json" LogicalName="SprintTemplates.json" />
+    <InternalsVisibleTo Include="SourceObservation.Tests" />
+  </ItemGroup>
+</Project>

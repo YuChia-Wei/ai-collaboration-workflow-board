@@ -41,7 +41,9 @@ function client(executable, args, input, expectedExit = 0, token) {
 try {
   const files = join(fixture,"selected");
   await mkdir(join(files,"tasks"),{recursive:true});
-  await writeFile(join(files,"tasks","choice.json"),JSON.stringify({id:"done-1",title:"診所選擇",status:"done",result_summary:"結果原文"}));
+  const original = Buffer.from('{"id":"done-1","title":"診所選擇","status":"done","status":"done","result":{"summary":"結果原文"}}');
+  await writeFile(join(files,"tasks","choice.json"),original);
+  await writeFile(join(files,"tasks","conflict.json"),'{"id":"ambiguous","status":"done","status":"todo"}');
   await writeFile(join(files,"tasks","malformed.json"),"{broken");
   await writeFile(join(files,"empty.txt"),new Uint8Array());
   await writeFile(join(files,"report.md"),"# 閱讀報告\n\n[查看固定版本卡片](tasks/choice.json)\n\n[查看空檔](empty.txt)");
@@ -81,7 +83,7 @@ try {
   await page.getByText("重建 Manifest 雜湊與檔案數皆驗證通過",{exact:true}).waitFor();
   assert.deepEqual(checked,["replica.begin","replica.chunk.put","replica.activate"]);
   await page.getByRole("button",{name:/Manifest 檔案與驗證下載/}).click();
-  for(const [name,bytes] of [["empty.txt",Buffer.alloc(0)],["binary.dat",binary]]) {
+  for(const [name,bytes] of [["empty.txt",Buffer.alloc(0)],["binary.dat",binary],["tasks/choice.json",original]]) {
     const row = page.getByRole("row").filter({hasText:name});
     const download = page.waitForEvent("download");
     await row.getByRole("button",{name:"驗證下載"}).click();
@@ -114,8 +116,8 @@ try {
   const expected = await (await fetch(board.url+"/api/local/source-replica/queries",{method:"POST", headers:{"Content-Type":"application/json"},body:JSON.stringify(q)})).json();
   assert.equal(expected.complete,true);
   assert.equal(expected.projection_complete,false);
-  assert.equal(expected.issue_count,1);
-  assert.equal(expected.tasks[0].id,"done-1");
+  assert.equal(expected.issue_count,2);
+  assert.deepEqual(expected.tasks.map(t=>[t.id,t.result_summary]),[["done-1","結果原文"]]);
   assert.equal(expected.revision,1);
   async function boundRequest(token, route, envelope) {
     return fetch(board.url+"/api/local/source-replica/"+route, {method:"POST",headers:{

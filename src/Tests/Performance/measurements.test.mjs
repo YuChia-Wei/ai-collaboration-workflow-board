@@ -16,9 +16,11 @@ function thenReportIncludesTheWholeBatch(report) {
   assert.equal(report.requests, 140);
   assert.equal(report.p50Ms, 10);
   assert.equal(report.p95Ms, 19);
+  assert.equal(report.p99Ms, 1000);
   assert.equal(report.maxMs, 1000);
   assert.equal(report.maxResponseBytes, 120);
   assert.equal(report.operationsPerSecond, 10);
+  assert.equal(report.requestsPerSecond, 70);
   assert.equal(report.withinBudget, true);
 }
 
@@ -260,4 +262,23 @@ test("An undetected known allocation invalidates the probe even when measured pa
   const check = whenCheckingAnUnreliableControl(readings);
 
   thenTheProbeCannotCertifyTheResult(check);
+});
+
+test("P99 uses nearest rank, not the maximum of a hundred requests", () => {
+  const batch = Array.from({ length: 100 }, (_, index) => ({ ms: 100 - index, requests: 1, bytes: 12 }));
+  const result = whenReporting(batch);
+  assert.equal(result.p99Ms, 99);
+  assert.equal(result.maxMs, 100);
+});
+
+test("Process samples count user and system ticks, never child time", async () => {
+  const { linuxSnapshot } = await import("./process.mjs");
+  const status = "Name:\tExample\nVmHWM:\t 30 kB\nVmRSS:\t 20 kB\n";
+  const stat = "3361 (api (beta) 2) S 4 5 6 7 8 9 10 11 12 13 14 15 16 17";
+  assert.deepEqual(linuxSnapshot(status, stat, 100), {
+    rssBytes: 20 * 1024, peakBytes: 30 * 1024, cpuMs: 290,
+  });
+  assert.throws(() => linuxSnapshot(status, stat, 0));
+  assert.throws(() => linuxSnapshot("", stat, 100));
+  assert.throws(() => linuxSnapshot(status, "truncated", 100));
 });

@@ -1,0 +1,442 @@
+{
+  "mode": "directory",
+  "runtime": {
+    "node": "v24.12.0",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "runs": [
+    {
+      "round": 1,
+      "key": "reference",
+      "report": {
+        "rounds": 7,
+        "control": {
+          "boxAndUnbox": 24,
+          "unbox": 0,
+          "validateName": 0
+        },
+        "pages": [
+          {
+            "size": 1,
+            "registry": 1808,
+            "collaboration": 26368
+          },
+          {
+            "size": 12,
+            "registry": 4600,
+            "collaboration": 43064
+          },
+          {
+            "size": 100,
+            "registry": 26880,
+            "collaboration": 176576
+          }
+        ],
+        "il": [
+          {
+            "assembly": "ProductPlanning.Domains",
+            "methods": 594,
+            "sites": [
+              "<>z__ReadOnlySingleElementList`1.System.Collections.ICollection.CopyTo IL_0007 box T",
+              "<>z__ReadOnlySingleElementList`1.System.Collections.IList.get_Item IL_000f box T",
+              "<>z__ReadOnlySingleElementList`1.System.Collections.IList.Contains IL_000c unbox.any T",
+              "<>z__ReadOnlySingleElementList`1.System.Collections.IList.IndexOf IL_000c unbox.any T",
+              "System.Text.RegularExpressions.Generated.<RegexGenerator_g>F9F8E16A6CA996D60D1C46274578A630486D3DFF32A1F04997774163A17CF45B5__Utilities..cctor IL_0014 unbox.any System.TimeSpan",
+              "<>z__ReadOnlySingleElementList`1+Enumerator.System.Collections.IEnumerator.get_Current IL_0006 box T"
+            ]
+          },
+          {
+            "assembly": "ProductPlanning.Sqlite",
+            "methods": 84,
+            "sites": [
+              "<>f__AnonymousType0`4.ToString IL_001d box <Actor>j__TPar",
+              "<>f__AnonymousType0`4.ToString IL_0045 box <ExpectedRevision>j__TPar",
+              "<>f__AnonymousType0`4.ToString IL_006d box <Type>j__TPar",
+              "<>f__AnonymousType0`4.ToString IL_0095 box <Data>j__TPar",
+              "ProductRegistry.Sqlite.SqliteProductRegistry.WriteProduct IL_002b box System.Int32",
+              "ProductRegistry.Sqlite.SqliteProductRegistry.WriteProduct IL_005e box System.Int32",
+              "ProductRegistry.Sqlite.SqliteProductRegistry+<>c.<.cctor>b__16_0 IL_0001 box System.Int32"
+            ]
+          },
+          {
+            "assembly": "WorkRecords.Sqlite",
+            "methods": 55,
+            "sites": [
+              "WorkRecords.Sqlite.SqliteWorkRecords.InsertEvent IL_0024 box System.Int64",
+              "WorkRecords.Sqlite.SqliteWorkRecords+<>c__DisplayClass17_0.<Document>b__0 IL_00e7 box System.Int32",
+              "WorkRecords.Sqlite.SqliteWorkRecords+<>c__DisplayClass20_0.<Events>b__0 IL_001f box System.Int64",
+              "WorkRecords.Sqlite.SqliteWorkRecords+<>c__DisplayClass22_0.<Execute>b__0 IL_041f box System.Int32",
+              "WorkRecords.Sqlite.SqliteWorkRecords+<>c__DisplayClass22_0.<Execute>b__0 IL_04e0 box System.Int32"
+            ]
+          },
+          {
+            "assembly": "WorkflowBoard.Composition",
+            "methods": 32,
+            "sites": [
+              "WorkflowBoard.Composition.BoardStorage.OpenDesktop IL_009f unbox.any System.Int64"
+            ]
+          },
+          {
+            "assembly": "WorkflowCollaboration.Sqlite",
+            "methods": 50,
+            "sites": [
+              "WorkflowCollaboration.Sqlite.ProjectListing.Equals IL_000a unbox.any WorkflowCollaboration.Sqlite.ProjectListing",
+              "WorkflowCollaboration.Sqlite.SqliteCollaboration.Write IL_03da box System.Int64",
+              "WorkflowCollaboration.Sqlite.SqliteCollaboration.Query IL_0260 box System.Int64",
+              "WorkflowCollaboration.Sqlite.SqliteCollaboration.PreserveDocuments IL_00b4 box System.Int64"
+            ]
+          },
+          {
+            "assembly": "ExternalSources.Sqlite",
+            "methods": 279,
+            "sites": [
+              "<>f__AnonymousType0`3.ToString IL_001d box <actor>j__TPar",
+              "<>f__AnonymousType0`3.ToString IL_0045 box <expectedRevision>j__TPar",
+              "<>f__AnonymousType0`3.ToString IL_006d box <observation>j__TPar",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertVersion IL_005f box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertVersion IL_007d box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertVersion IL_0099 box System.Int64",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertFiles IL_00a2 box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertFiles IL_00cf box System.Int64",
+              "SourceArchive.Sqlite.SqliteSourceReplica.LoadChunk IL_003f box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertChunk IL_0048 box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.InsertChunk IL_007d box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.MarkVersionPublished IL_0042 box System.Int64",
+              "SourceArchive.Sqlite.SqliteSourceReplica.UpsertHead IL_008c box System.Int64",
+              "SourceArchive.Sqlite.SqliteSourceReplica.ExecuteManifest IL_012d box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.ExecuteManifest IL_0145 box System.Int32",
+              "SourceArchive.Sqlite.SqliteSourceReplica.LoadPublishedHeadsPage IL_00cc box System.Int32"
+            ]
+          }
+        ],
+        "tieredCompilation": false,
+        "budgetBytesPerOperation": {
+          "validateName": 0,
+          "registry": 28672,
+          "collaboration": 180224
+        },
+        "exceeded": [],
+        "withinBudget": true
+      },
+      "products": 100,
+      "receipts": 100
+    },
+    {
+      "round": 1,
+      "key": "core",
+      "report": {
+        "configuration": "Release",
+        "instrument": "stats_alloc::System",
+        "rounds": 7,
+        "control": {
+          "boxAndUnbox": 4,
+          "unbox": 0,
+          "validateName": 0
+        },
+        "pages": [
+          {
+            "size": 1,
+            "registry": 1325,
+            "collaboration": 2794
+          },
+          {
+            "size": 12,
+            "registry": 2055,
+            "collaboration": 15470
+          },
+          {
+            "size": 100,
+            "registry": 8663,
+            "collaboration": 117646
+          }
+        ],
+        "samples": {
+          "boxAndUnbox": {
+            "iterations": 10000,
+            "bytes": [
+              40000,
+              40000,
+              40000,
+              40000,
+              40000,
+              40000,
+              40000
+            ],
+            "allocations": [
+              10000,
+              10000,
+              10000,
+              10000,
+              10000,
+              10000,
+              10000
+            ],
+            "sqlitePeakBytes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "unbox": {
+            "iterations": 10000,
+            "bytes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "allocations": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "sqlitePeakBytes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "validateName": {
+            "iterations": 10000,
+            "bytes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "allocations": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "sqlitePeakBytes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "pages": [
+            {
+              "size": 1,
+              "registry": {
+                "iterations": 200,
+                "bytes": [
+                  265000,
+                  265000,
+                  265000,
+                  265000,
+                  265000,
+                  265000,
+                  265000
+                ],
+                "allocations": [
+                  3600,
+                  3600,
+                  3600,
+                  3600,
+                  3600,
+                  3600,
+                  3600
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              },
+              "collaboration": {
+                "iterations": 200,
+                "bytes": [
+                  558800,
+                  558800,
+                  558800,
+                  558800,
+                  558800,
+                  558800,
+                  558800
+                ],
+                "allocations": [
+                  7800,
+                  7800,
+                  7800,
+                  7800,
+                  7800,
+                  7800,
+                  7800
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              }
+            },
+            {
+              "size": 12,
+              "registry": {
+                "iterations": 200,
+                "bytes": [
+                  411000,
+                  411000,
+                  411000,
+                  411000,
+                  411000,
+                  411000,
+                  411000
+                ],
+                "allocations": [
+                  5800,
+                  5800,
+                  5800,
+                  5800,
+                  5800,
+                  5800,
+                  5800
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              },
+              "collaboration": {
+                "iterations": 200,
+                "bytes": [
+                  3094000,
+                  3094000,
+                  3094000,
+                  3094000,
+                  3094000,
+                  3094000,
+                  3094000
+                ],
+                "allocations": [
+                  43000,
+                  43000,
+                  43000,
+                  43000,
+                  43000,
+                  43000,
+                  43000
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              }
+            },
+            {
+              "size": 100,
+              "registry": {
+                "iterations": 200,
+                "bytes": [
+                  1732600,
+                  1732600,
+                  1732600,
+                  1732600,
+                  1732600,
+                  1732600,
+                  1732600
+                ],
+                "allocations": [
+                  23400,
+                  23400,
+                  23400,
+                  23400,
+                  23400,
+                  23400,
+                  23400
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              },
+              "collaboration": {
+                "iterations": 200,
+                "bytes": [
+                  23529200,
+                  23529200,
+                  23529200,
+                  23529200,
+                  23529200,
+                  23529200,
+                  23529200
+                ],
+                "allocations": [
+                  324600,
+                  324600,
+                  324600,
+                  324600,
+                  324600,
+                  324600,
+                  324600
+                ],
+                "sqlitePeakBytes": [
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800,
+                  175800
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "products": 100,
+      "receipts": 100
+    }
+  ]
+}

@@ -83,7 +83,7 @@ internal static class Ui
 
     public static ComboBox Choice<T>(IEnumerable<T> items, string id, string label) =>
         Identify(new ComboBox { ItemsSource = items.ToArray(), HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = 0, MaxDropDownHeight = 320 }, id, label);
+            SelectedIndex = 0, MaxDropDownHeight = 444 }, id, label);
 }
 
 internal sealed record Option<T>(T Value, string Label)

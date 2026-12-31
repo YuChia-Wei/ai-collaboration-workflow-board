@@ -6,7 +6,8 @@
 
 | 情境 | 可驗證條件 |
 | --- | --- |
-| 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、ExternalSources 各有一組 Domains 與 Applications。方案資料夾須對應實體專案目錄的上層。`Tests/` 下的 Node 腳本須以方案檔案顯示在磁碟上相同的子目錄，不能列為 .NET 專案。10 個核心、5 個 SQLite、7 個主機與支援、6 個 xUnit 專案和 1 個效能工具合計 29 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
+| 核對方案 | 比對 `src/Board.slnx` 與實際 `.csproj` 集合。ProductPlanning、WorkflowCollaboration、Delivery、WorkRecords、ExternalSources 各有一組 Domains 與 Applications。方案資料夾須對應實體專案目錄的上層。`Tests/` 下的 Node 腳本須以方案檔案顯示在磁碟上相同的子目錄，不能列為 .NET 專案。10 個核心、5 個 SQLite、10 個主機與支援、7 個 xUnit 專案和 2 個效能工具合計 34 個。套件版本由 `src/Directory.Packages.props` 統一管理。 |
+| 外部 Sprint 入口 | 依[領域地圖](../../domain-map.md)，桌面與 `WorkflowBoard.SprintCli` 可直接參考 `SprintSources.Http`。後者僅直接參考 `ExternalSources.Applications`。CLI 或連線元件直接參考 Desktop、Composition、Web API、ExternalSources.Sqlite，或 Web API 參考 SprintSources.Http，均須遭[相依檢查](../../../../src/Tooling/Architecture/rules.test.mjs)拒絕。此檢查不驗證公司的遠端授權。 |
 | 量測隔離 | [Board.Performance](../../../../src/Tests/Performance/Board.Performance) 只可直接參考組裝層、ProductPlanning.Applications、WorkflowCollaboration.Applications。直接引用任一 SQLite 專案、正式專案反向引用量測工具均須失敗。正式啟動及發行不需要量測工具。 |
 | 建置各業務範圍 | 每個 Domains 可獨立編譯，不參考其他 Board 專案。每個 Applications 的專案參考僅指向同組 Domains。五組在自身的 `Infrastructure` 各有一個 `.Sqlite`，專案參考僅含同組 Applications 及 SqliteSupport。反向參考主機或儲存層須使檢查失敗。 |
 | 跨組組裝 | `WorkflowBoard.Composition` 必須接上五個 SQLite 專案及 SqliteSupport，少任一個或跨層參考皆須失敗。Web API 透過組裝取得應用介面。檢查還原的編譯與執行資產。五個 SQLite 專案、SqliteSupport 與 Microsoft.Data.Sqlite 只能供主機執行，漏帶 DLL 或成為 API 的編譯參考都須失敗。SqliteSupport 無其他專案參考。兩個支援層皆不得執行業務 SQL。 |
@@ -23,6 +24,7 @@
 | 情境 | 操作與預期結果 |
 | --- | --- |
 | 前後端分離 | 從 YARP 載入 React 並送出 API 請求。與獨立前端主機比對靜態內容，直接向前端主機請求 API 無法取得產品資料。 |
+| 外部開單資料隔離 | 依[操作時序](../../../design/board-journeys.md#sprint-tasks)，在空白工作區使用離線來源，從桌面為 #102 Bug 預覽兩個 BE 工作項目。預覽後子項仍為零，確認後應以相同資料夾從 CLI 讀到兩個不同編號，各有 BE 標籤。重開預覽應略過兩張，本機產品清單維持空白。模擬與[實機連線](../../../../src/Clients/WorkflowBoard.SprintCli/README.md)分別驗收。 |
 | 保護服務入口 | Gateway 轉送 API 前移除用戶端提供的內部憑證，改用服務端的憑證。直接連至 API 的未驗證請求遭拒。 |
 | 驗證資料 | 同一產品的兩筆變更競爭相同登錄修訂時，至多一筆成功。重送同一請求保留原結果，重啟仍可讀回。 |
 | 登錄單一寫入者 | 由產品入口建立空產品，再由協作入口使用當前修訂改名。兩個入口讀到同一 ID、新名稱與同一登錄修訂。使用舊修訂重試新的改名操作應遭拒，名稱、待辦與行事曆修訂維持不變。 |

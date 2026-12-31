@@ -4,17 +4,18 @@
 
 桌面版請另看[多視窗、草稿與回條核對](desktop-baseline.md)及[離線時序圖](desktop-baseline.html#N02)。下列 Web、CLI、MCP 路徑不代表桌面 UI 已涵蓋全部動作。
 
-用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
+用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
 
 產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。
 
-1. [產品登錄](#registry)
+1. [產品登錄](#registry) · [Rust 雙視窗復原](#rust-recovery)
 2. [待辦與 Sprint](#backlog)
 3. [建立與關聯工作流](#links)
 4. [一致的審閱快照](#review)
 5. [交付追蹤與環境版本](#delivery)
 6. [工作紀錄雙主機切換](#cutover)
 7. [來源觀察與不可變副本](#sources)
+8. [Sprint 看板查單、移動與開 Task](#sprint-tasks)
 
 <a id="registry"></a>
 
@@ -335,10 +336,141 @@ flowchart TD
 
 **驗證**　[下一步優先序](../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs) · [競爭與舊版原文](../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs) · [發布與回條](../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs) · [瀏覽器讀回](../../src/Tests/Acceptance/SourceArchive/browser.mjs)
 
+<a id="sprint-tasks"></a>
+
+## 08　查閱 Sprint 看板、移動卡片與快速開 Task
+
+預設以模擬資料試用。使用者另行啟用 Azure DevOps Server 後，才會走下圖的 HTTPS 呼叫。兩版桌面都能從「依父項」或「狀態看板」開啟同一張單。「本期無 Task」只涵蓋所選迭代。開始預覽後，兩個語言版本都必須核對其他迭代及已關閉的直接子項。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。
+
+完整桌面版從左側切換「AI 工作區」及「Sprint 看板」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。看板的「資料來源」可切換 Azure DevOps 與本機產品，.NET 另提供唯讀 GitHub。選「本機產品」會使用 AI 工作區目前選取的產品。可依 Sprint、未排期、類型與關鍵字篩選，在狀態欄拖曳後確認轉換。從本機 User Story 新增 Task，先帶入父項的 Sprint，儲存前能改選。本機 Bug 維持獨立項目。AI 工作流可依清單或狀態查閱。篩選隱藏目前工作時也會隱藏它的提交操作。本機工作流仍由自己的命令推進，不會透過拖曳寫入外部系統。
+
+按 Ctrl+F 搜尋清單，Ctrl+G 查單，F5 重新讀取。Area、指派人與類型使用下拉選單。點標題或編號讀取說明、重現步驟、驗收條件及分頁討論，再前往父項或直接子項。滑鼠上一頁、Alt+← 和瀏覽器返回鍵可循原路返回。快速開單預覽可以回編輯，未送出的修改經確認後才捨棄。
+
+按住卡片的標題、握把或空白處就能拖曳。有 Task 的父卡也能整張拖，按住子卡則只移動那張 Task。浮動卡片跟著游標顯示類型、單號和標題，放開前可按 Esc 取消。Azure DevOps 另有「移動…」選單，可變更狀態、調整同層順序、變更父項或選擇另一個 Sprint。唯讀連線不能移動，實際寫入需逐次確認。排序沒有修訂鎖，無法確認排序欄位時不送出。結果不明時先到來源核對，勿直接重送。
+
+「編輯範本」的表單與進階 JSON 共用一份草稿，儲存後才更新同版 CLI 使用的檔案。一次性的欄位調整留在開單畫面。使用者可從預覽返回編輯，修改後必須重新預覽。只有明確確認才送出，完成後逐列呈現結果。
+
+```mermaid
+sequenceDiagram
+    participant U as 桌面或 wb-sprint
+    participant Q as 開單用例
+    participant L as 同版桌面與 CLI 的設定資料夾
+    participant A as Azure DevOps Server
+    opt 完整桌面選擇本機產品
+        U->>U: 依目前產品及迭代篩選，預覽單張卡片
+        alt 可轉換且確認
+            U->>U: 透過原工作區提交，核對修訂與回條
+        else 取消或不可轉換
+            U->>U: 保留原卡片，不送出變更
+        end
+    end
+    opt 桌面設定實際連線
+        U->>A: 以集合網址和輸入的 PAT 列出可見專案
+        U->>A: 選專案後測試讀取預設迭代
+        A-->>U: 顯示可讀數量或錯誤，尚未儲存設定
+    end
+    opt 查看看板
+        U->>U: 同一工作區可重用本次 PAT，清除或結束程序時失效
+        opt 切換迭代來源
+            U->>A: 以專案名稱解析 GUID 並列出團隊
+        end
+        U->>A: 查指定迭代或跨迭代的 Epic 和 Feature
+        A-->>U: 批次回傳有權讀取的項目
+        U->>U: 依 Area、指派人和類型篩選，可用單號查詳情
+    end
+    opt 桌面開啟工作項目
+        U->>A: 讀工作項目與關聯，在本機轉成純文字
+        U->>A: 另讀該單討論，每頁最多 20 則
+        alt 讀取成功
+            A-->>U: 留言與下一頁識別
+        else 不支援或讀取失敗
+            U->>U: 保留說明與關聯，可只重試討論
+        end
+    end
+    opt 桌面移動單張卡片
+        U->>U: 按住父卡或子卡拖曳，也可用選單，唯讀或取消即停止
+        U->>L: 確認實際目標後取得本版寫入鎖
+        U->>A: 重查工作項目與目標
+        alt 改狀態、父項或迭代
+            U->>A: validateOnly 驗證，通過後帶相同修訂測試更新
+        else 調整同層順序
+            U->>A: 重查迭代完整順序，確認前後項才送出排序
+        end
+        alt 寫入成功
+            U->>A: 重新讀取看板
+        else 過期、拒絕或結果不明
+            U->>U: 停止，不自動重送，提示核對來源
+        end
+    end
+    U->>Q: 預覽 Story 或 Bug 與範本欄位
+    Q->>A: 查父項、直接子項與修訂
+    Q-->>U: 列出新增、同名略過及待核對項
+    U->>Q: 確認同一份內容
+    Q->>L: 取得寫入鎖
+    Q->>A: 重讀父項和子項
+    alt 唯讀、過期或仍待核對
+        Q-->>U: 拒絕開單
+    else 比對相符
+        Q->>A: 逐筆 validateOnly
+        Q->>A: 再次核對父項修訂與所有直接子項
+        loop 全部驗證通過才依序執行
+            Q->>L: 標記待核對
+            Q->>A: 建立子 Task
+            alt 確認成功或明確拒絕
+                Q->>L: 移除標記
+            else 結果不明
+                Q-->>U: 保留標記，停止後續開單
+            end
+        end
+        Q-->>U: 已建立編號、略過、拒絕、未明與未送出項
+    end
+```
+
+[桌面操作與待驗證清單](../guides/sprint-workspace.md)另列公司環境的核對步驟。建立 Task 時，任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見 [Rust 指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)、[.NET 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)、[跨語言 CLI 案例](../../src/Tests/ExternalSources/sprint-azure.mjs)與 [Rust 失敗案例](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/support/connector.rs)。
+
+<a id="rust-recovery"></a>
+
+## 同一桌面工作區，兩個視窗如何核對改名
+
+兩窗看到同一產品的登錄修訂 1。以產品 ID 區分同名產品。甲輸入早診，乙保留晚診草稿。Web 操作由服務間金鑰及伺服器權限保護。下圖的桌面程序持有工作區排他鎖，在本機核對操作，無 HTTP 跳轉。
+
+```mermaid
+sequenceDiagram
+  participant A as 甲窗
+  participant B as 乙窗
+  participant W as 桌面背景佇列
+  participant R as ProductRegistry
+  participant S as 桌面 SQLite
+  A->>W: 改名早診，操作甲，預期 1
+  W->>S: 先提交原意圖
+  W->>R: 依原範圍送出
+  R->>S: 同一交易保存早診、修訂 2 和成功回條
+  alt 甲窗收到結果
+    W-->>A: 顯示早診與修訂 2
+    A->>W: 核對後清除待確認標記
+    B->>W: 操作乙仍持修訂 1，改名晚診
+    W->>S: 提交乙的原意圖
+    W->>R: 依原範圍送出
+    R->>S: 保存拒絕，產品仍為早診修訂 2
+    W-->>B: 顯示最新值，保留晚診輸入
+    B->>W: 核對拒絕，清除待確認標記
+  else 甲窗未取得結果就關閉
+    A->>W: 重開後以原識別查回
+    W->>S: 比對範圍、請求及回條
+    S-->>W: 原成功回條
+    W-->>A: 確認原決定，不再推進修訂
+    A->>W: 核對後清除待確認標記
+  end
+```
+
+意圖若寫入失敗，業務操作不會開始。若提交業務前就中斷，重開查無回條時可選擇原樣重試。資料無法讀取時保留待確認狀態。已拒絕的原操作不能改內容重試，接受新修訂後再送是另一筆操作。切換產品時捨棄舊讀取，關窗不代表取消已排入的寫入。見 [DT 分項結果](rust-board.md#桌面分項證據)及[可執行視窗驗收](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs)。
+
+在[受託模式](../guides/desktop-participants.md)下，關閉原視窗後須重新驗證身分。工作區只查回同一身分、工作與指派範圍內的意圖。授權到期或撤回後停止顯示內容，保留已送出的待確認請求，不能讓下一位接手者替上一位確認。
+
 ## 如何重跑
 
 從 `src` 目錄依序執行 `npm run build` 與 `npm test`。前者建置前後端，後者包含 .NET、架構檢查與瀏覽器等驗收。每節連結指向規格或測試原始碼，輔助函式由對應的主腳本帶入。
 
 這些情境以本機服務為範圍，未驗證 GitHub 即時同步、OAuth2 登入、可信的人類簽核或實際外部部署。
 
-[本機指南](../../src/README.md) · [情境與個別執行方式](../specs/tests/internal-mvp.md)
+[Rust 兩個入口與驗收指令](../guides/rust-development.md) · [本機指南](../../src/README.md) · [情境與個別執行方式](../specs/tests/internal-mvp.md)

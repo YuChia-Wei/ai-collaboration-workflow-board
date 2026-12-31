@@ -1,8 +1,45 @@
 # Workflow Board MVP 架構
 
-本圖描述 Web 與工具入口。[.NET 桌面版的程序邊界與 SQLite](desktop-baseline.md)另有[離線圖](desktop-baseline.html#N01)。桌面視窗直接在程序內執行應用服務。
+本圖描述 Web 與工具入口，以及 [Rust 兩個入口](#rust)。[.NET 桌面版的程序邊界與 SQLite](desktop-baseline.md)另有[離線圖](desktop-baseline.html#N01)。桌面視窗直接在程序內執行應用服務。
 
-Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [互動流程](board-journeys.md) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Board Web API，預設的 .NET API 在單一 ASP.NET Core 程序組裝五個業務範圍。主機用 SQLite 保存可寫紀錄，也可掛載固定來源資料集供唯讀查閱。[離線 HTML 圖](board-architecture.html) · [互動流程](board-journeys.md) · [事實歸屬](../specs/domain-map.md) · [.NET 方案](../../src/Board.slnx)
+
+<a id="rust"></a>
+
+## 兩個 Rust 入口共用哪一層
+
+[Cargo Workspace](../../src/Cargo.toml) 內有 19 個產品 crate、6 個測試 crate 與 2 個量測 crate。下圖實線表示直接編譯參考，省略通用型別與第三方套件。虛線表示執行時的資料路徑。
+
+```mermaid
+flowchart LR
+  G["現有 YARP"] -. "HTTP ＋服務間金鑰" .-> A["board-api · Axum"]
+  H["直接 HTTP 客戶端"] -. "同一授權" .-> A
+  U["原生視窗"] -. "程序內事件" .-> D["board-desktop · egui"]
+  I["受管工作站設定"] -. "選用 · 限定工作與角色" .-> D
+  A --> C["board-composition"]
+  D --> C
+  D --> R["sprint-sources"]
+  CLI["wb-sprint"] --> R
+  R -->|"僅 ExternalSources"| K
+  R -. "選用 WinHTTP · PAT" .-> AZ["Azure DevOps Server"]
+  R -. "模擬、設定及未明標記" .-> L["RustSprints"]
+  C --> F["archive-files"]
+  F -. "唯讀" .-> P["固定目錄"]
+  F -->|"僅 ExternalSources"| K["五個 DomainCore<br/>Application 與 Domain"]
+  C --> K
+  C --> S["各組 SQLite adapter"]
+  S -->|"僅同組"| K
+  S --> B["sqlite-support"]
+  C --> B
+  B -. "API 程序" .-> W[("Rust Web 檔")]
+  B -. "桌面程序" .-> T[("Rust Desktop 檔")]
+```
+
+兩個程序分別組裝相同的業務程式碼，各自開啟自己的 SQLite 檔案。桌面以背景工作佇列直接呼叫應用服務，另存待確認操作，無須 Gateway 或 API。兩個 Rust 資料空間和兩個 .NET 資料空間都互相獨立。匯出與還原僅涉及[可攜紀錄](rust-board.md#dt-09-單一-namespace-交換)，不交換資料庫。
+
+受管理的工作站可另以[受託模式](../guides/desktop-participants.md)啟動。作業系統設定把憑證綁定到一份工作及角色，桌面核對指派，協作與紀錄核心再檢查個別命令。兩個啟動模式輪流取得同一工作區的排他鎖。
+
+`board-operations` 保存共用操作與錯誤型別，`board-wire` 負責契約編碼。兩者皆不包含資料庫與 UI。五個核心不參考彼此或外圍專案。跨組寫入由組裝層呼叫各自的儲存實作，沿用呼叫者交易。[Cargo 檢查](../../src/Tooling/Architecture/rust.mjs)另核對無 GUI 的編譯路徑。見[桌面復原時序](board-journeys.md#rust-recovery)與[技術取捨](rust-board.md)。
 
 ## 先決定業務責任，再配置程序集
 
@@ -28,7 +65,7 @@ Board 採模組化單體。React、CLI 與 MCP 經同一個 YARP 入口存取 Bo
 
 ## 專案與依賴方向
 
-方案與磁碟依同一業務範圍分組。29 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、7 個主機與支援專案、6 個 xUnit 測試專案及 1 個效能量測工具。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
+方案與磁碟依同一業務範圍分組。34 個 .NET 專案包含 10 個核心、5 個 SQLite adapter、10 個主機與支援專案、7 個 xUnit 測試專案及 2 個效能量測工具。桌面主機、桌面測試與桌面量測另見[桌面基準](desktop-baseline.md)。下圖箭頭表示正式專案的直接編譯參考。指向群組的箭頭適用於組內每個專案。
 
 ```mermaid
 flowchart LR
@@ -60,6 +97,12 @@ flowchart LR
   RS --> R --> RD["WorkRecords.Domains"]
   SS --> S --> SD["ExternalSources.Domains"]
   Client["WorkRecords.Client"] --> RD
+  Client --> R
+  Desktop["WorkflowBoard.Desktop"] --> Apps
+  Desktop --> Compose
+  Desktop --> Http["SprintSources.Http"]
+  Cli["WorkflowBoard.SprintCli"] --> Http
+  Http --> S
 ```
 
 每組 `.Sqlite` 只直接參考同組 `.Applications` 及 [SqliteSupport](../../src/BuildingBlocks/SqliteSupport)。後者提供連線和交易中的命令。各組自己管理資料表、回條和狀態。Web API 取得應用介面，跨範圍的讀取和登錄變更由 [Board/Composition](../../src/Board/Composition/WorkflowBoard.Composition) 接到擁有者的方法。五個 SQLite 專案之間沒有編譯參考。
@@ -76,9 +119,29 @@ flowchart LR
 
 [SprintCalendar](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/SprintCalendar.cs) 與 [Backlog](../../src/ProductPlanning/DomainCore/ProductPlanning.Domains/ProductBacklog/Backlog.cs) 是同一產品規劃語境中的兩個聚合根，共用 ProductBacklog 目錄與 Web API。
 
-圖中 7 個主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests。
+主機與支援專案包含獨立的 [WorkRecords.Client](../../src/WorkRecords/Presentation/WorkRecords.Client) 與唯讀的 [ExternalSources/Infrastructure/SourceArchive.Files](../../src/ExternalSources/Infrastructure/SourceArchive.Files)。[測試](../../src/Tests) 依驗證範圍保留 ProductPlanning.Tests、WorkflowCollaboration.Tests、Delivery.Tests、WorkRecords.Tests、SourceObservation.Tests、SourceArchive.Tests、WorkflowBoard.Desktop.Tests。Board.Desktop.Performance 參考桌面程式。
 
 [Board.Performance](../../src/Tests/Performance/Board.Performance) 僅供測試。它透過 Composition 取得登錄和協作的應用介面。記憶體量測時，由測試啟動器在兩個受測的 .NET 子程序載入計數器。正式服務不參考或發行此工具。詳細條件見[架構驗收](../specs/tests/architecture/dependencies.test-spec.md)。
+
+## 外部 Sprint 的連線與權限
+
+Windows 兩版桌面只設定集合、[專案](https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-rest-7.0)、API 版本與權限。輸入 PAT 後列專案，測試時省略團隊路徑。切換目的地會作廢舊請求。套用後未儲存的 PAT 屬於同一工作區的執行程序，關閉 Sprint 視窗仍可重用。程序結束、換用其他連線或手動清除後，不再提供這份 PAT 給其他看板。需要跨程序使用時，才選擇 Windows 認證管理員。
+
+在看板需要切換迭代來源時，才會用設定中的專案名稱解析 GUID，列出[團隊](https://learn.microsoft.com/en-us/rest/api/azure/devops/core/teams/get-teams?view=azure-devops-rest-7.1)。[團隊可包含多個 Area](https://learn.microsoft.com/en-us/azure/devops/organizations/settings/set-area-paths?view=azure-devops-2022)。桌面用[唯讀 WIQL](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1) 取得專案內指定迭代或跨迭代 Epic、Feature 的編號。每批至多 200 張，迭代查詢最多再追三層上層。所有請求都在指定集合內建構，不跟隨來源網址。Area、指派人和類型在本機套用相同篩選規則。上層參考可略過讀不到的項目，快速開 Task 核對時必須讀齊子項。
+
+「AI 工作區」與「Sprint 看板」共用桌面視窗，瀏覽狀態分開。「本機產品」共用目前產品的待辦與行事曆，變更照常核對本機修訂和回條。Azure 模擬資料與實際連線都不會收到本機卡片。拖曳只在原視窗內判讀，預覽不接收滑鼠事件，不使用剪貼簿。單獨開啟 Sprint 不載入本機產品。
+
+Azure DevOps 只有在開啟詳情後才另讀[討論](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1)。說明與留言以有長度限制的純文字顯示，分頁由原集合、專案、單號與游標組合。忽略回覆中提供的下一頁網址，不捎帶認證到其他位置。
+
+桌面移動與快速開單共用本版設定資料夾的寫入鎖。狀態、迭代與父項變更使用[工作項目更新](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/update?view=azure-devops-rest-7.1)的修訂測試與驗證模式。只替換對應的父項關聯。[迭代排序](https://learn.microsoft.com/en-us/rest/api/azure/devops/work/workitemsorder/reorder-iteration-work-items?view=azure-devops-rest-7.1)另走相鄰工作項目 API，無法提供相同的修訂保護。應用程式重新讀取排序欄位後才決定前後項，缺少欄位時保留查閱功能並拒絕排序。不同裝置仍可能競爭。移動結果不明時需人工核對，不沿用建立 Task 的重送判斷。
+
+Windows Rust 桌面和 [wb-sprint](../../src/Clients/WorkflowBoard.SprintCli.Rust) 共用 [sprint-sources](../../src/ExternalSources/Infrastructure/SprintSources.Rust)。範本展開與父項規則屬於 [SourceObservation](../../src/ExternalSources/DomainCore/ExternalSources.Rust/src/source_observation/sprints.rs)。外部讀寫走單次背景工作。獨立看板不開工作區，CLI 不載入 GUI、SQLite、Web 主機或 .NET。受託操作模式無外部看板入口。實際連線只在 Windows 支援 Azure DevOps Server。
+
+兩個語言版本共用[預設範本](../../src/BC-Contracts/Sprints/templates.json)與 [CLI 行為驗收](../../src/Tests/ExternalSources/sprint-azure.mjs)。設定、認證識別、鎖、待核對記錄及模擬工作彼此分開。不要透過不同版本或設定資料夾同時對同一個父項送單。
+
+.NET 桌面與獨立 CLI 共用 [SourceObservation 的 Sprint 用例](../../src/ExternalSources/DomainCore/ExternalSources.Applications/SourceObservation/Sprints)。兩個程序都能呼叫 [SprintSources.Http](../../src/ExternalSources/Infrastructure/SprintSources.Http)。選用獨立專案讓 CLI 只需引用此配接器，不載入 Avalonia、BoardStorage 或 SQLite，並以架構檢查限制引用。若將 HTTP 與憑證放進桌面組件，CLI 會連帶引入 UI，若放進 Applications 則核心需處理 Windows 認證。日後若改由多人服務共用，必須重審身分、鎖定範圍及失敗後的對帳。
+
+預設模擬使用本機資料。實際連線由使用者啟用，兩版均以 HTTPS 直接連到 Azure DevOps Server，.NET 另可唯讀連到 GitHub.com。Windows 認證管理員可選用。開單意圖與待核對標記不進原生 SQLite 交易，亦不產生本機工作流或變更來源觀察修訂。詳見[外部開單流程](board-journeys.md#sprint-tasks)。
 
 ## ExternalSources 的邊界與相容性
 

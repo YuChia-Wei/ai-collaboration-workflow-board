@@ -67,7 +67,9 @@ internal sealed class SprintPage : UserControl
                 button.HorizontalAlignment = HorizontalAlignment.Stretch;
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 button.Margin = new Thickness(0, 0, 4, 8);
-                button.Content = Across("108,*,Auto", Text(item.Kind, 13, Muted), Text(item.Title),
+                button.Content = Across("155,*,Auto", item.Kind == "Task"
+                    ? SprintVisuals.TaskBadge(item.Id.ToString("N")[..8].ToUpperInvariant())
+                    : Text(item.Kind, 13, Muted), Text(item.Title),
                     Ui.Tag(state.Label, item.Status == "closed" ? Green : Muted, item.Status == "closed" ? "#E0F2ED" : "#EFF3F7"));
                 ToolTip.SetTip(button, $"{item.Title}  ·  {item.Id}");
                 return button;

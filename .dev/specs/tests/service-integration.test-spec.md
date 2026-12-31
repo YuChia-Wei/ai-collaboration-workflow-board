@@ -8,15 +8,18 @@
 
 ## 執行方式與邊界
 
-從 [src](../../../src/README.md#驗證) 安裝鎖定套件並建置一次，然後執行下列任一指令。
+在 [src](../../../src/README.md#驗證) 執行。使用網站或 Node 整合入口前，先安裝鎖定套件並建置網站。
 
 | 指令 | 判定範圍 |
 | --- | --- |
+| `cargo test -p collaboration-tests --test selection` | [Rust 組裝入口](../../../src/Tests/WorkflowCollaboration/WorkflowCollaboration.Tests.Rust/tests/selection.rs)直接核對雙來源、版本、原回條和解除。 |
+| `cargo test -p desktop-tests --test selection` | [Rust 桌面 DT-07](../../../src/Tests/Board/WorkflowBoard.Desktop.Tests.Rust/tests/selection.rs)涵蓋待確認、同名產品、人工紀錄及交付隔離。上述兩種 Rust 測試只需 Cargo 與本機建置工具，不啟動 Web 服務。 |
+| `node Tests/Acceptance/Board/service-integration.mjs --api <執行檔>` | 以指定後端跑下列全部三段，包含 HTTP、CLI 及 MCP。 |
 | `npm run test:integration` | 以 [service-integration.mjs](../../../src/Tests/Acceptance/Board/service-integration.mjs) 依序核對 SI-01、SI-02、SI-03。缺任一項成功輸出或非零結束碼均須查明。 |
 | `npm run test:acceptance` | 上述三段及其他[實際入口驗收](internal-mvp.md)，包括瀏覽器、標準輸入輸出與 MCP HTTP。 |
 | `npm test` | 先跑方案測試、架構檢查和指定的 Node 測試，再跑全部入口驗收。效能另依[量測規格](performance.test-spec.md)執行。 |
 
-腳本使用本機 Planner，在獨立目錄建立全新 SQLite。依序選用 `BOARD_TEST_SCRATCH`、`BOARD_BROWSER_SCRATCH` 或系統暫存目錄。它啟動真實的 YARP、Web API 和前端，採動態連接埠，經 Gateway 送 HTTP，另以 CLI 子程序呼叫產品群組的 Streamable HTTP MCP。重啟前等待子程序退出，沿用同一個資料檔。結束時關閉服務並移除該次目錄。全程無須既有產品、真實 GitHub 帳號或部署環境。
+Node 腳本使用本機 Planner，在獨立目錄建立全新 SQLite。依序選用 `BOARD_TEST_SCRATCH`、`BOARD_BROWSER_SCRATCH` 或系統暫存目錄。它啟動真實的 YARP、Web API 和前端，採動態連接埠，經 Gateway 送 HTTP，另以 CLI 子程序呼叫產品群組的 Streamable HTTP MCP。重啟前等待子程序退出，沿用同一個資料檔。結束時關閉服務並移除該次目錄。全程無須既有產品、真實 GitHub 帳號或部署環境。
 
 依[跨實作驗收](../../../src/README.md#跨實作驗收)指定 `--api` 時，第一次啟動與重啟皆使用該後端。保留 YARP、前端、CLI 與 MCP 的相同邊界。桌面只重現共同業務結果的範圍見 [DT-07](desktop.test-spec.md#第二階段與完整產品)。
 

@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <header><div class="wrap">
 <p class="kicker">WORKFLOW BOARD　/　產品互動設計</p>
 <h1>從產品規劃到交付與接手</h1>
-<p>用七個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
+<p>用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
 <div class="toolbar"><a href="board-architecture.html">系統架構圖</a><a href="board-journeys.md">Mermaid 原稿</a><a href="#verify">如何重跑驗收</a><a href="desktop-baseline.html#N02">桌面多視窗與回條核對</a></div>
 </div></header>
 <div class="wrap page">
@@ -138,6 +138,8 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a href="#delivery"><span>05</span>交付追蹤與環境版本</a>
 <a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
 <a href="#sources"><span>07</span>來源觀察與不可變副本</a>
+<a href="#sprint-tasks"><span>08</span>Sprint 看板查單、移動與開 Task</a>
+<a href="#rust-recovery"><span>01</span>Rust 雙窗復原</a>
 <a href="#verify"><span>↳</span>驗收入口</a></nav>
 <main>
 <p>產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。</p>
@@ -311,6 +313,41 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <footer><div class="ref"><b>規格</b><div><a href="../specs/portfolio/product-board.spec.md">觀察與選卡</a><a href="../specs/source-catalog/queries/catalog.spec.md">目錄查詢</a><a href="../specs/source-catalog/replica.spec.md">副本發布</a></div></div>
 <div class="ref"><b>驗證</b><div><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/FixedCatalogTests.cs">下一步優先序</a><a href="../../src/Tests/ExternalSources/SourceArchive.Tests/ReplicaRoundTripTests.cs">競爭與舊版原文</a><a href="../../src/Tests/ExternalSources/Web/source-replica-client.test.mjs">發布與回條</a><a href="../../src/Tests/Acceptance/SourceArchive/browser.mjs">瀏覽器讀回</a></div></div></footer>
 <a class="back" href="#index">↑ 回到情境目錄</a>
+</section>
+<section id="sprint-tasks" aria-labelledby="name-7">
+<p class="meta"><span class="number">08</span>桌面與 wb-sprint · Azure DevOps Server</p>
+<h2 id="name-7">查閱 Sprint 看板、移動卡片與快速開 Task</h2>
+<p class="lead">預設離線模擬。使用者另行開啟實際連線才能操作 Azure DevOps。看板可切換迭代來源，依 Area、指派人和類型篩選，或查跨迭代 Epic、Feature。查單可讀詳情，只有 Story、Bug 可快速開 Task。兩版桌面都能從「依父項」或「狀態看板」進入。「本期無 Task」只涵蓋所選迭代，預覽仍會核對其他迭代及已關閉的直接子項。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。</p>
+<p>完整桌面版從左側切換「AI 工作區」及「Sprint 看板」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。看板的「資料來源」可切換 Azure DevOps 與本機產品，.NET 另提供唯讀 GitHub。選「本機產品」會使用 AI 工作區目前選取的產品。可依 Sprint、未排期、類型與關鍵字篩選，在狀態欄拖曳後確認轉換。從本機 User Story 新增 Task，先帶入父項的 Sprint，儲存前能改選。本機 Bug 維持獨立項目。AI 工作流可依清單或狀態查閱。篩選隱藏目前工作時也會隱藏它的提交操作。本機工作流仍由自己的命令推進，不會透過拖曳寫入外部系統。</p>
+<p>按 Ctrl+F 搜尋清單，Ctrl+G 查單，F5 重新讀取。Area、指派人與類型使用下拉選單。點標題或編號讀取說明、重現步驟、驗收條件及分頁討論，再前往父項或直接子項。滑鼠上一頁、Alt+← 和瀏覽器返回鍵可循原路返回。快速開單預覽可以回編輯，未送出的修改經確認後才捨棄。</p>
+<p>按住卡片的標題、握把或空白處就能拖曳。有 Task 的父卡也能整張拖，按住子卡則只移動那張 Task。浮動卡片跟著游標顯示類型、單號和標題，放開前可按 Esc 取消。Azure DevOps 另有「移動…」選單，可變更狀態、調整同層順序、變更父項或選擇另一個 Sprint。唯讀連線不能移動，實際寫入需逐次確認。排序沒有修訂鎖，無法確認排序欄位時不送出。結果不明時先到來源核對，勿直接重送。</p>
+<p>「編輯範本」的表單與進階 JSON 共用一份草稿，儲存後才更新同版 CLI 使用的檔案。一次性的欄位調整留在開單畫面。使用者可從預覽返回編輯，修改後必須重新預覽。只有明確確認才送出，完成後逐列呈現結果。</p>
+<figure aria-label="完整桌面選擇本機產品"><ol class="path" style="--n:3"><li><b>選本機產品</b><span>依目前產品及迭代篩選。</span></li><li><b>拖曳單張卡片</b><span>預覽將要移動的工作。取消或不可轉換時不送出。</span></li><li><b>確認階段</b><span>透過原工作區提交，核對修訂與回條。</span></li></ol></figure>
+<figure aria-label="測試 Azure 連線"><ol class="path" style="--n:3"><li><b>確認集合</b><span>輸入 URL、集合名稱與 PAT，自動列出可見專案。</span></li><li><b>選擇專案</b><span>連線設定只到專案。若無權列清單，可手動填專案。</span></li><li><b>測試連線</b><span>讀預設迭代。套用後同一工作區可沿用本次 PAT 至清除或程式結束。</span></li></ol></figure>
+<figure aria-label="查閱說明與討論"><ol class="path" style="--n:3"><li><b>開啟工作項目</b><span>讀取本專案的單據與關聯，以純文字顯示。</span></li><li><b>分頁讀取討論</b><span>每頁最多 20 則，以原單號及游標讀取下一頁。</span></li><li><b>讀取失敗</b><span>保留說明與關聯，可只重試討論。</span></li></ol></figure>
+<figure aria-label="桌面移動單張卡片"><ol class="path" style="--n:3"><li><b>選擇目標</b><span>按住父卡或子卡拖曳，也可用選單。唯讀或取消時停止。</span></li><li><b>確認與核對</b><span>確認寫入後取得同版鎖，重查這張單與目標。</span></li><li><b>更新或排序</b><span>狀態、迭代和父項先驗證再帶修訂更新。排序重查整個迭代，確認前後項才提交。</span></li></ol>
+<div class="split"><div><b>成功</b><span>重新讀取看板。</span></div><div><b>過期、拒絕或結果不明</b><span>停止並提示核對，不自動重送。</span></div></div></figure>
+<figure aria-label="預覽、送出與核對"><ol class="path" style="--n:3"><li><b>預覽</b><span>查父項修訂與所有直接子項，略過同名 Task。</span></li><li><b>確認</b><span>取得同版設定資料夾的寫入鎖並重讀。唯讀、過期或有未明結果時拒絕。</span></li><li><b>逐張建立</b><span>全批 validateOnly 通過，再核對父項與子項。每次建立前先標記待核對。</span></li></ol>
+<p class="guard">是否收到確定的結果？</p>
+<div class="split"><div><b>成功或明確拒絕</b><span>清除標記，列出編號或失敗項。遇到拒絕停止後續開單。</span></div><div><b>結果不明</b><span>保留標記並停止。重讀已有同名 Task 就略過。人工核對未建立後才能解除，解除不會開單。</span></div></div></figure>
+<p>本機待辦不受影響。兩版使用不同設定資料夾與鎖，跨機器、版本或工具仍可能造成重複。<a href="../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md">Rust 指南</a> · <a href="../../src/Clients/WorkflowBoard.SprintCli/README.md">.NET 指南</a></p>
+<a class="back" href="#index">↑ 回到情境目錄</a></section>
+<section id="rust-recovery" aria-labelledby="rust-title">
+<p class="meta"><span class="number">01</span>Rust 桌面 · ProductRegistry</p>
+<h2 id="rust-title">同一桌面工作區，兩個視窗如何核對改名？</h2>
+<p class="lead">甲、乙開啟同一產品的登錄修訂 1。兩窗用產品識別碼區分同名產品，各自保留草稿。持有工作區排他鎖的桌面程序直接使用本機 SQLite，無 HTTP 跳轉。</p>
+<figure aria-label="甲窗改名與兩個復原分支">
+<ol class="path" style="--n:5"><li><b>甲窗</b><span>改名為早診，預期 1</span></li><li><b>背景佇列</b><span>先提交原意圖</span></li><li><b>產品登錄</b><span>按產品與操作核對</span></li><li><b>桌面 SQLite</b><span>同時保存早診、修訂 2 和成功回條</span></li><li><b>背景佇列</b><span>回傳原決定給甲窗</span></li></ol>
+<p class="guard">甲窗是否收到結果？</p>
+<div class="split"><div><b>甲已核對，乙仍持修訂 1</b><span>甲顯示早診並清除待確認標記。乙送出晚診，先存意圖再核對修訂。保留拒絕回條，產品仍為早診修訂 2。乙保留晚診草稿，核對拒絕後清除標記。</span></div><div><b>甲未取得結果就關閉</b><span>重開後以原識別查回。比對範圍、請求與成功回條，核對後清除待確認標記。產品仍為早診修訂 2。</span></div></div>
+</figure>
+<dl>
+<div><dt>中斷位置</dt><dd>意圖儲存失敗就不開始業務寫入。重開時若查無回條，可原樣重試。若無法讀取資料，仍顯示待確認。</dd></div>
+<div><dt>新決定</dt><dd>乙無法改內容重用拒絕操作的識別。接受最新修訂再送出會建立新操作。</dd></div>
+<div><dt>受託操作</dt><dd>在<a href="../guides/desktop-participants.md">受託模式</a>下，關閉原視窗後須重新驗證身分。工作區只查回同一身分、工作與指派範圍內的意圖。授權到期或撤回後停止顯示內容，保留已送出的待確認請求，不能讓下一位接手者替上一位確認。</dd></div>
+<div><dt>視窗生命週期</dt><dd>切換時捨棄舊產品的讀取結果。關窗時已排入的寫入可繼續完成。</dd></div>
+</dl>
+<footer><div class="ref"><b>驗證</b><div><a href="rust-board.md">桌面分項證據</a><a href="../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/examples/registry_check.rs">雙視窗驗收</a><a href="board-architecture.html#rust">兩個 Rust 入口</a></div></div></footer>
 </section>
 <section id="verify">
 <h2>如何重跑</h2>

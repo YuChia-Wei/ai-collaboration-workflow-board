@@ -18,6 +18,7 @@
   <ItemGroup>
     <None Include="../../../BC-Contracts/SourceReplica/schema.json" Link="contract/schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../BC-Contracts/SourceReplica/examples.json" Link="contract/examples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../BC-Contracts/SourceReplica/task-projection.json" Link="contract/task-projection.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../ExternalSources/Infrastructure/ExternalSources.Sqlite/ExternalSources.Sqlite.csproj" />
     <ProjectReference Include="../../../ProductPlanning/Infrastructure/ProductPlanning.Sqlite/ProductPlanning.Sqlite.csproj" />
     <ProjectReference Include="../../../ExternalSources/Infrastructure/SourceArchive.Files/SourceArchive.Files.csproj" />

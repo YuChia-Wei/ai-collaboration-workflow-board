@@ -8,8 +8,9 @@
 
 [本機系統規格](specs/system.spec.md) · [系統說明書](../Docs/system.md) · [七個使用情境](../Docs/scenarios.md) · [服務整合測試](specs/tests/service-integration.test-spec.md)
 
+- [桌面工作區、Azure 移動操作與待驗證項目](guides/sprint-workspace.md)
 - [.NET 跨平台桌面基礎版](design/desktop-baseline.md) · [自含式封裝](design/desktop-publishing.md) · [桌面效能基準](design/desktop-performance.md)
-- [Rust Web API 與原生桌面開發交接](guides/rust-development.md) · [跨實作共同驗收](specs/tests/product-registry-conformance.test-spec.md)
+- [Rust 交付狀態與實機接手](guides/rust-development.md#交付狀態與實機接手) · [Rust 建置及啟動](../src/README.md#rust-對照版) · [Rust Web API 與原生桌面開發交接](guides/rust-development.md) · [受託執行與獨立審閱](guides/desktop-participants.md) · [設計與平台紀錄](design/rust-board.md) · [Windows x64 與 Azure Sprint 驗收](design/rust-windows.md) · [兩套 Release 實測](design/rust-performance.md) · [跨實作共同驗收](specs/tests/product-registry-conformance.test-spec.md)
 - [設計討論、候選方案與技術選型](design/decisions/README.md)
 - 原生桌面提案 · [Rust 可行性評估](design/decisions/rust-desktop.md) · [離線與遠端、UX 和業務一致性](design/decisions/desktop-modes.md) · [Gateway 選型](design/decisions/gateway-deployment.md) · [離線架構圖集](design/decisions/desktop-atlas.html)
 - [Rust 共用業務規則、PostgreSQL 與 macOS](design/decisions/shared-rust-domain.md) · [.NET 呼叫 Rust 的量測](design/decisions/ffi-probe.md)
@@ -21,6 +22,7 @@
 - [Web 介面設計與審查](standards/development.md#web-介面設計與審查) · [產品設計與原生版邊界](design/product-evolution/web-ui.md) · [離線互動原型](design/product-evolution/web-ui.html)
 - [產品設計](design/product-evolution/README.md)
 - [DDD、BDD、TDD 與實例化規格的實作案例](design/engineering-practice.md)
+- [Rust 開發與審查](standards/development.md#rust-開發與審查) · [從 Rust 與 .NET 對照留下的開發經驗](design/rust-lessons.md) · [AICF 回饋草案與傳遞方式](standards/framework-feedback.md#rust-對照實作給-aicf-的建議)
 - [Stryker.NET 試行紀錄、存活變異與判讀](design/mutation-testing.md)
 - [本機互動效能提案](specs/performance.spec.md) · [量測方法](specs/tests/performance.test-spec.md) · [配置量與延遲比較](design/memory-performance.md) · [拆分前後的觀察](design/performance.md)
 - [驗收情境](specs/tests/README.md)

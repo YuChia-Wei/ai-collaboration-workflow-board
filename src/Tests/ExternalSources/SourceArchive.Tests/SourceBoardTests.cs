@@ -7,6 +7,37 @@ namespace SourceArchive.Tests;
 
 public sealed class SourceBoardTests
 {
+    [Fact]
+    public void Imported_tasks_keep_nested_results_and_only_ambiguous_files_are_skipped()
+    {
+        var (source, expected) = GivenNativeAndArchivedTasks();
+
+        var board = WhenReadingTaskCards(source, limit: 50);
+
+        ThenOnlyUnambiguousTaskResultsAreShown(board, expected);
+    }
+
+    private static (Archive, JsonObject) GivenNativeAndArchivedTasks()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "contract", "task-projection.json");
+        var fixture = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        var files = fixture["files"]!.AsObject().ToDictionary(
+            file => file.Key, file => Encoding.UTF8.GetBytes((string)file.Value!));
+        return (new Archive(new JsonObject(), files), fixture);
+    }
+
+    private static void ThenOnlyUnambiguousTaskResultsAreShown(JsonObject board, JsonObject expected)
+    {
+        var cards = board["tasks"]!.AsArray().ToDictionary(
+            task => (string)task!["id"]!, task => (string)task!["result_summary"]!);
+        Assert.Equal(expected["summaries"]!.AsObject().Count, cards.Count);
+        foreach (var entry in expected["summaries"]!.AsObject())
+            Assert.Equal((string)entry.Value!, cards[entry.Key]);
+        Assert.False((bool)board["projection_complete"]!);
+        var issue = Assert.Single(board["issues"]!.AsArray());
+        Assert.Equal("malformed_json", (string)issue!["code"]!);
+        Assert.Equal((string)expected["rejected_path"]!, (string)issue["path"]!);
+    }
 
     [Fact]
     public void Root_arrays_require_a_task_file_but_explicit_declarations_work_elsewhere()

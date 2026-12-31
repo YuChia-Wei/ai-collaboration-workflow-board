@@ -22,6 +22,16 @@ public sealed partial class DesktopWorkspace : IDisposable
     private readonly ProductBacklogService _planning;
     private readonly Lock _gate = new();
     private bool _closed;
+    private SprintSources.Http.SprintProfile? _sprints;
+
+    internal SprintSources.Http.SprintProfile SprintWindowProfile()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            return (_sprints ??= new(SprintFolder)).ForWindow();
+        }
+    }
 
     private DesktopWorkspace(WorkspaceLease lease)
     {
@@ -45,6 +55,10 @@ public sealed partial class DesktopWorkspace : IDisposable
     }
 
     public string DatabasePath => _lease.DatabasePath;
+    public string SprintFolder => Path.TrimEndingDirectorySeparator(_lease.DirectoryPath).Equals(DefaultDirectory,
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        ? SprintSources.Http.SprintProfile.DefaultFolder
+        : Path.Combine(_lease.DirectoryPath, "sprints");
     public BoardStorage Storage { get; }
 
     public static DesktopWorkspace Open(string directory)
@@ -230,6 +244,8 @@ public sealed partial class DesktopWorkspace : IDisposable
         {
             if (_closed) return;
             _closed = true;
+            _sprints?.ClearSession(false);
+            _sprints?.ClearSession(true);
             _lease.Dispose();
         }
     }

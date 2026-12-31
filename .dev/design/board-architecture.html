@@ -15,7 +15,7 @@ nav {display:flex;gap:.5rem 1.2rem;flex-wrap:wrap;margin-bottom:1rem} section {b
 .route {display:grid;grid-template-columns:minmax(8rem,1fr) auto minmax(7rem,.8fr) auto minmax(11rem,1.4fr) auto minmax(9rem,1fr);gap:.55rem;align-items:center;margin:1rem 0}
 .stack {display:grid;gap:.45rem} .node {padding:.7rem .85rem;border:1px solid var(--line);border-radius:.45rem;background:#eff5f7;line-height:1.4}
 .node strong,.node small {display:block}.node small {margin-top:.2rem;color:var(--muted)} .gateway {background:#e9f4ef;border-color:#84aea6}
-.arrow {color:var(--teal);font-size:1.35rem} .split {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
+.arrow {color:var(--teal);font-size:1.35rem;justify-self:center;pointer-events:none} .split {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.7rem}
 article {padding:.85rem;border-top:3px solid var(--teal);background:#f4f9f7;min-width:0} article h3 + code {display:block;margin:.1rem 0 .4rem}
 article.files {border-color:#8b6039;background:#fcf7f2} article.read {border-color:var(--blue);background:#f0f5fb} code {font: .87em/1.5 "IBM Plex Mono",Consolas,monospace;overflow-wrap:anywhere}
 .note {color:var(--muted);margin:.65rem 0 0}.source {font-size:.85rem;font-weight:600;color:var(--teal);margin-top:.5rem}
@@ -44,7 +44,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <body>
 <header><div class="inside"><h1>Workflow Board MVP 架構</h1><p>Web 使用者從 YARP 開啟 Board。單一 Web API 組裝五個業務範圍，每項事實由自己的擁有者管理，跨範圍操作透過共享交易維持一致。</p><p>桌面視窗直接在程序內執行應用服務。<a style="color:inherit" href="desktop-baseline.html#N01">.NET 桌面版的程序邊界與 SQLite</a></p></div></header>
 <main>
-<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">七個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
+<nav aria-label="頁面導覽"><a href="#request">請求路徑</a><a href="#rust">Rust 兩個入口</a><a href="#domains">五個業務範圍</a><a href="#projects">專案與依賴</a><a href="#sprint">外部 Sprint</a><a href="#external-sources">外部來源管理</a><a href="#transaction">共享交易</a><a href="#trace">卡片到交付</a><a href="#access">權限與可攜資料</a><a href="board-journeys.html">八個互動流程</a><a href="board-architecture.md">Markdown 版</a></nav>
 
 <section id="request"><h2>請求路徑</h2>
 <figure>
@@ -67,6 +67,26 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <figcaption class="note">YARP 轉送 /api/ 與 /mcp 時附上服務間憑證。前端主機只供應靜態檔。Board Web API 在探索與執行工具時都檢查能力。匿名 Planner 仍可操作，只適用可信任的本機環境。<br>Node stdio 與 CLI 透過 /mcp?group=product 使用原生工具，透過 /api/ 使用協作和來源契約。群組只縮小工具範圍。工作紀錄另有 .NET stdio client。<a href="../../src/BC-Contracts/Board/mcp.md">Agent 操作指南</a></figcaption>
 </figure></section>
 
+<section id="rust"><h2>兩個 Rust 入口共用哪一層</h2>
+<div class="counts"><span><strong>19</strong> 產品 crate</span><span><strong>6</strong> 測試 crate</span><span><strong>2</strong> 量測 crate</span></div>
+<figure aria-label="Rust 直接編譯參考">
+<div class="layers">
+<div><code>board-api · Axum</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>五個 DomainCore</code></div>
+<div><code>board-desktop · egui</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code></div>
+<div><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code><span aria-hidden="true">→</span><code>僅同組 DomainCore</code></div>
+<div><code>board-composition</code><span aria-hidden="true">→</span><code>archive-files</code><span aria-hidden="true">→</span><code>external-sources</code></div>
+<div><code>board-desktop、wb-sprint</code><span aria-hidden="true">→</span><code>sprint-sources</code><span aria-hidden="true">→</span><code>external-sources</code></div>
+</div>
+<figcaption class="note">箭頭表示編譯參考。兩個入口都指向同一個組裝層，組裝與五組 adapter 另參考 <code>sqlite-support</code>。各組 Application 和 Domain 不依賴彼此的專案。共用型別和契約編碼由 <code>board-operations</code>、<code>board-wire</code> 提供。</figcaption>
+</figure>
+<h3 style="margin:1rem 0 .5rem">執行期各自開啟資料空間</h3>
+<div class="split">
+<article class="read"><h3>Web API</h3><p>既有 YARP 或直接 HTTP 客戶端帶服務間金鑰。Rust API 處理授權，經組裝呼叫業務程式，只存取指定的 Rust Web 檔。</p></article>
+<article><h3>原生桌面</h3><p>平台視窗送出事件，背景工作佇列在程序內呼叫相同核心。桌面檔另含待確認操作。一般使用不需要 HTTP 或 Gateway。<a href="../guides/desktop-participants.md">受託模式</a>由工作站設定限定一份工作及角色，輪流取得同一工作區的排他鎖。</p></article>
+<article class="files"><h3>固定資料與交換</h3><p>固定目錄只讀。兩個 Rust 檔與兩個 .NET 檔都分開。單一 namespace 可攜紀錄經預檢後還原，整庫不可互換。</p></article>
+</div>
+<p class="note"><a href="rust-board.md">技術選型</a> · <a href="board-journeys.html#rust-recovery">桌面復原時序</a> · <a href="../../src/Tooling/Architecture/rust.mjs">Cargo 依賴檢查</a></p>
+</section>
 <section id="domains"><h2>五個業務範圍</h2>
 <div class="split">
 <article><h3>產品規劃</h3><code>ProductPlanning</code><p><strong>ProductRegistry</strong> 登錄產品及管理名稱。<strong>SprintCalendar</strong> 管理預設週期和具名期間。<strong>ProductBacklog</strong> 管理原生卡、排期指派、流程及轉換歷史。</p><p class="source">登錄、行事曆與待辦各自推進修訂</p></article>
@@ -77,8 +97,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article class="read"><h3>跨產品總覽 · 唯讀</h3><code>ProductOverview</code><p>組合可讀產品的活動、阻礙、待決與來源涵蓋情況。某產品暫時無法讀取時，保留其他產品並標示缺口。</p><p class="source">查詢投影，沒有獨立的寫入狀態</p></article>
 </div></section>
 
-<section id="projects"><h2>29 個 .NET 專案如何組成</h2>
-<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>7</strong> 主機與支援</span><span><strong>6</strong> xUnit 測試</span><span><strong>1</strong> 效能量測工具</span></div>
+<section id="projects"><h2>34 個 .NET 專案如何組成</h2>
+<div class="counts"><span><strong>10</strong> 核心</span><span><strong>5</strong> SQLite</span><span><strong>10</strong> 主機與支援</span><span><strong>7</strong> xUnit 測試</span><span><strong>2</strong> 效能量測工具</span></div>
 <figure>
 <div class="node gateway"><strong>WorkflowBoard.WebApi → WorkflowBoard.Composition</strong><small>Web API 也參考下方五個 Applications。Composition 參考五個 SQLite 專案與 SqliteSupport，組裝後將儲存介面交給 Web API。</small></div>
 <div class="layers">
@@ -92,7 +112,8 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </figure>
 <dl class="dependencies">
 <dt>入口與檔案</dt><dd><code>WorkflowBoard.Gateway</code> 與 Web API 均參考 <code>WorkflowBoard.GatewayAccess</code>。Web API 另參考唯讀 <code>SourceArchive.Files</code>。</dd>
-<dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 <code>WorkRecords.Domains</code>。React 靜態主機與 Node.js 用戶端另行建置。</dd>
+<dt>獨立用戶端</dt><dd><code>WorkRecords.Client</code> 參考 WorkRecords 的 Applications 與 Domains。React 靜態主機與 Node.js 用戶端另行建置。</dd>
+<dt>桌面</dt><dd>WorkflowBoard.Desktop 參考五個 Applications、Composition 和 SprintSources.Http。另有 WorkflowBoard.Desktop.Tests 及 Board.Desktop.Performance。</dd>
 <dt>測試專案</dt><dd><code>ProductPlanning.Tests</code>、<code>WorkflowCollaboration.Tests</code>、<code>Delivery.Tests</code>、<code>WorkRecords.Tests</code>、<code>SourceObservation.Tests</code>、<code>SourceArchive.Tests</code></dd>
 <dt>效能量測</dt><dd><code>Board.Performance</code> 透過 Composition 取得登錄與協作的應用介面。只有記憶體測試在 Web API 與 Gateway 子程序載入計數器，正式服務不參考或發行此工具。</dd>
 </dl>
@@ -104,6 +125,15 @@ article, .node, .steps li {overflow-wrap:anywhere}
 </div>
 </section>
 
+<section id="sprint"><h2>外部 Sprint 的連線與權限</h2>
+<div class="node gateway"><strong>board-desktop、wb-sprint → sprint-sources → external-sources</strong><small>Rust 版直接呼叫來源觀察的範本規則。獨立看板不開工作區，Windows 以 WinHTTP 存取 Azure DevOps。RustSprints 保存本版設定、模擬資料及待核對標記。受託視窗不提供此入口。</small></div>
+<p>兩個版本共享範本格式，設定、Windows 認證、鎖及結果記錄各自獨立。GitHub Issues 與 Projects 由 .NET 版提供。</p>
+<div class="node gateway"><strong>WorkflowBoard.Desktop、WorkflowBoard.SprintCli → SprintSources.Http → ExternalSources.Applications</strong><small>編譯參考。CLI 不載入桌面、SQLite 或 Web 主機。</small></div>
+<ol class="steps"><li><strong>用例</strong>SourceObservation 的 Sprint 用例處理範本、預覽、重送與部分結果。</li><li><strong>連線選擇</strong>預設離線。集合與 PAT 列專案，測試預設迭代。PAT 預設留在執行中的工作區，可選擇存入 Windows 認證管理員。</li><li><strong>HTTPS</strong>Azure 看板按需切換迭代來源，以 WIQL 讀取迭代或跨迭代 Epic / Feature。Area、指派人和類型在本機篩選。只有 Story / Bug 可快速開 Task。GitHub.com 僅讀取 Issues 與 Projects。</li><li><strong>結果</strong>來源決定開單結果。待核對標記僅阻擋重送，不改本機 SQLite 或觀察修訂。</li></ol>
+<p>「AI 工作區」與「Sprint 看板」共用桌面視窗，瀏覽狀態分開。「本機產品」共用目前產品的待辦與行事曆，變更照常核對本機修訂和回條。Azure 模擬資料與實際連線都不會收到本機卡片。拖曳只在原視窗內判讀，預覽不接收滑鼠事件，不使用剪貼簿。單獨開啟 Sprint 不載入本機產品。</p>
+<p>Azure DevOps 只有在開啟詳情後才另讀討論。說明與留言以有長度限制的純文字顯示，分頁由原集合、專案、單號與游標組合。忽略回覆中提供的下一頁網址，不捎帶認證到其他位置。</p>
+<p>桌面移動與快速開單共用本版設定資料夾的寫入鎖。狀態、迭代與父項變更使用工作項目更新的修訂測試與驗證模式。只替換對應的父項關聯。迭代排序另走相鄰工作項目 API，無法提供相同的修訂保護。應用程式重新讀取排序欄位後才決定前後項，缺少欄位時保留查閱功能並拒絕排序。不同裝置仍可能競爭。移動結果不明時需人工核對，不沿用建立 Task 的重送判斷。</p>
+<a href="board-journeys.html#sprint-tasks">查單、移動與核對未明結果</a></section>
 <section id="external-sources"><h2>ExternalSources 的兩個限界上下文</h2>
 <p>外部來源管理是獨立的支援子領域。以下是執行時的讀寫路徑，兩邊各自解讀原始資料，不會互相發布或推進修訂。</p>
 <div class="split">
