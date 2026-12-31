@@ -43,9 +43,9 @@ pub struct Board {
 }
 impl Board {
     pub fn web(path: &Path) -> Result<Self, OpenError> {
-        Self::open(path, Space::Web)
+        Self::open(path, Space::Web, false)
     }
-    fn open(path: &Path, space: Space) -> Result<Self, OpenError> {
+    fn open(path: &Path, space: Space, read_only: bool) -> Result<Self, OpenError> {
         let mut steps: Vec<sqlite_support::Migration> = vec![migrate];
         if matches!(space, Space::Desktop) {
             steps.push(desktop::migrate);
@@ -63,7 +63,11 @@ impl Board {
         steps.push(records_sqlite::index_event_operations);
         steps.push(collaboration_sqlite::index_event_operations);
         Ok(Self {
-            database: Database::open(path, space, &steps)?,
+            database: if read_only {
+                Database::open_snapshot(path, space, &steps)?
+            } else {
+                Database::open(path, space, &steps)?
+            },
         })
     }
     pub fn records<'a>(&'a self, access: &'a work_records::Access) -> records_sqlite::Records<'a> {

@@ -24,7 +24,41 @@ struct Preview {
     length: usize,
     digest: String,
     text: Option<String>,
-    truncated: bool,
+    starts: Vec<usize>,
+}
+
+impl Preview {
+    fn new(raw: Vec<u8>) -> Self {
+        let length = raw.len();
+        let digest = board_wire::digest(&raw);
+        let text = String::from_utf8(raw).ok().filter(|s| !s.contains('\0'));
+        let mut starts = vec![0];
+        if let Some(body) = &text {
+            // Render at most one small UTF-8 slice. Preserve line endings and the
+            // exact byte sequence across pages, including very long single lines.
+            let mut from = 0;
+            while from + 8192 < body.len() {
+                let end = body.floor_char_boundary(from + 8192);
+                let latter = body.ceil_char_boundary(from + 4096);
+                from = body[latter..end]
+                    .rfind('\n')
+                    .map_or(end, |n| latter + n + 1);
+                starts.push(from);
+            }
+        }
+        Self {
+            length,
+            digest,
+            text,
+            starts,
+        }
+    }
+
+    fn section(&self, page: usize) -> Option<&str> {
+        let start = self.starts.get(page)?;
+        let end = self.starts.get(page + 1).copied().unwrap_or(self.length);
+        self.text.as_deref()?.get(*start..end)
+    }
 }
 
 impl Document {
@@ -57,26 +91,14 @@ impl Document {
         }
     }
     fn preview(&self, ws: &Workspace) -> Result<Preview> {
-        let raw = self.load(ws)?;
-        let digest = board_wire::digest(&raw);
-        let mut truncated = false;
-        let text = std::str::from_utf8(&raw).ok().map(|s| {
-            let end = s.floor_char_boundary(8192.min(s.len()));
-            truncated = end < s.len();
-            s[..end].to_owned()
-        });
-        Ok(Preview {
-            length: raw.len(),
-            digest,
-            text,
-            truncated,
-        })
+        Ok(Preview::new(self.load(ws)?))
     }
 }
 
 pub(super) struct Reader {
     document: Document,
     data: Read<(), Preview>,
+    page: usize,
     save: Chooser,
     pending: Option<Receiver<Result<PathBuf>>>,
     notice: Option<(bool, String)>,
@@ -86,6 +108,7 @@ impl Reader {
         Self {
             document,
             data: Read::default(),
+            page: 0,
             save: Chooser::default(),
             pending: None,
             notice: None,
@@ -94,10 +117,14 @@ impl Reader {
     pub fn refresh(&mut self) {
         self.data = Read::default();
     }
+    pub fn can_close(&self) -> bool {
+        self.pending.is_none()
+    }
     pub fn show(&mut self, ctx: &egui::Context, worker: &Worker) -> bool {
-        let mut closed = false;
+        let mut closed = self.can_close()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         egui::Modal::new("source-file".into()).show(ctx, |ui| {
-            ui.set_width(590f32.min(ctx.content_rect().width() - 48.));
+            ui.set_width(810f32.min(ctx.content_rect().width() - 48.));
             ui.horizontal_wrapped(|ui| {
                 ui.heading("唯讀原檔");
                 if ui
@@ -112,10 +139,13 @@ impl Reader {
                 .show(ui, |ui| {
                     match &self.document {
                         Document::Copy { identity, path, .. } => {
-                            ui.label(format!(
-                                "{} · {} · {}\n{path}",
-                                identity.source, identity.workflow, identity.version
-                            ));
+                            ui.strong(path);
+                            ui.collapsing("檔案來源", |ui| {
+                                ui.label(format!(
+                                    "{} · {} · {}",
+                                    identity.source, identity.workflow, identity.version
+                                ));
+                            });
                         }
                         Document::Fixed {
                             dataset,
@@ -150,21 +180,46 @@ impl Reader {
                         return;
                     };
                     ui.colored_label(TEAL, format!("已驗證原檔 · {} 位元組", data.length));
-                    ui.monospace(&data.digest);
-                    if let Some(contents) = &data.text {
-                        if data.truncated {
-                            tag(ui, "僅預覽開頭 8 KiB，另存會使用完整原始位元組。");
+                    ui.collapsing("SHA-256", |ui| {
+                        ui.monospace(&data.digest);
+                    });
+                    let count = data.starts.len();
+                    self.page = self.page.min(count - 1);
+                    if count > 1 {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add_enabled(self.page > 0, Button::new("上一段"))
+                                .clicked()
+                            {
+                                self.page -= 1;
+                            }
+                            ui.label(format!("第 {} / {count} 段", self.page + 1));
+                            if ui
+                                .add_enabled(self.page + 1 < count, Button::new("下一段"))
+                                .clicked()
+                            {
+                                self.page += 1;
+                            }
+                        });
+                    }
+                    if let Some(contents) = data.section(self.page) {
+                        if contents.is_empty() {
+                            tag(ui, "這份檔案沒有內容。");
                         }
                         panel(ui).show(ui, |ui| {
                             ScrollArea::vertical()
-                                .id_salt("raw")
-                                .max_height(225.)
+                                .id_salt(("raw", self.page))
+                                .max_height((ctx.content_rect().height() * 0.42).clamp(140., 420.))
                                 .show(ui, |ui| {
-                                    ui.monospace(contents);
+                                    ui.add(
+                                        egui::Label::new(egui::RichText::new(contents).monospace())
+                                            .wrap()
+                                            .selectable(true),
+                                    );
                                 });
                         });
                     } else {
-                        tag(ui, "二進位原檔不提供文字預覽。");
+                        tag(ui, "二進位或非 UTF-8 原檔不提供文字預覽。");
                     }
                     status(ui, &self.notice);
                     if let Some(path) =
@@ -187,5 +242,31 @@ impl Reader {
                 });
         });
         closed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sections_reconstruct_multibyte_documents_even_without_a_newline() {
+        for body in [
+            "".into(),
+            "文".repeat(8192),
+            "😀\r\n".repeat(4000),
+            "a".repeat(8192),
+        ] {
+            let preview = Preview::new(body.clone().into_bytes());
+            let parts: Vec<_> = (0..preview.starts.len())
+                .map(|i| preview.section(i).unwrap())
+                .collect();
+            assert!(parts.iter().all(|p| p.len() <= 8192));
+            assert_eq!(parts.concat(), body);
+            assert_eq!(preview.section(parts.len()), None);
+        }
+        for bytes in [vec![0xff], vec![0, 1]] {
+            assert_eq!(Preview::new(bytes).section(0), None);
+        }
     }
 }

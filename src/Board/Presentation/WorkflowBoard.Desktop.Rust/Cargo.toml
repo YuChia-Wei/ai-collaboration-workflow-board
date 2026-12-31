@@ -1,5 +1,6 @@
 [package]
 name = "board-desktop"
+default-run = "board-desktop"
 version = "0.1.0"
 edition.workspace = true
 publish = false
@@ -56,6 +57,10 @@ gui = [
     "dep:accesskit_windows", "dep:windows",
     "dep:accesskit_macos", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation",
 ]
+
+[[bin]]
+name = "wb-workspace"
+path = "src/workspaces/main.rs"
 
 [[bin]]
 name = "board-desktop"

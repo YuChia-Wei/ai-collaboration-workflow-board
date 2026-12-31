@@ -69,6 +69,7 @@ fn run() -> eframe::Result<ExitCode> {
     }
     let options = platform::launch();
     let participant = options.as_ref().is_ok_and(|o| o.participant);
+    let local_sprint = options.as_ref().is_ok_and(|o| o.local_sprint);
     let work = options
         .map(|o| o.directory)
         .map_err(|help| Blocked {
@@ -92,6 +93,10 @@ fn run() -> eframe::Result<ExitCode> {
     let (viewport, status) = match &work {
         Ok(_) if participant => (
             platform::viewport().with_title("Workflow Board · 受託操作"),
+            ExitCode::SUCCESS,
+        ),
+        Ok(work) if work.is_read_only() => (
+            platform::viewport().with_title("Workflow Board · Framework 唯讀副本"),
             ExitCode::SUCCESS,
         ),
         Ok(_) => (platform::viewport(), ExitCode::SUCCESS),
@@ -119,7 +124,14 @@ fn run() -> eframe::Result<ExitCode> {
                     &cc.egui_ctx,
                     platform::ParticipantDesktop::new(work),
                 )),
-                Ok(work) => Ok(platform::native(&cc.egui_ctx, Desktop::new(work))),
+                Ok(work) if work.is_read_only() => Ok(platform::native(
+                    &cc.egui_ctx,
+                    platform::ReplicaDesktop::new(work),
+                )),
+                Ok(work) => Ok(platform::native(
+                    &cc.egui_ctx,
+                    Desktop::with_sprint_source(work, local_sprint),
+                )),
                 Err(error) => Ok(platform::native(&cc.egui_ctx, error)),
             }
         }),

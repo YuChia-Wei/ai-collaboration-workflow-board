@@ -1,7 +1,8 @@
+pub use crate::product::ReplicaDesktop;
 pub use crate::product::participant::ParticipantDesktop;
 use crate::{
     views,
-    windows::{Task, Window, Worker},
+    windows::{Window, Worker},
     workspace::Workspace,
 };
 use eframe::egui::{
@@ -12,6 +13,7 @@ use std::{env, path::PathBuf};
 pub struct Launch {
     pub directory: PathBuf,
     pub participant: bool,
+    pub local_sprint: bool,
 }
 
 pub fn launch() -> Result<Launch, &'static str> {
@@ -28,14 +30,16 @@ pub(crate) fn default_dir() -> Option<PathBuf> {
 
 fn parse(args: &[std::ffi::OsString]) -> Result<Launch, &'static str> {
     let participant = args.first().is_some_and(|s| s == "--participant");
-    let directory = match &args[usize::from(participant)..] {
+    let local_sprint = args.first().is_some_and(|s| s == "--local-sprint");
+    let directory = match &args[usize::from(participant || local_sprint)..] {
         [] => default_dir().ok_or("找不到本機資料目錄")?,
         [option, path] if option == "--data-dir" && !path.is_empty() => path.into(),
-        _ => return Err("請使用 [--participant] [--data-dir <工作區目錄>]"),
+        _ => return Err("請使用 [--participant | --local-sprint] [--data-dir <工作區目錄>]"),
     };
     Ok(Launch {
         directory,
         participant,
+        local_sprint,
     })
 }
 
@@ -281,16 +285,20 @@ impl Secondary {
 pub struct Desktop {
     worker: Worker,
     root: Window,
+    local_sprint: bool,
     others: Vec<(Secondary, Window)>,
 }
 impl Desktop {
     pub fn new(work: Workspace) -> Self {
+        Self::with_sprint_source(work, false)
+    }
+    pub fn with_sprint_source(work: Workspace, local_sprint: bool) -> Self {
         let worker = Worker::start(work);
-        let mut root = Window::default();
-        root.send(&worker, Task::Refresh);
+        let root = Window::loading(&worker, local_sprint);
         Self {
             worker,
             root,
+            local_sprint,
             others: Vec::new(),
         }
     }
@@ -331,8 +339,7 @@ impl eframe::App for Desktop {
         });
         if open {
             let peer = Secondary::open(ctx, self.others.iter().map(|(peer, _)| peer.id()));
-            let mut window = Window::default();
-            window.send(&self.worker, Task::Refresh);
+            let window = Window::loading(&self.worker, self.local_sprint);
             self.others.push((peer, window));
             ctx.request_repaint();
         }
@@ -429,6 +436,12 @@ mod tests {
         let args = |s: &str| parse(&s.split_whitespace().map(Into::into).collect::<Vec<_>>());
         let normal = args("--data-dir my-dir").unwrap();
         assert!(!normal.participant);
+        assert!(!normal.local_sprint);
+        let local = args("--local-sprint --data-dir my-dir").unwrap();
+        assert!(local.local_sprint && !local.participant);
+        assert_eq!(local.directory, normal.directory);
+        assert!(args("--local-sprint --participant").is_err());
+        assert!(args("--participant --local-sprint").is_err());
         let guest = args("--participant --data-dir my-dir").unwrap();
         assert!(guest.participant);
         assert_eq!(guest.directory, normal.directory);

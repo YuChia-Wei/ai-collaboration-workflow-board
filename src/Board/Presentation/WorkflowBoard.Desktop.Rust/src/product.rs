@@ -1,4 +1,5 @@
 mod archive;
+pub use archive::ReplicaDesktop;
 mod chooser;
 mod deliveries;
 pub(crate) use deliveries::lanes::Lanes;
@@ -264,6 +265,9 @@ impl Pane {
     }
     pub(crate) fn location(&self) -> impl Eq + use<> {
         self.page
+    }
+    pub(crate) fn close_document(&mut self) -> bool {
+        self.page == Page::Archive && self.archive.close_document()
     }
     pub(crate) fn back(&mut self, planning: &mut planning::Pane) {
         if self.page == Page::Planning && planning.back() {
