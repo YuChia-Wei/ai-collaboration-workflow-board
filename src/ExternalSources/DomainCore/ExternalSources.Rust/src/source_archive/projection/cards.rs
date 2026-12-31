@@ -85,10 +85,18 @@ impl Projection {
                 self.issue(path, "invalid_dependencies_field")
             }
         }
+        let result = field(&["result_summary", "result", "outcome"]);
+        let summary = result.as_deref().or_else(|| {
+            [v, metadata].into_iter().find_map(|task| {
+                task["result"]["summary"]
+                    .as_str()
+                    .filter(|text| !text.trim().is_empty())
+            })
+        });
         let mut display = |s: &str| trim(s, 4000, &mut truncated);
         let mut card = json!({
             "id":display(&id),"title":display(&heading),"status":status.as_deref().map(&mut display),
-            "description":display(&body),"result_summary":display(&field(&["result_summary","result","outcome"]).unwrap_or_default()),
+            "description":display(&body),"result_summary":display(summary.unwrap_or_default()),
             "owner_skill":field(&["owner_skill"]).as_deref().map(&mut display),
             "deferred_reason":display(&field(&["deferred_reason"]).unwrap_or_default()),
             "dependencies":deps,"source_path":(path!="manifest").then_some(path),"source_selector":display(selector),

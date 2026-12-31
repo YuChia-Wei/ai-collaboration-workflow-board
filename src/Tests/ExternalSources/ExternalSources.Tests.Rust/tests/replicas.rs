@@ -266,6 +266,43 @@ fn batch_reads_preserve_binary_and_limit_the_response_including_remaining_refere
 }
 
 #[test]
+fn historical_compatibility_does_not_change_command_or_native_json() {
+    let repeated = r#"{"payload":[{"task":"A","task":"A"}]}"#;
+    assert!(board_wire::parse_archive_document(repeated).is_ok());
+    assert!(board_wire::parse(repeated.as_bytes(), 1024).is_err());
+    assert!(serde_json::from_str::<board_wire::Strict<false>>(repeated).is_err());
+    assert!(board_wire::parse_archive_document(&format!("{repeated} false")).is_err());
+    let nested = format!("{}0{}", "[".repeat(65), "]".repeat(65));
+    assert!(board_wire::parse_archive_document(&nested).is_err());
+}
+
+#[test]
+fn imported_tasks_keep_nested_results_and_only_ambiguous_files_are_skipped() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../BC-Contracts/SourceReplica/task-projection.json"
+    ))
+    .unwrap();
+    let files = fixture["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(path, raw)| (path.as_str(), raw.as_str().unwrap().as_bytes().to_vec()))
+        .collect();
+
+    let page = project(json!({}), &json!({}), &files, 0, 50).unwrap();
+
+    let mut results = json!({});
+    for card in page["tasks"].as_array().unwrap() {
+        results[card["id"].as_str().unwrap()] = card["result_summary"].clone();
+    }
+    assert_eq!(results, fixture["summaries"]);
+    assert_eq!(page["projection_complete"], false);
+    assert_eq!(page["issue_count"], 1);
+    assert_eq!(page["issues"][0]["code"], "malformed_json");
+    assert_eq!(page["issues"][0]["path"], fixture["rejected_path"]);
+}
+
+#[test]
 fn canonical_task_cards_win_and_projection_diagnostics_remain_bounded() {
     let manifest = json!({"workflow":{"tasks":[{"id":"x","title":"fallback"},{"id":"z"}]}});
     let mut data = HashMap::from([

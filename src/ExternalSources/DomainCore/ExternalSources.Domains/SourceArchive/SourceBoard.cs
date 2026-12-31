@@ -236,6 +236,52 @@ public static class SourceBoard
         return result;
     }
 
+    private static JsonNode? ParseSourceJson(string text)
+    {
+        try
+        {
+            // Validate the entire file before extracting any tasks. JsonObject otherwise
+            // discovers duplicate keys lazily, possibly after an earlier task was emitted.
+            return JsonNode.Parse(text, documentOptions: new JsonDocumentOptions
+            {
+                AllowDuplicateProperties = false,
+                MaxDepth = 64
+            });
+        }
+        catch (JsonException)
+        {
+            // Some historical task exports repeat the same value. This compatibility
+            // path is local to projection and never changes the archived bytes.
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 64 });
+            return ReadHistoricalValue(document.RootElement);
+        }
+    }
+
+    private static JsonNode? ReadHistoricalValue(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var obj = new JsonObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    var value = ReadHistoricalValue(property.Value);
+                    if (!obj.TryAdd(property.Name, value) && !JsonNode.DeepEquals(obj[property.Name], value))
+                        throw new JsonException("Conflicting property values.");
+                }
+                return obj;
+            case JsonValueKind.Array:
+                var array = new JsonArray();
+                foreach (var child in element.EnumerateArray())
+                    array.Add(ReadHistoricalValue(child));
+                return array;
+            case JsonValueKind.Null:
+                return null;
+            default:
+                return JsonValue.Create(element.Clone());
+        }
+    }
+
     private static void ExtractFromJsonFile(
         string path,
         string text,
@@ -247,11 +293,11 @@ public static class SourceBoard
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { MaxDepth = 64 });
+            root = ParseSourceJson(text);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
-            diagnostics.Add("malformed_json", $"Malformed JSON: {ex.Message}", path);
+            diagnostics.Add("malformed_json", "Invalid JSON or conflicting property values.", path);
             return;
         }
 
@@ -749,6 +795,10 @@ public static class SourceBoard
         {
             result = metaResult;
         }
+        else
+        {
+            result = ResultSummary(obj) ?? ResultSummary(meta);
+        }
 
         var detailsTruncated = false;
         sourceSelector = Truncate(sourceSelector, MaxDisplayChars, out var selectorTruncated);
@@ -1026,6 +1076,10 @@ public static class SourceBoard
         diagnostics.Add("invalid_task_status", "Task status must be a string or null.", sourcePath, sourceSelector);
         return false;
     }
+
+    private static string? ResultSummary(JsonObject? task) =>
+        task?["result"] is JsonObject result && result["summary"] is JsonValue summary &&
+        summary.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
 
     private static bool TryExtractTextField(JsonObject obj, string[] candidateKeys, out string value)
     {

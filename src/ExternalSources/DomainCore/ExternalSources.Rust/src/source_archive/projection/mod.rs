@@ -206,7 +206,7 @@ impl Projection {
             .trim_start_matches('\u{feff}');
         let mut md = None;
         let root: Value = match ext.as_str() {
-            "json" => serde_json::from_str(text).map_err(|_| "malformed_json")?,
+            "json" => board_wire::parse_archive_document(text).map_err(|_| "malformed_json")?,
             "yaml" | "yml" => yaml::parse(text).ok_or("malformed_yaml")?,
             _ => {
                 let (header, body) = split(text)?;

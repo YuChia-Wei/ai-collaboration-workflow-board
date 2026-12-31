@@ -72,6 +72,19 @@ until empty, verify each chunk hash and reconstructed file size/hash, then verif
 manifest hash/count. A cursor from a different owner, project, store or page size
 is refused; there is no global project/source fallback.
 
+### Reading task results
+
+Both implementations run [the same task examples](task-projection.json).
+The board checks `result_summary`, scalar `result` and `outcome` on the task
+and its metadata first. It then looks for a nonblank `result.summary` string
+in those two places. Other result fields remain in the original file.
+
+Only the historical file reader accepts a repeated JSON property with an
+equal value. A conflicting value anywhere in the file excludes that whole
+file from the task view and produces `malformed_json`. Other files still
+contribute cards. The immutable bytes, their hashes and the strict rules
+for commands and manifests remain unchanged.
+
 ## Bounds and operational limits
 
 | Bound | Value |

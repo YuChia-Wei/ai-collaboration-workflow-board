@@ -1,0 +1,17 @@
+{
+  "files": {
+    "_native/state.json": "{\"tasks\":[{\"task_id\":\"T1\",\"title\":\"Review\",\"result\":{\"summary\":\"Reviewed\",\"evidence\":\"private\"}},{\"task_id\":\"T2\",\"title\":\"Build\",\"result_summary\":\"Published\",\"result\":{\"summary\":\"Older\"}}]}",
+    "tasks/metadata.yaml": "metadata:\n  id: T3\n  title: Ship\n  result:\n    summary: Delivered\n",
+    "tasks/repeated.json": "{\"id\":\"T4\",\"status\":\"done\",\"extra\":[\"old\"],\"extra\":[\"old\"],\"result\":\"Verified\"}",
+    "tasks/ambiguous.json": "{\"tasks\":[{\"id\":\"must-not-leak\"},{\"id\":\"T5\",\"status\":\"done\",\"status\":\"pending\"}]}",
+    "tasks/other.json": "{\"id\":\"T6\",\"result\":{\"evidence\":\"private\"}}"
+  },
+  "summaries": {
+    "T1": "Reviewed",
+    "T2": "Published",
+    "T3": "Delivered",
+    "T4": "Verified",
+    "T6": ""
+  },
+  "rejected_path": "tasks/ambiguous.json"
+}
