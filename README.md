@@ -20,7 +20,7 @@ dotnet run --project src/Board/Presentation/WorkflowBoard.Desktop
 
 第一次可建立產品或選用「建立範例產品」。桌面程式使用獨立 SQLite 工作區，無需啟動 Web 服務。請勿將既有 Web 版資料夾指定給桌面版。[使用方式與資料位置](src/README.md#桌面工作區) · [自含式封裝](.dev/design/desktop-publishing.md) · [效能基準](.dev/design/desktop-performance.md)
 
-Windows 測試包也提供[外部 Sprint 看板與 wb-sprint CLI](src/Clients/WorkflowBoard.SprintCli/README.md)。只需要外部看板時，執行 `WorkflowBoard.Sprints.exe` 即可。也可以從完整桌面版左側開啟，先用模擬的 User Story 和 Bug 預覽、建立後端 Task，再查詢 GitHub Issues 與 Projects。連線設定和本機待辦分開。
+Windows 測試包也提供[Sprint 看板與 wb-sprint CLI](src/Clients/WorkflowBoard.SprintCli/README.md)。只需要 Azure DevOps 或 GitHub 時，執行 `WorkflowBoard.Sprints.exe` 即可。完整桌面版左側選「Sprint 看板」，可從「資料來源」切至本機產品。選 Azure DevOps 時，先用模擬的 User Story 和 Bug 預覽、建立後端 Task，再查詢 GitHub Issues 與 Projects。連線設定和本機待辦分開。
 
 ### Web 版
 
@@ -51,7 +51,7 @@ cargo run --locked --release -p board-desktop
 
 桌面會直接開啟本機工作區。若只使用 API，可省略第二個 Cargo 命令，依[後端啟動說明](src/README.md#rust-web-api)設定金鑰與權限。也可用 Node 直接執行 `node Tests/Conformance/ProductRegistry/run.mjs --api ./target/release/board-api`，在 Windows 請加 `.exe`。網站整合仍使用既有 YARP 與 React。
 
-Windows x64 的 [Rust 外部 Sprint 看板與 CLI](src/Clients/WorkflowBoard.SprintCli.Rust/README.md)預設使用離線模擬。解壓後執行 `.\board-desktop.exe --sprints`，從 #102 Bug 預覽 `[BE] 開發`、`[BE] 測試`，再確認開單。也可在工作區選「外部 Sprint」。需要交給 AI 操作時使用同一份範本的 `wb-sprint.exe`。實際連線支援 Azure DevOps Server，GitHub Issues 與 Projects 的唯讀連線請用 .NET 版。
+Windows x64 的 [Rust Sprint 看板與 CLI](src/Clients/WorkflowBoard.SprintCli.Rust/README.md)預設使用離線模擬。解壓後執行 `.\board-desktop.exe --sprints`，從 #102 Bug 預覽 `[BE] 開發`、`[BE] 測試`，再確認開單。完整桌面版選「Sprint 看板」後，可在 Azure DevOps 與本機產品間切換。需要交給 AI 操作時使用同一份範本的 `wb-sprint.exe`。實際連線支援 Azure DevOps Server，GitHub Issues 與 Projects 的唯讀連線請用 .NET 版。
 
 目前提供未簽章的本機測試封裝。Linux 與 Windows 已分別驗證原生視窗。Windows 的公司連線、人工輸入法與讀屏、macOS 實機等範圍請見 [Windows 驗收紀錄](.dev/design/rust-windows.md)、[平台指令](.dev/guides/rust-development.md#兩個平台的實機清單)與 [Linux 驗證紀錄](.dev/design/rust-board.md)。
 

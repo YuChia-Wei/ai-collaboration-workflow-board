@@ -6,7 +6,7 @@
 
 ## N01 桌面程序如何執行既有業務
 
-本頁保留原生工作區的邊界。選用的[外部 Sprint 看板](board-architecture.md#外部-sprint-的連線與權限)在獨立視窗執行。它與本機手動觀察分離，另見[開單與回覆中斷](board-journeys.md#sprint-tasks)。
+本頁保留原生工作區的邊界。[Sprint 看板](board-architecture.md#外部-sprint-的連線與權限)可使用目前產品或切換資料來源。獨立入口省略本機產品。Azure 與 GitHub 保持和本機手動觀察分離，另見[開單與回覆中斷](board-journeys.md#sprint-tasks)。
 
 跨平台交付優先，先採 .NET 10 與 [Avalonia.Desktop 12.2.2](https://www.nuget.org/packages/Avalonia.Desktop/12.2.2)。同一份 C# 介面可針對 Windows、macOS 與 Linux 建置。各平台的視窗、輸入法、縮放及輔助技術仍需分別驗證，詳見 [Avalonia 平台說明](https://docs.avaloniaui.net/docs/overview/supported-platforms)。
 

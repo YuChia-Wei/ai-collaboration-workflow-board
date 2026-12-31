@@ -20,11 +20,13 @@ dotnet test --project Tests/Board/WorkflowBoard.Desktop.Tests/WorkflowBoard.Desk
 3. 在「Sprint」安排週期，在待辦編輯視窗指定 Sprint。建立工作流、追蹤交付或記下人工工作時，先切換到對應產品及頁籤。
 4. 停止所有視窗後才備份**整份工作區**，包括資料庫、識別檔及待核對資料夾。待確認內容可能含原始輸入。不要只替換單一檔案。桌面不接管 Web SQLite 或 D1，原生待辦不會同步到遠端。
 
-### 外部 Sprint 看板
+### Sprint 看板
 
 Windows 可直接執行 `WorkflowBoard.Sprints.exe`。開發時可執行 `dotnet run --project Board/Presentation/WorkflowBoard.Desktop -- --sprints`。兩者均略過本機產品工作區與 SQLite。需要隔離時，可在末尾加 `--profile <本機資料夾>`，CLI 也使用相同參數。
 
-不必建立產品。完整桌面版左側有「AI 工作區」和「外部 Sprint」，兩邊各自保留位置。點選「外部 Sprint」，可直接查單、篩選 Azure DevOps 迭代內的 Area、指派人和類型、跨迭代查閱 Epic 與 Feature、查看說明與討論、移動卡片或在 Story／Bug 下預覽和建立子 Task。另可唯讀查詢 GitHub Issues 與 Project。兩個來源分別預設使用模擬資料。Windows 封裝提供獨立的 `wb-sprint.exe`，使用方式及公司環境驗證順序見[隨包指南](Clients/WorkflowBoard.SprintCli/README.md)。開發時也能從 `src` 執行 `dotnet run --project Clients/WorkflowBoard.SprintCli -- preview 101`。此入口不經 Web API 或 MCP。
+完整桌面版從左側切換「AI 工作區」及「Sprint 看板」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。看板的「資料來源」可切換 Azure DevOps 與本機產品，.NET 另提供唯讀 GitHub。選「本機產品」會使用 AI 工作區目前選取的產品。可依 Sprint、未排期、類型與關鍵字篩選，在狀態欄拖曳後確認轉換。從本機 User Story 新增 Task，先帶入父項的 Sprint，儲存前能改選。本機 Bug 維持獨立項目。
+
+使用 Azure DevOps 時不必建立本機產品。可直接查單、篩選 Azure DevOps 迭代內的 Area、指派人和類型、跨迭代查閱 Epic 與 Feature、查看說明與討論、移動卡片或在 Story／Bug 下預覽和建立子 Task。另可唯讀查詢 GitHub Issues 與 Project。Azure DevOps 與 GitHub 各自預設使用模擬資料。Windows 封裝提供獨立的 `wb-sprint.exe`，使用方式及公司環境驗證順序見[隨包指南](Clients/WorkflowBoard.SprintCli/README.md)。開發時也能從 `src` 執行 `dotnet run --project Clients/WorkflowBoard.SprintCli -- preview 101`。此入口不經 Web API 或 MCP。
 
 [桌面設計與驗證範圍](../.dev/design/desktop-baseline.md) · [封裝](../.dev/design/desktop-publishing.md) · [量測](../.dev/design/desktop-performance.md)
 
@@ -188,7 +190,7 @@ Windows 將執行檔加 `.exe`。預設入口為 <http://127.0.0.1:5180>，可�
 
 ### Rust 原生桌面
 
-Windows 使用外部 Sprint 看板時，可在 `src` 下執行以下命令。首次為離線模擬，CLI 與桌面預設共用 `%LOCALAPPDATA%\WorkflowBoard\RustSprints`，不需啟動後端。詳見[開單、連線及診斷指南](Clients/WorkflowBoard.SprintCli.Rust/README.md)與 [Windows 測試範圍](../.dev/design/rust-windows.md)。
+Windows 單獨使用 Sprint 看板時，可在 `src` 下執行以下命令。首次為離線模擬，CLI 與桌面預設共用 `%LOCALAPPDATA%\WorkflowBoard\RustSprints`，不需啟動後端。詳見[開單、連線及診斷指南](Clients/WorkflowBoard.SprintCli.Rust/README.md)與 [Windows 測試範圍](../.dev/design/rust-windows.md)。
 
 ~~~powershell
 cargo build --release --locked -p board-desktop -p wb-sprint
@@ -196,7 +198,7 @@ cargo build --release --locked -p board-desktop -p wb-sprint
 .\target\release\wb-sprint.exe preview 102
 ~~~
 
-啟動完整產品工作區請省略 `--sprints`。從左側切換「AI 工作區」與「外部 Sprint」，兩個面板會各自保留位置。使用 `--data-dir <本機資料夾>` 啟動隔離工作區時，外部設定放在該資料夾下的 `sprints`。
+啟動完整產品工作區請省略 `--sprints`。從左側切換「AI 工作區」與「Sprint 看板」，兩個面板各自保留位置。選「本機產品」就能使用目前產品的待辦和 Sprint。使用 `--data-dir <本機資料夾>` 啟動隔離工作區時，外部設定放在該資料夾下的 `sprints`。
 
 ```sh
 cargo run --locked --release -p board-desktop
@@ -261,7 +263,7 @@ node Tooling/Desktop/rust-package.mjs --output target/packages
 
 封裝會檢查實際編譯的相依套件，將授權文字與字型聲明放在 `THIRD-PARTY.txt`。上游只在工作區根目錄提供的文字依[名稱、版本及來源修訂](Tooling/Desktop/notices/sources.json)比對，封裝時檢查 Git blob 編號，無法比對的項目保留在輸出的 `licenseReview`。升級時請重新核對來源和權利聲明。清單為空仍需在正式散布前人工審核。
 
-Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`SPRINT-README.md` 與授權文件。需要一併驗證獨立 Web API 時，在上述封裝命令加上 `--with-api`，產物另有 `api\board-api.exe`。MSVC 版本靜態連結 C 執行階段。工作區與外部 Sprint 都不會啟動這個 API。
+Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`SPRINT-README.md` 與授權文件。需要一併驗證獨立 Web API 時，在上述封裝命令加上 `--with-api`，產物另有 `api\board-api.exe`。MSVC 版本靜態連結 C 執行階段。工作區與 Sprint 看板都不會啟動這個 API。
 
 Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。要驗證版本替換，另加 `--upgrade-from "<較舊結構版本的本機 ZIP>"`，使用[預先建立的兩份測試包](../.dev/design/rust-board.md#dt-10-linux-安裝升級與移除)。
 

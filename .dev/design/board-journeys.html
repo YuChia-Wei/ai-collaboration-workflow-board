@@ -138,7 +138,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a href="#delivery"><span>05</span>交付追蹤與環境版本</a>
 <a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
 <a href="#sources"><span>07</span>來源觀察與不可變副本</a>
-<a href="#sprint-tasks"><span>08</span>外部 Sprint 查單、移動與開 Task</a>
+<a href="#sprint-tasks"><span>08</span>Sprint 看板查單、移動與開 Task</a>
 <a href="#rust-recovery"><span>01</span>Rust 雙窗復原</a>
 <a href="#verify"><span>↳</span>驗收入口</a></nav>
 <main>
@@ -316,15 +316,16 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 </section>
 <section id="sprint-tasks" aria-labelledby="name-7">
 <p class="meta"><span class="number">08</span>桌面與 wb-sprint · Azure DevOps Server</p>
-<h2 id="name-7">查閱外部 Sprint、移動卡片與快速開 Task</h2>
+<h2 id="name-7">查閱 Sprint 看板、移動卡片與快速開 Task</h2>
 <p class="lead">預設離線模擬。使用者另行開啟實際連線才能操作 Azure DevOps。看板可切換迭代來源，依 Area、指派人和類型篩選，或查跨迭代 Epic、Feature。查單可讀詳情，只有 Story、Bug 可快速開 Task。兩版桌面都能從「依父項」或「狀態看板」進入。「本期無 Task」只涵蓋所選迭代，預覽仍會核對其他迭代及已關閉的直接子項。GitHub Issues 與 Projects 是 .NET 版的唯讀功能。</p>
-<p>完整桌面版從左側切換「AI 工作區」及「外部 Sprint」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。AI 工作流可依清單或狀態查閱。篩選隱藏目前工作時也會隱藏它的提交操作。本機工作流仍由自己的命令推進，不會透過拖曳寫入外部系統。</p>
+<p>完整桌面版從左側切換「AI 工作區」及「Sprint 看板」，各自保留分頁、篩選與已開啟的項目。Rust 窄視窗在頂端切換。看板的「資料來源」可切換 Azure DevOps 與本機產品，.NET 另提供唯讀 GitHub。選「本機產品」會使用 AI 工作區目前選取的產品。可依 Sprint、未排期、類型與關鍵字篩選，在狀態欄拖曳後確認轉換。從本機 User Story 新增 Task，先帶入父項的 Sprint，儲存前能改選。本機 Bug 維持獨立項目。AI 工作流可依清單或狀態查閱。篩選隱藏目前工作時也會隱藏它的提交操作。本機工作流仍由自己的命令推進，不會透過拖曳寫入外部系統。</p>
 <p>按 Ctrl+F 搜尋清單，Ctrl+G 查單，F5 重新讀取。Area、指派人與類型使用下拉選單。點標題或編號讀取說明、重現步驟、驗收條件及分頁討論，再前往父項或直接子項。滑鼠上一頁、Alt+← 和瀏覽器返回鍵可循原路返回。快速開單預覽可以回編輯，未送出的修改經確認後才捨棄。</p>
-<p>拖曳標題或「移動」可變更狀態、調整同層順序、變更父項或選擇另一個 Sprint。也可以點「移動」選擇操作與目標。唯讀連線不能移動，實際寫入需逐次確認。排序沒有修訂鎖，無法確認排序欄位時不送出。結果不明時先到來源核對，勿直接重送。</p>
+<p>按住卡片的標題、握把或空白處就能拖曳。有 Task 的父卡也能整張拖，按住子卡則只移動那張 Task。浮動卡片跟著游標顯示類型、單號和標題，放開前可按 Esc 取消。Azure DevOps 另有「移動…」選單，可變更狀態、調整同層順序、變更父項或選擇另一個 Sprint。唯讀連線不能移動，實際寫入需逐次確認。排序沒有修訂鎖，無法確認排序欄位時不送出。結果不明時先到來源核對，勿直接重送。</p>
 <p>「編輯範本」的表單與進階 JSON 共用一份草稿，儲存後才更新同版 CLI 使用的檔案。一次性的欄位調整留在開單畫面。使用者可從預覽返回編輯，修改後必須重新預覽。只有明確確認才送出，完成後逐列呈現結果。</p>
+<figure aria-label="完整桌面選擇本機產品"><ol class="path" style="--n:3"><li><b>選本機產品</b><span>依目前產品及迭代篩選。</span></li><li><b>拖曳單張卡片</b><span>預覽將要移動的工作。取消或不可轉換時不送出。</span></li><li><b>確認階段</b><span>透過原工作區提交，核對修訂與回條。</span></li></ol></figure>
 <figure aria-label="測試 Azure 連線"><ol class="path" style="--n:3"><li><b>確認集合</b><span>輸入 URL、集合名稱與 PAT，自動列出可見專案。</span></li><li><b>選擇專案</b><span>連線設定只到專案。若無權列清單，可手動填專案。</span></li><li><b>測試連線</b><span>讀預設迭代。套用後同一工作區可沿用本次 PAT 至清除或程式結束。</span></li></ol></figure>
 <figure aria-label="查閱說明與討論"><ol class="path" style="--n:3"><li><b>開啟工作項目</b><span>讀取本專案的單據與關聯，以純文字顯示。</span></li><li><b>分頁讀取討論</b><span>每頁最多 20 則，以原單號及游標讀取下一頁。</span></li><li><b>讀取失敗</b><span>保留說明與關聯，可只重試討論。</span></li></ol></figure>
-<figure aria-label="桌面移動單張卡片"><ol class="path" style="--n:3"><li><b>選擇目標</b><span>拖曳或選單操作。唯讀或取消時停止。</span></li><li><b>確認與核對</b><span>確認寫入後取得同版鎖，重查這張單與目標。</span></li><li><b>更新或排序</b><span>狀態、迭代和父項先驗證再帶修訂更新。排序重查整個迭代，確認前後項才提交。</span></li></ol>
+<figure aria-label="桌面移動單張卡片"><ol class="path" style="--n:3"><li><b>選擇目標</b><span>按住父卡或子卡拖曳，也可用選單。唯讀或取消時停止。</span></li><li><b>確認與核對</b><span>確認寫入後取得同版鎖，重查這張單與目標。</span></li><li><b>更新或排序</b><span>狀態、迭代和父項先驗證再帶修訂更新。排序重查整個迭代，確認前後項才提交。</span></li></ol>
 <div class="split"><div><b>成功</b><span>重新讀取看板。</span></div><div><b>過期、拒絕或結果不明</b><span>停止並提示核對，不自動重送。</span></div></div></figure>
 <figure aria-label="預覽、送出與核對"><ol class="path" style="--n:3"><li><b>預覽</b><span>查父項修訂與所有直接子項，略過同名 Task。</span></li><li><b>確認</b><span>取得同版設定資料夾的寫入鎖並重讀。唯讀、過期或有未明結果時拒絕。</span></li><li><b>逐張建立</b><span>全批 validateOnly 通過，再核對父項與子項。每次建立前先標記待核對。</span></li></ol>
 <p class="guard">是否收到確定的結果？</p>

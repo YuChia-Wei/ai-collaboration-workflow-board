@@ -129,7 +129,9 @@ Windows 兩版桌面只設定集合、[專案](https://learn.microsoft.com/en-us
 
 在看板需要切換迭代來源時，才會用設定中的專案名稱解析 GUID，列出[團隊](https://learn.microsoft.com/en-us/rest/api/azure/devops/core/teams/get-teams?view=azure-devops-rest-7.1)。[團隊可包含多個 Area](https://learn.microsoft.com/en-us/azure/devops/organizations/settings/set-area-paths?view=azure-devops-2022)。桌面用[唯讀 WIQL](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1) 取得專案內指定迭代或跨迭代 Epic、Feature 的編號。每批至多 200 張，迭代查詢最多再追三層上層。所有請求都在指定集合內建構，不跟隨來源網址。Area、指派人和類型在本機套用相同篩選規則。上層參考可略過讀不到的項目，快速開 Task 核對時必須讀齊子項。
 
-「AI 工作區」與「外部 Sprint」共用同一個桌面視窗，瀏覽狀態分開。只有在開啟詳情後才另讀[討論](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1)。說明與留言以有長度限制的純文字顯示，分頁由原集合、專案、單號與游標組合。忽略回覆中提供的下一頁網址，不捎帶認證到其他位置。
+「AI 工作區」與「Sprint 看板」共用桌面視窗，瀏覽狀態分開。「本機產品」共用目前產品的待辦與行事曆，變更照常核對本機修訂和回條。Azure 模擬資料與實際連線都不會收到本機卡片。拖曳只在原視窗內判讀，預覽不接收滑鼠事件，不使用剪貼簿。單獨開啟 Sprint 不載入本機產品。
+
+Azure DevOps 只有在開啟詳情後才另讀[討論](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1)。說明與留言以有長度限制的純文字顯示，分頁由原集合、專案、單號與游標組合。忽略回覆中提供的下一頁網址，不捎帶認證到其他位置。
 
 桌面移動與快速開單共用本版設定資料夾的寫入鎖。狀態、迭代與父項變更使用[工作項目更新](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/update?view=azure-devops-rest-7.1)的修訂測試與驗證模式。只替換對應的父項關聯。[迭代排序](https://learn.microsoft.com/en-us/rest/api/azure/devops/work/workitemsorder/reorder-iteration-work-items?view=azure-devops-rest-7.1)另走相鄰工作項目 API，無法提供相同的修訂保護。應用程式重新讀取排序欄位後才決定前後項，缺少欄位時保留查閱功能並拒絕排序。不同裝置仍可能競爭。移動結果不明時需人工核對，不沿用建立 Task 的重送判斷。
 
