@@ -340,6 +340,17 @@ impl eframe::App for Desktop {
         if open {
             let peer = Secondary::open(ctx, self.others.iter().map(|(peer, _)| peer.id()));
             let window = Window::loading(&self.worker, self.local_sprint);
+            #[cfg(target_os = "macos")]
+            let window = {
+                // retain_mut keeps creation order. Closing a sibling must not
+                // renumber a window while someone is navigating by its name.
+                let mut window = window;
+                window.secondary_number = self
+                    .others
+                    .last()
+                    .map_or(1, |(_, w)| w.secondary_number + 1);
+                window
+            };
             self.others.push((peer, window));
             ctx.request_repaint();
         }

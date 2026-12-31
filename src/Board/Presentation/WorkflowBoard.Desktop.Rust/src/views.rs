@@ -219,6 +219,7 @@ fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
     state.previous_source = None;
     state.from_sprint = false;
     ctx.memory_mut(|m| m.stop_text_input());
+    #[cfg(not(target_os = "macos"))]
     ctx.send_viewport_cmd(egui::ViewportCommand::Title(
         "Workflow Board · Sprint 看板".into(),
     ));
@@ -298,6 +299,8 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         return false;
     }
     if state.sprint_visible {
+        #[cfg(target_os = "macos")]
+        products::caption(ctx, state);
         let navigation = if state.local_source {
             local_board::show(ctx, state, worker)
         } else if let Some(pane) = &mut state.sprints {

@@ -294,6 +294,8 @@ pub(super) fn summary(ui: &mut Ui, state: &mut Window, p: &Product, writable: bo
 pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
     let title = if state.confirming_close {
         "確認關閉 · Workflow Board".into()
+    } else if cfg!(target_os = "macos") && state.sprint_visible {
+        "Workflow Board · Sprint 看板".into()
     } else if state.recovery {
         "核對操作 · Workflow Board".into()
     } else if let Some(editor) = &state.editor {
@@ -327,6 +329,11 @@ pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
     } else {
         "Workflow Board · 本機工作區".into()
     };
+    #[cfg(target_os = "macos")]
+    let title = match state.secondary_number {
+        0 => title,
+        n => format!("副視窗 {n} · {title}"),
+    };
     if state.caption != title {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
         state.caption = title;
@@ -334,4 +341,31 @@ pub(super) fn caption(ctx: &egui::Context, state: &mut Window) {
     ctx.accesskit_node_builder(egui::accesskit_root_id(), |node| {
         node.set_label(state.caption.as_str())
     });
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn mac_window_names_distinguish_identical_views_including_sprint_and_close() {
+    let ctx = egui::Context::default();
+    let mut root = Window::default();
+    let mut peer = Window::default();
+    peer.secondary_number = 2;
+    for (sprint, closing, expected) in [
+        (false, false, "Workflow Board · 本機工作區"),
+        (true, false, "Workflow Board · Sprint 看板"),
+        (true, true, "確認關閉 · Workflow Board"),
+    ] {
+        for window in [&mut root, &mut peer] {
+            window.sprint_visible = sprint;
+            window.confirming_close = closing;
+            let out = ctx.run(Default::default(), |ctx| caption(ctx, window));
+            assert!(
+                out.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::Title(window.caption.clone()))
+            );
+        }
+        assert_eq!(root.caption, expected);
+        assert_eq!(peer.caption, format!("副視窗 2 · {expected}"));
+    }
 }

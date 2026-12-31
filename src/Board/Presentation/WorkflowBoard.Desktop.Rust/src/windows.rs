@@ -204,6 +204,8 @@ pub struct Window {
     pub(crate) focus_product: bool,
     #[cfg(feature = "gui")]
     pub(crate) caption: String,
+    #[cfg(all(feature = "gui", target_os = "macos"))]
+    pub(crate) secondary_number: usize,
     #[cfg(feature = "gui")]
     pub(crate) confirming_close: bool,
     #[cfg(feature = "gui")]
