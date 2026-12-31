@@ -90,7 +90,7 @@ jobs:
           cargo build --workspace --release --locked
           cargo build -p board-desktop --examples --release --locked
           cargo build -p desktop-tests --features native --example selection_window --release --locked
-      - name: Create an unsigned local test package
+      - name: Create a local test package
         if: runner.os != 'Windows'
         run: node Tooling/Desktop/rust-package.mjs --output target/packages
       - name: Package Windows desktop, Sprint CLI and independent API
@@ -119,6 +119,7 @@ jobs:
           lipo "$app/MacOS/board-desktop" -verify_arch "$(uname -m)"
           test -x "$app/MacOS/board-desktop"
           test -s "$app/Resources/THIRD-PARTY.txt"
+          codesign --verify --strict "${app%/Contents}"
       - name: Verify the extracted Windows desktop, both CLI tools and the independent API
         if: runner.os == 'Windows'
         shell: pwsh

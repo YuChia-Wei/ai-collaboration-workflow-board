@@ -1,4 +1,4 @@
-// Build a local test bundle. Nothing is uploaded, signed or installed by this command.
+// Local test bundles only. macOS seals its own .app without a signing identity.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -206,6 +206,15 @@ function packageDesktop() {
   copyFileSync(join(src, "..", "LICENSE"), join(data, "LICENSE"), constants.COPYFILE_EXCL);
   writeFileSync(join(data, "THIRD-PARTY.txt"), licenses.text, { flag: "wx" });
   if (mac) writeFileSync(join(root, "Contents", "Info.plist"), plist(desktop.version), { flag: "wx" });
+  if (mac && process.platform === "darwin") {
+    // The linker's signature covers only the bare Mach-O. Seal the complete
+    // staged app and report the bytes that will actually ship in the ZIP.
+    run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", root]);
+    run("/usr/bin/codesign", ["--verify", "--strict", root]);
+    const sealed = readFileSync(executable);
+    programs[0].size = sealed.length;
+    programs[0].sha256 = createHash("sha256").update(sealed).digest("hex");
+  }
   const report = archive(root, zip, executable);
   console.log(JSON.stringify({ target, version: desktop.version, executable, executableBytes: programs[0].size,
     programs: programs.map(({ name, size, sha256 }) => ({ name, size, sha256 })),

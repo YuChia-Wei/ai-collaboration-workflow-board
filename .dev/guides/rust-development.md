@@ -12,7 +12,7 @@ Windows 已從 `feat/rust-board` 的 `e553780c` 接手，完成本機 MSVC 建�
 
 P0 的整合基準是 [`a9b566c`](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/commit/a9b566c9626bfe7e31219bb7e055c07301f1a43f)。它包含 Rust Web API、原生桌面與 Windows Azure Sprint。這個版本的 [Rust CI](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/actions/runs/52898176359) 和 [.NET CI](https://github.com/YuChia-Wei/ai-collaboration-workflow-board/actions/runs/52898176541) 均已通過。macOS 工作涵蓋編譯、測試及套件結構，仍須在實機檢查視窗。Cloud 原分支的本專案知識已整理為 [Rust 開發與審查](../standards/development.md#rust-開發與審查)，[給 AICF 的回饋](../standards/framework-feedback.md#rust-對照實作給-aicf-的建議)保留為提案。
 
-P1 的接手分支是 `feat/framework-demo-workspaces`，其中才有 [Framework 唯讀副本與可操作練習區](framework-workspaces.md)。要一起測試 P1，請從這條分支最新提交開始，記下當時的 `git rev-parse HEAD`。若只驗證 P0，使用上述基準。下方 Cloud 交付識別與數字僅對應當時版本。
+P1 的 [Framework 唯讀副本與可操作練習區](framework-workspaces.md) 已由 #29 合入 main（`7d82f7f`）。接手時從最新的 `origin/main` 建立工作分支並記下 `git rev-parse HEAD`。[Apple Silicon 實機驗收](../design/rust-macos.md)列出 #30 的測試版本、重跑步驟和未驗項目。若只驗證 P0，使用上述基準。下方 Cloud 交付識別與數字僅對應當時版本。
 
 ### Cloud 交付範圍
 

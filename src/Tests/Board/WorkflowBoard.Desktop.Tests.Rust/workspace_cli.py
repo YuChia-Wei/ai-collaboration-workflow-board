@@ -21,6 +21,14 @@ def digest(data):
 def encode(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
 
+# The two families deliberately share a human ID. Only the mapped unit
+# and revision should determine which task and document are visible.
+NAME = "demo-login"
+STATE = encode({"tasks":[{"id":"n1","title":"登入設計","status":"completed",
+                          "result":{"summary":"設計完成"}}]})
+IDENTITY = {"workflow_ref":{"provider_id":"local","store_id":"framework-workflows",
+                            "workflow_id":NAME}, "revision":"sha256:"+digest(STATE)}
+
 class WorkflowRecords:
     def __init__(self, root, config):
         db = Path(config["stores"]["local"]["database"])
@@ -48,41 +56,53 @@ class WorkflowRecords:
             raise AssertionError("unexpected connection")
 
     def execute(self, req):
-        assert req["operation"] == "find" and req["provider_id"] == "local"
         assert req["contract_version"] == "workflow-records/1"
-        return {"status":"ok","result":{"items":[],"next_offset":None}}
+        if req["operation"] == "context":
+            assert req["workflow_ref"] == IDENTITY["workflow_ref"]
+            return {"status":"ok","result":IDENTITY}
+        assert req["operation"] == "find" and req["provider_id"] == "local"
+        return {"status":"ok","result":{"items":[IDENTITY],"next_offset":None}}
 
 class SourceStore:
     def __init__(self, root, config):
-        name, kind = "demo-login", "archive-workflow"
-        remote = "unit-" + digest((kind + "\0" + name).encode())
-        self.files = {
+        self.units = {}
+        self.add("native-workflow", "登入規劃", {"_native/state.json":STATE})
+        self.add("archive-workflow", "登入體驗", {
             "tasks/test.json":encode({"id":"t1","title":"登入測試","description":"確認錯誤訊息",
                 "status":"completed","result":{"summary":"測試完成"}}),
             "docs/report.md":("驗證步驟\n" + "藍"*2800 + "文件結尾").encode(),
-            "data.bin":bytes([255,0,45])}
-        self.manifest = {"source":{"kind":kind,"original_workflow_id":name,
+            "data.bin":bytes([255,0,45])})
+
+    def add(self, kind, title, files):
+        name = NAME
+        remote = "unit-" + digest((kind + "\0" + name).encode())
+        manifest = {"source":{"kind":kind,"original_workflow_id":name,
               "mapping_version":"source-store-mapping/1","repository_id":"ai-collaboration-framework"},
-            "workflow":{"id":remote,"kind":kind,"original_id":name,"title":"登入體驗","status":"completed"},
+            "workflow":{"id":remote,"kind":kind,"original_id":name,"title":title,"status":"completed"},
             "files":[{"path":k,"size":len(v),"mode":"100644","sha256":"sha256:"+digest(v)}
-                     for k,v in sorted(self.files.items())]}
-        snapshot = "snapshot-" + digest(encode(self.manifest))
-        self.head = {"snapshot_id":snapshot,"source_revision":snapshot,"kind":kind,
-                     "workflow_id":name,"remote_workflow_id":remote}
+                     for k,v in sorted(files.items())]}
+        if kind == "native-workflow":
+            manifest["source"]["native_revision"] = IDENTITY["revision"]
+        snapshot = "snapshot-" + digest(encode(manifest))
+        revision = "native-" + digest(STATE) if kind == "native-workflow" else snapshot
+        head = {"snapshot_id":snapshot, "source_revision":revision, "kind":kind,
+                "workflow_id":name, "remote_workflow_id":remote}
+        self.units[snapshot] = head, manifest, files
 
     def execute(self, req):
         assert req["contract_version"] == "workflow-records/source-store/1"
         assert req["store_ref"] == {"provider_id":"local","store_id":"framework-workflows"}
         op = req["operation"]
         if op == "source-list":
-            result = {"items":[self.head],"next_offset":None}
+            result = {"items":[unit[0] for unit in self.units.values()],"next_offset":None}
         else:
-            assert req["snapshot_id"] == self.head["snapshot_id"]
+            head, manifest, files = self.units[req["snapshot_id"]]
             if op == "source-read":
-                result = dict(self.head,manifest=self.manifest,title="登入體驗",original_status="completed")
+                result = dict(head, manifest=manifest, title=manifest["workflow"]["title"],
+                              original_status=manifest["workflow"]["status"])
             else:
                 assert op == "source-chunk" and req["index"] == 0
-                body = self.files[req["path"]]
+                body = files[req["path"]]
                 result = dict(snapshot_id=req["snapshot_id"],path=req["path"],index=0,
                     chunk_hash="sha256:"+digest(body),content_base64=base64.b64encode(body).decode())
         return {"status":"ok","result":result}
@@ -122,11 +142,12 @@ def exercise(exe, root, output):
     store["store_id"] = "framework-workflows"
     config.write_text(json.dumps(settings), encoding="utf-8")
     plan = run(args)
-    assert plan["history"] == 1 and not output.exists()
+    assert plan["native"] == plan["history"] == 1 and not output.exists()
     run([*args, "--apply", "stale"], "source_changed")
     assert not output.exists()
     report = run([*args, "--apply", plan["fingerprint"]])
-    assert report["files"] == 3 and report["results"] == 1
+    assert report["fingerprint"] == plan["fingerprint"] and report["units"] == 2
+    assert report["files"] == 4 and report["tasks"] == report["results"] == 2
     assert db.read_bytes() == before
     assert list(root.glob("*.sqlite*")) == [db]
     assert not (package / "__pycache__").exists()

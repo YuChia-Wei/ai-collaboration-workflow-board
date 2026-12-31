@@ -65,8 +65,34 @@ fn feedback(ui: &mut Ui, state: &Window) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn clear_uncommitted_marks(events: &mut Vec<egui::Event>, mut marked: bool) {
+    use egui::{Event, ImeEvent};
+    // AppKit clears its marked range with Preedit("", None). egui-winit
+    // translates that to Disabled, which leaves TextEdit's marked text in
+    // place. Restore the empty preedit unless a commit replaces it directly.
+    let mut i = 0;
+    while i < events.len() {
+        match &events[i] {
+            Event::Ime(ImeEvent::Preedit(text)) => marked = !text.is_empty(),
+            Event::Ime(ImeEvent::Disabled) if marked => {
+                if !matches!(events.get(i + 1), Some(Event::Ime(ImeEvent::Commit(_)))) {
+                    events.insert(i, Event::Ime(ImeEvent::Preedit(String::new())));
+                    i += 1;
+                }
+                marked = false;
+            }
+            Event::Ime(ImeEvent::Commit(_)) | Event::WindowFocused(false) => marked = false,
+            _ => (),
+        }
+        i += 1;
+    }
+}
+
 pub(crate) fn handle_ime(ctx: &Context, composing: &mut bool) {
     ctx.input_mut(|input| {
+        #[cfg(target_os = "macos")]
+        clear_uncommitted_marks(&mut input.events, *composing);
         let mut guarded = *composing;
         for event in &input.events {
             match event {
@@ -193,6 +219,7 @@ fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
     state.previous_source = None;
     state.from_sprint = false;
     ctx.memory_mut(|m| m.stop_text_input());
+    #[cfg(not(target_os = "macos"))]
     ctx.send_viewport_cmd(egui::ViewportCommand::Title(
         "Workflow Board · Sprint 看板".into(),
     ));
@@ -272,6 +299,8 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         return false;
     }
     if state.sprint_visible {
+        #[cfg(target_os = "macos")]
+        products::caption(ctx, state);
         let navigation = if state.local_source {
             local_board::show(ctx, state, worker)
         } else if let Some(pane) = &mut state.sprints {
