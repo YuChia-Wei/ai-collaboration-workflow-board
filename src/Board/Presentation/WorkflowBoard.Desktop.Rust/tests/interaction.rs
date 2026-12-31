@@ -268,3 +268,45 @@ fn two_open_rename_forms_keep_independent_undo_stacks() {
     frame(peer, &mut right, vec![key(Key::Y)]);
     assert_eq!(right.editor.as_ref().unwrap().name, "副窗");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn clearing_the_last_zhuyin_mark_preserves_existing_text_and_the_next_commit() {
+    use eframe::egui::ImeEvent::{Commit, Disabled, Enabled, Preedit};
+    let dir = tempfile::tempdir().unwrap();
+    let worker = Worker::start(Workspace::open(dir.path()).unwrap());
+    let ctx = Context::default();
+    let mut window = Window::default();
+    window.send(&worker, Task::Refresh);
+    wait_for_reply(&ctx, &mut window, &worker);
+    render(&ctx, &mut window, &worker, vec![key(Key::N)]);
+    render(&ctx, &mut window, &worker, vec![Event::Text("門".into())]);
+    let mark = || vec![Event::Ime(Enabled), Event::Ime(Preedit("ㄋ".into()))];
+    render(&ctx, &mut window, &worker, mark());
+    assert_eq!(window.editor.as_ref().unwrap().name, "門ㄋ");
+    // AppKit backspace on the last mark arrives as Disabled without Commit.
+    render(&ctx, &mut window, &worker, vec![Event::Ime(Disabled)]);
+    assert_eq!(window.editor.as_ref().unwrap().name, "門");
+    render(&ctx, &mut window, &worker, mark());
+    render(
+        &ctx,
+        &mut window,
+        &worker,
+        vec![
+            Event::Ime(Disabled),
+            Event::Ime(Commit("你好".into())),
+            Event::Ime(Disabled),
+            key(Key::Enter),
+        ],
+    );
+    assert_eq!(window.editor.as_ref().unwrap().name, "門你好");
+    assert!(!window.busy());
+    drop(worker);
+    assert!(
+        Workspace::open(dir.path())
+            .unwrap()
+            .products()
+            .unwrap()
+            .is_empty()
+    );
+}
