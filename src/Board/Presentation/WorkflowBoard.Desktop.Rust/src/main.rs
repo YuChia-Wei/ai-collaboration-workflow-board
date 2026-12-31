@@ -69,6 +69,7 @@ fn run() -> eframe::Result<ExitCode> {
     }
     let options = platform::launch();
     let participant = options.as_ref().is_ok_and(|o| o.participant);
+    let local_sprint = options.as_ref().is_ok_and(|o| o.local_sprint);
     let work = options
         .map(|o| o.directory)
         .map_err(|help| Blocked {
@@ -127,7 +128,10 @@ fn run() -> eframe::Result<ExitCode> {
                     &cc.egui_ctx,
                     platform::ReplicaDesktop::new(work),
                 )),
-                Ok(work) => Ok(platform::native(&cc.egui_ctx, Desktop::new(work))),
+                Ok(work) => Ok(platform::native(
+                    &cc.egui_ctx,
+                    Desktop::with_sprint_source(work, local_sprint),
+                )),
                 Err(error) => Ok(platform::native(&cc.egui_ctx, error)),
             }
         }),

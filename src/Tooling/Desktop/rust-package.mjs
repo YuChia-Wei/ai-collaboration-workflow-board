@@ -115,7 +115,13 @@ export function binaries(target, includeApi = false) {
     if (includeApi) throw new Error("--with-api requires a Windows target");
     return [app];
   }
-  return includeApi ? [app, "wb-sprint", "board-api"] : [app, "wb-sprint"];
+  const desktop = [app, "wb-sprint", "wb-workspace"];
+  return includeApi ? [...desktop, "board-api"] : desktop;
+}
+
+// Both the native window and the local workspace command belong to board-desktop.
+function packageFor(binary) {
+  return binary === "wb-workspace" ? app : binary;
 }
 
 export function msvcEnvironment(metadata, env) {
@@ -153,7 +159,8 @@ function packageDesktop() {
   const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--format-version", "1", "--filter-platform", target]));
   const desktop = metadata.packages.find(p => p.name === app && metadata.workspace_members.includes(p.id));
   const names = binaries(target, values["with-api"]);
-  const args = ["build", "--locked", "--release", ...names.flatMap(name => ["-p", name]),
+  const packages = [...new Set(names.map(packageFor))];
+  const args = ["build", "--locked", "--release", ...packages.flatMap(name => ["-p", name]),
     ...names.flatMap(name => ["--bin", name]), "--message-format=json-render-diagnostics"];
   const msvc = target.endsWith("-windows-msvc");
   if (values.target || msvc) args.push("--target", target);
@@ -161,7 +168,7 @@ function packageDesktop() {
     .trim().split("\n").map(line => JSON.parse(line))
     .filter(message => message.reason === "compiler-artifact");
   const programs = names.map(name => {
-    const pkg = metadata.packages.find(p => p.name === name && metadata.workspace_members.includes(p.id));
+    const pkg = metadata.packages.find(p => p.name === packageFor(name) && metadata.workspace_members.includes(p.id));
     const built = artifacts.find(a => a.package_id === pkg?.id && a.target.name === name && a.executable);
     if (!built) throw new Error("Missing executable " + name);
     const bytes = readFileSync(built.executable);
@@ -192,6 +199,8 @@ function packageDesktop() {
   if (windows) {
     copyFileSync(join(src, "Clients/WorkflowBoard.SprintCli.Rust/README.md"),
       join(data, "SPRINT-README.md"), constants.COPYFILE_EXCL);
+    copyFileSync(join(src, "Board/Presentation/WorkflowBoard.Desktop.Rust/WORKSPACES.md"),
+      join(data, "WORKSPACES.md"), constants.COPYFILE_EXCL);
   }
   if (!windows && process.platform !== "win32") chmodSync(executable, 0o755);
   copyFileSync(join(src, "..", "LICENSE"), join(data, "LICENSE"), constants.COPYFILE_EXCL);

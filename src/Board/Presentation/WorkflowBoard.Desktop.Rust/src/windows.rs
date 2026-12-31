@@ -230,6 +230,16 @@ pub struct Window {
 }
 
 impl Window {
+    #[cfg(feature = "gui")]
+    pub(crate) fn loading(worker: &Worker, local_source: bool) -> Self {
+        let mut window = Self {
+            local_source,
+            ..Self::default()
+        };
+        window.send(worker, Task::Refresh);
+        window
+    }
+
     pub fn busy(&self) -> bool {
         self.response.is_some() || self.confirming.is_some()
     }

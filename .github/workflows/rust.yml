@@ -119,15 +119,20 @@ jobs:
           lipo "$app/MacOS/board-desktop" -verify_arch "$(uname -m)"
           test -x "$app/MacOS/board-desktop"
           test -s "$app/Resources/THIRD-PARTY.txt"
-      - name: Verify the extracted Windows package and exercise both command line adapters
+      - name: Verify the extracted Windows desktop, both CLI tools and the independent API
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $name = "WorkflowBoard-Rust-x86_64-pc-windows-msvc"
           Expand-Archive -LiteralPath "target/packages/$name.zip" -DestinationPath "target/unpacked"
-          foreach ($file in 'board-desktop.exe', 'wb-sprint.exe', 'api/board-api.exe', 'SPRINT-README.md', 'THIRD-PARTY.txt', 'LICENSE') {
+          foreach ($file in 'board-desktop.exe', 'wb-sprint.exe', 'wb-workspace.exe', 'api/board-api.exe', 'SPRINT-README.md', 'WORKSPACES.md', 'THIRD-PARTY.txt', 'LICENSE') {
             if ((Get-Item -LiteralPath "target/unpacked/$name/$file").Length -eq 0) { throw "Empty $file" }
           }
+          $workspace = (Resolve-Path "target/unpacked/$name/wb-workspace.exe").Path
+          python -I -B -X utf8 Tests/Board/WorkflowBoard.Desktop.Tests.Rust/workspace_cli.py $workspace
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $workspace demo --output (Join-Path $env:RUNNER_TEMP "Practice-$env:GITHUB_RUN_ID")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:BOARD_TEST_SPRINT_EXE = (Resolve-Path "target/unpacked/$name/wb-sprint.exe").Path
           node --test Tests/ExternalSources/ExternalSources.Tests.Rust/sprint-cli.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

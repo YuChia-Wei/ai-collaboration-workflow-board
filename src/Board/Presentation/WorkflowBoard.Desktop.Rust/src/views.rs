@@ -172,15 +172,22 @@ pub(crate) fn back_requested(ctx: &Context) -> bool {
     requested
 }
 
-fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
-    if !state.local_source && state.sprints.is_none() {
+fn prepare_azure(state: &mut Window, worker: &Worker) -> bool {
+    if state.sprints.is_none() {
         match worker.open_sprints() {
             Ok(pane) => state.sprints = Some(Box::new(pane)),
             Err(e) => {
                 state.error = Some(e.to_string());
-                return;
+                return false;
             }
         }
+    }
+    true
+}
+
+fn switch_to_sprint(ctx: &Context, state: &mut Window, worker: &Worker) {
+    if !state.local_source && !prepare_azure(state, worker) {
+        return;
     }
     state.sprint_visible = true;
     state.previous_source = None;
@@ -274,6 +281,11 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
         };
         if !matches!(navigation, Navigation::Stay) {
             match navigation {
+                Navigation::Azure if !prepare_azure(state, worker) => {
+                    state.sprint_visible = false;
+                    state.from_sprint = false;
+                    state.caption.clear();
+                }
                 Navigation::Local | Navigation::Azure => {
                     state.previous_source = Some(state.local_source);
                     state.local_source = matches!(navigation, Navigation::Local);

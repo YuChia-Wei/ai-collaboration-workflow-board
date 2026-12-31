@@ -44,10 +44,10 @@ test("A cached binary for another OS or CPU cannot become the desktop package", 
   thenOnlyTheMatchingBuildIsAccepted(headers);
 });
 
-test("The Windows bundle includes the Rust CLI and only adds the API on request", () => {
+test("The Windows bundle includes both CLIs and only adds the API on request", () => {
   const windows = "x86_64-pc-windows-msvc";
-  assert.deepEqual(binaries(windows), ["board-desktop", "wb-sprint"]);
-  assert.deepEqual(binaries(windows, true), ["board-desktop", "wb-sprint", "board-api"]);
+  assert.deepEqual(binaries(windows), ["board-desktop", "wb-sprint", "wb-workspace"]);
+  assert.deepEqual(binaries(windows, true), ["board-desktop", "wb-sprint", "wb-workspace", "board-api"]);
   for (const target of ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]) {
     assert.deepEqual(binaries(target), ["board-desktop"]);
     assert.throws(() => binaries(target, true), /requires a Windows target/);

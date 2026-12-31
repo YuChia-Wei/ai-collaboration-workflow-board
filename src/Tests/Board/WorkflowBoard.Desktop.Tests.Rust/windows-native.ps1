@@ -264,4 +264,47 @@ try {
 } finally {
     Stop-BoardTestProcess $reopened
 }
+$setup = (Resolve-Path -LiteralPath (Join-Path $Package 'wb-workspace.exe')).Path
+$practice = Join-Path $directory '練習區'
+$created = & $setup demo --output $practice | ConvertFrom-Json
+if ($LASTEXITCODE -or !$created.ok -or $created.cards -ne 7 -or $created.tasks -ne 4) { throw 'Demo creation' }
+$demoArguments = '--local-sprint --data-dir "' + $practice + '"'
+try {
+    $demo = Start-BoardWindow $demoArguments
+    $mainWindow = Wait-BoardWindow $demo
+    $null = Find-BoardControl $mainWindow '預約服務 · 操作範例'
+    Invoke-BoardControl $mainWindow 'Sprint 看板'
+    $null = Find-BoardControl $mainWindow '資料來源　本機產品'
+    $null = Find-BoardControl $mainWindow '設計無空位的提示'
+    if (Test-Path -LiteralPath (Join-Path $practice 'sprints')) { throw 'Unexpected Azure profile' }
+    Invoke-BoardControl $mainWindow 'AI 工作區'
+    Invoke-BoardControl $mainWindow '工作流與觀察'
+    $null = Find-BoardControl $mainWindow 'review · 試用時段查詢'
+    Invoke-BoardControl $mainWindow '認領任務'
+    Invoke-BoardControl $mainWindow '確認認領任務'
+    $null = Find-BoardControl $mainWindow 'demo-appointments · 修訂 11 · 進行中'
+    Assert-BoardStandalone $demo
+    Close-BoardWindow $mainWindow
+    if (!$demo.WaitForExit(5000) -or $demo.ExitCode) { throw 'Demo shutdown' }
+} finally {
+    Stop-BoardTestProcess $demo
+}
+try {
+    $again = Start-BoardWindow $demoArguments
+    $reopenedDemo = Wait-BoardWindow $again
+    $null = Find-BoardControl $reopenedDemo '預約服務 · 操作範例'
+    Invoke-BoardControl $reopenedDemo '工作流與觀察'
+    $null = Find-BoardControl $reopenedDemo 'demo-appointments · 修訂 11 · 進行中'
+    Invoke-BoardControl $reopenedDemo 'Sprint 看板'
+    Invoke-BoardControl $reopenedDemo '資料來源　本機產品'
+    Invoke-BoardControl $reopenedDemo 'Azure DevOps'
+    $null = Find-BoardControl $reopenedDemo '離線模擬'
+    Invoke-BoardControl $reopenedDemo 'AI 工作區'
+    $null = Find-BoardControl $reopenedDemo 'review · 試用時段查詢'
+    Close-BoardWindow $reopenedDemo
+    if (!$again.WaitForExit(5000) -or $again.ExitCode) { throw 'Reopened demo shutdown' }
+    'PASS Demo opens on the local Sprint, claims a task, reopens and can switch to offline Azure'
+} finally {
+    Stop-BoardTestProcess $again
+}
 $metrics | ConvertTo-Json -Compress
