@@ -35,6 +35,10 @@ impl Identity {
 #[derive(Debug)]
 pub struct VersionInfo {
     pub identity: Identity,
+    /// Display-only identity supplied by the source. Different namespaces may
+    /// share this value. Always address reads by the mapped Identity.
+    pub original_id: Option<String>,
+    pub file_count: u32,
     pub current: bool,
     pub revision: i64,
     pub hash: String,

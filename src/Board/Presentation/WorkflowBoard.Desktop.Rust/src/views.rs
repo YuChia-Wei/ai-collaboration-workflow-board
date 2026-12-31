@@ -317,6 +317,9 @@ fn render(ctx: &Context, state: &mut Window, worker: &Worker, peers: usize) -> b
                     modifiers: Modifiers::NONE,
                 })
             });
+        } else if !state.recovery && state.product.close_document() {
+            // Return to the same local version and file list.
+            state.error = None;
         } else if state.recovery || state.planning.editing() || state.product.editing() {
             state.error = Some("請先完成或取消目前操作，草稿已保留。".into());
         } else if state.from_sprint {

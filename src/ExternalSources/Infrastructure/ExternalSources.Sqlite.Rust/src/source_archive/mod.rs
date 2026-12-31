@@ -206,7 +206,10 @@ impl Store<'_, '_> {
         use external_sources::source_archive::{Identity, VersionInfo};
         let mut stmt = self.tx.prepare(
             "SELECT source,workflow,version,current,revision,hash,
-             json_extract(manifest,'$.workflow.title'), json_extract(manifest,'$.workflow.status')
+             json_extract(manifest,'$.workflow.title'), json_extract(manifest,'$.workflow.status'),
+             CASE WHEN json_type(manifest,'$.workflow.original_id')='text'
+                THEN json_extract(manifest,'$.workflow.original_id') END,
+             json_array_length(manifest,'$.files')
             FROM replica_versions WHERE owner=? AND project=? AND revision IS NOT NULL
             ORDER BY source,workflow,revision DESC",
         )?;
@@ -223,6 +226,8 @@ impl Store<'_, '_> {
                     hash: r.get(5)?,
                     title: r.get(6)?,
                     status: r.get(7)?,
+                    original_id: r.get(8)?,
+                    file_count: r.get(9)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?)

@@ -1,7 +1,10 @@
+mod files;
 mod fixed;
 mod importer;
+mod picker;
 mod reader;
 mod replicas;
+mod snapshot;
 use super::chooser::{Chooser, Mode};
 use super::*;
 use board_composition::{
@@ -9,6 +12,7 @@ use board_composition::{
     source_archive::{self, Bundle, Identity, Publication, VersionInfo},
 };
 use reader::{Document, Reader};
+pub use snapshot::ReplicaDesktop;
 use std::path::PathBuf;
 
 #[derive(Default)]
@@ -20,6 +24,13 @@ pub(super) struct Sources {
 }
 
 impl Sources {
+    pub(super) fn close_document(&mut self) -> bool {
+        if self.reader.as_ref().is_some_and(Reader::can_close) {
+            self.reader = None;
+            return true;
+        }
+        false
+    }
     pub fn editing(&self) -> bool {
         self.reader.is_some() || self.replicas.form.is_some()
     }

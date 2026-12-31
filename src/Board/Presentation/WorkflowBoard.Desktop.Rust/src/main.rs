@@ -94,6 +94,10 @@ fn run() -> eframe::Result<ExitCode> {
             platform::viewport().with_title("Workflow Board · 受託操作"),
             ExitCode::SUCCESS,
         ),
+        Ok(work) if work.is_read_only() => (
+            platform::viewport().with_title("Workflow Board · Framework 唯讀副本"),
+            ExitCode::SUCCESS,
+        ),
         Ok(_) => (platform::viewport(), ExitCode::SUCCESS),
         Err(error) => {
             eprintln!("{}。{}", error.heading, error.help);
@@ -118,6 +122,10 @@ fn run() -> eframe::Result<ExitCode> {
                 Ok(work) if participant => Ok(platform::native(
                     &cc.egui_ctx,
                     platform::ParticipantDesktop::new(work),
+                )),
+                Ok(work) if work.is_read_only() => Ok(platform::native(
+                    &cc.egui_ctx,
+                    platform::ReplicaDesktop::new(work),
                 )),
                 Ok(work) => Ok(platform::native(&cc.egui_ctx, Desktop::new(work))),
                 Err(error) => Ok(platform::native(&cc.egui_ctx, error)),

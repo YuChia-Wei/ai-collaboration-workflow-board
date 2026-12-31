@@ -21,6 +21,8 @@ use transfer::given_record;
 #[path = "support/usage.rs"]
 mod usage;
 use usage::{Controls, fixture};
+#[path = "support/replicas.rs"]
+mod replicas;
 #[path = "support/sprints.rs"]
 mod sprints;
 
@@ -977,6 +979,81 @@ fn local_versions_pin_projected_tasks_and_keep_the_original_even_if_another_vers
     drop(ui);
     drop(worker);
     usage::check_sources(dir.path(), id);
+}
+
+#[test]
+fn replica_results_keep_their_document_and_filter_selection_in_sync() {
+    use board_composition::source_archive::{Identity, Publication};
+    let (_dir, work, id) = fixture();
+    let card = serde_json::json!({"id":"r","title":"輪班檢查","description":"查核排班衝突",
+        "status":"completed","owner_skill":"planner","dependencies":["fall"],
+        "result":{"summary":"排班沒有重疊"}})
+    .to_string();
+    let files = [
+        ("tasks/r.json".into(), card.into_bytes()),
+        (
+            "documents/report.md".into(),
+            format!("{}檔案尾端", "輪班報告\n".repeat(633)).into_bytes(),
+        ),
+        ("documents/empty.txt".into(), Vec::new()),
+    ]
+    .into_iter()
+    .chain((0..53).map(|i| (format!("attachments/reference-{i}.bin"), vec![42])))
+    .collect();
+    let intent = Intent::Publish(Box::new(
+        Publication {
+            product: id,
+            operation: Uuid::new_v4(),
+            identity: Identity {
+                source: "roster".into(),
+                workflow: "clinic".into(),
+                version: "v1".into(),
+            },
+            title: "門診排班".into(),
+            status: "completed".into(),
+            expected: 0,
+        }
+        .prepare(files)
+        .unwrap(),
+    ));
+    let receipt = work.submit(&intent).unwrap();
+    assert_eq!(receipt["accepted"], true);
+    work.acknowledge(&intent, &receipt).unwrap();
+    let worker = Worker::start(work);
+    let mut ui = Screen::new(&worker);
+    ui.click("來源檔案");
+    ui.sees("查核排班衝突");
+    ui.sees("排班沒有重疊");
+    ui.sees("planner");
+    ui.sees("fall");
+    ui.click("檔案清單");
+    ui.sees("共 56 筆");
+    ui.search("搜尋檔名或路徑", "report");
+    ui.sees("共 1 筆");
+    ui.click("documents/report.md");
+    ui.sees("已驗證原檔");
+    ui.click("下一段");
+    ui.sees("檔案尾端");
+    ui.click("上一段");
+    ui.sees("輪班報告");
+    ui.keypress(egui::Key::Escape, egui::Modifiers::NONE);
+    ui.click("清除檔名");
+    ui.click("文件目錄");
+    ui.sees("共 2 筆");
+    ui.click("documents/empty.txt");
+    ui.sees("這份檔案沒有內容");
+    ui.click("關閉原檔");
+    ui.click("來源看板");
+    ui.sees("排班沒有重疊");
+    ui.search("搜尋版本、來源或名稱", "no-such-work");
+    ui.sees("沒有符合的工作");
+    assert!(
+        !ui.nodes
+            .iter()
+            .any(|(_, n)| Screen::name(n).contains("排班沒有重疊"))
+    );
+    ui.click("清除搜尋");
+    ui.sees("排班沒有重疊");
 }
 
 #[test]

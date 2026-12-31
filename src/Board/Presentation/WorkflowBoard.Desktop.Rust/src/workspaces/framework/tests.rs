@@ -169,6 +169,11 @@ fn preview_is_read_only_and_the_accepted_batch_round_trips_without_replaying_his
             .find(|v| v.identity.workflow == unit["remote_workflow_id"])
             .unwrap();
         assert_eq!(entry.hash, digest(canonical(&unit["manifest"])));
+        assert_eq!(entry.original_id.as_deref(), Some("same-original"));
+        assert_eq!(
+            entry.file_count as usize,
+            unit["manifest"]["files"].as_array().unwrap().len()
+        );
         for f in unit["manifest"]["files"].as_array().unwrap() {
             let name = f["path"].as_str().unwrap();
             let expected = &source.files[&(

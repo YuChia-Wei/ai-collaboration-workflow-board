@@ -1,3 +1,4 @@
+pub use crate::product::ReplicaDesktop;
 pub use crate::product::participant::ParticipantDesktop;
 use crate::{
     views,
