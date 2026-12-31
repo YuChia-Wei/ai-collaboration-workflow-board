@@ -805,7 +805,7 @@ fn the_local_sprint_uses_the_current_product_and_retains_each_source_and_the_ai_
     let folder = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(folder.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("查看本週可預約的時段");
     ui.click("工作流與觀察");
     ui.sees("建立工作流");
@@ -850,7 +850,7 @@ fn a_task_created_from_a_local_story_keeps_its_parent_and_sprint() {
     let folder = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(folder.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("查看本週可預約的時段");
     ui.button("在「查看本週可預約的時段」下新增 Task");
     ui.input("標題", "本機覆核");
@@ -884,7 +884,7 @@ fn a_workspace_retains_each_side_and_mouse_back_returns_to_the_last_view() {
     let folder = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(folder.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.click("工作流與觀察");
     ui.sees("建立工作流");
     ui.click("Sprint 看板");

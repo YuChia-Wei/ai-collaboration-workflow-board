@@ -50,6 +50,17 @@ impl<'w> Screen<'w> {
             viewport: egui::ViewportId::ROOT,
         }
     }
+
+    /// This click submits the product and a sequence of separately confirmed
+    /// SQLite commands. Wait for the worker to drain those writes before the
+    /// normal short control lookup starts, without spinning the renderer.
+    fn create_example(&mut self) {
+        self.click("建立範例產品");
+        self.worker
+            .schedule(|_| ())
+            .recv_timeout(Duration::from_secs(45))
+            .expect("example creation did not finish");
+    }
 }
 impl Controls for Screen<'_> {
     fn nodes(&self) -> &[(NodeId, Node)] {
@@ -1126,7 +1137,7 @@ fn example_is_opt_in_and_the_seven_cards_remain_editable_after_restart() {
             .unwrap()
             .is_empty()
     );
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("查看本週可預約的時段");
     ui.sees("跨月時顯示前一日");
     let id = ui.window.selected.unwrap();
@@ -1208,7 +1219,7 @@ fn sprint_assignment_moves_only_the_related_bug_and_the_agenda_opens_it() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.click("跨月時顯示前一日");
     let p = ui.window.selected.unwrap();
     let before = worker.schedule(move |w| w.plan(p).unwrap()).recv().unwrap();
@@ -1316,7 +1327,7 @@ fn arrows_traverse_the_hierarchy_from_a_focused_card() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     let epic = ui.locate("門診預約", |n| {
         n.role() == Role::Button && Screen::name(n) == "門診預約"
     });
@@ -1337,7 +1348,7 @@ fn dragging_siblings_and_the_move_button_use_the_same_persisted_order() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     let earlier = "整理門診時段與剩餘名額";
     let later = "設計無空位的提示";
     ui.drag_row(later, earlier);
@@ -1577,7 +1588,7 @@ fn combine_completion_and_sprint_filters_without_hiding_parentage_or_changing_as
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     let product = ui.window.selected.unwrap();
     let before = worker
@@ -1725,7 +1736,7 @@ fn sprint_filter_wraps_instead_of_being_clipped_while_zooming() {
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
     board_desktop::platform::style(&ui.ctx);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     ui.click("高對比");
     for width in [506., 545., 580., 633., 760.] {
@@ -2221,7 +2232,7 @@ fn direct_children_keep_distinct_progress_and_related_bugs_never_count_as_tasks(
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     let id = ui.window.selected.unwrap();
     let before = worker

@@ -121,7 +121,7 @@ fn dropping_on_a_different_level_never_submits_an_operation() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     let id = ui.window.selected.unwrap();
     let before = worker
@@ -149,7 +149,7 @@ fn collapse_expand_and_add_a_child_from_the_parent_row() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     ui.button("全部收合");
     ui.sees("清單 2 / 7 張");
@@ -178,7 +178,7 @@ fn filtered_parent_with_no_visible_children_keeps_focus_on_arrow_right() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     ui.input("篩選待辦", "User Story");
     ui.sees("符合 2 張");
@@ -201,7 +201,7 @@ fn dropping_before_the_next_sibling_does_not_change_the_source_version() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::start(Workspace::open(dir.path()).unwrap());
     let mut ui = Screen::new(&worker);
-    ui.click("建立範例產品");
+    ui.create_example();
     ui.sees("清單 7 / 7 張");
     let id = ui.window.selected.unwrap();
     let before = worker
