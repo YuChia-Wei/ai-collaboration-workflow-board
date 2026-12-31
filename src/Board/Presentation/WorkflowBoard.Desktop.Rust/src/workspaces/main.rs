@@ -1,4 +1,5 @@
 //! Local workspace setup only. Return stable, machine-readable results without private data.
+mod framework;
 use board_desktop::workspace::Workspace;
 use serde_json::{Value, json};
 use std::{env, fs, io::ErrorKind, path::Path, process::ExitCode};
@@ -21,8 +22,14 @@ fn main() -> ExitCode {
 fn run() -> Result<Value> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [help] if help == "--help" => {
-            Ok(json!({"commands":["wb-workspace demo --output <new-directory>"]}))
+        [help] if help == "--help" => Ok(json!({"commands":[
+                "wb-workspace demo --output <new-directory>",
+                "wb-workspace framework --python <trusted-python> --root <trusted-checkout> --config <store-config.json> --output <new-directory> [--apply <fingerprint>]",
+                "wb-workspace verify --workspace <replica-directory>"
+            ],"paths":"absolute","framework":"read-only preview by default"})),
+        [cmd, rest @ ..] if cmd == "framework" => framework::run(rest),
+        [cmd, flag, path] if cmd == "verify" && flag == "--workspace" => {
+            framework::verify(Path::new(path))
         }
         [cmd, flag, path] if cmd == "demo" && flag == "--output" => {
             create(Path::new(path), |stage| {
