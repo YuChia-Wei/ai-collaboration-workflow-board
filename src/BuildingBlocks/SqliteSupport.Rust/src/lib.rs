@@ -93,6 +93,7 @@ fn instance(db: &Connection) -> Result<[u8; 16], Error> {
 #[derive(Clone, Debug)]
 pub struct Database {
     path: PathBuf,
+    read_only: bool,
     identity: identity::Identity,
     instance: [u8; 16],
     lease: Option<std::sync::Arc<FileLease>>,
@@ -103,6 +104,29 @@ pub struct Database {
 impl Database {
     /// Include [migrate_instance] in the schema history of each application.
     pub fn open(path: &Path, space: Space, migrations: &[Migration]) -> Result<Self, Error> {
+        Self::open_inner(path, space, migrations, false)
+    }
+
+    /// Only existing files at the current schema can be opened as snapshots.
+    /// A read must never initialize, migrate or repair the selected database.
+    pub fn open_snapshot(
+        path: &Path,
+        space: Space,
+        migrations: &[Migration],
+    ) -> Result<Self, Error> {
+        Self::open_inner(path, space, migrations, true)
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    fn open_inner(
+        path: &Path,
+        space: Space,
+        migrations: &[Migration],
+        read_only: bool,
+    ) -> Result<Self, Error> {
         if path.as_os_str().is_empty() || path == Path::new(":memory:") || migrations.is_empty() {
             return Err(Error::Unsupported);
         }
@@ -121,20 +145,31 @@ impl Database {
             Err(e) => return Err(e),
         };
         let new_file = existing.is_none_or(|(_, length)| length == 0);
+        if new_file && read_only {
+            return Err(Error::Unsupported);
+        }
         if !new_file {
             Self::check_file_owner(&path, space, migrations.len(), None)?;
         }
-        let mut connection = Self::connect(&path, new_file)?;
+        let mut connection = Self::connect(&path, new_file, read_only)?;
         let (identity, _) = identity::inspect(&path)?;
         if existing.is_some_and(|(key, _)| key != identity) {
             return Err(Error::Unsupported);
         }
         // Check ownership before executing any DDL. Serialize concurrent first opens.
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let behavior = if read_only {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        };
+        let tx = connection.transaction_with_behavior(behavior)?;
         if identity::inspect(&path)?.0 != identity {
             return Err(Error::Unsupported);
         }
         let (owner, version) = metadata(&tx)?;
+        if read_only && version != migrations.len() {
+            return Err(Error::Unsupported);
+        }
         if new_file
             && owner == 0
             && version == 0
@@ -155,6 +190,7 @@ impl Database {
         tx.commit()?;
         Ok(Self {
             path,
+            read_only,
             identity,
             instance,
             lease: None,
@@ -193,14 +229,21 @@ impl Database {
         Ok(())
     }
 
-    fn connect(path: &Path, create: bool) -> Result<Connection, Error> {
-        let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX
-            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
-        if create {
+    fn connect(path: &Path, create: bool, read_only: bool) -> Result<Connection, Error> {
+        let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+        flags |= if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+        };
+        if create && !read_only {
             flags |= OpenFlags::SQLITE_OPEN_CREATE;
         }
         let conn = Connection::open_with_flags(path, flags)?;
+        if read_only {
+            conn.pragma_update(None, "query_only", true)?;
+            conn.pragma_update(None, "trusted_schema", false)?;
+        }
         conn.busy_timeout(Duration::from_secs(3))?;
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.pragma_update(None, "synchronous", "FULL")?;
@@ -259,7 +302,10 @@ impl Database {
         self.check_path().map_err(adapt)?;
         Self::check_file_owner(&self.path, self.space, self.version, Some(self.instance))
             .map_err(adapt)?;
-        let mut db = Self::connect(&self.path, false).map_err(adapt)?;
+        if self.read_only && !matches!(mode, TransactionBehavior::Deferred) {
+            return Err(adapt(Error::Unsupported));
+        }
+        let mut db = Self::connect(&self.path, false, self.read_only).map_err(adapt)?;
         let sql = |e| adapt(Error::from(e));
         let tx = db.transaction_with_behavior(mode).map_err(sql)?;
         self.check_path().map_err(adapt)?;
@@ -294,6 +340,30 @@ mod tests {
     fn broken(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         upgrade(tx)?;
         first(tx)
+    }
+
+    #[test]
+    fn snapshots_never_create_migrate_or_write_even_through_a_deferred_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("copy.sqlite");
+        let current: &[Migration] = &[first];
+        let snapshot = || Database::open_snapshot(&file, Space::Desktop, current);
+        assert!(snapshot().is_err());
+        assert!(!file.exists());
+        drop(Database::open(&file, Space::Desktop, current).unwrap());
+        let before = std::fs::read(&file).unwrap();
+        assert!(Database::open_snapshot(&file, Space::Web, current).is_err());
+        assert!(Database::open_snapshot(&file, Space::Desktop, &[first, upgrade]).is_err());
+        let db = snapshot().unwrap();
+        assert!(db.is_read_only());
+        assert!(db.write::<()>(|_| panic!("writer must not run")).is_err());
+        db.read(|tx| {
+            assert!(tx.is_readonly(rusqlite::MAIN_DB)?);
+            assert!(tx.execute("DELETE FROM entries", []).is_err());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(file).unwrap(), before);
     }
 
     #[test]

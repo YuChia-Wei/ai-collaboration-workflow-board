@@ -25,6 +25,13 @@ pub struct Session {
 }
 
 impl Session {
+    pub const SNAPSHOT: &'static str = "source-replica.sqlite";
+    pub const DATABASE: &'static str = "desktop-rust.sqlite";
+
+    pub fn is_read_only(&self) -> bool {
+        self.board.database.is_read_only()
+    }
+
     pub fn open(dir: &Path) -> Result<Self, OpenError> {
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
@@ -53,7 +60,20 @@ impl Session {
             }
         }
         let lock_path = dir.join("workflow-rust.lock");
-        let db_path = dir.join("desktop-rust.sqlite");
+        let snapshot = dir.join(Self::SNAPSHOT);
+        let writable = dir.join(Self::DATABASE);
+        // Check directory entries, including dangling symlinks. Never fall back to
+        // creating a different database when a snapshot is broken or ambiguous.
+        let present = |path: &Path| match fs::symlink_metadata(path) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        };
+        let read_only = present(&snapshot)?;
+        if read_only && (present(&writable)? || !present(&lock_path)?) {
+            return Err(OpenError::Unsupported);
+        }
+        let db_path = if read_only { snapshot } else { writable };
         for path in [&lock_path, &db_path] {
             match fs::symlink_metadata(path) {
                 Ok(info) if !info.is_file() => return Err(OpenError::Unsupported),
@@ -78,6 +98,9 @@ impl Session {
         let lease = sqlite_support::FileLease::acquire(&lock_path)?;
         let mut lock = lease.file();
         let first = lock.metadata()?.len() == 0;
+        if read_only && first {
+            return Err(OpenError::Unsupported);
+        }
         if !first {
             use std::io::Read;
             let mut marker = [0u8];
@@ -97,7 +120,7 @@ impl Session {
                 fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
             }
         }
-        let mut board = Board::open(&db_path, Space::Desktop)?;
+        let mut board = Board::open(&db_path, Space::Desktop, read_only)?;
         if first {
             lock.set_len(1)?;
             lock.sync_all()?

@@ -73,6 +73,10 @@ fn scope(change: &Change) -> String {
 }
 
 impl Workspace {
+    pub fn is_read_only(&self) -> bool {
+        self.session.is_read_only()
+    }
+
     pub fn open(dir: &Path) -> Result<Self> {
         Ok(Self {
             session: Session::open(dir)?,

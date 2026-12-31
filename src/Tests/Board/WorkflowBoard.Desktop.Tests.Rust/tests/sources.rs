@@ -43,6 +43,58 @@ fn prepare(folder: &Path, req: Publication) -> Intent {
 }
 
 #[test]
+fn a_replica_workspace_is_readable_without_a_write_path_and_rejects_an_ambiguous_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = tempfile::tempdir().unwrap();
+    fs::write(input.path().join("note.md"), b"original").unwrap();
+    let work = Workspace::open(dir.path()).unwrap();
+    let id = product(&work);
+    let cmd = prepare(input.path(), settings(id, "v1", 0));
+    let receipt = work.submit(&cmd).unwrap();
+    work.acknowledge(&cmd, &receipt).unwrap();
+    drop(work);
+
+    let mutable = dir.path().join("desktop-rust.sqlite");
+    let snapshot = dir.path().join("source-replica.sqlite");
+    fs::rename(&mutable, &snapshot).unwrap();
+    let original = fs::read(&snapshot).unwrap();
+    let archive = Workspace::open(dir.path()).unwrap();
+    let versions = archive.versions(id).unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(
+        archive
+            .version_file(id, &versions[0].identity, "note.md")
+            .unwrap(),
+        b"original"
+    );
+    assert!(
+        archive
+            .submit(&prepare(input.path(), settings(id, "v2", 1)))
+            .is_err()
+    );
+    assert!(
+        archive
+            .change(&Change {
+                product_id: id,
+                action: Action::Rename,
+                request: Request {
+                    operation_id: Uuid::new_v4(),
+                    expected_revision: 1,
+                    name: "edited".into()
+                },
+            })
+            .is_err()
+    );
+    assert!(archive.intents(id).unwrap().is_empty());
+    drop(archive);
+    assert_eq!(fs::read(&snapshot).unwrap(), original);
+    assert!(!mutable.exists());
+    fs::write(&mutable, &original).unwrap();
+    assert!(Workspace::open(dir.path()).is_err());
+    assert_eq!(fs::read(&snapshot).unwrap(), original);
+}
+
+#[test]
 fn published_versions_survive_source_changes_stale_writers_and_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let input = tempfile::tempdir().unwrap();
