@@ -4,7 +4,7 @@
 
 桌面版請另看[多視窗、草稿與回條核對](desktop-baseline.md)及[離線時序圖](desktop-baseline.html#N02)。下列 Web、CLI、MCP 路徑不代表桌面 UI 已涵蓋全部動作。
 
-用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
+用九個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。
 
 產品、行事曆、待辦、工作流、交付與來源各自管理修訂。下圖的版次只在指定對象內比較。例子與測試入口用來說明可驗證行為，執行結果以該次測試輸出為準。
 
@@ -16,6 +16,7 @@
 6. [工作紀錄雙主機切換](#cutover)
 7. [來源觀察與不可變副本](#sources)
 8. [Sprint 看板查單、移動與開 Task](#sprint-tasks)
+9. [離線查閱 Framework 和練習任務交接](#framework-workspaces)
 
 <a id="registry"></a>
 
@@ -427,6 +428,42 @@ sequenceDiagram
 ```
 
 [桌面操作與待驗證清單](../guides/sprint-workspace.md)另列公司環境的核對步驟。建立 Task 時，任何一張遭拒也會停止後續寫入。讀回同名子項會略過，只有人工核對未建立後才解除未明限制。不同機器或其他工具的併發仍可能造成重複。詳見 [Rust 指南](../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md)、[.NET 指南](../../src/Clients/WorkflowBoard.SprintCli/README.md)、[跨語言 CLI 案例](../../src/Tests/ExternalSources/sprint-azure.mjs)與 [Rust 失敗案例](../../src/Tests/ExternalSources/ExternalSources.Tests.Rust/support/connector.rs)。
+
+<a id="framework-workspaces"></a>
+
+## 09　離線看原始工作，另開練習區接手
+
+使用者需要在來源不在線時查閱原文，也想親手試一次任務交接。兩個目的使用不同路徑，只有合成工作能在練習區改動。
+
+```mermaid
+sequenceDiagram
+    participant U as 使用者
+    participant W as wb-workspace
+    participant F as Framework 本機來源
+    participant S as 暫存工作區
+    participant D as Rust 桌面
+    U->>W: 選取來源與新目錄
+    W->>F: 唯讀列舉原生工作與封存快照
+    W-->>U: 各類數量與批次指紋
+    U->>W: 指定已檢查的指紋
+    W->>F: 核對範圍、修訂及文件分塊
+    W->>S: 依工作保存完整清單、原檔與回條
+    W->>F: 再次比對清單
+    W->>S: 關閉寫入連線，以唯讀模式核對
+    alt 來源有異動或副本驗證未通過
+        W-->>U: 回報失敗，不公布目的地
+    else 整批一致
+        W-->>U: 公布獨立副本及檔案、解讀統計
+        U->>D: 可離線依版本搜尋與開啟文件
+        D-->>U: 顯示成果與不完整解讀，原始位元組可核對
+    end
+    U->>W: demo 選取另一個新目錄
+    W-->>U: 合成產品、Sprint 與四項協作任務
+    U->>D: 在練習區認領，關閉後重開
+    D-->>U: 讀回新修訂，唯讀副本維持原樣
+```
+
+[批次核對與重驗](../guides/framework-workspaces.md) · [副本契約](../specs/source-catalog/replica.spec.md) · [可直接執行的 Windows 範例](../../src/Board/Presentation/WorkflowBoard.Desktop.Rust/WORKSPACES.md)
 
 <a id="rust-recovery"></a>
 

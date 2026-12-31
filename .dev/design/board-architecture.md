@@ -33,9 +33,17 @@ flowchart LR
   C --> B
   B -. "API 程序" .-> W[("Rust Web 檔")]
   B -. "桌面程序" .-> T[("Rust Desktop 檔")]
+  M["wb-workspace · 桌面工具"] --> C
+  M -. "只有明確匯入才啟動" .-> SRC["受信任的 Framework 程序"]
+  SRC -. "唯讀" .-> DB[("Framework SQLite")]
+  M -. "完整驗證後公布" .-> RO[("來源副本目錄")]
+  D -. "只讀副本" .-> RO
+  M -. "另建合成練習區" .-> T
 ```
 
 兩個程序分別組裝相同的業務程式碼，各自開啟自己的 SQLite 檔案。桌面以背景工作佇列直接呼叫應用服務，另存待確認操作，無須 Gateway 或 API。兩個 Rust 資料空間和兩個 .NET 資料空間都互相獨立。匯出與還原僅涉及[可攜紀錄](rust-board.md#dt-09-單一-namespace-交換)，不交換資料庫。
+
+`wb-workspace` 是 `board-desktop` 套件中的本機命令，沿用桌面組裝。明確匯入時透過子程序呼叫 Framework 的唯讀操作，建立獨立的來源副本。另建的合成練習區採一般可寫桌面格式。兩者都不啟動 API 或佔用平常的桌面資料夾。見[驗證與失敗分支](board-journeys.md#framework-workspaces)。
 
 受管理的工作站可另以[受託模式](../guides/desktop-participants.md)啟動。作業系統設定把憑證綁定到一份工作及角色，桌面核對指派，協作與紀錄核心再檢查個別命令。兩個啟動模式輪流取得同一工作區的排他鎖。
 

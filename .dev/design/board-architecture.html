@@ -73,6 +73,7 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <div class="layers">
 <div><code>board-api · Axum</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>五個 DomainCore</code></div>
 <div><code>board-desktop · egui</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code></div>
+<div><code>wb-workspace · 桌面工具</code><span aria-hidden="true">→</span><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code></div>
 <div><code>board-composition</code><span aria-hidden="true">→</span><code>各組 SQLite adapter</code><span aria-hidden="true">→</span><code>僅同組 DomainCore</code></div>
 <div><code>board-composition</code><span aria-hidden="true">→</span><code>archive-files</code><span aria-hidden="true">→</span><code>external-sources</code></div>
 <div><code>board-desktop、wb-sprint</code><span aria-hidden="true">→</span><code>sprint-sources</code><span aria-hidden="true">→</span><code>external-sources</code></div>
@@ -85,6 +86,15 @@ article, .node, .steps li {overflow-wrap:anywhere}
 <article><h3>原生桌面</h3><p>平台視窗送出事件，背景工作佇列在程序內呼叫相同核心。桌面檔另含待確認操作。一般使用不需要 HTTP 或 Gateway。<a href="../guides/desktop-participants.md">受託模式</a>由工作站設定限定一份工作及角色，輪流取得同一工作區的排他鎖。</p></article>
 <article class="files"><h3>固定資料與交換</h3><p>固定目錄只讀。兩個 Rust 檔與兩個 .NET 檔都分開。單一 namespace 可攜紀錄經預檢後還原，整庫不可互換。</p></article>
 </div>
+<h3>本機工作區的資料方向</h3>
+<figure aria-label="Framework 資料只讀與練習資料分流">
+<div class="layers">
+<div><code>wb-workspace framework</code><span aria-hidden="true">→</span><code>可信任的 Framework 程序</code><span aria-hidden="true">→</span><code>唯讀來源 SQLite</code></div>
+<div><code>wb-workspace</code><span aria-hidden="true">→</span><code>驗證後公布副本</code><span aria-hidden="true">←</span><code>桌面唯讀檢視</code></div>
+<div><code>wb-workspace demo</code><span aria-hidden="true">→</span><code>合成練習區</code><span aria-hidden="true">←</span><code>桌面操作與重開</code></div>
+</div>
+<figcaption class="note">箭頭表示執行時的存取方向。只有明確匯入才啟動 Python 與 Git。開啟已完成的副本無須來源程序。練習區使用另外一份可寫的桌面儲存空間。<a href="board-journeys.html#framework-workspaces">查看驗證與失敗分支</a></figcaption>
+</figure>
 <p class="note"><a href="rust-board.md">技術選型</a> · <a href="board-journeys.html#rust-recovery">桌面復原時序</a> · <a href="../../src/Tooling/Architecture/rust.mjs">Cargo 依賴檢查</a></p>
 </section>
 <section id="domains"><h2>五個業務範圍</h2>

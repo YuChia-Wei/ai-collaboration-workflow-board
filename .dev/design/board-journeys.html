@@ -126,7 +126,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <header><div class="wrap">
 <p class="kicker">WORKFLOW BOARD　/　產品互動設計</p>
 <h1>從產品規劃到交付與接手</h1>
-<p>用八個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
+<p>用九個情境追蹤 Workflow Board 的操作。先看誰能改變哪份資料，再看衝突、斷線或切換主機時，讀者能從哪些證據判斷結果。</p>
 <div class="toolbar"><a href="board-architecture.html">系統架構圖</a><a href="board-journeys.md">Mermaid 原稿</a><a href="#verify">如何重跑驗收</a><a href="desktop-baseline.html#N02">桌面多視窗與回條核對</a></div>
 </div></header>
 <div class="wrap page">
@@ -139,6 +139,7 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <a href="#cutover"><span>06</span>工作紀錄雙主機切換</a>
 <a href="#sources"><span>07</span>來源觀察與不可變副本</a>
 <a href="#sprint-tasks"><span>08</span>Sprint 看板查單、移動與開 Task</a>
+<a href="#framework-workspaces"><span>09</span>工作副本與練習區</a>
 <a href="#rust-recovery"><span>01</span>Rust 雙窗復原</a>
 <a href="#verify"><span>↳</span>驗收入口</a></nav>
 <main>
@@ -331,6 +332,18 @@ footer{border-top:1px solid var(--line);padding-top:.7rem;margin-top:.4rem}
 <p class="guard">是否收到確定的結果？</p>
 <div class="split"><div><b>成功或明確拒絕</b><span>清除標記，列出編號或失敗項。遇到拒絕停止後續開單。</span></div><div><b>結果不明</b><span>保留標記並停止。重讀已有同名 Task 就略過。人工核對未建立後才能解除，解除不會開單。</span></div></div></figure>
 <p>本機待辦不受影響。兩版使用不同設定資料夾與鎖，跨機器、版本或工具仍可能造成重複。<a href="../../src/Clients/WorkflowBoard.SprintCli.Rust/README.md">Rust 指南</a> · <a href="../../src/Clients/WorkflowBoard.SprintCli/README.md">.NET 指南</a></p>
+<a class="back" href="#index">↑ 回到情境目錄</a></section>
+<section id="framework-workspaces" aria-labelledby="name-8">
+<p class="meta"><span class="number">09</span>ExternalSources · SourceArchive</p>
+<h2 id="name-8">離線看原始工作，另開練習區接手</h2>
+<p class="lead">先用 <code>wb-workspace</code> 確認可信任的 Framework 來源與新目錄。這份原文在本機只能查閱，練習時另開一份合成產品。</p>
+<figure aria-label="Framework 唯讀匯入、驗證和成功或失敗結果">
+<ol class="path" style="--n:5"><li><b>預覽</b><span>唯讀列出原生、歷史和索引數量</span></li><li><b>使用者</b><span>指定核對過的批次指紋</span></li><li><b>保存</b><span>核對清單與分塊，逐份暫存原檔和回條</span></li><li><b>再查來源</b><span>比對整批修訂</span></li><li><b>離線驗證</b><span>關閉寫入連線，唯讀核對內容</span></li></ol>
+<p class="guard">整批來源與讀回結果相符嗎？</p>
+<div class="split"><div><b>相符</b><span>公布副本及檔案、解讀統計。桌面可離線依版本搜尋、核對成果與原檔。遇到解讀問題時保留原文並標示限制。</span></div><div><b>來源改變或核對失敗</b><span>不公布目的地，保留來源與先前的副本。重新預覽後再決定。</span></div></div>
+</figure>
+<figure aria-label="獨立練習區"><ol class="path" style="--n:3"><li><b>demo</b><span>在另一個新目錄建立合成產品、Sprint 和四項協作任務</span></li><li><b>認領任務</b><span>在本機工作流確認變更</span></li><li><b>重開</b><span>練習區顯示新修訂，唯讀副本維持原樣</span></li></ol></figure>
+<p><a href="../guides/framework-workspaces.md">操作與重驗</a> · <a href="../specs/source-catalog/replica.spec.md">副本契約</a></p>
 <a class="back" href="#index">↑ 回到情境目錄</a></section>
 <section id="rust-recovery" aria-labelledby="rust-title">
 <p class="meta"><span class="number">01</span>Rust 桌面 · ProductRegistry</p>

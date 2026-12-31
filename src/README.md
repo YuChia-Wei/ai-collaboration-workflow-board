@@ -200,6 +200,8 @@ cargo build --release --locked -p board-desktop -p wb-sprint
 
 啟動完整產品工作區請省略 `--sprints`。從左側切換「AI 工作區」與「Sprint 看板」，兩個面板各自保留位置。選「本機產品」就能使用目前產品的待辦和 Sprint。使用 `--data-dir <本機資料夾>` 啟動隔離工作區時，外部設定放在該資料夾下的 `sprints`。
 
+從 [Windows 解壓套件](Board/Presentation/WorkflowBoard.Desktop.Rust/WORKSPACES.md)或 [macOS 和 Linux 原始碼](../.dev/guides/framework-workspaces.md)執行 `wb-workspace demo --output <新的絕對路徑>`，即可在同一產品操作需求、Sprint 和四種狀態的協作任務。以 `board-desktop --local-sprint --data-dir <練習區>` 啟動，第一次切換看板即顯示本機產品。若要查閱 Framework 的本機 SQLite，先用 `wb-workspace framework` 預覽，再以指紋建立另一份唯讀副本。勿把原本的 SQLite 檔交給桌面開啟。
+
 ```sh
 cargo run --locked --release -p board-desktop
 ```
@@ -263,7 +265,7 @@ node Tooling/Desktop/rust-package.mjs --output target/packages
 
 封裝會檢查實際編譯的相依套件，將授權文字與字型聲明放在 `THIRD-PARTY.txt`。上游只在工作區根目錄提供的文字依[名稱、版本及來源修訂](Tooling/Desktop/notices/sources.json)比對，封裝時檢查 Git blob 編號，無法比對的項目保留在輸出的 `licenseReview`。升級時請重新核對來源和權利聲明。清單為空仍需在正式散布前人工審核。
 
-Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`SPRINT-README.md` 與授權文件。需要一併驗證獨立 Web API 時，在上述封裝命令加上 `--with-api`，產物另有 `api\board-api.exe`。MSVC 版本靜態連結 C 執行階段。工作區與 Sprint 看板都不會啟動這個 API。
+Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`wb-workspace.exe`、`SPRINT-README.md`、`WORKSPACES.md` 與授權文件。需要一併驗證獨立 Web API 時，在上述封裝命令加上 `--with-api`，產物另有 `api\board-api.exe`。MSVC 版本靜態連結 C 執行階段。工作區與 Sprint 看板都不會啟動這個 API。
 
 Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。要驗證版本替換，另加 `--upgrade-from "<較舊結構版本的本機 ZIP>"`，使用[預先建立的兩份測試包](../.dev/design/rust-board.md#dt-10-linux-安裝升級與移除)。
 
