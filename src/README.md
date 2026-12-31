@@ -257,7 +257,7 @@ node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs target/releas
 node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/picker-linux.mjs target/release/examples/usage_check
 ```
 
-另可用 Node 24 建立主機的未簽章測試 ZIP。請用新輸出目錄，避免覆蓋前次產物。
+另可用 Node 24 建立主機的測試 ZIP。請用新輸出目錄，避免覆蓋前次產物。
 
 ```sh
 node Tooling/Desktop/rust-package.mjs --output target/packages
@@ -269,7 +269,7 @@ Windows ZIP 包含 `board-desktop.exe`、`wb-sprint.exe`、`wb-workspace.exe`、
 
 Linux 可用 `node Tests/Board/WorkflowBoard.Desktop.Tests.Rust/package-linux.mjs target/packages/WorkflowBoard-Rust-x86_64-unknown-linux-gnu.zip` 於獨立 Xvfb 操作解壓後的程式。在符合[獨立性驗收](#linux-獨立性驗收)的主機可加 `--offline`。每次啟動只給桌面程序指定的系統檔案、X11 通道與暫存工作區，另外檢查網路及程序隔離。要驗證版本替換，另加 `--upgrade-from "<較舊結構版本的本機 ZIP>"`，使用[預先建立的兩份測試包](../.dev/design/rust-board.md#dt-10-linux-安裝升級與移除)。
 
-macOS ZIP 包含 `Workflow Board Rust.app`。未完成簽章、公證、正式授權審查和 macOS 實機驗收，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
+macOS ZIP 包含 `Workflow Board Rust.app`。在 macOS 上封裝時，系統的 `codesign` 會對完整測試包做 ad hoc 簽章。解壓後可用 `codesign --verify --strict "Workflow Board Rust.app"` 核對完整性。這不提供開發者身分驗證或公證，正式授權審查尚未完成，請保留系統保護設定。另見[實測範圍與技術選型](../.dev/design/rust-board.md)及[跨實作驗收](#跨實作驗收)。
 
 ## 驗證
 
